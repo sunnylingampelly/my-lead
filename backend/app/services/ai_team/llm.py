@@ -1,4 +1,4 @@
-"""The model behind the AI Team: OpenAI's Responses API through the official `openai` SDK, with function tools.
+"""The model behind the AI Team: OpenRouter's Responses API (the `openai` SDK is the client), with function tools.
 
 Docs: https://developers.openai.com/api/docs/guides/function-calling (tools are
 {"type": "function", "name", "description", "parameters"}; calls come back as `function_call` output items with
@@ -10,7 +10,7 @@ The current flagship model needs the Responses API for tool calling, so Chat Com
 Requests are stateless (`store=False`, with encrypted reasoning items passed back within a turn), so tenant
 data is not kept by the API between requests.
 
-Without OPENAI_API_KEY, `Simulator` stands in: a deterministic planner that maps a few prompt patterns to tool
+Without OPENROUTER_API_KEY, `Simulator` stands in: a deterministic planner that maps a few prompt patterns to tool
 calls and writes its answer from the tool results. Every simulated answer is flagged `simulated=True` and the
 UI labels it "Simulated", so tests and local development run offline."""
 import json
@@ -40,7 +40,7 @@ class Turn:
     text: str = ""
     tool_calls: list[ToolCall] = field(default_factory=list)
     output_items: list[dict] = field(default_factory=list)  # replayed as input on the next request of the turn
-    input_tokens: int = 0  # includes cached input tokens (OpenAI usage semantics)
+    input_tokens: int = 0  # includes cached input tokens (Responses API usage semantics)
     cached_tokens: int = 0
     model: str | None = None  # the model that produced this turn (None in simulation)
     output_tokens: int = 0
@@ -52,21 +52,21 @@ class LlmError(Exception):
 
 
 def configured() -> bool:
-    return bool(settings.OPENAI_API_KEY)
+    return bool(settings.OPENROUTER_API_KEY)
 
 
 def model_for(fast: bool = False) -> str:
-    return (settings.OPENAI_MODEL_FAST or settings.OPENAI_MODEL) if fast else settings.OPENAI_MODEL
+    return (settings.AI_MODEL_FAST or settings.AI_MODEL) if fast else settings.AI_MODEL
 
 
 def fast_model() -> str:
     """The cheap default for ordinary turns and lookups (see routing.py)."""
-    return settings.OPENAI_MODEL_FAST or settings.OPENAI_MODEL
+    return settings.AI_MODEL_FAST or settings.AI_MODEL
 
 
 def smart_model() -> str:
     """The flagship, for building workflows/agents, long multi-step plans and retries after bad output."""
-    return settings.OPENAI_MODEL
+    return settings.AI_MODEL
 
 
 def function_tools(specs: list[dict]) -> list[dict]:
@@ -81,9 +81,9 @@ _client_override: Any = None  # tests install a fake client here
 def _client():
     if _client_override is not None:
         return _client_override
-    from openai import OpenAI
+    from app.services import ai_client
 
-    return OpenAI(api_key=settings.OPENAI_API_KEY, timeout=settings.OPENAI_TIMEOUT_SECONDS, max_retries=1)
+    return ai_client.client(timeout=settings.AI_TIMEOUT_SECONDS, max_retries=1)
 
 
 def _parse_args(raw: str | None) -> tuple[dict, bool]:
@@ -143,7 +143,7 @@ def complete(instructions: str, input_items: list[dict], tools: list[dict] | Non
     try:
         resp = _client().responses.create(**req)
     except Exception as exc:  # noqa: BLE001 - network, auth and API errors all surface the same way
-        log.warning("openai_request_failed", error=type(exc).__name__)
+        log.warning("ai_request_failed", error=type(exc).__name__)
         raise LlmError("The AI service is unavailable right now. Please try again in a moment.") from exc
     turn = _turn_from_response(resp)
     turn.model = req["model"]
@@ -158,7 +158,7 @@ def structured(instructions: str, user_text: str, name: str, schema: dict, *, fa
     try:
         resp = _client().responses.create(**req)
     except Exception as exc:  # noqa: BLE001
-        log.warning("openai_request_failed", error=type(exc).__name__)
+        log.warning("ai_request_failed", error=type(exc).__name__)
         raise LlmError("The AI service is unavailable right now. Please try again in a moment.") from exc
     turn = _turn_from_response(resp)
     turn.model = req["model"]
@@ -189,7 +189,7 @@ def stream(instructions: str, input_items: list[dict], tools: list[dict] | None 
     except LlmError:
         raise
     except Exception as exc:  # noqa: BLE001
-        log.warning("openai_stream_failed", error=type(exc).__name__)
+        log.warning("ai_stream_failed", error=type(exc).__name__)
         raise LlmError("The AI service is unavailable right now. Please try again in a moment.") from exc
     if final is None:
         raise LlmError("The AI service stopped before finishing. Please try again.")
@@ -252,7 +252,7 @@ class Simulator:
         yield "turn", turn
 
 
-FALLBACK = ("I'm running in **simulation mode** (no OpenAI key is configured), so I only understand a few kinds "
+FALLBACK = ("I'm running in **simulation mode** (no AI key is configured), so I only understand a few kinds "
             "of request. Try “Which deals are stale?”, “How did we do this week?”, “Show my tasks due today”, "
             "“What's my wallet balance?” or “Create a task to call Priya tomorrow”.")
 

@@ -70,11 +70,11 @@ export function ComplianceTab() {
               <Badge variant="secondary">
                 <Clock className="size-3" />{' '}
                 {c.region === 'AE'
-                  ? `Calls ${c.marketing_window[0]}–${c.marketing_window[1]} UAE time, Monday to Friday; promotional SMS 07:00–21:00`
+                  ? `Calls ${c.marketing_window[0]}–${c.marketing_window[1]} UAE time, Monday to Friday`
                   : `Promotional window ${c.marketing_window[0]}–${c.marketing_window[1]} recipient time`}
               </Badge>
               <Badge variant="secondary">Currency {c.currency}</Badge>
-              {c.sms_voice_requires_written_consent && <Badge variant="warning">Written consent for SMS and calls</Badge>}
+              {c.sms_voice_requires_written_consent && <Badge variant="warning">Written consent for calls</Badge>}
             </div>
             <p className="text-xs text-muted-foreground">{c.disclaimer}</p>
           </CardContent>
@@ -160,9 +160,6 @@ export function ComplianceTab() {
             ))}
           </ul>
           <div className="mt-4 space-y-1 border-t pt-3 text-xs">
-            <Link to={`/apps/${appId}/sms/registration`} className="block font-medium text-primary hover:underline">
-              SMS registration (DLT / 10DLC) →
-            </Link>
             <Link to={`/apps/${appId}/voice/registration`} className="block font-medium text-primary hover:underline">
               Voice DLT registration (India) →
             </Link>

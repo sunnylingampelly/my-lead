@@ -28,7 +28,7 @@ const EASE = [0.22, 1, 0.36, 1] as const
 const BILLING_FAQ = [
   {
     q: 'How does the wallet work?',
-    a: 'You add credit to a prepaid wallet in your currency, and every email, call minute and AI reply is charged from it as you use it (SMS is coming soon). The Pro monthly fee is charged from the same wallet. There are no contracts and no per-contact fees.',
+    a: 'You add credit to a prepaid wallet in your currency, and every email, call minute and AI reply is charged from it as you use it. The Pro monthly fee is charged from the same wallet. There are no contracts and no per-contact fees.',
   },
   {
     q: 'How is AI billed?',
@@ -104,7 +104,7 @@ export function PricingPage() {
               <div>
                 <div className="font-semibold text-white">Monthly plan</div>
                 <p className="mt-0.5 text-white/60">
-                  Starter is free. Pro is {pro ? `${money(pro.price, currency)}/month${gst ? ' + GST' : ''}` : '…'} and takes {pro ? percent(pro.usage_discount) : '…'} off every rate.
+                  Starter is free. Pro is {pro ? `${money(pro.price, currency)}/month${gst ? ' + GST' : ''}` : '…'} and takes {pro ? percent(pro.usage_discount) : '…'} off every rate except calls.
                 </p>
               </div>
             </div>
@@ -129,7 +129,7 @@ export function PricingPage() {
           {currency === 'AED' && (
             <div className="mx-auto mt-8 max-w-4xl rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-sm text-white/65" data-testid="uae-pricing-note">
               <span className="font-semibold text-white">For the UAE:</span> prices exclude UAE VAT. We sell to VAT-registered businesses (your TRN is required) and invoice under the reverse charge, so you account for the VAT.
-              {' SMS and AI voice calls to UAE numbers are coming soon; email, lead forms, the AI chatbot (with Arabic replies), CRM and automation are available today.'}
+              {' AI voice calls to UAE numbers are coming soon; email, lead forms, the AI chatbot (with Arabic replies), CRM and automation are available today.'}
             </div>
           )}
           {q.isError && <p className="mt-6 text-center text-sm text-white/60">Prices couldn’t load right now. Please try again in a moment.</p>}
@@ -150,7 +150,7 @@ export function PricingPage() {
           title={<>Every rate, <Accent>in the open.</Accent></>}
           lead={`Rates ${MARKET_LABEL[currency]}.${gst ? ' GST is added when you top up your wallet, with a tax invoice.' : ''}${
             d?.reverse_charge ? ' No UAE VAT is charged: you account for it under the reverse charge.' : ''
-          } SMS is coming soon in every market.${channelSoon(d, 'voice') ? ' Calls to the UAE are coming soon too.' : ''}`}
+          }${channelSoon(d, 'voice') ? ' Calls to the UAE are coming soon.' : ''}`}
         />
         <Reveal className="mx-auto mt-14 max-w-4xl">
           <RateCard data={d} currency={currency} />

@@ -13,7 +13,7 @@ celery_app = Celery(
     backend=settings.REDIS_URL,
     include=["app.tasks.system_email", "app.tasks.maintenance", "app.tasks.imports", "app.tasks.email", "app.tasks.sms",
              "app.tasks.voice", "app.tasks.automation", "app.tasks.billing", "app.tasks.payments", "app.tasks.crm",
-             "app.tasks.chat", "app.tasks.ai_team"],
+             "app.tasks.chat", "app.tasks.ai_team", "app.tasks.prospects"],
 )
 
 celery_app.conf.update(
@@ -46,6 +46,10 @@ celery_app.conf.update(
         "app.tasks.payments.*": {"queue": "webhooks"},
     },
     beat_schedule={
+        "prospects-tick": {
+            "task": "app.tasks.prospects.prospects_tick",
+            "schedule": 60.0,
+        },
         "dispatch-due-email-campaigns": {
             "task": "app.tasks.email.dispatch_due_email_campaigns",
             "schedule": 60.0,

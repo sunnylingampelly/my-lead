@@ -10,7 +10,6 @@ import {
   CreditCard,
   Handshake,
   Mail,
-  MessageSquare,
   PhoneCall,
   Workflow,
   Filter,
@@ -93,7 +92,6 @@ export function CommandPalette({ open, onOpenChange, onShortcuts }: { open: bool
     queryKey: ['palette-campaigns', app?.id, debounced],
     queryFn: async () => {
       const p = { search: debounced, page: 1, page_size: 4 }
-      // SMS is coming soon: SMS campaigns are not listed.
       const [e, v] = await Promise.all([
         emailApi(app!.id).campaigns(p).catch(() => null),
         voiceApi(app!.id).campaigns(p).catch(() => null),
@@ -190,7 +188,7 @@ export function CommandPalette({ open, onOpenChange, onShortcuts }: { open: bool
         run: go(`/apps/${app!.id}/audience/contacts/${c.id}`),
         keywords: debounced,
       })
-    const CHANNEL = { email: { label: 'Email', icon: Mail }, sms: { label: 'SMS', icon: MessageSquare }, voice: { label: 'Voice', icon: PhoneCall } }
+    const CHANNEL = { email: { label: 'Email', icon: Mail }, voice: { label: 'Voice', icon: PhoneCall } }
     for (const c of campaigns.data ?? [])
       list.push({
         id: `s-${c.channel}-${c.id}`,

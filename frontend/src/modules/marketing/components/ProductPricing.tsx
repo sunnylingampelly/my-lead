@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Sparkles } from 'lucide-react'
 import type { Product } from '../products'
-import { channelSoon, discounted, findPlan, formatLimit, guessCurrency, money, percent, usePublicPricing, type Currency } from '../pricing'
+import { channelSoon, findPlan, formatLimit, planRate, guessCurrency, money, percent, usePublicPricing, type Currency } from '../pricing'
 import { CurrencyToggle } from './CurrencyToggle'
 
 /** The channel's live rates (and plan limits) on a product page. */
@@ -61,7 +61,7 @@ export function ProductPricing({ product }: { product: Product }) {
                   </th>
                   <td className="px-4 py-4 tabular-nums">{d ? `${r.key.endsWith('_typical') ? '≈ ' : ''}${money(d.rates[r.key], currency)}` : <span className="inline-block h-4 w-14 animate-pulse rounded bg-muted" />}</td>
                   <td className="px-4 py-4 font-semibold tabular-nums text-primary sm:pr-8">
-                    {d && pro ? `${r.key.endsWith('_typical') ? '≈ ' : ''}${money(discounted(d.rates[r.key], pro.usage_discount), currency)}` : <span className="inline-block h-4 w-14 animate-pulse rounded bg-muted" />}
+                    {d && pro ? `${r.key.endsWith('_typical') ? '≈ ' : ''}${money(planRate(r.key, d.rates[r.key], pro.usage_discount), currency)}` : <span className="inline-block h-4 w-14 animate-pulse rounded bg-muted" />}
                   </td>
                 </tr>
               ))}

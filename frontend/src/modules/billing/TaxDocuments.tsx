@@ -17,7 +17,7 @@ import { Badge, Skeleton } from '@/components/ui/misc'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { downloadFile } from '@/lib/download'
 import { EMIRATES } from '@/lib/regions'
-import { formatMoney } from '../sms/format'
+import { formatMoney } from '@/lib/money'
 
 const GSTIN_RE = /^[0-3][0-9][A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
 const GSTIN_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'

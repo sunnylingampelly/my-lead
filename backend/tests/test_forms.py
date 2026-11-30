@@ -216,6 +216,14 @@ def test_submit_happy_path_is_fully_connected(fa):
     assert page["items"][0]["labels"]["email"] == "Email"
     assert a.get(f"{a.f}/{form['id']}/submissions", params={"search": "nomatch"}).json()["total"] == 0
     assert a.get(f"{a.f}/{form['id']}/submissions", params={"search": "asha"}).json()["total"] == 1
+    # "Submitted form" works in segments and workflow conditions (same rule engine).
+    seg = f"/apps/{a.app_id}/segments"
+    rule = lambda op, v: {"type": "group", "match": "all",  # noqa: E731
+                          "conditions": [{"type": "condition", "field": "form", "operator": op, "value": v}]}
+    assert a.post(f"{seg}/preview", json={"rules": rule("is", form["id"])}).json()["count"] == 1
+    assert a.post(f"{seg}/preview", json={"rules": rule("is", "any")}).json()["count"] == 1
+    assert a.post(f"{seg}/preview", json={"rules": rule("is_not", form["id"])}).json()["count"] == 0
+    assert a.post(f"{seg}/preview", json={"rules": rule("is", "missing")}).status_code == 422
 
 
 def test_automation_trigger_filters_by_form(fa):

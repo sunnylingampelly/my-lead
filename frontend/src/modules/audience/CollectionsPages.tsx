@@ -783,7 +783,6 @@ export function SuppressionPage() {
         <Card className="mb-4 flex flex-col gap-2 p-3 lg:flex-row">
           <Select aria-label="Channel" value={form.channel} onChange={(e) => setForm((f) => ({ ...f, channel: e.target.value as Channel }))} className="lg:w-32">
             <option value="email">Email</option>
-            <option value="sms">SMS</option>
             <option value="voice">Voice</option>
           </Select>
           <Input
@@ -847,7 +846,6 @@ export function SuppressionPage() {
           <Select aria-label="Filter channel" value={channel} onChange={(e) => setChannel(e.target.value)} className="sm:w-40">
             <option value="">All channels</option>
             <option value="email">Email</option>
-            <option value="sms">SMS</option>
             <option value="voice">Voice</option>
           </Select>
         </div>

@@ -1,7 +1,7 @@
-"""Which OpenAI model handles a call.
+"""Which AI model handles a call.
 
-* Default: OPENAI_MODEL_FAST (gpt-6-luna) for ordinary assistant turns and lookups.
-* Escalate to OPENAI_MODEL (gpt-6.2-astra) only for complex work:
+* Default: AI_MODEL_FAST (openai/gpt-6-luna) for ordinary assistant turns and lookups.
+* Escalate to AI_MODEL (openai/gpt-6.2-astra) only for complex work:
   - the person asks to build/create a workflow or an agent (and "Describe what you want" drafting);
   - multi-step planning: from the third round of tool calls on;
   - a fast-model turn produced output that failed validation (one retry on the flagship).

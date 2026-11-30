@@ -4,7 +4,7 @@
   multiplied by the plan's usage multiplier (Pro: 20% off).
 * Before generating a reply we check the wallet can pay for it. If it can't, the bot stops answering with AI
   and offers the lead form / a human instead; owners are told at most once a day per bot.
-* Human live chat and simulated replies (no ANTHROPIC_API_KEY) are free.
+* Human live chat and simulated replies (no OPENROUTER_API_KEY) are free.
 """
 from datetime import timedelta
 from decimal import Decimal

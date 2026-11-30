@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 import { AgentEditor } from './AgentEditor'
 import { SimulatedNotice } from './AgentsPage'
 import { FlowChips, RunStatus, RunTimeline, Switch } from './components'
-import { formatMoney } from '../sms/format'
+import { formatMoney } from '@/lib/money'
 import { Markdown } from './Markdown'
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—')

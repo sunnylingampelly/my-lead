@@ -723,7 +723,7 @@ function ScoringTab({ appId, manage }: { appId: string; manage: boolean }) {
           >
             <Field label="Event" htmlFor="eng-event">
               <Select id="eng-event" value={eng.event} onChange={(e) => setEng({ ...eng, event: e.target.value as ScoringEvent })} className="w-52">
-                {Object.entries(EVENTS).map(([k, l]) => (
+                {Object.entries(EVENTS).filter(([k]) => !k.startsWith('sms_') || k === eng.event).map(([k, l]) => (
                   <option key={k} value={k}>
                     {l}
                   </option>

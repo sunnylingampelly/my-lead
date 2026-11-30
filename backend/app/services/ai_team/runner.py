@@ -432,7 +432,7 @@ def execute(db: Session, run: AgentRun) -> AgentRun:
         else:
             text = text or "Stopped after the maximum number of steps."
         if sim:
-            text = f"_Simulated run (no OpenAI key, no charge)._\n\n{text}"
+            text = f"_Simulated run (no AI key, no charge)._\n\n{text}"
         r.step("message", summary=text, tokens=final)
         r.call = {}
         pending = db.scalar(select(AiPendingAction.id).where(AiPendingAction.run_id == run.id,

@@ -9,7 +9,6 @@ import {
   ListChecks,
   Lock,
   Mail,
-  MessageSquare,
   PhoneCall,
   Plus,
   Settings,
@@ -19,7 +18,7 @@ import {
 } from 'lucide-react'
 import { useDashboard } from '@/api/queries'
 import { useBilling } from '@/api/billing'
-import { formatMoney } from '@/modules/sms/format'
+import { formatMoney } from '@/lib/money'
 import { ErrorState, LoadingRows, PageHeader } from '@/components/page'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -43,7 +42,6 @@ function greeting() {
 const CHANNELS = [
   { key: 'audience', label: 'Audience', icon: UsersRound, path: 'audience', unit: 'contacts added', text: 'Contacts, imports, segments and lists' },
   { key: 'email', label: 'Email', icon: Mail, path: 'email', unit: 'emails', text: 'Campaigns, templates and delivery tracking' },
-  { key: 'sms', label: 'SMS', icon: MessageSquare, path: 'sms', unit: 'texts', text: 'DLT-ready SMS with delivery receipts' },
   { key: 'voice', label: 'Voice', icon: PhoneCall, path: 'voice', unit: 'calls', text: 'Voice broadcasts with retries and windows' },
 ] as const
 
@@ -120,8 +118,9 @@ function Channels({ appId, data, country }: { appId: string; data: DashboardData
       <CardContent className="grid gap-3 sm:grid-cols-2">
         {CHANNELS.map((c) => {
           const ch = data.channels[c.key]
-          // SMS is coming soon in every market: a plain card, nothing to click into.
-          if (c.key === 'sms' || ch.coming_soon)
+          if (!ch) return null
+          // Not yet available in this market (e.g. UAE calls): a plain card, nothing to click into.
+          if (ch.coming_soon)
             return (
               <div key={c.key} className="flex items-start gap-3 rounded-lg border border-dashed bg-muted/20 p-4" data-testid={`channel-${c.key}`}>
                 <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-card text-muted-foreground shadow-card">
@@ -132,7 +131,7 @@ function Channels({ appId, data, country }: { appId: string; data: DashboardData
                     <span className="text-sm font-medium text-muted-foreground">{c.label}</span>
                     <Badge variant="secondary">Coming soon</Badge>
                   </div>
-                  <p className="mt-0.5 text-xs text-muted-foreground">Text messaging with carrier registration built in is on its way.</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Not yet available in your market.</p>
                 </div>
               </div>
             )
@@ -166,7 +165,7 @@ function Channels({ appId, data, country }: { appId: string; data: DashboardData
   )
 }
 
-const CHANNEL_NAMES: Record<string, string> = { email: 'Email', sms: 'SMS', voice: 'Voice' }
+const CHANNEL_NAMES: Record<string, string> = { email: 'Email', voice: 'Voice' }
 
 /** This application's spend this month, with a link to the one Billing page (filtered to this app). */
 function UsageCard() {

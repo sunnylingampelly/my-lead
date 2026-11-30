@@ -1,10 +1,9 @@
-"""The AI calling agent's brain: Claude (official Anthropic SDK) for conversation turns and post-call
-extraction, with a deterministic offline responder when no API key is configured.
+"""The AI calling agent's brain: OpenRouter (Responses API; the `openai` SDK is the client) for conversation turns and
+post-call extraction, with a deterministic offline responder when no API key is configured.
 
-Prompt layout (prompt caching): a stable list of system blocks (platform rules, the agent's
-instructions, its knowledge) with cache_control on the last one, then one per-call block with
-volatile context (today's date, the person's first name, the greeting already spoken). Nothing
-volatile is placed in the cached blocks.
+Prompt layout (automatic prompt caching): a stable list of system blocks (platform rules, the agent's
+instructions, its knowledge), then one per-call block with volatile context (today's date, the person's first
+name, the greeting already spoken). Nothing volatile comes before the stable blocks.
 
 The model ends a call by putting [END_CALL] at the end of its final turn, and asks for a hand-off to
 a human with [TRANSFER]. Both tokens are stripped before anything is spoken.
@@ -18,6 +17,7 @@ from pydantic import BaseModel, Field, create_model
 
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.services import ai_client as oai
 from app.services.email import render
 from app.utils.time import utcnow
 
@@ -62,7 +62,7 @@ will call them back."""
 
 
 def configured() -> bool:
-    return bool(settings.ANTHROPIC_API_KEY)
+    return oai.configured()
 
 
 def status() -> dict:
@@ -107,7 +107,8 @@ def system_blocks(agent: dict, values: dict[str, str]) -> list[dict]:
         {"type": "text", "text": "Knowledge you may use (from the business):\n"
                                  + ((agent.get("knowledge") or "").strip() or "No extra knowledge was provided.")},
     ]
-    blocks[-1]["cache_control"] = {"type": "ephemeral"}
+    for b in blocks:
+        b["stable"] = True
     today = utcnow().strftime("%A %d %B %Y")
     name = values.get("first_name") if values.get("first_name") != "there" else None
     context = (f"About this call:\n- Today is {today}.\n- You are speaking with "
@@ -115,6 +116,10 @@ def system_blocks(agent: dict, values: dict[str, str]) -> list[dict]:
                + f"\n- The call opened with your greeting: \"{greeting_for(agent, values)}\"")
     blocks.append({"type": "text", "text": context})
     return blocks
+
+
+def instructions_text(blocks: list[dict]) -> str:
+    return "\n\n".join(b["text"] for b in blocks)
 
 
 def api_messages(messages: list[dict]) -> list[dict]:
@@ -196,14 +201,12 @@ def _words(text: str) -> Iterator[str]:
 # ------------------------------------------------------------------ live turns
 
 
-# Server-side refusal fallback: if the model declines a turn, the API re-runs it on a fallback model chosen by
-# refusal category inside the same call, so the caller hears an answer instead of the fallback line.
-FALLBACK = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
-
-
 def _request(agent: dict, messages: list[dict], values: dict[str, str]) -> dict:
-    return {"model": settings.AI_AGENT_MODEL, "max_tokens": 1024, "system": system_blocks(agent, values),
-            "messages": api_messages(messages), "output_config": {"effort": settings.AI_AGENT_EFFORT}, **FALLBACK}
+    """One Responses API request: the agent's stable blocks first (automatic prompt caching), per-call context last."""
+    return {"model": settings.AI_AGENT_MODEL, "max_output_tokens": 1024, "store": False,
+            "instructions": instructions_text(system_blocks(agent, values)), "input": api_messages(messages),
+            **oai.reasoning(settings.AI_AGENT_EFFORT),
+            "prompt_cache_key": f"voice-agent-{agent.get('id') or agent.get('name') or 'agent'}"}
 
 
 async def stream_reply(agent: dict, messages: list[dict], values: dict[str, str]) -> AsyncIterator[tuple[str, str]]:
@@ -214,25 +217,34 @@ async def stream_reply(agent: dict, messages: list[dict], values: dict[str, str]
             yield "text", w
         yield "done", "simulated"
         return
-    import anthropic
+    import openai
 
-    client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY, max_retries=1, timeout=30.0)
+    client = oai.async_client(timeout=30.0, max_retries=1)
     try:
-        async with client.beta.messages.stream(**_request(agent, messages, values)) as stream:
-            async for text in stream.text_stream:
-                yield "text", text
-            final = await stream.get_final_message()
-        if final.stop_reason == "refusal":
+        refused, final = False, None
+        async for ev in await client.responses.create(**_request(agent, messages, values), stream=True):
+            kind = getattr(ev, "type", "")
+            if kind == "response.output_text.delta":
+                yield "text", getattr(ev, "delta", "") or ""
+            elif kind == "response.refusal.delta":
+                refused = True
+            elif kind in ("response.completed", "response.incomplete"):
+                final = getattr(ev, "response", None)
+            elif kind in ("response.failed", "error"):
+                log.warning("ai_agent_response_failed")
+                yield "error", "server"
+                return
+        if refused or oai.refused(final):
             yield "refusal", ""
         else:
-            yield "done", final.stop_reason or "end_turn"
-    except anthropic.RateLimitError:
+            yield "done", oai.stop_reason(final)
+    except openai.RateLimitError:
         log.warning("ai_agent_rate_limited")
         yield "error", "rate_limited"
-    except anthropic.APIStatusError as exc:
+    except openai.APIStatusError as exc:
         log.warning("ai_agent_api_error", status=exc.status_code, retryable=exc.status_code >= 500)
         yield "error", "server" if exc.status_code >= 500 else "request"
-    except anthropic.APIConnectionError:
+    except openai.APIConnectionError:
         log.warning("ai_agent_connection_error")
         yield "error", "connection"
     finally:
@@ -244,26 +256,26 @@ def reply_sync(agent: dict, messages: list[dict], values: dict[str, str]) -> dic
     if not configured() or not api_messages(messages):
         text, end, transfer = clean(simulated_reply(agent, messages, values))
         return {"text": text, "end": end, "transfer": transfer, "simulated": True, "error": None}
-    import anthropic
+    import openai
 
-    client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY, max_retries=2, timeout=60.0)
-    parts: list[str] = []
+    client = oai.client(timeout=60.0, max_retries=2)
     try:
-        with client.beta.messages.stream(**_request(agent, messages, values)) as stream:
-            for text in stream.text_stream:
-                parts.append(text)
-            final = stream.get_final_message()
-        if final.stop_reason == "refusal":
+        response = client.responses.create(**_request(agent, messages, values))
+        if oai.refused(response):
             return {"text": REFUSAL_LINE, "end": True, "transfer": False, "simulated": False, "error": "refusal"}
-        text, end, transfer = clean("".join(parts))
+        text, end, transfer = clean(getattr(response, "output_text", "") or "")
         return {"text": text, "end": end, "transfer": transfer, "simulated": False, "error": None}
-    except anthropic.RateLimitError:
+    except openai.RateLimitError:
         err = "The AI service is busy right now. Try again in a moment."
-    except anthropic.APIStatusError as exc:
+    except openai.APIStatusError as exc:
         err = "The AI service had a problem. Try again." if exc.status_code >= 500 else \
             f"The AI service rejected the request ({exc.status_code})."
-    except anthropic.APIConnectionError:
+    except openai.APIConnectionError:
         err = "Couldn't reach the AI service. Check the connection and try again."
+    finally:
+        close = getattr(client, "close", None)
+        if callable(close):
+            close()
     return {"text": ERROR_LINE, "end": True, "transfer": False, "simulated": False, "error": err}
 
 
@@ -346,34 +358,35 @@ def extract(agent: dict, transcript: list[dict], values: dict[str, str] | None =
     """Summary, sentiment, interest, next step, callback time, do-not-call and the agent's outcome fields."""
     if not configured():
         return _simulated_extraction(agent, transcript)
-    import anthropic
+    import openai
 
     model = extraction_model(agent.get("outcome_fields") or [])
     business = (values or {}).get("business_name") or "the business"
     goal = agent.get("goal") or ""
-    client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY, max_retries=2, timeout=120.0)
+    client = oai.client(timeout=120.0, max_retries=2)
     unavailable = {"summary": "Summary unavailable", "sentiment": None, "interest": None, "next_step": None,
                    "callback_requested_at": None, "do_not_call": False, "outcomes": {}, "simulated": False}
     try:
-        response = client.beta.messages.parse(
-            model=settings.AI_AGENT_MODEL, max_tokens=4000, output_format=model, **FALLBACK,
-            system=EXTRACTION_SYSTEM.format(today=utcnow().strftime("%A %d %B %Y")),
-            messages=[{"role": "user", "content": f"Business: {business}\nGoal of the call: {goal or 'not given'}\n\n"
+        response = client.responses.parse(
+            model=settings.AI_AGENT_MODEL, max_output_tokens=4000, text_format=model, store=False,
+            instructions=EXTRACTION_SYSTEM.format(today=utcnow().strftime("%A %d %B %Y")),
+            input=[{"role": "user", "content": f"Business: {business}\nGoal of the call: {goal or 'not given'}\n\n"
                                                   f"Transcript:\n{transcript_text(transcript)}"}])
-    except anthropic.RateLimitError:
+    except openai.RateLimitError:
         log.warning("ai_extraction_rate_limited")
         raise
-    except anthropic.APIStatusError as exc:
+    except openai.APIStatusError as exc:
         log.warning("ai_extraction_api_error", status=exc.status_code)
         if exc.status_code >= 500:
             raise
         return {**unavailable, "error": "request"}
-    except anthropic.APIConnectionError:
+    except openai.APIConnectionError:
         log.warning("ai_extraction_connection_error")
         raise
-    parsed = response.parsed_output if response.stop_reason != "refusal" else None
+    refused = oai.refused(response)
+    parsed = None if refused else getattr(response, "output_parsed", None)
     if parsed is None:
-        return {**unavailable, "error": "refusal" if response.stop_reason == "refusal" else "unparsed"}
+        return {**unavailable, "error": "refusal" if refused else "unparsed"}
     out = parsed.model_dump(mode="json")
     out["outcomes"] = {k: v for k, v in (out.get("outcomes") or {}).items() if v is not None}
     out["simulated"] = False

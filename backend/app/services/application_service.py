@@ -245,13 +245,15 @@ def compliance(db: Session, ctx: AppContext) -> dict:
     notices = []
     from app.core.config import settings as app_settings
 
-    if not app_settings.SMS_ENABLED:  # SMS is "coming soon" everywhere: no SMS registration checks
+    if not app_settings.SMS_ENABLED:  # SMS is not offered: no SMS registration checks or notices
         checks = [c for c in checks if c["key"] not in ("dlt", "10dlc")]
-        notices.append({"key": "sms", "level": "info", "text": "SMS is coming soon."})
     if region.code == "AE":
         from app.services import uae
 
-        for key, blocked in (("uae_sms", uae.sms_blocked("AE")), ("uae_voice", uae.voice_blocked("AE"))):
+        uae_blocks = [("uae_voice", uae.voice_blocked("AE"))]
+        if app_settings.SMS_ENABLED:
+            uae_blocks.insert(0, ("uae_sms", uae.sms_blocked("AE")))
+        for key, blocked in uae_blocks:
             if blocked:
                 notices.append({"key": key, "level": "info", "text": blocked})
     return {

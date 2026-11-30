@@ -8,7 +8,7 @@ automation AI step) is charged once:
                           × the plan's usage multiplier (Pro: 20% off)
 
 posted as a wallet `usage` entry on channel "ai" with an idempotency key (ai:msg:{id} / ai:run:{id} /
-ai:step:{run}:{node}), so a retry never charges twice. Dry runs and simulation mode (no OpenAI key) are free.
+ai:step:{run}:{node}), so a retry never charges twice. Dry runs and simulation mode (no AI key) are free.
 Before calling the model we check the wallet can pay at least the minimum; if not the request is refused with
 INSUFFICIENT_BALANCE (the app turns that into an "Add credit" prompt)."""
 from dataclasses import dataclass, field
@@ -26,7 +26,7 @@ NO_CREDIT = "Add credit to keep using AI. Your wallet doesn't have enough balanc
 
 
 def _price(model: str | None) -> dict:
-    table = settings.OPENAI_PRICING
+    table = settings.AI_PRICING
     if model in table:
         return table[model]
     # Unknown (e.g. a newly configured) model: never under-charge, price it like the most expensive one.
@@ -89,7 +89,7 @@ def amount_for(db: Session, organization_id: str, cost_usd: Decimal, currency: s
 
 def ensure_can_afford(db: Session, organization_id: str) -> None:
     """Refuse before calling the model when the wallet can't cover the minimum charge."""
-    if not settings.OPENAI_API_KEY:
+    if not settings.OPENROUTER_API_KEY:
         return  # simulation mode is free
     w = wl.get_wallet(db, organization_id)
     need = wl.dec(min_charge(w.currency) * plans.usage_multiplier(db, organization_id))

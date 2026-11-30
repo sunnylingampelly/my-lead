@@ -19,8 +19,7 @@ tzdata==2026.6
 boto3==1.44.4
 phonenumbers==9.0.43
 mutagen==1.47.0
-anthropic==2.10.0
-openai==3.49.0  # AI Team (assistant, agents, automation AI step): Responses API
+openai==3.49.0  # all platform AI (AI Team, website chatbot, AI calling agents): Responses API
 pypdf==7.1.1  # chatbot knowledge: text from uploaded PDFs
 fpdf2==2.9.0  # GST tax invoices and usage statements (PDF)
 dnspython==2.9.2  # sender domain authentication checks (SPF, DKIM, DMARC, MX)

@@ -123,7 +123,7 @@ function DeliveryTab() {
   const providers = useProvidersStatus(app!.id)
   const p = providers.data?.providers
   /** Option label with "(not connected)" when the platform has no credentials for it. */
-  const opt = (channel: 'email' | 'sms' | 'voice', key: string, label: string) => {
+  const opt = (channel: 'email' | 'voice', key: string, label: string) => {
     const connected = key === 'simulation' || !p || p[channel][key]
     return (
       <option value={key} disabled={!connected}>
@@ -178,12 +178,6 @@ function DeliveryTab() {
                 {opt('email', 'brevo', 'Brevo')}
               </Select>
             </Field>
-            <Field label="SMS provider" htmlFor="sp">
-              <Select id="sp" {...register('default_sms_provider')}>
-                {opt('sms', 'simulation', 'Simulation')}
-                {opt('sms', 'sns', 'Amazon SNS')}
-              </Select>
-            </Field>
             <Field label="Voice provider" htmlFor="vp">
               <Select id="vp" {...register('default_voice_provider')}>
                 {opt('voice', 'simulation', 'Simulation')}
@@ -193,7 +187,7 @@ function DeliveryTab() {
               </Select>
             </Field>
             <div />
-            <Field label="Quiet hours start" htmlFor="qs" hint="Promotional SMS and calls wait until quiet hours end.">
+            <Field label="Quiet hours start" htmlFor="qs" hint="Promotional calls wait until quiet hours end.">
               <Input id="qs" type="time" {...register('quiet_hours_start')} />
             </Field>
             <Field label="Quiet hours end" htmlFor="qe" hint={`In each recipient's time zone, or ${app!.timezone} when unknown.`}>

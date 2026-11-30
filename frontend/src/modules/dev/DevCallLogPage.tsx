@@ -40,9 +40,6 @@ export function DevCallLogPage() {
           <FlaskConical className="size-3.5" /> Development call log · simulated calls only
         </span>
         <span className="ml-auto flex gap-4 text-sm">
-          <a className="text-primary hover:underline" href="/dev/sms">
-            SMS outbox
-          </a>
           <a className="text-primary hover:underline" href="/dev/mailbox">
             Email mailbox
           </a>

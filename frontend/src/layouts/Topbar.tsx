@@ -1,5 +1,5 @@
-import { Link, useNavigate } from 'react-router-dom'
-import { BookOpen, Check, ChevronsUpDown, Keyboard, LogOut, Menu, Monitor, Moon, Plus, Search, ShieldCheck, Sun, TriangleAlert, User as UserIcon, Wallet as WalletIcon } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowLeft, BookOpen, Check, ChevronsUpDown, Keyboard, LogOut, Menu, Monitor, Moon, Plus, Search, ShieldCheck, Sun, TriangleAlert, User as UserIcon, Wallet as WalletIcon } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { billingApi, bqk } from '@/api/billing'
 import { CountryFlag } from '@/components/CountryFlag'
@@ -23,7 +23,7 @@ import { useAuth, useUser } from '@/hooks/useAuth'
 import { useTheme, type ThemePreference } from '@/hooks/useTheme'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { APP_COLORS, cn } from '@/lib/utils'
-import { formatMoney } from '@/modules/sms/format'
+import { formatMoney } from '@/lib/money'
 import { NotificationsBell } from './NotificationsBell'
 
 function Switcher({ label, mobileLabel, value, children, testId, swatch, className }: { label: string; mobileLabel?: string; value: string; children: React.ReactNode; testId: string; swatch?: React.ReactNode; className?: string }) {
@@ -61,7 +61,11 @@ export function Topbar({ onMenu, onSearch, onShortcuts }: { onMenu: () => void; 
   const user = useUser()
   const { logout } = useAuth()
   const { preference, setPreference, resolved, toggle } = useTheme()
-  const { orgs, org, apps, app, canOrg } = useWorkspace()
+  const workspace = useWorkspace()
+  const { orgs, apps, app, canOrg } = workspace
+  // The admin console is platform-wide: no organization/application switchers or wallet in its header.
+  const adminArea = useLocation().pathname.startsWith('/admin')
+  const org = adminArea ? null : workspace.org
   // Low-balance chip: the wallet is organization-wide.
   const wallet = useQuery({
     queryKey: org ? bqk.summary({ kind: 'org', id: org.id }) : ['billing', 'none'],
@@ -78,6 +82,20 @@ export function Topbar({ onMenu, onSearch, onShortcuts }: { onMenu: () => void; 
         <Menu />
       </Button>
 
+      {adminArea && (
+        <div className="flex min-w-0 items-center gap-2.5 px-1" data-testid="admin-topbar-title">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
+            <ShieldCheck className="size-4" />
+          </span>
+          <div className="min-w-0 leading-tight">
+            <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Signalcraft</div>
+            <div className="truncate text-sm font-semibold">Platform admin</div>
+          </div>
+          <span className="ml-1 hidden rounded-full border border-primary/30 bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground sm:inline">
+            {user.platform_role === 'super_admin' ? 'Super admin' : 'Support'}
+          </span>
+        </div>
+      )}
       {org && (
         <Switcher
           label="Organization"
@@ -180,6 +198,13 @@ export function Topbar({ onMenu, onSearch, onShortcuts }: { onMenu: () => void; 
               <span>{formatMoney(wallet.data.available, wallet.data.currency)}</span>
             </Link>
           </Tooltip>
+        )}
+        {adminArea && (
+          <Button variant="outline" size="sm" asChild className="hidden sm:inline-flex">
+            <Link to="/">
+              <ArrowLeft /> My workspace
+            </Link>
+          </Button>
         )}
         <button
           onClick={onSearch}

@@ -20,7 +20,7 @@ const AI_FEATURES: { key: LimitKey; label: string }[] = [
 ]
 
 const BOTH = [
-  'Email and voice campaigns (SMS coming soon)',
+  'Email and voice campaigns',
   'AI chatbot and shared live-chat inbox',
   'CRM, pipelines and tasks',
   'Automation journeys',
@@ -56,7 +56,7 @@ export function Comparison({ data, currency }: { data: PublicPricing | undefined
           p: pro ? `${money(pro.price, currency)}${pro.price > 0 ? gst : ''}` : wait,
         },
         {
-          label: 'Discount on all usage',
+          label: 'Discount on usage (calls excluded)',
           s: starter ? (starter.usage_discount > 0 ? percent(starter.usage_discount) : <Minus className="size-4 text-muted-foreground" aria-label="None" />) : wait,
           p: pro ? percent(pro.usage_discount) : wait,
         },

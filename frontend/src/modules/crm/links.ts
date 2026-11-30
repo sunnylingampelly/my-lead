@@ -4,7 +4,7 @@ import type { Reach } from '@/types/crm'
 
 // ------------------------------------------------------------------ links (shared contracts C3 / C4)
 
-export type CampaignChannel = 'email' | 'sms' | 'voice'
+export type CampaignChannel = 'email' | 'voice'
 
 /** C3: a new draft campaign with the audience preselected. */
 export function campaignUrl(appId: string, channel: CampaignChannel, audience: { segment_id?: string; list_id?: string; contact_ids?: string[] }) {

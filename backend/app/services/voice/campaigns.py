@@ -244,8 +244,8 @@ def readiness(db: Session, ctx, c: VoiceCampaign) -> tuple[list[ReadinessCheck],
         reg = dlt_row(db, c.application_id)
         checks.append(_check("registration", "TRAI DLT entity registration",
                              bool(reg and reg.principal_entity_id and reg.attested_at),
-                             "Indian calls need your business registered on a DLT portal (the same registration "
-                             "as SMS). Add and confirm your Principal Entity (PE) ID.",
+                             "Indian calls need your business registered on a DLT portal. Add and confirm your "
+                             "Principal Entity (PE) ID.",
                              action_url=rd.app_url(ctx, "/voice/registration"), action_label="DLT registration"))
     audio = None if ai_call else audio_of(db, c)
     if ai_call:
@@ -271,9 +271,9 @@ def readiness(db: Session, ctx, c: VoiceCampaign) -> tuple[list[ReadinessCheck],
                              step="message"))
         checks.append(_check("opt_out", "Press-9 opt-out", c.opt_out_keypress,
                              "US prerecorded marketing calls must offer an automated opt-out (TCPA)", step="message"))
-    if ai_call and settings.COMMUNICATION_MODE == "live" and not settings.ANTHROPIC_API_KEY:
+    if ai_call and settings.COMMUNICATION_MODE == "live" and not settings.OPENROUTER_API_KEY:
         checks.append(_check("ai_service", "AI service connected", False,
-                             "The platform's AI service isn't configured yet (ANTHROPIC_API_KEY).", step="message"))
+                             "The platform's AI service isn't configured yet (OPENROUTER_API_KEY).", step="message"))
     if country:
         consented = count(db, base_query(ctx).where(eligibility_condition("voice"), Contact.phone_country == country))
         checks.append(_check(
@@ -295,7 +295,7 @@ def readiness(db: Session, ctx, c: VoiceCampaign) -> tuple[list[ReadinessCheck],
         snap = draft_snapshot(db, c)
         if snap:
             cost = cost_estimate(est.eligible, script.estimated_seconds(snap), country, ai=ai_call)
-            checks.append(rd.wallet_check(db, ctx, cost["total"], cost["currency"]))
+            checks.append(rd.wallet_check(db, ctx, cost["total"], cost["currency"], "voice"))
     return checks, est
 
 

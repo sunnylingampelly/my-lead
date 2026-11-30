@@ -202,7 +202,7 @@ def start(db: Session, ctx: AppContext, import_id: str, mapping: dict[str, str],
         if not (c.source or "").strip():
             raise ValidationFailed("Describe where this consent was collected", code="CONSENT_SOURCE_REQUIRED")
         if ({"sms", "voice"} & set(channels)) and not (c.evidence or "").strip():
-            raise ValidationFailed("Marketing SMS and calls need documented consent (required by TCPA for US numbers, "
+            raise ValidationFailed("Marketing calls need documented consent (required by TCPA for US numbers, "
                                    "expected under India's DLT rules and by UAE TDRA rules). Describe the evidence "
                                    "you hold.",
                                    code="WRITTEN_CONSENT_REQUIRED")

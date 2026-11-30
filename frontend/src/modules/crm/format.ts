@@ -1,7 +1,7 @@
 import { CalendarClock, CheckSquare, Mail, MessageCircle, MessageSquare, Phone, PhoneCall, type LucideIcon, MapPin, MoreHorizontal, Users, StickyNote, Cog, ListTodo } from 'lucide-react'
 import type { ActivityType, Lifecycle, Money, Priority, TaskType } from '@/types/crm'
 import { currencyLocale } from '@/lib/regions'
-import { formatMoney } from '../sms/format'
+import { formatMoney } from '@/lib/money'
 
 const num = (v: Money | null | undefined) => (v === null || v === undefined || v === '' ? 0 : Number(v))
 

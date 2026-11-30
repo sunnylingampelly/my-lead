@@ -222,7 +222,7 @@ export interface DashboardData {
     href: string | null
     created_at: string
   }[]
-  channels: Record<'audience' | 'email' | 'sms' | 'voice', { count_30d: number; ready: boolean; setup_href: string; coming_soon?: boolean }>
+  channels: Record<'audience' | 'email' | 'voice', { count_30d: number; ready: boolean; setup_href: string; coming_soon?: boolean }>
   modules: Record<string, boolean>
   is_org_wide_role: boolean
   segment_count: number

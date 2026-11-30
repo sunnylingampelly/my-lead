@@ -18,7 +18,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn } from '@/lib/utils'
 import type { SegmentGroup } from '@/types/audience'
 import { GroupEditor } from '../audience/SegmentBuilderPage'
-import { COMING_SOON_TRIGGERS, CRM_ACTION_LABEL, CRM_TRIGGERS, DEAL_TRIGGERS, ENGAGEMENT_TRIGGERS, NODE_META, TRIGGER_LABEL } from './meta'
+import { CRM_ACTION_LABEL, CRM_TRIGGERS, DEAL_TRIGGERS, ENGAGEMENT_TRIGGERS, LEAD_CAPTURE_TRIGGERS, NODE_META, TRIGGER_LABEL, UNAVAILABLE_TRIGGERS } from './meta'
 
 type Data = Record<string, unknown>
 
@@ -203,10 +203,10 @@ function Body({ type, d, set, str, appId, base, nodes, nodeId }: FormProps & { t
     case 'send_email':
       return <EmailForm {...p} />
     case 'send_sms':
-      // SMS is coming soon in every market: existing SMS steps are skipped and can't be configured.
+      // A retired step type (older workflows only): skipped when the workflow runs.
       return (
-        <p className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning-strong" data-testid="sms-step-soon">
-          SMS is coming soon. This step is skipped when the workflow runs; remove it before publishing.
+        <p className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning-strong" data-testid="unavailable-step">
+          This step is no longer available. It is skipped when the workflow runs; remove it before publishing.
         </p>
       )
     case 'voice_call':
@@ -285,7 +285,8 @@ function ListPicker({ id, label, value, onChange, appId }: { id: string; label: 
 function TriggerForm({ set, str, appId, base }: FormProps) {
   const segments = useSegments(appId)
   const kind = str('kind') || 'contact_created'
-  const audience = Object.keys(TRIGGER_LABEL).filter((k) => !CRM_TRIGGERS.includes(k) && !ENGAGEMENT_TRIGGERS.includes(k))
+  const audience = Object.keys(TRIGGER_LABEL).filter((k) => !CRM_TRIGGERS.includes(k) && !ENGAGEMENT_TRIGGERS.includes(k) && !LEAD_CAPTURE_TRIGGERS.includes(k) && !UNAVAILABLE_TRIGGERS.includes(k))
+  const crm = CRM_TRIGGERS.filter((k) => !LEAD_CAPTURE_TRIGGERS.includes(k))
   return (
     <>
       <Field label="Start when" htmlFor="t-kind">
@@ -293,13 +294,16 @@ function TriggerForm({ set, str, appId, base }: FormProps) {
           {(
             [
               ['Audience', audience],
+              ['Chatbot & lead forms', LEAD_CAPTURE_TRIGGERS],
               ['Engagement', ENGAGEMENT_TRIGGERS],
-              ['CRM', CRM_TRIGGERS],
+              ['CRM', crm],
+              // A retired trigger an older workflow still uses: listed only while selected.
+              ...(UNAVAILABLE_TRIGGERS.includes(kind) ? ([['Unavailable', [kind]]] as const) : []),
             ] as const
           ).map(([group, keys]) => (
             <optgroup key={group} label={group}>
               {keys.map((k) => (
-                <option key={k} value={k} disabled={COMING_SOON_TRIGGERS.includes(k) && k !== kind}>
+                <option key={k} value={k} disabled={UNAVAILABLE_TRIGGERS.includes(k)}>
                   {TRIGGER_LABEL[k]}
                 </option>
               ))}
@@ -325,11 +329,6 @@ function TriggerForm({ set, str, appId, base }: FormProps) {
           <CreateElsewhere what="segments" empty={segments.data?.length === 0} to={`${base}/audience/segments/new`} onRefresh={() => segments.refetch()} refreshing={segments.isFetching} />
         </>
       )}
-      {kind === 'sms_replied' && (
-        <Field label="Keyword (optional)" htmlFor="t-keyword" hint="Only replies whose first word matches, e.g. YES. Leave empty for any reply. STOP, START and HELP are handled automatically.">
-          <Input id="t-keyword" value={str('keyword')} maxLength={20} onChange={(e) => set({ keyword: e.target.value.trim() })} placeholder="Any reply" />
-        </Field>
-      )}
       {kind === 'email_clicked' && <CampaignPicker channel="email" appId={appId} value={str('campaign_id')} onChange={(v) => set({ campaign_id: v || null })} />}
       {kind === 'call_answered' && <CampaignPicker channel="voice" appId={appId} value={str('campaign_id')} onChange={(v) => set({ campaign_id: v || null })} />}
       {kind === 'unsubscribed' && (
@@ -337,7 +336,6 @@ function TriggerForm({ set, str, appId, base }: FormProps) {
           <Select id="t-channel" value={str('channel')} onChange={(e) => set({ channel: e.target.value || null })}>
             <option value="">Any channel</option>
             <option value="email">Email</option>
-            <option value="sms">SMS</option>
             <option value="voice">Calls</option>
           </Select>
         </Field>
@@ -371,8 +369,8 @@ function TriggerForm({ set, str, appId, base }: FormProps) {
           ? 'Starts for the contact linked to the event (for deals, the primary contact). Events without a contact are skipped.'
           : kind === 'segment_entered'
             ? 'Everyone in the segment when you activate is enrolled, then anyone who joins later. Checked every few seconds.'
-            : kind === 'sms_replied'
-              ? 'Replies are matched to contacts by phone number. Only replies after activation count.'
+            : UNAVAILABLE_TRIGGERS.includes(kind)
+              ? 'This trigger is no longer available and never starts the journey. Choose another trigger.'
               : kind === 'unsubscribed'
                 ? 'Starts when someone withdraws consent. Messages on that channel will no longer reach them; use this to update records or alert the team.'
                 : kind === 'form_submitted'
@@ -550,11 +548,10 @@ function VoiceForm({ d, set, str, appId, base }: FormProps) {
 function ConditionForm({ d, set, str, appId, nodes, nodeId }: { d: Data; set: (p: Data) => void; str: (k: string) => string; appId: string; nodes: FlowNode[]; nodeId: string }) {
   const catalog = useFieldCatalog(appId)
   const kind = str('kind') || 'engagement'
-  const sends = nodes.filter((n) => n.id !== nodeId && ['send_email', 'send_sms', 'voice_call'].includes(n.type))
+  const sends = nodes.filter((n) => n.id !== nodeId && ['send_email', 'voice_call'].includes(n.type))
   const src = nodes.find((n) => n.id === str('node_id'))
   const events: Record<string, [string, string][]> = {
     send_email: [['delivered', 'was delivered'], ['opened', 'was opened'], ['clicked', 'was clicked']],
-    send_sms: [['delivered', 'was delivered']],
     voice_call: [['answered', 'was answered by a person'], ['delivered', 'connected (person or voicemail)']],
   }
   const rules = (d.rules as SegmentGroup | undefined) ?? { type: 'group', match: 'all', conditions: [{ type: 'condition', field: 'city', operator: 'is', value: '' }] }
@@ -563,7 +560,7 @@ function ConditionForm({ d, set, str, appId, nodes, nodeId }: { d: Data; set: (p
       <Field label="Check" htmlFor="c-kind">
         <Select id="c-kind" value={kind} onChange={(e) => set({ kind: e.target.value })}>
           <option value="engagement">How they responded to an earlier step</option>
-          <option value="rules">Contact details, tags or lists</option>
+          <option value="rules">Contact details, tags, lists, forms or chats</option>
         </Select>
       </Field>
       {kind === 'engagement' ? (

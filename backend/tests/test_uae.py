@@ -98,10 +98,10 @@ def test_public_pricing_in_aed():
     assert r.status_code == 200, r.text
     p = r.json()
     assert (p["currency"], p["market"], p["gst_rate"], p["reverse_charge"]) == ("AED", "AE", None, True)
-    assert p["channels"] == {"sms": False, "voice": False}  # coming soon
+    assert p["channels"] == {"voice": False}  # calls coming soon; SMS is not offered at all
     assert {x["key"]: x["price"] for x in p["plans"]}["pro"] == 179
-    assert p["rates"]["email"] == pytest.approx(0.004) and p["rates"]["voice_ai_minute"] == pytest.approx(4.75)
-    assert p["rates"]["voice_minute"] == pytest.approx(3.50) and p["rates"]["chat_reply"] == pytest.approx(0.22)
+    assert p["rates"]["email"] == pytest.approx(0.004) and p["rates"]["voice_ai_minute"] == pytest.approx(settings.VOICE_AI_PRICING["AE"]["per_minute"])
+    assert p["rates"]["voice_minute"] == pytest.approx(settings.VOICE_PRICING["AE"]["per_minute"]) and p["rates"]["chat_reply"] == pytest.approx(0.22)
     assert p["rates"]["ai_assistant_message_from"] == 0.05 and p["rates"]["ai_assistant_message_typical"] == 0.15
     assert p["rates"]["ai_agent_run_typical"] == 0.45 and p["topup_min"] == 50
     assert Api().client.get("/api/v1/public/pricing?currency=EUR").status_code == 422
@@ -505,10 +505,17 @@ def test_sms_kill_switch_refuses_every_action(owner, monkeypatch):
     r = a.patch(f"{auto}/workflows/{w['id']}", json={"graph": g})
     assert r.status_code == 422 and r.json()["error"]["code"] == "SMS_COMING_SOON"
     # Public prices, dashboard checklist and channels.
-    assert Api().client.get("/api/v1/public/pricing?currency=INR").json()["channels"]["sms"] is False
+    pricing = Api().client.get("/api/v1/public/pricing?currency=INR").json()
+    assert "sms" not in pricing["channels"] and not any(k.startswith("sms") for k in pricing["rates"])
+    assert not any("SMS" in f for plan in pricing["plans"] for f in plan["features"])
     dash = a.get(f"/apps/{a.app['id']}/dashboard").json()
     assert "sms_setup" not in {i["key"] for i in dash["checklist"]}
-    assert dash["channels"]["sms"]["coming_soon"] is True and dash["channels"]["sms"]["ready"] is False
+    assert "sms" not in dash["channels"] and dash["modules"]["sms"] is False
+    comp = a.get(f"/applications/{a.app['id']}/compliance").json()
+    assert not any(n["key"] in ("sms", "uae_sms") for n in comp["notices"])
+    catalog = a.get(f"/apps/{a.app['id']}/audience/fields").json()
+    assert not any(f["key"].startswith("sms_") for f in catalog["fields"])
+    assert "sms" not in next(f for f in catalog["fields"] if f["key"] == "eligible")["options"]
 
 
 def test_existing_sms_automation_step_is_skipped_when_sms_is_off(monkeypatch):

@@ -25,7 +25,7 @@ export function SimulatedNotice() {
     <div className="mb-5 flex items-start gap-2 rounded-lg border border-warning-border bg-warning-soft px-4 py-3 text-sm text-warning-strong" data-testid="ai-simulated-notice">
       <Sparkles className="mt-0.5 size-4 shrink-0" />
       <span>
-        <strong>Simulation mode.</strong> No OpenAI key is configured, so agents follow a scripted plan per template and the assistant understands a few kinds of request. Everything else (tools, approvals, Slack) works for real.
+        <strong>Simulation mode.</strong> No AI provider key is configured, so agents follow a scripted plan per template and the assistant understands a few kinds of request. Everything else (tools, approvals, Slack) works for real.
       </span>
     </div>
   )

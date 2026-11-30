@@ -195,3 +195,32 @@ test('builder keeps edits, lists problems, creates prerequisites inline, tests, 
   await expect(page.getByTestId('delta-email_sent')).toBeVisible()
   await expect(page.getByTestId('analytics-crm')).toBeVisible()
 })
+
+test('chatbot & forms blocks in the step palette: switch the trigger and add ready-made checks', async ({ page }) => {
+  test.setTimeout(120_000)
+  await registerAndVerify(page, 'Lena Leads', uniqueEmail('autolead'))
+  await createOrgAndApp(page, 'Chai Leads', 'Chai Capture')
+  await navTo(page, 'Automation')
+  await page.getByRole('button', { name: 'New workflow' }).first().click()
+  // The starters include the chatbot / form journeys.
+  await expect(page.getByTestId('starter-form_lead')).toContainText('Forms & chat')
+  await page.getByTestId('starter-blank').click()
+  await expect(page.getByLabel('Workflow name')).toHaveValue('Untitled workflow')
+
+  // "Start when" blocks switch the trigger.
+  await page.getByTestId('preset-start-form').click()
+  const insp = page.getByTestId('inspector')
+  await expect(insp.getByLabel('Start when')).toHaveValue('form_submitted')
+  await page.getByTestId('preset-start-chat-lead').click()
+  await expect(insp.getByLabel('Start when')).toHaveValue('chat_lead_captured')
+
+  // "Check" blocks add a Yes/No condition with its rule filled in.
+  await page.getByTestId('preset-if-form').click()
+  await expect(insp.getByLabel('Check')).toHaveValue('rules')
+  await expect(insp.getByLabel('Field')).toHaveValue('form')
+  await expect(page.locator('[data-testid^="node-condition_"]')).toContainText('Submitted a form?')
+  await page.getByTestId('preset-if-hot-chat').click()
+  await expect(insp.getByLabel('Field')).toHaveValue('chat_lead_quality')
+  await expect(page.locator('[data-testid^="node-condition_"]')).toHaveCount(2)
+  await shot(page, 'a-lead-presets')
+})

@@ -89,15 +89,12 @@ def pricing(wallet_currency: str) -> list[dict]:
     rows = []
     for country in ("IN", "AE", "US"):
         e = settings.EMAIL_PRICING[country]
-        s = settings.SMS_PRICING[country]
         v = settings.VOICE_PRICING[country]
         c = settings.CHAT_AI_PRICING.get(country) or settings.CHAT_AI_PRICING["default"]
         va = settings.VOICE_AI_PRICING.get(country) or settings.VOICE_AI_PRICING["default"]
         rows.append({"country": country,
                      "chat_reply": float(wl.convert(c["per_reply"], c["currency"], wallet_currency)),
                      "email": float(wl.convert(e["per_email"], e["currency"], wallet_currency)),
-                     "sms_promotional": float(wl.convert(s["promotional"], s["currency"], wallet_currency)),
-                     "sms_transactional": float(wl.convert(s["transactional"], s["currency"], wallet_currency)),
                      "voice_minute": float(wl.convert(v["per_minute"], v["currency"], wallet_currency)),
                      "voice_ai_minute": float(wl.convert(va["per_minute"], va["currency"], wallet_currency))})
     return rows

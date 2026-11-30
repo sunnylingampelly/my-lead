@@ -4,11 +4,10 @@ import { useContact } from '@/api/audience'
 import { Button } from '@/components/ui/button'
 import { Avatar, Badge, Skeleton } from '@/components/ui/misc'
 import { Sheet } from '@/components/ui/sheet'
-import { CHANNEL_META, StatusBadge, TagChip } from '@/components/audience'
+import { CHANNEL_META, OFFERED_CHANNELS, StatusBadge, TagChip } from '@/components/audience'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { countryFlag, countryName } from '@/lib/regions'
 import { formatDate } from '@/lib/utils'
-import type { Channel } from '@/types/audience'
 
 /** Quick view of a contact from a table, without leaving the page. */
 export function ContactPeek({ contactId, onClose }: { contactId: string | null; onClose: () => void }) {
@@ -90,8 +89,8 @@ function PeekBody({ id }: { id: string }) {
 
       <div>
         <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Reachability</h4>
-        <div className="grid grid-cols-3 gap-2">
-          {(['email', 'sms', 'voice'] as Channel[]).map((ch) => {
+        <div className="grid grid-cols-2 gap-2">
+          {OFFERED_CHANNELS.map((ch) => {
             const e = c.eligibility[ch]
             const Icon = CHANNEL_META[ch].icon
             return (

@@ -95,7 +95,24 @@ export interface Estimate {
   excluded: Record<string, number>
 }
 
-/** Self-describing checklist item shared by email, SMS and voice. */
+export interface SendWindow {
+  start: string | null
+  end: string | null
+  reason: string
+  legal: [string, string] | null
+  quiet: [string, string]
+}
+
+/** How many recipients would wait if sent now, and until when. */
+export interface QuietWait {
+  applies?: boolean
+  window: SendWindow
+  waiting: number
+  next_window_at: string | null
+  timezone: string | null
+}
+
+/** Self-describing checklist item shared by email and voice. */
 export interface ReadinessCheck {
   key: string
   label: string

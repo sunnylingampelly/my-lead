@@ -10,9 +10,12 @@ from typing import Any
 from sqlalchemy import and_, exists, func, not_, or_, select, true
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.errors import Conflict, NotFound, ValidationFailed
 from app.core.permissions import Perm
 from app.models import (
+    ChatBot,
+    ChatConversation,
     Company,
     Contact,
     ContactAttributeDefinition,
@@ -20,6 +23,8 @@ from app.models import (
     ContactListMember,
     ContactTag,
     Deal,
+    LeadForm,
+    LeadFormSubmission,
     PipelineStage,
     Segment,
     Tag,
@@ -87,24 +92,27 @@ OPS_BY_TYPE = {"text": TEXT_OPS, "number": NUMBER_OPS, "date": DATE_OPS, "boolea
 
 
 def field_catalog(db: Session, ctx: AppContext) -> dict:
-    """Everything the visual builder needs: fields, their types, operators and choices."""
+    """Everything the visual builder needs: fields, their types, operators and choices.
+    SMS is not offered (settings.SMS_ENABLED off): SMS fields and the SMS channel are not listed."""
     ctx.require(Perm.AUDIENCE_READ)
+    sms = settings.SMS_ENABLED
     fields = [
         {"key": k, "label": label, "type": t, "group": "Contact", "operators": OPS_BY_TYPE[t],
          **({"options": STATUS_OPTIONS} if k == "status" else {})}
-        for k, (label, t, _) in CORE_FIELDS.items()
+        for k, (label, t, _) in CORE_FIELDS.items() if sms or not k.startswith("sms_")
     ]
     defs = select(ContactAttributeDefinition).where(ContactAttributeDefinition.application_id == ctx.application_id)
     for d in db.scalars(defs.order_by(ContactAttributeDefinition.label)):
         fields.append({"key": f"attr.{d.key}", "label": d.label, "type": d.data_type, "group": "Custom fields",
                        "operators": OPS_BY_TYPE[d.data_type], "options": d.options or []})
     fields += _crm_catalog(db, ctx)
+    fields += _engagement_catalog(db, ctx)
     fields.append({"key": "tag", "label": "Tag", "type": "tag", "group": "Membership",
                    "operators": ["has_tag", "not_has_tag"]})
     fields.append({"key": "list", "label": "List", "type": "list", "group": "Membership",
                    "operators": ["in_list", "not_in_list"]})
     fields.append({"key": "eligible", "label": "Reachable on channel", "type": "channel", "group": "Membership",
-                   "operators": ["is", "is_not"], "options": ["email", "sms", "voice"]})
+                   "operators": ["is", "is_not"], "options": ["email", "sms", "voice"] if sms else ["email", "voice"]})
     tags = [{"id": t.id, "name": t.name} for t in db.scalars(
         select(Tag).where(Tag.application_id == ctx.application_id).order_by(Tag.name))]
     lists = [{"id": li.id, "name": li.name} for li in db.scalars(
@@ -141,6 +149,32 @@ def _crm_catalog(db: Session, ctx: AppContext) -> list[dict]:
                     "operators": SELECT_OPS if t == "select" else TEXT_OPS,
                     **({"options": COMPANY_SIZES} if k == "company.size" else {})})
     return out
+
+
+ANY = "any"
+CHAT_QUALITIES = ["hot", "warm", "cold"]
+ENGAGEMENT_FIELDS = ("form", "chat_bot", "chat_lead_quality")
+
+
+def _engagement_catalog(db: Session, ctx: AppContext) -> list[dict]:
+    """Lead forms and chatbots: "Submitted form", "Chatted with bot", "Chat rated hot/warm/cold"."""
+    forms = [{"value": f.id, "label": f.name} for f in db.scalars(
+        select(LeadForm).where(LeadForm.application_id == ctx.application_id).order_by(LeadForm.name))]
+    bots = [{"value": b.id, "label": b.name} for b in db.scalars(
+        select(ChatBot).where(ChatBot.application_id == ctx.application_id).order_by(ChatBot.name))]
+
+    def choice(key: str, label: str, items: list[dict], any_label: str) -> dict:
+        opts = [{"value": ANY, "label": any_label}, *items]
+        return {"key": key, "label": label, "type": "select", "group": "Forms & chat", "operators": ["is", "is_not"],
+                "options": [o["value"] for o in opts], "option_labels": {o["value"]: o["label"] for o in opts}}
+
+    return [
+        choice("form", "Submitted form", forms, "Any form"),
+        choice("chat_bot", "Chatted with bot", bots, "Any chatbot"),
+        {"key": "chat_lead_quality", "label": "Chat lead quality", "type": "select", "group": "Forms & chat",
+         "operators": ["is", "is_not"], "options": CHAT_QUALITIES,
+         "option_labels": {"hot": "Hot", "warm": "Warm", "cold": "Cold"}},
+    ]
 
 
 class _Compiler:
@@ -196,6 +230,8 @@ class _Compiler:
 
         if field in ("owner", "has_open_deal", "deal_stage", "sla_breached") or field in COMPANY_FIELDS:
             return self._crm(field, op, value, path)
+        if field in ENGAGEMENT_FIELDS:
+            return self._engagement(field, op, value, path)
 
         if field.startswith("attr."):
             defn = self.attrs.get(field[5:])
@@ -246,6 +282,30 @@ class _Compiler:
                    "starts_with": f"{escape_like(text)}%", "ends_with": f"%{escape_like(text)}"}[op]
         like = lc.like(pattern, escape="\\")
         return or_(col.is_(None), not_(like)) if op == "not_contains" else like
+
+    def _engagement(self, field: str, op: str, value, path: str):
+        """Submitted a lead form / chatted with a chatbot / had a chat the AI rated hot, warm or cold."""
+        if op not in ("is", "is_not") or not isinstance(value, str) or not value:
+            self.fail(path, {"form": "Choose a form", "chat_bot": "Choose a chatbot"}.get(field, "Choose a rating"))
+        app_id = self.ctx.application_id
+        if field == "form":
+            cond = [LeadFormSubmission.contact_id == Contact.id, LeadFormSubmission.application_id == app_id]
+            if value != ANY:
+                if not self.db.scalar(select(LeadForm.id).where(LeadForm.id == value, LeadForm.application_id == app_id)):
+                    self.fail(path, "Choose a form")
+                cond.append(LeadFormSubmission.form_id == value)
+        else:
+            cond = [ChatConversation.contact_id == Contact.id, ChatConversation.application_id == app_id]
+            if field == "chat_lead_quality":
+                if value not in CHAT_QUALITIES:
+                    self.fail(path, "Choose a rating")
+                cond.append(ChatConversation.ai_lead_quality == value)
+            elif value != ANY:
+                if not self.db.scalar(select(ChatBot.id).where(ChatBot.id == value, ChatBot.application_id == app_id)):
+                    self.fail(path, "Choose a chatbot")
+                cond.append(ChatConversation.bot_id == value)
+        e = exists().where(*cond)
+        return e if op == "is" else not_(e)
 
     def _crm(self, field: str, op: str, value, path: str):
         if field == "owner":

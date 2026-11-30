@@ -9,7 +9,6 @@ import { automationApi } from '@/api/automation'
 import { errorMessage } from '@/api/client'
 import { crmApi } from '@/api/crm'
 import { emailApi } from '@/api/email'
-import { smsApi } from '@/api/sms'
 import { voiceApi } from '@/api/voice'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -20,7 +19,7 @@ import type { Channel } from './campaignKit'
 
 type Kind = 'tag' | 'list' | 'tasks' | 'workflow'
 
-const api = (channel: Channel, appId: string) => (channel === 'email' ? emailApi(appId) : channel === 'sms' ? smsApi(appId) : voiceApi(appId))
+const api = (channel: Channel, appId: string) => (channel === 'email' ? emailApi(appId) : voiceApi(appId))
 
 export function RecipientActions({
   channel,
@@ -152,7 +151,7 @@ export function RecipientActions({
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={resend} data-testid="resend-to-tab">
-                <Send /> {channel === 'email' && status === 'not_opened' ? 'Resend to non-openers' : `New ${channel === 'email' ? 'email' : channel === 'sms' ? 'SMS' : 'call'} campaign to these people`}
+                <Send /> {channel === 'email' && status === 'not_opened' ? 'Resend to non-openers' : `New ${channel === 'email' ? 'email' : 'call'} campaign to these people`}
               </DropdownMenuItem>
             </>
           )}

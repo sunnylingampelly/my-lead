@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { CommandPalette } from './CommandPalette'
 import { ShortcutsDialog, useGlobalShortcuts } from './Shortcuts'
 import { Sidebar } from './Sidebar'
+import { AdminSidebar } from './AdminSidebar'
 import { SupportBanner } from './SupportBanner'
 import { MfaBanner } from './MfaBanner'
 import { Topbar } from './Topbar'
@@ -41,6 +42,9 @@ function Shell() {
       setUpgradeHandler(null)
     }
   }, [org, navigate])
+  // The platform admin console has its own sidebar (admin sections) in the same shell.
+  const adminArea = location.pathname.startsWith('/admin')
+  const SideNav = adminArea ? AdminSidebar : Sidebar
   // The workflow builder uses the whole content area for its canvas.
   const fullBleed = /\/automation\/[^/]+$/.test(location.pathname)
   // The deals board is a wide kanban; let it use the whole width.
@@ -73,7 +77,7 @@ function Shell() {
       </a>
       <aside className={cn('hidden shrink-0 transition-[width] duration-200 lg:block', collapsed ? 'w-16' : 'w-64')}>
         <div className={cn('fixed inset-y-0 transition-[width] duration-200', collapsed ? 'w-16' : 'w-64')}>
-          <Sidebar collapsed={collapsed} onToggle={toggleSidebar} />
+          <SideNav collapsed={collapsed} onToggle={toggleSidebar} />
         </div>
       </aside>
       <DialogPrimitive.Root open={mobileNav} onOpenChange={setMobileNav}>
@@ -84,7 +88,7 @@ function Shell() {
             aria-describedby={undefined}
           >
             <DialogPrimitive.Title className="sr-only">Navigation</DialogPrimitive.Title>
-            <Sidebar onNavigate={() => setMobileNav(false)} />
+            <SideNav onNavigate={() => setMobileNav(false)} />
           </DialogPrimitive.Content>
         </DialogPrimitive.Portal>
       </DialogPrimitive.Root>
@@ -116,7 +120,7 @@ function Shell() {
         </main>
       </div>
       <CommandPalette open={palette} onOpenChange={setPalette} onShortcuts={() => setHelp(true)} />
-      <AssistantPanel />
+      {!adminArea && <AssistantPanel />}
       <ShortcutsDialog open={help} onOpenChange={setHelp} />
     </div>
   )

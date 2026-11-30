@@ -1,4 +1,4 @@
-import { createBrowserRouter, Link, Navigate, Outlet, useLocation, type RouteObject } from 'react-router-dom'
+import { createBrowserRouter, Link, Navigate, Outlet, useLocation, useParams, type RouteObject } from 'react-router-dom'
 import { useOrganizations } from '@/api/queries'
 import { FullPageSpinner } from '@/components/page'
 import { Button } from '@/components/ui/button'
@@ -10,14 +10,20 @@ import {
   AcceptInvitePage, AccountPage, AnalyticsPage, AppLayout, HomePage, MarketingLayout, PricingPage, ProductPage, LoginPage, ApplicationsPage, AppSettingsPage, AudienceOverviewPage, AuditLogPage, AutomationPage, BillingPage,
   CampaignEditorPage, CampaignReportPage, CampaignsPage, ChatAnalyticsPage, ChatBotEditorPage, ChatBotsPage, ChatInboxPage, CompaniesPage,
   CompanyDetailPage, ContactProfilePage, ContactsPage, CreateApplicationPage, CreateOrganizationPage, CrmSettingsPage, DashboardPage, DealDetailPage,
-  DealsPage, DevCallLogPage, DevMailboxPage, DevSmsOutboxPage, EmailOverviewPage, FieldsPage, ForgotPasswordPage, FormDetailPage, FormsPage,
+  DealsPage, DevCallLogPage, DevMailboxPage, EmailOverviewPage, FieldsPage, ForgotPasswordPage, FormDetailPage, FormsPage, ProspectsPage,
   ImportPage, LeadsPage, ListDetailPage, ListsPage, NewCampaignRoute, NewWorkflowFromLinkPage, OrgSettingsPage, RegisterPage, ReportsPage,
-  ResetPasswordPage, SegmentBuilderPage, SegmentContactsPage, SegmentsPage, SendersPage, SmsComingSoonPage,
-  SmsRegistrationPage, SuppressionPage, TagsPage, TasksPage, TeamPage,
+  ResetPasswordPage, SegmentBuilderPage, SegmentContactsPage, SegmentsPage, SendersPage,
+  DltRegistrationPage, SuppressionPage, TagsPage, TasksPage, TeamPage,
   TemplateEditorPage, TemplatesPage, UnsubscribePage, VerifyEmailPage, VerifyEmailSentPage, VerifySenderPage, VoiceAgentEditorPage, VoiceAgentsPage,
   VoiceAudioPage, VoiceCampaignEditorPage, VoiceCampaignsPage, VoiceOverviewPage, VoiceReportPage, WorkflowBuilderPage,
   SuspenseOutlet, AgentsPage, AgentDetailPage, ApprovalsPage, IntegrationsPage, DevSlackLogPage,
 } from './pages'
+
+/** Old links to a removed page (e.g. SMS) lead to the application overview. */
+function ToAppOverview() {
+  const { appId } = useParams()
+  return <Navigate to={`/apps/${appId}`} replace />
+}
 
 function RequireAuth() {
   const { status } = useAuth()
@@ -108,7 +114,6 @@ const routes: RouteObject[] = [
   { path: '/verify-email', element: <VerifyEmailPage /> },
   { path: '/invite', element: <AcceptInvitePage /> },
   { path: '/dev/mailbox', element: <DevMailboxPage /> },
-  { path: '/dev/sms', element: <DevSmsOutboxPage /> },
   { path: '/dev/calls', element: <DevCallLogPage /> },
   { path: '/dev/slack', element: <DevSlackLogPage /> },
   { path: '/verify-sender', element: <VerifySenderPage /> },
@@ -157,9 +162,9 @@ const routes: RouteObject[] = [
           { path: '/apps/:appId/email/templates', element: <AppScoped><TemplatesPage /></AppScoped> },
           { path: '/apps/:appId/email/templates/:templateId', element: <AppScoped><TemplateEditorPage /></AppScoped> },
           { path: '/apps/:appId/email/senders', element: <AppScoped><SendersPage /></AppScoped> },
-          // SMS is coming soon in every market: every SMS route shows one coming-soon page.
-          { path: '/apps/:appId/sms', element: <AppScoped><SmsComingSoonPage /></AppScoped> },
-          { path: '/apps/:appId/sms/*', element: <AppScoped><SmsComingSoonPage /></AppScoped> },
+          // SMS is not offered: old SMS links lead to the application overview.
+          { path: '/apps/:appId/sms', element: <ToAppOverview /> },
+          { path: '/apps/:appId/sms/*', element: <ToAppOverview /> },
           { path: '/apps/:appId/voice', element: <AppScoped><VoiceOverviewPage /></AppScoped> },
           { path: '/apps/:appId/voice/campaigns', element: <AppScoped><VoiceCampaignsPage /></AppScoped> },
           { path: '/apps/:appId/voice/campaigns/new', element: <AppScoped><NewCampaignRoute channel="voice" /></AppScoped> },
@@ -171,7 +176,8 @@ const routes: RouteObject[] = [
           { path: '/apps/:appId/voice/callers', element: <Navigate to=".." relative="path" replace /> },
           { path: '/apps/:appId/voice/agents', element: <AppScoped><VoiceAgentsPage /></AppScoped> },
           { path: '/apps/:appId/voice/agents/:agentId', element: <AppScoped><VoiceAgentEditorPage /></AppScoped> },
-          { path: '/apps/:appId/voice/registration', element: <AppScoped><SmsRegistrationPage channel="voice" /></AppScoped> },
+          { path: '/apps/:appId/voice/registration', element: <AppScoped><DltRegistrationPage /></AppScoped> },
+          { path: '/apps/:appId/prospects', element: <AppScoped><ProspectsPage /></AppScoped> },
           { path: '/apps/:appId/forms', element: <AppScoped><FormsPage /></AppScoped> },
           { path: '/apps/:appId/forms/:formId', element: <AppScoped><FormDetailPage /></AppScoped> },
           { path: '/apps/:appId/chat', element: <AppScoped><ChatAnalyticsPage /></AppScoped> },

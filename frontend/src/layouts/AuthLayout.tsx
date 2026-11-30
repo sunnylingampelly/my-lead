@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Mail, MessageSquare, Moon, PhoneCall, Sun } from 'lucide-react'
+import { Bot, Mail, Moon, PhoneCall, Sun } from 'lucide-react'
 import { useTheme } from '@/hooks/useTheme'
 import { Logo } from '@/components/logo'
 
@@ -15,14 +15,14 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
             One audience. Every channel. Measured honestly.
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-sidebar-muted">
-            Organize contacts per application, then reach them by email, SMS and voice with consent checks, delivery
+            Organize contacts per application, then reach them by email and voice with consent checks, delivery
             tracking and spend controls built in.
           </p>
           <ul className="mt-8 space-y-3 text-sm text-sidebar-foreground">
             {[
               { icon: Mail, text: 'Email campaigns with real delivery and engagement tracking' },
-              { icon: MessageSquare, text: 'SMS with DLT-ready templates and delivery receipts' },
               { icon: PhoneCall, text: 'Voice broadcasts with calling windows and retries' },
+              { icon: Bot, text: 'An AI chatbot and AI calling agents that capture leads' },
             ].map(({ icon: Icon, text }) => (
               <li key={text} className="flex items-center gap-3">
                 <span className="flex size-8 items-center justify-center rounded-md bg-sidebar-accent">

@@ -63,13 +63,15 @@ background. Failed events can be inspected and retried under **Platform admin â†
 Use each provider's test or sandbox keys first. The SMS, voice and payment adapters follow the
 providers' published APIs but have not been exercised against the live services.
 
-### AI Team: OpenAI
+### AI: OpenRouter (AI Team, chatbot, AI calling agents)
 
-Set `OPENAI_API_KEY` to turn on the AI Assistant, AI agents and the automation AI step (they use
-OpenAI's Responses API with function tools). `OPENAI_MODEL` defaults to `gpt-6.2-astra` (OpenAI's
-current flagship) and `OPENAI_MODEL_FAST` (default `gpt-6-luna`) is used for the automation AI step's
-classify/extract calls. Without a key everything runs in a labelled simulation mode. Requests are sent
-with `store=false`. The website chatbot and AI calling agents keep using `ANTHROPIC_API_KEY`.
+OpenRouter is the platform's only AI provider. Set `OPENROUTER_API_KEY` to turn on the AI Assistant, AI
+agents, the automation AI step, the website chatbot and AI calling agents (OpenRouter's Responses API at
+`AI_BASE_URL`, default `https://openrouter.ai/api/v1`; the `openai` Python package is only the HTTP client).
+Models are OpenRouter ids: `AI_MODEL` (default `openai/gpt-6.2-astra`) for complex work, `AI_MODEL_FAST`
+(default `openai/gpt-6-luna`) for everything else, and `CHAT_AI_MODEL` / `AI_AGENT_MODEL` (both
+`openai/gpt-6-luna`). AI Team charges use `AI_PRICING` (per model id, USD per 1M tokens) x `AI_MARKUP`.
+Without a key everything runs in a labelled simulation mode. Requests are sent with `store=false`.
 
 Fair-use limits are per organization per UTC day (Starter: 50 assistant messages and 100 agent runs;
 Pro: 500 and 2,000), set in `backend/app/services/billing/plans.py`.

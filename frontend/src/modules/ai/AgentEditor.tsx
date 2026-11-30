@@ -96,7 +96,7 @@ export function AgentEditor({
         <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
           {cfg.simulated && (
             <p className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-xs text-warning-strong">
-              Simulation mode: this draft was picked from the closest template. With an OpenAI key, the AI writes the configuration from your description.
+              Simulation mode: this draft was picked from the closest template. With an AI provider key configured, the AI writes the configuration from your description.
             </p>
           )}
           <Section title="Basics">

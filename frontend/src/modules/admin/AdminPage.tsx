@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Building2, CheckCircle2, Eye, LifeBuoy, Mail, MessageSquare, PhoneCall, Plus, RotateCw, Search, ShieldAlert, Trash2, Users, Wallet, Workflow, XCircle } from 'lucide-react'
+import { Building2, CheckCircle2, Eye, LifeBuoy, Mail, PhoneCall, Plus, RotateCw, Search, ShieldAlert, Trash2, Users, Wallet, Workflow, XCircle } from 'lucide-react'
 import { adminApi, type AdminOrg, type AdminUser, staffApi, useAdminOrg, useAdminOrgs, useAdminOverview, useAdminSettings, useAdminUsers, useAdminWebhooks, useStaff, useSupportSessions } from '@/api/admin'
 import { errorMessage } from '@/api/client'
 import { qk } from '@/api/queries'
@@ -18,19 +18,9 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { Pagination, StatCard } from '@/components/audience'
 import { useUser } from '@/hooks/useAuth'
 import { cn, formatDate, formatDateTime, timeAgo } from '@/lib/utils'
-import { formatMoney } from '../sms/format'
+import { formatMoney } from '@/lib/money'
 import { PhoneNumberPool } from './PhoneNumberPool'
-
-const TABS = [
-  ['overview', 'Overview'],
-  ['organizations', 'Organizations'],
-  ['users', 'Users'],
-  ['support', 'Support access'],
-  ['staff', 'Platform staff'],
-  ['numbers', 'Phone numbers'],
-  ['webhooks', 'Webhooks'],
-  ['settings', 'Settings'],
-] as const
+import { ADMIN_TAB_LABEL, useAdminTab } from '@/layouts/AdminSidebar'
 
 const ROLE_LABEL = { super_admin: 'Super admin', support: 'Support (read-only)' } as const
 const useIsSuper = () => useUser().platform_role === 'super_admin'
@@ -105,10 +95,9 @@ function Overview() {
           <CardTitle>Last 24 hours</CardTitle>
           <CardDescription>Platform mode: {d.communication_mode === 'live' ? 'live, real messages are sent' : 'simulation, nothing is sent'}.</CardDescription>
         </CardHeader>
-        <CardContent className="grid grid-cols-2 gap-4 md:grid-cols-5">
+        <CardContent className="grid grid-cols-2 gap-4 md:grid-cols-4">
           {[
             [Mail, 'Emails', d.last_24h.emails],
-            [MessageSquare, 'Texts', d.last_24h.texts],
             [PhoneCall, 'Calls', d.last_24h.calls],
             [Workflow, 'Journeys started', d.last_24h.journeys],
           ].map(([Icon, label, n]) => {
@@ -777,25 +766,38 @@ function SettingsTab() {
   )
 }
 
+const TAB_DESCRIPTION: Record<string, string> = {
+  organizations: 'Every customer organization: plans, wallets, suspension and support access.',
+  users: 'Everyone with an account on Signalcraft.',
+  support: 'Read-only sessions staff opened into customer workspaces.',
+  staff: 'Who can use this console, and with what role.',
+  numbers: 'The phone numbers Signalcraft owns and assigns to customers for calls.',
+  webhooks: 'Provider and payment webhooks received by the platform.',
+  settings: 'Platform-wide settings.',
+}
+
+function greeting() {
+  const h = new Date().getHours()
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+}
+
 export function AdminPage() {
   const user = useUser()
-  const [params, setParams] = useSearchParams()
-  const tab = (params.get('tab') as (typeof TABS)[number][0]) || 'overview'
+  const tab = useAdminTab()
   if (!user.platform_role) return <Navigate to="/" replace />
+  const first = (user.full_name || '').split(' ')[0] || 'there'
   return (
     <>
-      <PageHeader breadcrumbs={[{ label: 'Platform admin' }]} title="Platform admin" description="Every organization on this platform. All changes are recorded in the audit log." />
-      <div className="mb-6 flex items-center gap-2 rounded-lg border border-warning-border bg-warning-soft px-4 py-2 text-sm text-warning-strong" data-testid="platform-role">
-        <ShieldAlert className="size-4" /> Signed in as {ROLE_LABEL[user.platform_role]}.
-        {user.platform_role === 'support' && ' You can view everything and open read-only sessions, but not make changes.'}
-      </div>
-      <nav className="mb-6 flex flex-wrap gap-1 rounded-lg border bg-card p-1" aria-label="Admin sections">
-        {TABS.map(([k, label]) => (
-          <button key={k} onClick={() => setParams(k === 'overview' ? {} : { tab: k })} className={cn('rounded-md px-3 py-1.5 text-sm font-medium transition', tab === k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}>
-            {label}
-          </button>
-        ))}
-      </nav>
+      <PageHeader
+        breadcrumbs={tab === 'overview' ? [{ label: 'Platform admin' }] : [{ label: 'Platform admin', to: '/admin' }, { label: ADMIN_TAB_LABEL[tab] }]}
+        title="Platform admin"
+        description={tab === 'overview' ? `${greeting()}, ${first}. Here's what's happening across Signalcraft. All changes are recorded in the audit log.` : TAB_DESCRIPTION[tab]}
+      />
+      {user.platform_role === 'support' && (
+        <div className="mb-6 flex items-center gap-2 rounded-lg border border-warning-border bg-warning-soft px-4 py-2 text-sm text-warning-strong" data-testid="platform-role">
+          <ShieldAlert className="size-4" /> Signed in as {ROLE_LABEL[user.platform_role]}. You can view everything and open read-only sessions, but not make changes.
+        </div>
+      )}
       {tab === 'overview' && <Overview />}
       {tab === 'organizations' && <Organizations />}
       {tab === 'users' && <UsersTab />}

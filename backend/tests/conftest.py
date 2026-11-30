@@ -26,7 +26,7 @@ os.environ["SYSTEM_EMAIL_PROVIDER"] = "simulation"
 os.environ["RATE_LIMIT_ENABLED"] = "true"
 os.environ["RATE_LIMIT_AUTH_PER_MINUTE"] = "1000"
 os.environ["LOG_LEVEL"] = "WARNING"
-os.environ["ANTHROPIC_API_KEY"] = ""  # AI agents use the offline responder in tests
+os.environ["OPENROUTER_API_KEY"] = ""  # never call the real AI from tests, even with a key in .env
 os.environ["EMAIL_DNS_CHECKS_ENABLED"] = "false"  # no real DNS; domain tests switch it on with a mocked resolver
 
 import pytest  # noqa: E402

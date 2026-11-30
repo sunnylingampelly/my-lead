@@ -34,10 +34,8 @@ def public_pricing(response: Response, currency: Literal["INR", "AED", "USD"] = 
         "gst_rate": float(settings.GST_RATE) if currency == "INR" else None,
         # UAE: sold to VAT-registered businesses only, reverse charge (no UAE VAT on our invoice).
         "reverse_charge": uae,
-        # Channels open in this market (UAE SMS and calls are "coming soon" behind settings flags).
-        # SMS is "coming soon" everywhere while SMS_ENABLED is off.
-        "channels": {"sms": settings.SMS_ENABLED and (settings.SMS_UAE_ENABLED if uae else True),
-                     "voice": settings.VOICE_UAE_ENABLED if uae else True},
+        # Channels open in this market (UAE calls are "coming soon" behind a settings flag). SMS is not offered.
+        "channels": {"voice": settings.VOICE_UAE_ENABLED if uae else True},
         "plans": [_plan_card(p, currency) for p in plans.PLANS.values()],
         "rates": rates,
         "topup_min": float(settings.TOPUP_MIN[currency]),

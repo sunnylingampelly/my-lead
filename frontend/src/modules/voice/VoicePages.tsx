@@ -37,7 +37,7 @@ import { cn, formatDate, formatDateTime, timeAgo } from '@/lib/utils'
 import { UaeVoiceComingSoon } from './UaeComingSoon'
 import type { VoiceAudio, VoiceCampaignListItem, VoiceLanguage } from '@/types/voice'
 import { CampaignStatusBadge, pct } from '../email/components'
-import { formatMoney } from '../sms/format'
+import { formatMoney } from '@/lib/money'
 import { TtsForm } from './components'
 import { CATEGORY_LABEL, formatDuration } from './format'
 import { NewVoiceCampaignButton } from './VoiceCampaignEditorPage'
@@ -77,7 +77,7 @@ export function VoiceOverviewPage() {
           title="Finish voice setup before your first campaign"
           items={[
             ...(q.data.setup.default_country === 'IN' || !q.data.setup.default_country
-              ? [{ key: 'dlt', label: 'DLT registration (shared by SMS and voice)', done: q.data.setup.dlt_registered, to: `${base}/registration`, term: 'pe_id' }]
+              ? [{ key: 'dlt', label: 'DLT registration', done: q.data.setup.dlt_registered, to: `${base}/registration`, term: 'pe_id' }]
               : []),
             {
               key: 'message',

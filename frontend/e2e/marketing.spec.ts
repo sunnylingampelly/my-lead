@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 
-/** The public marketing site: home, nine product pages, pricing. Visitors are signed out. */
+/** The public marketing site: home, eight product pages, pricing. Visitors are signed out. */
 
-const PRODUCTS = ['lead-forms', 'chatbot', 'email', 'sms', 'voice', 'crm', 'automation', 'analytics', 'ai-team']
+const PRODUCTS = ['lead-forms', 'chatbot', 'email', 'voice', 'crm', 'automation', 'analytics', 'ai-team']
 
 test('home: hero, bento links to product pages, FAQ', async ({ page }) => {
   await page.goto('/')
@@ -51,7 +51,7 @@ test('Products mega-menu opens and navigates (desktop)', async ({ page }) => {
   await trigger.click()
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   const menu = page.getByRole('navigation', { name: 'Products menu' })
-  await expect(menu.getByRole('link')).toHaveCount(9)
+  await expect(menu.getByRole('link')).toHaveCount(8)
   await menu.getByRole('link', { name: /^CRM/ }).click()
   await expect(page).toHaveURL(/\/products\/crm$/)
 
@@ -69,8 +69,9 @@ test('mobile menu works at 390px', async ({ page }) => {
   await page.getByRole('button', { name: 'Open menu' }).click()
   const sheet = page.getByRole('dialog', { name: 'Menu' })
   await expect(sheet).toBeVisible()
-  await sheet.getByRole('link', { name: /^SMS/ }).click()
-  await expect(page).toHaveURL(/\/products\/sms$/)
+  await expect(sheet.getByRole('link', { name: /^SMS/ })).toHaveCount(0)
+  await sheet.getByRole('link', { name: /^Voice/ }).click()
+  await expect(page).toHaveURL(/\/products\/voice$/)
   await page.getByRole('button', { name: 'Open menu' }).click()
   await page.getByRole('dialog', { name: 'Menu' }).getByRole('link', { name: 'Pricing', exact: true }).click()
   await expect(page).toHaveURL(/\/pricing$/)
@@ -84,7 +85,7 @@ test('pricing: live plan prices, comparison, rate card, calculator', async ({ pa
   await page.getByRole('radio', { name: '₹ INR' }).click()
   await expect(page.getByTestId('plan-pro')).toContainText('₹2,999')
   await expect(page.getByTestId('plan-pro')).toContainText('+ GST')
-  await expect(page.getByTestId('rate-card')).toContainText('₹2.50')
+  await expect(page.getByTestId('rate-card')).toContainText('₹3.39')
   await expect(page.getByTestId('calculator')).toContainText('GST on top-ups')
 
   // USD: $49, no GST.
@@ -104,8 +105,8 @@ test('pricing: live plan prices, comparison, rate card, calculator', async ({ pa
   // Rate card in USD: the approved prices, including the metered AI rows.
   await page.getByRole('radio', { name: '$ USD' }).click()
   const rates = page.getByTestId('rate-card')
-  await expect(rates.getByTestId('rate-voice_minute')).toHaveText('$0.07')
-  await expect(rates.getByTestId('rate-voice_ai_minute')).toHaveText('$0.40')
+  await expect(rates.getByTestId('rate-voice_minute')).toHaveText('$0.0077')
+  await expect(rates.getByTestId('rate-voice_ai_minute')).toHaveText('$0.0638')
   await expect(rates.getByTestId('rate-chat_reply')).toHaveText('$0.06')
   await expect(rates.getByTestId('rate-ai_assistant_message_typical')).toHaveText('≈ $0.04')
   await expect(rates.getByTestId('rate-ai_agent_run_typical')).toHaveText('≈ $0.12')
@@ -113,7 +114,7 @@ test('pricing: live plan prices, comparison, rate card, calculator', async ({ pa
   await expect(page.getByTestId('calculator')).toContainText('AI Assistant questions')
   await expect(page.getByTestId('calculator')).toContainText('AI agent runs')
   await page.getByRole('radio', { name: '₹ INR' }).click()
-  await expect(rates.getByTestId('rate-voice_minute')).toHaveText('₹2.50')
+  await expect(rates.getByTestId('rate-voice_minute')).toHaveText('₹3.39')
 
   // Calculator: Starter is cheaper at low volume; Pro wins at high volume.
   const result = page.getByTestId('calc-result')
@@ -128,45 +129,45 @@ test('pricing: live plan prices, comparison, rate card, calculator', async ({ pa
   await expect(page.getByTestId('calc-cheaper-pro')).toBeVisible()
   await expect(page.getByTestId('calc-break-even')).toContainText('Pro pays for itself')
 
-  // The slider recomputes too.
+  // The slider recomputes too. Calls are never discounted, so call minutes alone never make Pro cheaper.
   await page.getByRole('button', { name: 'Just starting' }).click()
   await expect(result).toHaveAttribute('data-cheaper', 'starter')
   await page.getByRole('slider', { name: 'AI calling minutes' }).fill('10000')
+  await expect(starterTotal).not.toHaveAttribute('data-value', before ?? '')
+  await expect(result).toHaveAttribute('data-cheaper', 'starter')
+  await page.getByRole('slider', { name: 'AI agent runs' }).fill('10000')
   await expect(result).toHaveAttribute('data-cheaper', 'pro')
 })
 
-test('SMS is coming soon: product page, menu, bento, rate card and calculator', async ({ page }) => {
+test('SMS is not offered: no product page, menu entry, bento card, rate or calculator input', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  // Product page: a "Coming soon" badge, no live price and no "Start free" pitch.
+  // The old product URL shows the not-found page.
   await page.goto('/products/sms')
-  await expect(page.getByTestId('product-coming-soon')).toBeVisible()
-  await expect(page.getByTestId('product-coming-soon')).toContainText('Coming soon')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('coming soon')
-  const hero = page.locator('section[aria-labelledby="product-title"]')
-  await expect(hero.getByRole('link', { name: 'Start free' })).toHaveCount(0)
-  const pricing = page.getByTestId('product-pricing')
-  await expect(pricing).toContainText('Coming soon')
-  await expect(pricing.locator('table')).toHaveCount(0)
+  await expect(page.getByTestId('product-coming-soon')).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText('SMS')
 
-  // Mega-menu and bento card carry a "Soon" tag.
+  // Mega-menu and bento have no SMS entry.
+  await page.goto('/')
   await page.getByRole('button', { name: 'Products' }).click()
   const menu = page.getByRole('navigation', { name: 'Products menu' })
-  await expect(menu.getByRole('link', { name: /^SMS/ }).getByTestId('soon-tag')).toBeVisible()
+  await expect(menu.getByRole('link', { name: /^Voice/ })).toBeVisible()
+  await expect(menu.getByRole('link', { name: /^SMS/ })).toHaveCount(0)
+  await expect(menu.getByTestId('soon-tag')).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await page.goto('/')
   const bento = page.locator('#products')
   await bento.scrollIntoViewIfNeeded()
-  await expect(bento.getByRole('link', { name: /^SMS/ }).getByTestId('soon-tag')).toBeVisible()
-  await expect(page.getByText(/email and AI voice calls, a CRM and automation in one workspace \(SMS coming soon\)/)).toBeVisible()
+  await expect(bento.getByRole('link', { name: /^SMS/ })).toHaveCount(0)
+  await expect(bento).not.toContainText('SMS')
+  await expect(page.locator('section').first()).not.toContainText('SMS')
 
-  // Pricing: SMS has no price in any currency, and the calculator has no SMS slider.
+  // Pricing: no SMS row or slider in any currency.
   await page.goto('/pricing')
   for (const currency of ['₹ INR', 'AED', '$ USD']) {
     await page.getByRole('radio', { name: currency }).click()
-    await expect(page.getByTestId('rate-sms-soon')).toContainText('Coming soon')
-    await expect(page.getByTestId('rate-card')).not.toContainText('per message part')
+    await expect(page.getByTestId('rate-card')).toContainText('Email')
+    await expect(page.getByTestId('rate-card')).not.toContainText(/SMS|per message part/)
   }
-  await expect(page.getByTestId('calculator')).not.toContainText('SMS per month')
+  await expect(page.getByTestId('calculator')).not.toContainText('SMS')
   await expect(page.getByRole('slider', { name: /SMS/ })).toHaveCount(0)
 })
 

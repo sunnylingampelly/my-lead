@@ -50,6 +50,9 @@ def _start_local_scheduler() -> None:
                     from app.services.ai_team.runner import tick as ai_team_tick
 
                     ai_team_tick()
+                    from app.services.prospects.engine import tick as prospects_tick
+
+                    prospects_tick()
                 if ticks % 15 == 0:  # about every five minutes: AI calls whose results are missing
                     sweep_ai_calls()
                 if ticks % 30 == 0:  # about every 10 minutes

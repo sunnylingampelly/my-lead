@@ -147,7 +147,7 @@ export function Hero() {
           transition={{ duration: 0.8, delay: 0.45, ease: EASE }}
           className="mx-auto mt-7 max-w-2xl text-pretty text-lg leading-relaxed text-white/65 sm:text-xl"
         >
-          Lead forms, an AI chatbot, email and AI voice calls, a CRM and automation in one workspace (SMS coming soon), with compliance for India, the UAE and the US built in.
+          Lead forms, an AI chatbot, email and AI voice calls, a CRM and automation in one workspace, with compliance for India, the UAE and the US built in.
         </motion.p>
         <motion.div
           initial={{ opacity: 0, y: 12 }}

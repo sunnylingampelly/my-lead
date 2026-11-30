@@ -252,7 +252,6 @@ export function ContactsTable({ scope = {}, showFilters = true, emptyAction, ext
             <Select aria-label="Reachable on" value={filters.eligible_for ?? ''} onChange={(e) => setFilters((f) => ({ ...f, eligible_for: e.target.value as ContactFilters['eligible_for'] }))} className="sm:w-40">
               <option value="">Any reachability</option>
               <option value="email">Reachable by email</option>
-              <option value="sms">Reachable by SMS</option>
               <option value="voice">Reachable by voice</option>
             </Select>
             {!scope.tag_id && (

@@ -110,7 +110,7 @@ export function SettingsTab({ appId, form, def, patch, meta, write }: TabProps) 
           <div className="space-y-1.5">
             <span className="block text-sm font-medium">Submitting the form subscribes to</span>
             <div className="flex flex-wrap gap-4">
-              {(['email', 'sms', 'voice'] as Channel[]).map((c) => (
+              {(['email', 'voice'] as Channel[]).map((c) => (
                 <label key={c} className="flex items-center gap-2 text-sm">
                   <Checkbox checked={s.subscribe_on_submit.includes(c)} onChange={(e) => set({ subscribe_on_submit: toggle(s.subscribe_on_submit, c, e.target.checked) })} />
                   {CHANNEL_LABEL[c]}
@@ -216,7 +216,7 @@ export function SettingsTab({ appId, form, def, patch, meta, write }: TabProps) 
           <Switch id="s-ninapp" label="In-app notification" checked={s.notify_in_app} onChange={(notify_in_app) => set({ notify_in_app })} />
           {can('automation.write') && (
             <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-              Want a welcome email, an SMS or a task?{' '}
+              Want a welcome email, a call or a task?{' '}
               <Link className="font-medium text-primary hover:underline" to={`/apps/${appId}/automation/new?trigger=form_submitted&form_id=${form.id}&name=${encodeURIComponent(`${form.name} follow-up`)}`}>
                 Create an automation for this form
               </Link>

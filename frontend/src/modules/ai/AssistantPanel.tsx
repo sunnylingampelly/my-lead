@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 import type { ActionCard as Card, AiUsage, AssistantMessage } from '@/types/ai'
 import { ActionCard, LinkButtons } from './ActionCard'
 import { OPEN_ASSISTANT_EVENT } from './lib'
-import { formatMoney } from '../sms/format'
+import { formatMoney } from '@/lib/money'
 import { Markdown } from './Markdown'
 import { EXAMPLES, pageContext, suggestionsFor } from './suggestions'
 

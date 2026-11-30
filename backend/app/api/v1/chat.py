@@ -44,7 +44,7 @@ def _parse_ts(v: str | None) -> datetime | None:
 
 @router.get("/status")
 def chat_status(ctx: AppCtx, db: DB):
-    """Whether Claude is configured (otherwise replies are simulated and free) and the price per AI reply."""
+    """Whether the AI (OpenRouter) is configured (otherwise replies are simulated and free) and the price per AI reply."""
     ctx.require(Perm.CHAT_READ)
     row = billing.price_row(ctx.application.default_country)
     return {**ai.status(), "price": {"per_reply": row["per_reply"], "currency": row["currency"]},

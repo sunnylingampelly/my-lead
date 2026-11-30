@@ -19,7 +19,7 @@ import { Pagination, StatCard } from '@/components/audience'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { downloadFile } from '@/lib/download'
 import { cn, formatDateTime } from '@/lib/utils'
-import { formatMoney } from '../sms/format'
+import { formatMoney } from '@/lib/money'
 import { CountryFlag } from '@/components/CountryFlag'
 import { countryName } from '@/lib/regions'
 
@@ -389,7 +389,7 @@ function Transactions({ scope, currency, appName }: { scope: BillingScope; curre
                     )}
                     {t.meta.units !== undefined && (
                       <div className="text-xs text-muted-foreground">
-                        {t.meta.units} {t.channel === 'voice' ? 'calls charged' : t.channel === 'sms' ? 'texts' : 'emails'}
+                        {t.meta.units} {t.channel === 'voice' ? 'calls charged' : 'emails'}
                         {t.meta.original_currency && t.meta.original_currency !== currency && ` · ${formatMoney(t.meta.original_amount, t.meta.original_currency)} converted`}
                         {t.meta.plan_discount ? ` · ${Math.round(t.meta.plan_discount * 100)}% plan discount` : ''}
                       </div>
@@ -720,8 +720,6 @@ export function BillingPage() {
                 <TR>
                   <TH>Recipients / app in</TH>
                   <TH className="text-right">Email</TH>
-                  <TH className="text-right">SMS (promotional, per part)</TH>
-                  <TH className="text-right">SMS (transactional, per part)</TH>
                   <TH className="text-right">Voice (per started minute)</TH>
                   <TH className="text-right">AI voice agent (per minute)</TH>
                   <TH className="text-right">Chatbot (per AI reply)</TH>
@@ -736,9 +734,6 @@ export function BillingPage() {
                       </span>
                     </TD>
                     <TD className="text-right tabular-nums">{formatMoney(p.email, cur)}</TD>
-                    {/* SMS is coming soon in every market. */}
-                    <TD className="text-right text-muted-foreground">Coming soon</TD>
-                    <TD className="text-right text-muted-foreground">Coming soon</TD>
                     <TD className="text-right tabular-nums">{formatMoney(p.voice_minute, cur)}</TD>
                     <TD className="text-right tabular-nums">{p.voice_ai_minute != null ? formatMoney(p.voice_ai_minute, cur) : '—'}</TD>
                     <TD className="text-right tabular-nums">{p.chat_reply != null ? formatMoney(p.chat_reply, cur) : '—'}</TD>

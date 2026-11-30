@@ -28,7 +28,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'How does billing work?',
-    a: 'You add credit to a prepaid wallet and pay only for what you send, priced per email, call minute and AI reply (SMS is coming soon). Starter has no monthly fee. Pro adds a monthly fee and takes a discount off all usage. Indian customers get GST tax invoices for every top-up; UAE customers (VAT-registered, with a TRN) pay in AED and get reverse-charge invoices with no UAE VAT.',
+    a: 'You add credit to a prepaid wallet and pay only for what you send, priced per email, call minute and AI reply. Starter has no monthly fee. Pro adds a monthly fee and takes a discount off usage (calls are always at carrier cost plus 10%, so they are not discounted). Indian customers get GST tax invoices for every top-up; UAE customers (VAT-registered, with a TRN) pay in AED and get reverse-charge invoices with no UAE VAT.',
   },
   {
     q: 'Is my customers’ data safe?',
@@ -43,7 +43,7 @@ const FAQ_ITEMS = [
 export function HomePage() {
   usePageMeta(
     'Signalcraft · Lead forms, AI chatbot, email, AI calls and CRM',
-    'Capture every lead and follow up on every channel. Lead forms, an AI chatbot, email and AI voice calls, a CRM and automation in one workspace (SMS coming soon), with compliance for India, the UAE and the US built in.',
+    'Capture every lead and follow up on every channel. Lead forms, an AI chatbot, email and AI voice calls, a CRM and automation in one workspace, with compliance for India, the UAE and the US built in.',
   )
   return (
     <>

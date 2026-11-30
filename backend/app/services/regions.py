@@ -42,13 +42,13 @@ INDIA = RegionProfile(
     sms_requires_10dlc=False,
     regulations=(
         {"name": "TRAI TCCCPR 2018 (DLT)",
-         "summary": "Commercial SMS must use a DLT-registered Principal Entity ID, sender header and content "
-                    "template. Promotional traffic is scrubbed against DND preferences by operators."},
+         "summary": "Business calls need your entity registered on an operator DLT portal (Principal Entity ID). "
+                    "Promotional traffic is scrubbed against DND preferences by operators."},
         {"name": "Digital Personal Data Protection Act 2023",
          "summary": "Collect consent for a stated purpose, let people withdraw it as easily as they gave it, "
                     "and erase personal data when it is no longer needed or on request."},
         {"name": "Promotional hours",
-         "summary": "Promotional SMS and calls are limited to 09:00 to 21:00 IST by default."},
+         "summary": "Promotional calls are limited to 09:00 to 21:00 IST by default."},
     ),
 )
 
@@ -66,13 +66,11 @@ USA = RegionProfile(
     sms_requires_10dlc=True,
     regulations=(
         {"name": "TCPA",
-         "summary": "Marketing texts and autodialed or prerecorded calls need prior express written consent. "
-                    "Calls and texts are limited to 08:00 to 21:00 in the recipient's local time."},
+         "summary": "Autodialed, prerecorded or AI-voiced marketing calls need prior express written consent. "
+                    "Calls are limited to 08:00 to 21:00 in the recipient's local time."},
         {"name": "CAN-SPAM Act",
          "summary": "Commercial email must identify the sender, include a valid physical postal address and an "
                     "unsubscribe link, and honour opt-outs within 10 business days."},
-        {"name": "A2P 10DLC",
-         "summary": "Register your brand and campaign with carriers before sending SMS from local numbers."},
         {"name": "Do Not Call",
          "summary": "Respect the National Do Not Call Registry and your own internal do-not-call list."},
     ),
@@ -93,10 +91,8 @@ UAE = RegionProfile(
     sms_requires_10dlc=False,
     regulations=(
         {"name": "TDRA unsolicited communications rules",
-         "summary": "Marketing email and SMS need opt-in consent, must say who is sending and must offer a free, "
-                    "easy way to opt out. Promotional SMS uses a sender ID starting with \"AD-\", comes only from "
-                    "UAE-licensed businesses, is not delivered from 21:00 to 07:00 UAE time, and the consent list "
-                    "is uploaded to TDRA's Consent Management System."},
+         "summary": "Marketing messages need opt-in consent, must say who is sending and must offer a free, "
+                    "easy way to opt out."},
         {"name": "Telemarketing rules (Cabinet Resolution 56 of 2024)",
          "summary": "Marketing calls only 09:00 to 18:00 UAE time from the business's own licensed UAE numbers. "
                     "Calls are recorded with a notice at the start. If someone says no, never call them again; "
@@ -126,7 +122,7 @@ GENERIC = RegionProfile(
     regulations=(
         {"name": "Consent first",
          "summary": "Without a configured regional profile, the strictest defaults apply: documented consent for "
-                    "SMS and calls, a postal address in email, and daytime sending only."},
+                    "calls, a postal address in email, and daytime sending only."},
     ),
 )
 

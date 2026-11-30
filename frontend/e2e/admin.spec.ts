@@ -30,9 +30,14 @@ test('super admin: overview, organizations, wallet credit, staff, support access
   await page.getByRole('menuitem', { name: 'Platform admin' }).click()
   await expect(page.getByRole('heading', { name: 'Platform admin', level: 1 })).toBeVisible()
   await expect(page.getByText('Last 24 hours')).toBeVisible()
+  // The console has its own sidebar and header, not the workspace's.
+  await expect(page.getByTestId('admin-sidebar')).toBeVisible()
+  await expect(page.getByTestId('admin-topbar-title')).toContainText('Platform admin')
+  await expect(page.getByTestId('org-switcher')).toHaveCount(0)
+  await shot(page, 'admin-overview')
   await shot(page, 'c1-admin')
 
-  await page.getByRole('button', { name: 'Organizations' }).click()
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Organizations' }).click()
   await page.getByLabel('Search organizations').fill(opsOrg)
   await page.getByTestId('admin-org-row').filter({ hasText: opsOrg }).click()
   await page.getByRole('button', { name: 'Adjust wallet' }).click()
@@ -45,7 +50,7 @@ test('super admin: overview, organizations, wallet credit, staff, support access
   await page.keyboard.press('Escape')
 
   // Platform staff: the super admin is listed.
-  await page.getByRole('button', { name: 'Platform staff' }).click()
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Platform staff' }).click()
   await expect(page.getByTestId('staff-row').filter({ hasText: '(you)' })).toContainText('Super admin')
 
   // A customer signs up separately; the super admin opens their workspace read-only.
@@ -54,7 +59,7 @@ test('super admin: overview, organizations, wallet credit, staff, support access
   await registerAndVerify(customer, 'Cara Customer', uniqueEmail('cust'))
   await createOrgAndApp(customer, customerOrg, 'Customer App')
   await customer.close()
-  await page.getByRole('button', { name: 'Organizations' }).click()
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Organizations' }).click()
   await page.getByLabel('Search organizations').fill(customerOrg)
   await page.getByTestId('admin-org-row').filter({ hasText: customerOrg }).click()
   await page.getByRole('button', { name: 'Open read-only' }).click()
@@ -68,9 +73,9 @@ test('super admin: overview, organizations, wallet credit, staff, support access
   await expect(page.getByRole('heading', { name: 'Platform admin', level: 1 })).toBeVisible()
   await expect(page.getByText(/^Ended/).first()).toBeVisible()
 
-  await page.getByRole('button', { name: 'Webhooks' }).click()
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Webhooks' }).click()
   await expect(page.getByRole('button', { name: 'Failed' })).toBeVisible()
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByTestId('provider-payments-stripe')).toBeVisible()
   await expect(page.getByText('simulation', { exact: true })).toBeVisible()
 })

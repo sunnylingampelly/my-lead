@@ -1,5 +1,5 @@
 """Ready-to-switch-on AI agent templates, and the deterministic plan each one follows in simulation mode (no
-OpenAI key): the same tools the model would call, in order, so the run log, approvals and Slack posts can be
+AI key): the same tools the model would call, in order, so the run log, approvals and Slack posts can be
 tried offline."""
 from sqlalchemy.orm import Session
 

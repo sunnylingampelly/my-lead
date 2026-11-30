@@ -68,6 +68,15 @@ from app.models.forms import LeadForm, LeadFormDailyStat, LeadFormSubmission, Le
 from app.models.notification import Notification
 from app.models.organization import Invitation, Organization, OrganizationMember, Permission, Role, RolePermission
 from app.models.payment import BillingProfile, Invoice, InvoiceSequence, Payment
+from app.models.prospects import (
+    ProspectCompany,
+    ProspectEmailDomain,
+    ProspectExclusion,
+    ProspectPerson,
+    ProspectRun,
+    ProspectSearch,
+    ProspectSignal,
+)
 from app.models.sms import SmsCampaign, SmsDltConfiguration, SmsEvent, SmsInbound, SmsMessage, SmsSender, SmsTemplate
 from app.models.support import SupportGrant
 from app.models.user import EmailVerification, PasswordReset, User, UserRecoveryCode, UserSession
@@ -82,6 +91,13 @@ from app.models.voice import (
 )
 
 __all__ = [
+    "ProspectCompany",
+    "ProspectEmailDomain",
+    "ProspectExclusion",
+    "ProspectPerson",
+    "ProspectRun",
+    "ProspectSearch",
+    "ProspectSignal",
     "AgentRun",
     "AgentRunStep",
     "AgentSlackDestination",

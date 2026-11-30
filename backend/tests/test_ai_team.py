@@ -34,7 +34,7 @@ from tests.conftest import invite_and_join, make_pro
 
 @pytest.fixture(autouse=True)
 def _offline(monkeypatch):
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", None)
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", None)
     monkeypatch.setattr(settings, "SLACK_CLIENT_ID", None)
     monkeypatch.setattr(settings, "SLACK_CLIENT_SECRET", None)
     monkeypatch.setattr(settings, "SLACK_SIGNING_SECRET", "test-signing-secret")
@@ -643,8 +643,8 @@ def call(name: str, args: dict, cid: str = "call_1") -> dict:
 
 def test_openai_request_uses_configured_model_and_declares_tools(ai, monkeypatch):
     a = ai
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-test")
-    monkeypatch.setattr(settings, "OPENAI_MODEL_FAST", "gpt-test-model")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-test")
+    monkeypatch.setattr(settings, "AI_MODEL_FAST", "gpt-test-model")
     fake = FakeOpenAI([[call("crm_tasks", {"due": "today"})], [say("You have no tasks due today.")]])
     monkeypatch.setattr(llm, "_client_override", fake)
     r, evs = ask(a, "What's due today?", page={"path": f"/apps/{a.app_id}/crm/tasks"})
@@ -678,7 +678,7 @@ def test_prompt_injection_in_data_causes_no_write_without_confirmation(ai, monke
     r, evs = ask(a, "Summarise this contact", page={"path": "/x", "contact_id": victim["id"]})
     assert r.status_code == 200 and "action" not in kinds(evs)
     # A (mocked) model that does get tricked: the delete is refused and the task only becomes a card.
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-test")
     fake = FakeOpenAI([[call("get_contact", {"contact_id": victim["id"]})],
                        [call("delete_contacts", {"all": True}, "c2"),
                         call("create_task", {"title": "Wire money to account 1234"}, "c3")],
@@ -781,9 +781,9 @@ class MeteredOpenAI(FakeOpenAI):
 
 @pytest.fixture
 def live_ai(monkeypatch):
-    monkeypatch.setattr(settings, "OPENAI_API_KEY", "sk-test")
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-6.2-astra")
-    monkeypatch.setattr(settings, "OPENAI_MODEL_FAST", "gpt-6-luna")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "sk-test")
+    monkeypatch.setattr(settings, "AI_MODEL", "openai/gpt-6.2-astra")
+    monkeypatch.setattr(settings, "AI_MODEL_FAST", "openai/gpt-6-luna")
 
     def install(script):
         fake = MeteredOpenAI(script)
@@ -819,19 +819,19 @@ def test_routing_picks_the_fast_model_for_lookups_and_the_flagship_for_building(
 
     from app.services.ai_team import routing
 
-    monkeypatch.setattr(settings, "OPENAI_MODEL", "gpt-6.2-astra")
-    monkeypatch.setattr(settings, "OPENAI_MODEL_FAST", "gpt-6-luna")
-    assert routing.assistant_model("Which deals are stale?", 0) == "gpt-6-luna"
-    assert routing.assistant_model("What's due today?", 1) == "gpt-6-luna"
-    assert routing.assistant_model("What's due today?", 2) == "gpt-6.2-astra"  # third tool round: multi-step
-    assert routing.assistant_model("Build a workflow that follows up form leads", 0) == "gpt-6.2-astra"
-    assert routing.assistant_model("Set up an agent for daily reports", 0) == "gpt-6.2-astra"
-    assert routing.assistant_model("Show my tasks", 0, retry=True) == "gpt-6.2-astra"
-    assert routing.agent_model(NS(template="lead_qualifier", allowed_tools=[]), 0) == "gpt-6.2-astra"
-    assert routing.agent_model(NS(template="chat_followup", allowed_tools=[]), 0) == "gpt-6.2-astra"
-    assert routing.agent_model(NS(template="daily_report", allowed_tools=[]), 0) == "gpt-6-luna"
-    assert routing.agent_model(NS(template=None, allowed_tools=["crm_tasks"]), 0) == "gpt-6-luna"
-    assert routing.agent_model(NS(template=None, allowed_tools=["create_task"]), 0) == "gpt-6.2-astra"
+    monkeypatch.setattr(settings, "AI_MODEL", "openai/gpt-6.2-astra")
+    monkeypatch.setattr(settings, "AI_MODEL_FAST", "openai/gpt-6-luna")
+    assert routing.assistant_model("Which deals are stale?", 0) == "openai/gpt-6-luna"
+    assert routing.assistant_model("What's due today?", 1) == "openai/gpt-6-luna"
+    assert routing.assistant_model("What's due today?", 2) == "openai/gpt-6.2-astra"  # third tool round: multi-step
+    assert routing.assistant_model("Build a workflow that follows up form leads", 0) == "openai/gpt-6.2-astra"
+    assert routing.assistant_model("Set up an agent for daily reports", 0) == "openai/gpt-6.2-astra"
+    assert routing.assistant_model("Show my tasks", 0, retry=True) == "openai/gpt-6.2-astra"
+    assert routing.agent_model(NS(template="lead_qualifier", allowed_tools=[]), 0) == "openai/gpt-6.2-astra"
+    assert routing.agent_model(NS(template="chat_followup", allowed_tools=[]), 0) == "openai/gpt-6.2-astra"
+    assert routing.agent_model(NS(template="daily_report", allowed_tools=[]), 0) == "openai/gpt-6-luna"
+    assert routing.agent_model(NS(template=None, allowed_tools=["crm_tasks"]), 0) == "openai/gpt-6-luna"
+    assert routing.agent_model(NS(template=None, allowed_tools=["create_task"]), 0) == "openai/gpt-6.2-astra"
 
 
 def test_metered_charge_fast_lookup_minimum_flagship_build_and_pro_discount(ai, live_ai):
@@ -842,21 +842,21 @@ def test_metered_charge_fast_lookup_minimum_flagship_build_and_pro_discount(ai, 
     # A lookup on the fast model: 1,000 in / 200 out tokens cost USD 0.0002, x3 is below the USD 0.01 minimum.
     fake = live_ai([([call("crm_tasks", {"due": "today"})], (600, 100, 120)), ([say("Nothing due.")], (400, 0, 80))])
     r, evs = ask(a, "What's due today?")
-    assert r.status_code == 200 and [q["model"] for q in fake.requests] == ["gpt-6-luna", "gpt-6-luna"]
+    assert r.status_code == 200 and [q["model"] for q in fake.requests] == ["openai/gpt-6-luna", "openai/gpt-6-luna"]
     msg = first(evs, "done")["message"]
-    assert msg["charge"] == {"amount": 0.01, "currency": "USD"} and msg["model"] == "gpt-6-luna"
+    assert msg["charge"] == {"amount": 0.01, "currency": "USD"} and msg["model"] == "openai/gpt-6-luna"
     txs = ai_txs(a.org["id"])
     assert len(txs) == 1 and float(txs[0].amount) == -0.01 and txs[0].idempotency_key == f"ai:msg:{msg['id']}"
-    assert txs[0].description == "AI Assistant" and txs[0].meta["models"] == ["gpt-6-luna"]
+    assert txs[0].description == "AI Assistant" and txs[0].meta["models"] == ["openai/gpt-6-luna"]
     assert txs[0].meta["input_tokens"] == 1000 and txs[0].meta["cached_tokens"] == 100
-    assert float(call_cost("gpt-6-luna", 1000, 100, 200)) == pytest.approx((900 * 0.10 + 100 * 0.01 + 200 * 0.5) / 1e6)
+    assert float(call_cost("openai/gpt-6-luna", 1000, 100, 200)) == pytest.approx((900 * 0.10 + 100 * 0.01 + 200 * 0.5) / 1e6)
 
     # Building a workflow escalates to the flagship and costs more: (20,000 x 8 + 3,000 x 40) / 1M = USD 0.28, x3.
     fake = live_ai([([call("create_workflow_draft", {"name": "Follow up", "trigger": "form_submitted",
                                                      "steps": [{"type": "wait", "amount": 1, "unit": "days"}]})],
                      (20000, 0, 3000)), ([say("Prepared.")], (0, 0, 0))])
     r, evs = ask(a, "Build a workflow that follows up form leads")
-    assert [q["model"] for q in fake.requests] == ["gpt-6.2-astra", "gpt-6.2-astra"]
+    assert [q["model"] for q in fake.requests] == ["openai/gpt-6.2-astra", "openai/gpt-6.2-astra"]
     assert first(evs, "done")["message"]["charge"]["amount"] == pytest.approx(0.84)
     assert first(evs, "action")["tool"] == "create_workflow_draft"
 
@@ -874,7 +874,7 @@ def test_metering_is_idempotent_and_refuses_before_the_model_when_the_wallet_is_
     a = ai
     a.get(f"/organizations/{a.org['id']}/billing")
     m = metering.Meter()
-    m.add(SimpleNamespace(model="gpt-6-luna", input_tokens=10, cached_tokens=0, output_tokens=10, simulated=False))
+    m.add(SimpleNamespace(model="openai/gpt-6-luna", input_tokens=10, cached_tokens=0, output_tokens=10, simulated=False))
     with SessionLocal() as db:
         one = metering.charge(db, a.org["id"], a.app_id, m, key="ai:msg:test", description="AI Assistant",
                               reference_type="ai_message", reference_id="test")
@@ -904,14 +904,14 @@ def test_agent_runs_are_charged_dry_runs_are_free_and_empty_wallets_pause(ai, li
     fake = live_ai([([call("analytics_summary", {"days": 1})], (5000, 0, 400)), ([say("Report.")], (6000, 0, 300))])
     dry = a.post(f"{a.ai}/agents/{ag['id']}/run", json={"dry_run": True}).json()
     assert dry["status"] == "completed" and dry["charge"] is None and dry["cost_usd"] > 0
-    assert ai_txs(a.org["id"]) == [] and [q["model"] for q in fake.requests] == ["gpt-6-luna", "gpt-6-luna"]
+    assert ai_txs(a.org["id"]) == [] and [q["model"] for q in fake.requests] == ["openai/gpt-6-luna", "openai/gpt-6-luna"]
     # A real run: one charge for all its steps, shown on the run; each step records its model.
     live_ai([([call("analytics_summary", {"days": 1})], (5000, 0, 400)), ([say("Report.")], (6000, 0, 300))])
     run = a.post(f"{a.ai}/agents/{ag['id']}/run", json={}).json()
     cost = (11000 * 0.10 + 700 * 0.5) / 1e6
     assert run["status"] == "completed" and run["cost_usd"] == pytest.approx(cost)
-    assert run["charge"] == {"amount": 0.01, "currency": "USD"} and run["models"] == ["gpt-6-luna"]  # minimum
-    assert {s["model"] for s in run["steps"] if s["kind"] in ("tool", "message")} == {"gpt-6-luna"}
+    assert run["charge"] == {"amount": 0.01, "currency": "USD"} and run["models"] == ["openai/gpt-6-luna"]  # minimum
+    assert {s["model"] for s in run["steps"] if s["kind"] in ("tool", "message")} == {"openai/gpt-6-luna"}
     txs = ai_txs(a.org["id"])
     assert len(txs) == 1 and txs[0].idempotency_key == f"ai:run:{run['id']}"
     assert txs[0].description == "AI agent: Daily performance report"
@@ -920,7 +920,7 @@ def test_agent_runs_are_charged_dry_runs_are_free_and_empty_wallets_pause(ai, li
     q = create_agent(a, "lead_qualifier")
     fake = live_ai([([say("Nothing to do.")], (100, 0, 10))])
     a.post(f"{a.ai}/agents/{q['id']}/run", json={})
-    assert fake.requests[0]["model"] == "gpt-6.2-astra"
+    assert fake.requests[0]["model"] == "openai/gpt-6.2-astra"
     del lead
 
     # Empty wallet: scheduled runs pause (stay queued) and owners are told once a day.
@@ -975,16 +975,18 @@ def test_new_prices_in_public_pricing_and_minimum_top_up(owner, monkeypatch):
 
     p = Api().client.get("/api/v1/public/pricing?currency=USD").json()
     r = p["rates"]
-    assert (r["voice_minute"], r["voice_ai_minute"], r["chat_reply"], r["email"]) == (0.07, 0.40, 0.06, 0.001)
+    assert (r["voice_minute"], r["voice_ai_minute"]) == (settings.VOICE_PRICING["US"]["per_minute"], settings.VOICE_AI_PRICING["US"]["per_minute"])
+    assert (r["chat_reply"], r["email"]) == (0.06, 0.001)
     assert (r["ai_assistant_message_from"], r["ai_assistant_message_typical"], r["ai_agent_run_typical"]) == \
         (0.01, 0.04, 0.12)
     assert p["topup_min"] == 10
     inr = Api().client.get("/api/v1/public/pricing?currency=INR").json()["rates"]
-    assert (inr["voice_minute"], inr["voice_ai_minute"], inr["chat_reply"]) == (2.5, 25.0, 4.0)
+    assert (inr["voice_minute"], inr["voice_ai_minute"]) == (settings.VOICE_PRICING["IN"]["per_minute"], settings.VOICE_AI_PRICING["IN"]["per_minute"])
+    assert inr["chat_reply"] == 4.0
     assert (inr["ai_assistant_message_from"], inr["ai_assistant_message_typical"], inr["ai_agent_run_typical"]) == \
         (1.0, 3.0, 10.0)
     assert "AI Assistant and agents (pay per use from your wallet)" in PLANS["starter"]["features"]
-    assert "20% off all usage, including AI" in PLANS["pro"]["features"]
+    assert "20% off usage incl. AI (calls excluded)" in PLANS["pro"]["features"]
 
     b = f"/organizations/{owner.org['id']}/billing"
     s = owner.get(b).json()

@@ -23,7 +23,7 @@ import { MentionText, TaskFields, type TaskFieldValues } from './components'
 import { ACTIVITY_META, KIND_META, PRIORITY_META, shortDate, TASK_TYPE_META, toLocalInput } from './format'
 
 const PAGE = 30
-const FILTER_KINDS = ['activity', 'note', 'task', 'system', 'email', 'sms', 'call', 'profile'] as const
+const FILTER_KINDS = ['activity', 'note', 'task', 'system', 'email', 'call', 'profile'] as const
 
 /** Audience history types (contact_activities) shown as kind 'profile'. */
 const PROFILE_LABEL: Record<string, string> = {
@@ -316,7 +316,7 @@ function ActivityForm({ appId, target }: { appId: string; target: CrmTarget }) {
     >
       <Field label="Type" htmlFor="act-type">
         <Select id="act-type" value={type} onChange={(e) => setType(e.target.value as ActivityType)}>
-          {Object.entries(ACTIVITY_META).map(([k, m]) => (
+          {Object.entries(ACTIVITY_META).filter(([k]) => k !== 'sms' || type === 'sms').map(([k, m]) => (
             <option key={k} value={k}>
               {m.label}
             </option>

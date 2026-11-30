@@ -30,8 +30,6 @@ export type LimitKey =
   | 'ai_agent_runs_per_day'
 export type RateKey =
   | 'email'
-  | 'sms_promotional'
-  | 'sms_transactional'
   | 'voice_minute'
   | 'voice_ai_minute'
   | 'chat_reply'
@@ -58,8 +56,8 @@ export interface PublicPricing {
   gst_rate: number | null
   /** UAE: sold to VAT-registered businesses only (TRN), reverse charge, no UAE VAT on the invoice. */
   reverse_charge?: boolean
-  /** Channels open in this market; UAE SMS and calls are "coming soon". */
-  channels?: { sms: boolean; voice: boolean }
+  /** Channels open in this market; UAE calls are "coming soon". */
+  channels?: Partial<Record<'voice', boolean>>
   plans: PublicPlan[]
   rates: Record<RateKey, number> & { ai_markup?: number }
   /** Smallest online top-up in this currency. */
@@ -77,14 +75,9 @@ export function guessCurrency(): Currency {
   }
 }
 
-/** True when SMS or calls are not open yet in this currency's market (the UAE at launch). */
-export function channelSoon(p: PublicPricing | undefined, ch: 'sms' | 'voice') {
+/** True when calls are not open yet in this currency's market (the UAE at launch). */
+export function channelSoon(p: PublicPricing | undefined, ch: 'voice') {
   return !!p?.channels && p.channels[ch] === false
-}
-
-/** SMS is "coming soon" in every market until the API says it is open (channels.sms === true). */
-export function smsSoon(p: PublicPricing | undefined) {
-  return p?.channels?.sms !== true
 }
 
 export function usePublicPricing(currency: Currency) {
@@ -106,6 +99,7 @@ export function tidy(v: number) {
  * @example money(1.5, 'INR')  // "₹1.50"
  * @example money(0.05, 'INR') // "₹0.05"
  * @example money(0.001, 'USD') // "$0.001"
+ * @example money(0.0638, 'USD') // "$0.0638" (per-minute call rates keep 4 decimals below 1)
  */
 export function money(v: number, cur: Currency) {
   const n = tidy(v)
@@ -114,7 +108,7 @@ export function money(v: number, cur: Currency) {
     style: 'currency',
     currency: cur,
     minimumFractionDigits: whole ? 0 : 2,
-    maximumFractionDigits: whole ? 0 : n < 0.01 ? 4 : 3,
+    maximumFractionDigits: whole ? 0 : n < 1 ? 4 : 3,
   }).format(n)
 }
 
@@ -138,6 +132,17 @@ export function discounted(rate: number, discount: number) {
   return tidy(rate * (1 - discount))
 }
 
+/**
+ * Calls are sold at the carrier's cost + a thin markup, so plan discounts never apply to them
+ * (mirrors NO_DISCOUNT_CHANNELS on the server).
+ */
+export const NO_DISCOUNT_RATES: ReadonlySet<string> = new Set(['voice_minute', 'voice_ai_minute'])
+
+/** The rate a plan pays for one item. @example planRate('voice_minute', 3.39, 0.2) // 3.39 */
+export function planRate(key: string, rate: number, discount: number) {
+  return NO_DISCOUNT_RATES.has(key) ? tidy(rate) : discounted(rate, discount)
+}
+
 export const percent = (fraction: number) => `${Math.round(fraction * 100)}%`
 
 /** A plan limit for display. @example formatLimit(null) // "Unlimited"; formatLimit(10000) // "10,000" */
@@ -155,7 +160,6 @@ export function findPlan(p: PublicPricing | undefined, key: 'starter' | 'pro') {
 
 export interface Volumes {
   emails: number
-  sms: number
   voiceMinutes: number
   aiMinutes: number
   chatReplies: number
@@ -164,19 +168,15 @@ export interface Volumes {
   agentRuns: number
 }
 
-export type SmsKind = 'promotional' | 'transactional'
-
 /**
  * Monthly usage at list (Starter) rates.
  * @example
- * usageAtListRates({ emails: 10000, sms: 0, voiceMinutes: 0, aiMinutes: 100, chatReplies: 0 },
- *   { email: 0.05, voice_ai_minute: 6, ... }, 'promotional') // 500 + 600 = 1100
+ * usageAtListRates({ emails: 10000, voiceMinutes: 0, aiMinutes: 100, chatReplies: 0 },
+ *   { email: 0.05, voice_ai_minute: 6, ... }) // 500 + 600 = 1100
  */
-export function usageAtListRates(v: Volumes, rates: Record<RateKey, number>, sms: SmsKind = 'promotional') {
-  const smsRate = sms === 'promotional' ? rates.sms_promotional : rates.sms_transactional
+export function usageAtListRates(v: Volumes, rates: Record<RateKey, number>) {
   return tidy(
     v.emails * rates.email +
-      v.sms * smsRate +
       v.voiceMinutes * rates.voice_minute +
       v.aiMinutes * rates.voice_ai_minute +
       v.chatReplies * rates.chat_reply +
@@ -185,12 +185,18 @@ export function usageAtListRates(v: Volumes, rates: Record<RateKey, number>, sms
   )
 }
 
+/** Monthly spend on calls at list rates: never discounted. */
+export function callUsage(v: Volumes, rates: Record<RateKey, number>) {
+  return tidy(v.voiceMinutes * rates.voice_minute + v.aiMinutes * rates.voice_ai_minute)
+}
+
 /**
- * What a plan costs for a month: its fee plus usage after its discount.
+ * What a plan costs for a month: its fee plus usage after its discount; calls are never discounted.
  * @example planMonthlyCost({ price: 2999, usage_discount: 0.2 }, 20000) // 2999 + 16000 = 18999
+ * @example planMonthlyCost({ price: 2999, usage_discount: 0.2 }, 20000, 5000) // 2999 + 12000 + 5000
  */
-export function planMonthlyCost(plan: Pick<PublicPlan, 'price' | 'usage_discount'>, listUsage: number) {
-  return tidy(plan.price + listUsage * (1 - plan.usage_discount))
+export function planMonthlyCost(plan: Pick<PublicPlan, 'price' | 'usage_discount'>, listUsage: number, undiscounted = 0) {
+  return tidy(plan.price + (listUsage - undiscounted) * (1 - plan.usage_discount) + undiscounted)
 }
 
 /**
@@ -206,6 +212,8 @@ export function breakEvenUsage(a: Pick<PublicPlan, 'price' | 'usage_discount'>, 
 
 export interface PlanComparison {
   listUsage: number
+  /** The part of listUsage a plan discount applies to (everything except calls). */
+  discountableUsage: number
   starter: number
   pro: number
   cheaper: 'starter' | 'pro' | 'equal'
@@ -224,14 +232,15 @@ export function comparePlans(
   pro: Pick<PublicPlan, 'price' | 'usage_discount'>,
   rates: Record<RateKey, number>,
   v: Volumes,
-  sms: SmsKind = 'promotional',
 ): PlanComparison {
-  const listUsage = usageAtListRates(v, rates, sms)
-  const s = planMonthlyCost(starter, listUsage)
-  const p = planMonthlyCost(pro, listUsage)
+  const listUsage = usageAtListRates(v, rates)
+  const calls = callUsage(v, rates)
+  const s = planMonthlyCost(starter, listUsage, calls)
+  const p = planMonthlyCost(pro, listUsage, calls)
   const diff = tidy(s - p)
   return {
     listUsage,
+    discountableUsage: tidy(listUsage - calls),
     starter: s,
     pro: p,
     cheaper: Math.abs(diff) < 0.005 ? 'equal' : diff > 0 ? 'pro' : 'starter',

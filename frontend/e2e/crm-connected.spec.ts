@@ -32,7 +32,7 @@ test('Audience ↔ CRM: inline create in pickers, bulk assign on leads, quick ac
   if (!/contacts\/[0-9a-f-]{36}/.test(page.url())) await page.getByRole('link', { name: /Ravi/ }).first().click()
   await expect(page.getByRole('heading', { name: /Ravi/ }).first()).toBeVisible()
 
-  // Quick actions on the profile: email is reachable, calls explain why not; SMS is coming soon (no action).
+  // Quick actions on the profile: email is reachable, calls explain why not; SMS is not offered (no action).
   const qa = page.getByTestId('quick-actions')
   await expect(qa.getByRole('link', { name: 'Send email' })).toHaveAttribute('href', new RegExp(`/email/campaigns/new\\?contact_ids=`))
   await expect(qa.getByRole('button', { name: 'Send SMS' })).toHaveCount(0)

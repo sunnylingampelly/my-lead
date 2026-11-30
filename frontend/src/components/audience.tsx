@@ -21,11 +21,14 @@ export function StatusBadge({ status }: { status: ContactStatus }) {
   )
 }
 
+/** Channels offered to customers (SMS is not offered; its contact fields are kept but never shown). */
+export const OFFERED_CHANNELS: Channel[] = ['email', 'voice']
+
 /** One dot per channel: green = consented, amber = unsubscribed, grey = no consent. */
 export function ConsentDots({ c }: { c: ContactListItem }) {
   return (
     <div className="flex items-center gap-1.5">
-      {(['email', 'sms', 'voice'] as Channel[]).map((ch) => {
+      {OFFERED_CHANNELS.map((ch) => {
         const unsub = c[`${ch}_unsubscribed`]
         const ok = c[`${ch}_consent`] && !unsub
         const Icon = CHANNEL_META[ch].icon

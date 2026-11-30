@@ -373,7 +373,7 @@ function ValidateStep({ v, onBack, onNext }: { v: ImportValidation; onBack: () =
         {v.us_numbers > 0 && (
           <p className="flex items-start gap-2 rounded-md border border-warning-border bg-warning-soft p-3 text-xs text-warning-strong">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-            {f(v.us_numbers)} US numbers found. Marketing SMS and calls to them need documented prior express written consent (TCPA).
+            {f(v.us_numbers)} US numbers found. Marketing calls to them need documented prior express written consent (TCPA).
           </p>
         )}
         {v.errors.length > 0 && (
@@ -504,13 +504,13 @@ function ConfigureStep({ imp, mapping, v, onBack }: { imp: ImportJob; mapping: R
             Existing unsubscribes are never overridden.
           </p>
           <div className="mt-3 flex flex-wrap gap-4">
-            {(['email', 'sms', 'voice'] as const).map((ch) => (
+            {(['email', 'voice'] as const).map((ch) => (
               <label key={ch} className="flex items-center gap-2 text-sm">
                 <Checkbox
                   checked={c[ch]}
                   onChange={(e) => setOpts((o) => ({ ...o, consent: { ...o.consent, [ch]: e.target.checked } }))}
                 />
-                {ch === 'email' ? 'Email' : ch === 'sms' ? 'SMS' : 'Voice calls'}
+                {ch === 'email' ? 'Email' : 'Voice calls'}
               </label>
             ))}
           </div>
@@ -520,13 +520,8 @@ function ConfigureStep({ imp, mapping, v, onBack }: { imp: ImportJob; mapping: R
                 <Input id="csrc" value={c.source ?? ''} onChange={(e) => setOpts((o) => ({ ...o, consent: { ...o.consent, source: e.target.value } }))} placeholder="e.g. Online checkout opt-in, March–October 2026" />
               </Field>
               {phoneConsent && (
-                <Field label="Consent evidence" htmlFor="cev" hint="Required for SMS and calls: TCPA written consent for US numbers; DLT consent records for India.">
+                <Field label="Consent evidence" htmlFor="cev" hint="Required for calls: TCPA written consent for US numbers; DLT consent records for India.">
                   <Textarea id="cev" rows={2} value={c.evidence ?? ''} onChange={(e) => setOpts((o) => ({ ...o, consent: { ...o.consent, evidence: e.target.value } }))} />
-                </Field>
-              )}
-              {c.sms && v.india_numbers > 0 && (
-                <Field label="DLT consent reference (optional)" htmlFor="cref">
-                  <Input id="cref" value={c.consent_reference ?? ''} onChange={(e) => setOpts((o) => ({ ...o, consent: { ...o.consent, consent_reference: e.target.value } }))} />
                 </Field>
               )}
               <label className="flex items-start gap-2 text-sm">
