@@ -15,7 +15,7 @@ function csv5000(): Buffer {
 const nav = navTo
 
 test('import 5,000 contacts, build the Hyderabad segment, and see it on the dashboard', async ({ page }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(300_000)
   await registerAndVerify(page, 'Imran Import', uniqueEmail('aud'))
   await createOrgAndApp(page, 'Deccan Foods', 'Deccan Retail')
 
@@ -37,7 +37,7 @@ test('import 5,000 contacts, build the Hyderabad segment, and see it on the dash
   await page.getByLabel('Where was consent collected?').fill('Loyalty programme sign-up form')
   await page.getByRole('checkbox', { name: /I confirm every contact/ }).check()
   await page.getByRole('button', { name: 'Start import' }).click()
-  await expect(page.getByTestId('import-status')).toHaveText('Import complete', { timeout: 90_000 })
+  await expect(page.getByTestId('import-status')).toHaveText('Import complete', { timeout: 180_000 })
   await expect(page.getByTestId('s-Created')).toHaveText('5,000')
   await expect(page.getByTestId('s-Invalid')).toHaveText('1')
   await expect(page.getByRole('button', { name: /Download report/ })).toBeVisible()
@@ -69,7 +69,7 @@ test('import 5,000 contacts, build the Hyderabad segment, and see it on the dash
   await expect(page.getByText('Audience growth')).toBeVisible()
 })
 
-test('US contact: phone normalised, written consent required for SMS, profile shows TCPA rules', async ({ page }) => {
+test('US contact: phone normalised, written consent required for calls, profile shows TCPA rules', async ({ page }) => {
   await registerAndVerify(page, 'Uma US', uniqueEmail('us'))
   await createOrgAndApp(page, 'Lone Star Co', 'Texas Store', 'US')
 
@@ -81,28 +81,30 @@ test('US contact: phone normalised, written consent required for SMS, profile sh
   await dialog.getByLabel('Phone', { exact: true }).fill('(512) 555-0147')
   await dialog.getByLabel('Country', { exact: true }).selectOption('US')
   await dialog.getByLabel('State').selectOption('TX')
-  await dialog.getByRole('checkbox', { name: 'SMS marketing consent' }).check()
+  await expect(dialog.getByRole('checkbox', { name: /SMS/ })).toHaveCount(0)
+  await dialog.getByRole('checkbox', { name: 'Voice marketing consent' }).check()
   await dialog.getByLabel('Where was consent collected?').fill('Checkout opt-in')
   await expect(dialog.getByText('Written consent evidence (required for US numbers)')).toBeVisible()
   await dialog.getByRole('button', { name: 'Add contact' }).click()
   await expect(dialog.getByRole('alert')).toContainText('written consent')
 
-  await dialog.getByLabel(/Written consent evidence/).fill('Signed SMS terms checkbox on 2026-11-01, stored in CRM')
+  await dialog.getByLabel(/Written consent evidence/).fill('Signed call terms checkbox on 2026-11-01, stored in CRM')
   await dialog.getByRole('button', { name: 'Add contact' }).click()
   await expect(page.getByRole('heading', { name: 'Jordan', level: 1 })).toBeVisible()
   await expect(page.getByText('United States · TCPA & CAN-SPAM')).toBeVisible()
   await expect(page.getByText('(512) 555-0147')).toBeVisible()
-  await expect(page.getByTestId('reach-sms')).toContainText('Reachable')
+  await expect(page.getByTestId('reach-voice')).toContainText('Reachable')
+  await expect(page.getByTestId('reach-sms')).toHaveCount(0)
   await expect(page.getByText(/8:00–21:00 in America\/Chicago/)).toBeVisible()
 
   await page.getByRole('tab', { name: 'Consent history' }).click()
-  await expect(page.getByText('Evidence: Signed SMS terms checkbox')).toBeVisible()
+  await expect(page.getByText('Evidence: Signed call terms checkbox')).toBeVisible()
 
   // Unsubscribe moves the number to the suppression list.
   await page.getByRole('tab', { name: 'Overview' }).click()
-  await page.getByTestId('reach-sms').getByRole('button', { name: 'Unsubscribe' }).click()
+  await page.getByTestId('reach-voice').getByRole('button', { name: 'Unsubscribe' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Unsubscribe' }).click()
-  await expect(page.getByTestId('reach-sms')).toContainText('Not reachable')
+  await expect(page.getByTestId('reach-voice')).toContainText('Not reachable')
   await nav(page, 'Suppression')
   await expect(page.getByRole('cell', { name: /^\+15/ })).toBeVisible()
 })

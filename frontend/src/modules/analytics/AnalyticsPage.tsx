@@ -20,7 +20,7 @@ import { formatCount } from '@/lib/regions'
 import { cn } from '@/lib/utils'
 import { pct } from '../email/components'
 import { channelColors } from '../billing/colors'
-import { formatMoney } from '../sms/format'
+import { formatMoney } from '@/lib/money'
 import { FormsChatCard } from './FormsChatCard'
 
 const PRESETS = [
@@ -261,7 +261,7 @@ export function AnalyticsPage() {
       ) : (
         <div className="space-y-6">
           <div>
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-5" data-testid="analytics-kpis">
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4" data-testid="analytics-kpis">
               <StatCard
                 label="Emails sent"
                 value={f(t.email_sent ?? 0)}
@@ -274,7 +274,6 @@ export function AnalyticsPage() {
                   </>
                 }
               />
-              <StatCard label="Texts" value="Coming soon" icon={MessageSquare} hint="SMS is coming soon" />
               <StatCard
                 label="Calls finished"
                 value={f(t.voice_calls ?? 0)}
@@ -325,7 +324,7 @@ export function AnalyticsPage() {
             <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
               <div>
                 <CardTitle>Messages by channel</CardTitle>
-                <CardDescription>Emails and texts accepted by the provider, and calls that finished, per day.</CardDescription>
+                <CardDescription>Emails accepted by the provider and calls that finished, per day.</CardDescription>
               </div>
               <Button variant="ghost" size="sm" onClick={() => setAsTable((v) => !v)} aria-pressed={asTable}>
                 <Table2 /> {asTable ? 'Show chart' : 'Show table'}
@@ -377,7 +376,7 @@ export function AnalyticsPage() {
             </CardContent>
           </Card>
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -400,18 +399,6 @@ export function AnalyticsPage() {
                   <Link className="text-primary hover:underline" to={`${base}/email/campaigns`}>
                     Campaign reports
                   </Link>
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <MessageSquare className="size-4" style={{ color: colors.sms }} /> SMS <Badge variant="secondary">Coming soon</Badge>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground" data-testid="analytics-sms-soon">
-                  SMS is coming soon. Delivery funnels for texts appear here once it is available.
                 </p>
               </CardContent>
             </Card>

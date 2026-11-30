@@ -198,7 +198,7 @@ def checklist(db: Session, ctx: AppContext, facts: dict | None = None) -> list[d
         item("create_segment", "Create a segment", f["segments"] > 0,
              f"{a}/audience/segments/new", "Create", Perm.AUDIENCE_WRITE, optional=True),
     ]
-    if not settings.SMS_ENABLED:  # SMS is "coming soon": no SMS step in the checklist
+    if not settings.SMS_ENABLED:  # SMS is not offered: no SMS step in the checklist
         items = [i for i in items if i["key"] != "sms_setup"]
     return items
 
@@ -234,14 +234,14 @@ def overview(db: Session, ctx: AppContext) -> dict:
         "email": {"count_30d": _count(db, EmailMessage, EmailMessage.application_id == app_id,
                                       EmailMessage.created_at >= since),
                   "ready": facts["verified_senders"] > 0, "setup_href": f"{a}/email/senders"},
-        "sms": {"count_30d": _count(db, SmsMessage, SmsMessage.application_id == app_id,
-                                    SmsMessage.created_at >= since),
-                "ready": sms["done"] and settings.SMS_ENABLED, "setup_href": sms["href"],
-                "coming_soon": not settings.SMS_ENABLED},
         "voice": {"count_30d": _count(db, VoiceCall, VoiceCall.application_id == app_id,
                                       VoiceCall.created_at >= since),
                   "ready": facts["voice_ready"], "setup_href": f"{a}/voice"},
     }
+    if settings.SMS_ENABLED:  # SMS is not offered while SMS_ENABLED is off: no SMS channel card
+        channels["sms"] = {"count_30d": _count(db, SmsMessage, SmsMessage.application_id == app_id,
+                                               SmsMessage.created_at >= since),
+                           "ready": sms["done"], "setup_href": sms["href"]}
 
     return {
         "application": {"id": ctx.application.id, "name": ctx.application.name, "timezone": ctx.application.timezone,

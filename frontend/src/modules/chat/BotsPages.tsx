@@ -790,11 +790,11 @@ function LeadTab({ bot, editable, save }: { bot: ChatBot; editable: boolean; sav
             <>
               <Field label="Checkbox text" htmlFor="l-consent"><Input id="l-consent" maxLength={300} value={lc.consent.text} disabled={!editable} onChange={(e) => setLc({ ...lc, consent: { ...lc.consent, text: e.target.value } })} /></Field>
               <div className="flex gap-4 text-sm">
-                {(['email', 'sms'] as const).map((ch) => (
+                {(['email'] as const).map((ch) => (
                   <label key={ch} className="flex items-center gap-2">
                     <input type="checkbox" className="size-4" disabled={!editable} checked={lc.consent.channels.includes(ch)}
                       onChange={(e) => setLc({ ...lc, consent: { ...lc.consent, channels: e.target.checked ? [...lc.consent.channels, ch] : lc.consent.channels.filter((c) => c !== ch) } })} />
-                    {ch === 'email' ? 'Email' : 'SMS'}
+                    Email
                   </label>
                 ))}
               </div>

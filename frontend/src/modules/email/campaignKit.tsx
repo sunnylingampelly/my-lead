@@ -1,5 +1,5 @@
 /**
- * Building blocks shared by the email, SMS and voice campaign editors:
+ * Building blocks shared by the email and voice campaign editors:
  * a stepper that fits phones, an autosave that saves settings/audience and the design separately,
  * a self-describing readiness checklist, plain-language "What is this?" help, a "Back to campaign"
  * banner for pages opened from an editor, the audience picker, and the C3 "new campaign" route.
@@ -32,7 +32,6 @@ import {
 import { aqk, audienceApi, useLists, useSegments } from '@/api/audience'
 import { errorMessage } from '@/api/client'
 import { emailApi } from '@/api/email'
-import { smsApi } from '@/api/sms'
 import { voiceApi } from '@/api/voice'
 import { ErrorState, FullPageSpinner } from '@/components/page'
 import { Button } from '@/components/ui/button'
@@ -41,10 +40,9 @@ import { Checkbox } from '@/components/audience'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { currencyLocale, formatCount } from '@/lib/regions'
 import { cn } from '@/lib/utils'
-import type { CampaignAudience, ReadinessCheck, WalletInfo } from '@/types/email'
-import type { QuietWait } from '@/types/sms'
+import type { CampaignAudience, QuietWait, ReadinessCheck, WalletInfo } from '@/types/email'
 
-export type Channel = 'email' | 'sms' | 'voice'
+export type Channel = 'email' | 'voice'
 
 // ------------------------------------------------------------------ money
 
@@ -233,7 +231,7 @@ type Term = { title: string; text: string; links?: { label: string; href: string
 export const GLOSSARY: Record<string, Term> = {
   pe_id: {
     title: 'Principal Entity (PE) ID',
-    text: 'The ID your business gets when it registers on an operator’s DLT portal; Indian operators block texts and calls from businesses without one.',
+    text: 'The ID your business gets when it registers on an operator’s DLT portal; Indian operators block business calls from businesses without one.',
     links: [
       { label: 'Jio', href: 'https://trueconnect.jio.com' },
       { label: 'Airtel', href: 'https://dltconnect.airtel.in' },
@@ -241,26 +239,9 @@ export const GLOSSARY: Record<string, Term> = {
       { label: 'BSNL', href: 'https://www.ucc-bsnl.co.in' },
     ],
   },
-  dlt_header: {
-    title: 'DLT header (sender ID)',
-    text: 'The 6-character name shown as the sender in India: 6 digits for promotional texts, 6 capital letters for service and transactional texts, registered on your DLT portal.',
-  },
-  dlt_var: {
-    title: '{#var#}',
-    text: 'Marks a spot in a registered DLT template where personalised text (up to 30 characters) may go; everything else must match the registered text exactly.',
-  },
-  dlt_template: {
-    title: 'DLT content template ID',
-    text: 'The ID DLT gives each approved message text. Every Indian SMS must quote one, and the text sent must match it.',
-  },
-  tendlc: {
-    title: '10DLC brand and campaign',
-    text: 'US carriers require businesses texting from ordinary 10-digit numbers to register their brand and the kind of messages they send (the campaign) with The Campaign Registry.',
-    links: [{ label: 'The Campaign Registry', href: 'https://www.campaignregistry.com/' }],
-  },
   tcpa: {
     title: 'TCPA',
-    text: 'A US law: marketing texts and prerecorded calls need the person’s prior written consent, must identify you, offer an easy opt-out, and stay within 8 am–9 pm their time.',
+    text: 'A US law: marketing calls with prerecorded or AI voices need the person’s prior written consent, must identify you, offer an easy opt-out, and stay within 8 am–9 pm their time.',
     links: [{ label: 'FCC guide', href: 'https://www.fcc.gov/general/telemarketing-and-robocalls' }],
   },
   series: {
@@ -471,7 +452,7 @@ export function WalletLine({ wallet, cost }: { wallet?: WalletInfo; cost?: { tot
   )
 }
 
-/** "N texts will wait until 09:00 IST" above the Send button. */
+/** "N calls will wait until 09:00 IST" above the Send button. */
 export function QuietWaitNotice({ q, noun, app }: { q?: QuietWait; noun: [string, string]; app: { default_country: string | null } }) {
   if (!q || !q.waiting || !q.next_window_at) return null
   const at = new Date(q.next_window_at)
@@ -674,7 +655,7 @@ export function AudiencePicker({
 
 // ------------------------------------------------------------------ C3: /apps/:appId/{channel}/campaigns/new
 
-const LABEL: Record<Channel, string> = { email: 'Campaign', sms: 'SMS', voice: 'Calls' }
+const LABEL: Record<Channel, string> = { email: 'Campaign', voice: 'Calls' }
 
 /** Parse ?segment_id=, ?list_id= or ?contact_ids=a,b,c into an audience (nothing → blank). */
 // eslint-disable-next-line react-refresh/only-export-components
@@ -701,7 +682,7 @@ export function NewCampaignRoute({ channel }: { channel: Channel }) {
     const audience = audienceFromParams(params)
     const name = params.get('name') || `${LABEL[channel]} ${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
     try {
-      const api = channel === 'email' ? emailApi(appId!) : channel === 'sms' ? smsApi(appId!) : voiceApi(appId!)
+      const api = channel === 'email' ? emailApi(appId!) : voiceApi(appId!)
       const c = await api.createCampaign({ name, ...(audience ? { audience } : {}) })
       const step = audience ? '?step=setup' : ''
       navigate(`/apps/${appId}/${channel}/campaigns/${c.id}/edit${step}`, { replace: true })

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Check, CheckCheck, ShieldCheck } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { BentoCard } from '../components/BentoCard'
 import { Accent } from '../components/GradientText'
@@ -46,20 +46,6 @@ const emailVisual = (
         </div>
       </div>
     ))}
-  </Surface>
-)
-
-const smsVisual = (
-  <Surface className="space-y-2 text-[12px]">
-    <div className="w-fit max-w-[90%] rounded-2xl rounded-bl-sm bg-muted px-3 py-1.5">Your table for 4 is confirmed for 8 pm.</div>
-    <div className="flex flex-wrap gap-1.5">
-      <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10.5px] font-medium text-success-strong">
-        <Check className="size-3" /> DLT template
-      </span>
-      <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[10.5px] font-medium text-accent-foreground">
-        <CheckCheck className="size-3" /> Delivered
-      </span>
-    </div>
   </Surface>
 )
 
@@ -146,11 +132,10 @@ const aiVisual = (
 )
 
 const CARDS: { slug: ProductSlug; span: string; visual: ReactNode }[] = [
-  { slug: 'chatbot', span: 'lg:col-span-4', visual: chatVisual },
+  { slug: 'chatbot', span: 'sm:col-span-2 lg:col-span-4', visual: chatVisual },
   { slug: 'lead-forms', span: 'lg:col-span-2', visual: formVisual },
-  { slug: 'email', span: 'lg:col-span-2', visual: emailVisual },
-  { slug: 'sms', span: 'lg:col-span-2', visual: smsVisual },
-  { slug: 'voice', span: 'lg:col-span-2', visual: voiceVisual },
+  { slug: 'email', span: 'lg:col-span-3', visual: emailVisual },
+  { slug: 'voice', span: 'lg:col-span-3', visual: voiceVisual },
   { slug: 'crm', span: 'lg:col-span-2', visual: crmVisual },
   { slug: 'automation', span: 'lg:col-span-2', visual: automationVisual },
   { slug: 'analytics', span: 'lg:col-span-2', visual: analyticsVisual },
@@ -165,7 +150,7 @@ export function Bento() {
         eyebrow="The platform"
         title={
           <>
-            Nine tools. <Accent>One</Accent> workspace.
+            Eight tools. <Accent>One</Accent> workspace.
           </>
         }
         lead="Everything between “new lead” and “deal won”, sharing one contact record, one wallet and one timeline."

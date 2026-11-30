@@ -289,7 +289,7 @@ export interface Compliance {
   email_requires_postal_address: boolean
   regulations: { name: string; summary: string }[]
   checks: { key: string; label: string; required: boolean; done: boolean; pending_module?: string }[]
-  /** Market notices, e.g. UAE SMS and calls "coming soon". */
+  /** Market notices, e.g. UAE calls "coming soon". */
   notices?: { key: string; level: string; text: string }[]
   disclaimer: string
 }

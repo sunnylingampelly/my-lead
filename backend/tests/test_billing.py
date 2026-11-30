@@ -63,7 +63,9 @@ def test_trial_credit_currency_and_summary(india, owner):
     # An organization without a country gets a USD wallet.
     assert owner.get(f"/organizations/{owner.org['id']}/billing").json()["currency"] == "USD"
     p = {r["country"]: r for r in s["pricing"]}
-    assert p["IN"]["sms_promotional"] == 0.25 and p["US"]["voice_minute"] == pytest.approx(0.014 * 83, rel=1e-3)
+    assert not any(k.startswith("sms") for k in p["IN"])  # SMS is not offered: no SMS prices
+    assert p["US"]["voice_minute"] == pytest.approx(settings.VOICE_PRICING["US"]["per_minute"] * 83, rel=1e-3)
+    assert p["IN"]["voice_ai_minute"] == settings.VOICE_AI_PRICING["IN"]["per_minute"] and p["IN"]["chat_reply"] == 4.0
 
 
 def test_email_hold_settlement_idempotent_and_released(india):

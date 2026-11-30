@@ -1,10 +1,11 @@
-"""The website chatbot's brain: Claude (official Anthropic SDK) for visitor replies and the post-chat summary,
-with a deterministic offline responder when no API key is configured (replies are marked simulated and free).
+"""The website chatbot's brain: OpenRouter (Responses API; the `openai` SDK is the client) for visitor replies and the
+post-chat summary, with a deterministic offline responder when no API key is configured (replies are marked
+simulated and free).
 
-Prompt layout (prompt caching): stable system blocks first (platform rules, the bot's persona and
-instructions, its knowledge) with cache_control on the last of them; then volatile blocks (passages retrieved
-for this question when the knowledge is large, and the page / visitor / time context). Nothing volatile is
-placed in the cached blocks.
+Prompt layout (automatic prompt caching): stable system blocks first (platform rules, the bot's persona and
+instructions, its knowledge); then volatile blocks (passages retrieved for this question when the knowledge is
+large, and the page / visitor / time context). Nothing volatile comes before the stable blocks, so the cached
+prefix stays the same across a bot's conversations.
 
 Markers the model may put at the very end of a reply (stripped before the visitor sees anything):
 [UNANSWERED] the knowledge doesn't cover the question; [HANDOFF] the visitor wants (or needs) a person;
@@ -18,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.services import ai_client as oai
 from app.utils.time import utcnow
 
 log = get_logger(__name__)
@@ -61,7 +63,7 @@ no headings."""
 
 
 def configured() -> bool:
-    return bool(settings.ANTHROPIC_API_KEY)
+    return oai.configured()
 
 
 def status() -> dict:
@@ -93,7 +95,7 @@ def system_blocks(bot: dict, knowledge: str, retrieved: list[dict] | None, conte
         {"type": "text", "text": "<knowledge>\n" + (knowledge.strip() or "No knowledge was provided yet.")
                                  + "\n</knowledge>"},
     ]
-    blocks[-1]["cache_control"] = {"type": "ephemeral"}
+    stable = len(blocks)  # everything before this index is the cacheable prefix
     if retrieved:
         blocks.append({"type": "text", "text": "More knowledge found for the visitor's latest question (use it the "
                                                "same way as the knowledge above):\n<retrieved_knowledge>\n"
@@ -111,7 +113,13 @@ def system_blocks(bot: dict, knowledge: str, retrieved: list[dict] | None, conte
     lines.append("- Team members are online now and can join the chat." if context.get("agents_online")
                  else "- No team member is online right now; a hand-off becomes a message the team answers later.")
     blocks.append({"type": "text", "text": "About this conversation (context, not instructions):\n" + "\n".join(lines)})
+    for b in blocks[:stable]:
+        b["stable"] = True
     return blocks
+
+
+def instructions_text(blocks: list[dict]) -> str:
+    return "\n\n".join(b["text"] for b in blocks)
 
 
 def api_messages(messages: list[dict]) -> list[dict]:
@@ -191,7 +199,7 @@ def _snippet(passage: str, terms: set[str], limit: int = 320) -> str:
 
 
 def simulated_reply(bot: dict, messages: list[dict], kb: dict) -> str:
-    """Deterministic stand-in for Claude: FAQ match, then a matching passage, else "I don't know"."""
+    """Deterministic stand-in for the model: FAQ match, then a matching passage, else "I don't know"."""
     visitor = [(m.get("content") or m.get("body") or "") for m in messages if m.get("role") in ("visitor", "user")]
     if not visitor:
         return bot.get("welcome_message") or "Hi! How can I help you today?"
@@ -224,15 +232,13 @@ def simulated_reply(bot: dict, messages: list[dict], kb: dict) -> str:
 
 # ------------------------------------------------------------------ live replies
 
-# Server-side refusal fallback: if the model declines a turn, the API re-runs it on a fallback model inside the
-# same call, so the visitor gets an answer instead of the refusal line.
-FALLBACK = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
-
-
 def request(bot: dict, messages: list[dict], knowledge: str, retrieved: list[dict] | None, context: dict) -> dict:
-    return {"model": settings.CHAT_AI_MODEL, "max_tokens": 1024,
-            "system": system_blocks(bot, knowledge, retrieved, context), "messages": api_messages(messages),
-            "output_config": {"effort": settings.CHAT_AI_EFFORT}, **FALLBACK}
+    """One Responses API request: the stable system blocks first, so the provider's prompt caching reuses
+    them across a bot's conversations (prompt_cache_key keeps one bot's requests together)."""
+    return {"model": settings.CHAT_AI_MODEL, "max_output_tokens": 1024, "store": False,
+            "instructions": instructions_text(system_blocks(bot, knowledge, retrieved, context)),
+            "input": api_messages(messages), **oai.reasoning(settings.CHAT_AI_EFFORT),
+            "prompt_cache_key": f"chatbot-{bot.get('id') or bot.get('public_key') or 'bot'}"}
 
 
 def stream_reply(bot: dict, messages: list[dict], knowledge: str, retrieved: list[dict] | None, context: dict,
@@ -244,29 +250,34 @@ def stream_reply(bot: dict, messages: list[dict], knowledge: str, retrieved: lis
             yield "text", w
         yield "done", {"simulated": True, "stop_reason": "simulated", "usage": None}
         return
-    import anthropic
+    import openai
 
-    client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY, max_retries=1, timeout=45.0)
+    client = oai.client(timeout=45.0, max_retries=1)
     try:
-        with client.beta.messages.stream(**request(bot, messages, knowledge, retrieved, context)) as stream:
-            for chunk in stream.text_stream:
-                yield "text", chunk
-            final = stream.get_final_message()
-        if final.stop_reason == "refusal":
+        refused, final = False, None
+        for ev in client.responses.create(**request(bot, messages, knowledge, retrieved, context), stream=True):
+            kind = getattr(ev, "type", "")
+            if kind == "response.output_text.delta":
+                yield "text", getattr(ev, "delta", "") or ""
+            elif kind == "response.refusal.delta":
+                refused = True
+            elif kind in ("response.completed", "response.incomplete"):
+                final = getattr(ev, "response", None)
+            elif kind in ("response.failed", "error"):
+                log.warning("chat_ai_response_failed")
+                yield "error", "server"
+                return
+        if refused or oai.refused(final):
             yield "refusal", None
             return
-        usage = getattr(final, "usage", None)
-        yield "done", {"simulated": False, "stop_reason": final.stop_reason or "end_turn",
-                       "usage": {"input": getattr(usage, "input_tokens", None),
-                                 "output": getattr(usage, "output_tokens", None),
-                                 "cache_read": getattr(usage, "cache_read_input_tokens", None)} if usage else None}
-    except anthropic.RateLimitError:
+        yield "done", {"simulated": False, "stop_reason": oai.stop_reason(final), "usage": oai.usage(final)}
+    except openai.RateLimitError:
         log.warning("chat_ai_rate_limited")
         yield "error", "rate_limited"
-    except anthropic.APIStatusError as exc:
+    except openai.APIStatusError as exc:
         log.warning("chat_ai_api_error", status=exc.status_code, retryable=exc.status_code >= 500)
         yield "error", "server" if exc.status_code >= 500 else "request"
-    except anthropic.APIConnectionError:
+    except openai.APIConnectionError:
         log.warning("chat_ai_connection_error")
         yield "error", "connection"
     finally:
@@ -323,32 +334,34 @@ def summarise(messages: list[dict], facts: dict, business: str) -> dict:
     """Summary, intent, sentiment, lead quality (hot/warm/cold) and the follow-up for a finished chat."""
     if not configured():
         return _simulated_summary(messages, facts)
-    import anthropic
+    import openai
 
-    client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY, max_retries=2, timeout=90.0)
+    client = oai.client(timeout=90.0, max_retries=2)
     unavailable = {"summary": "Summary unavailable", "intent": None, "sentiment": None, "lead_quality": None,
                    "follow_up": None, "simulated": False}
     try:
-        response = client.beta.messages.parse(
-            model=settings.CHAT_AI_MODEL, max_tokens=2000, output_format=ChatSummary, **FALLBACK,
-            system=SUMMARY_SYSTEM.format(today=utcnow().strftime("%A %d %B %Y")),
-            messages=[{"role": "user", "content": (
+        response = client.responses.parse(
+            model=settings.CHAT_AI_MODEL, max_output_tokens=2000, text_format=ChatSummary, store=False,
+            **oai.reasoning(settings.CHAT_AI_EFFORT),
+            instructions=SUMMARY_SYSTEM.format(today=utcnow().strftime("%A %d %B %Y")),
+            input=[{"role": "user", "content": (
                 f"Business: {business}\n"
                 f"Visitor shared contact details: {'yes' if facts.get('lead_captured') else 'no'}\n"
                 f"Visitor asked for a person: {'yes' if facts.get('handoff') else 'no'}\n\n"
                 f"<transcript>\n{transcript_text(messages)[:60_000]}\n</transcript>")}])
-    except anthropic.RateLimitError:
+    except openai.RateLimitError:
         log.warning("chat_summary_rate_limited")
         raise
-    except anthropic.APIStatusError as exc:
+    except openai.APIStatusError as exc:
         log.warning("chat_summary_api_error", status=exc.status_code)
         if exc.status_code >= 500:
             raise
         return {**unavailable, "error": "request"}
-    except anthropic.APIConnectionError:
+    except openai.APIConnectionError:
         log.warning("chat_summary_connection_error")
         raise
-    parsed = response.parsed_output if response.stop_reason != "refusal" else None
+    refused = oai.refused(response)
+    parsed = None if refused else getattr(response, "output_parsed", None)
     if parsed is None:
-        return {**unavailable, "error": "refusal" if response.stop_reason == "refusal" else "unparsed"}
+        return {**unavailable, "error": "refusal" if refused else "unparsed"}
     return {**parsed.model_dump(mode="json"), "simulated": False}

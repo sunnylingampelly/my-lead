@@ -159,7 +159,7 @@ def place_hold(db: Session, organization_id: str, application_id: str, reference
                                                   WalletHold.reference_id == reference_id))
     if existing is not None:
         return existing
-    need = dec(convert(amount, currency, w.currency) * _multiplier(db, organization_id))
+    need = dec(convert(amount, currency, w.currency) * _multiplier(db, organization_id, reference_type.split("_")[0]))
     if available(db, w) < need:
         raise ValidationFailed(
             f"Not enough credit: this needs about {w.currency} {need:,.2f} and {w.currency} "
@@ -183,10 +183,10 @@ def can_spend(db: Session, organization_id: str) -> bool:
     return available(db, w) > 0
 
 
-def coverage(db: Session, organization_id: str, amount, currency: str | None) -> dict:
+def coverage(db: Session, organization_id: str, amount, currency: str | None, channel: str | None = None) -> dict:
     """For readiness checks: does the available balance cover an estimate?"""
     w = get_wallet(db, organization_id)
-    need = dec(convert(amount, currency, w.currency) * _multiplier(db, organization_id))
+    need = dec(convert(amount, currency, w.currency) * _multiplier(db, organization_id, channel))
     avail = available(db, w)
     return {"ok": avail >= need, "need": float(need), "available": float(avail), "currency": w.currency}
 
@@ -228,7 +228,11 @@ def _usage_rows(db: Session):
             yield channel, c, dec(total), c.currency, c.status in final_states, int(n or 0)
 
 
-def _multiplier(db: Session, organization_id: str) -> Decimal:
+def _multiplier(db: Session, organization_id: str, channel: str | None = None) -> Decimal:
+    """The plan's usage discount. Channels priced at provider cost + a thin markup (calls: Telnyx + 10%)
+    are never discounted, or every discounted minute would be sold below cost."""
+    if channel in settings.NO_DISCOUNT_CHANNELS:
+        return Decimal("1")
     from app.services.billing.plans import usage_multiplier
 
     return usage_multiplier(db, organization_id)
@@ -240,7 +244,7 @@ def settle_usage(db: Session) -> int:
     The amount due is the campaign's cumulative cost × the organization's plan multiplier, and only
     the part above what was already charged is debited."""
     entries = 0
-    multipliers: dict[str, Decimal] = {}
+    multipliers: dict[tuple[str, str], Decimal] = {}
     for channel, c, total, cur, final, units in list(_usage_rows(db)):
         w = get_wallet(db, c.organization_id)
         s = db.scalar(select(UsageSettlement).where(UsageSettlement.channel == channel,
@@ -249,9 +253,10 @@ def settle_usage(db: Session) -> int:
             s = UsageSettlement(wallet_id=w.id, channel=channel, campaign_id=c.id, charged=0, final=False)
             db.add(s)
             db.flush()
-        if c.organization_id not in multipliers:
-            multipliers[c.organization_id] = _multiplier(db, c.organization_id)
-        mult = multipliers[c.organization_id]
+        key = (c.organization_id, channel)
+        if key not in multipliers:
+            multipliers[key] = _multiplier(db, c.organization_id, channel)
+        mult = multipliers[key]
         due = dec(convert(total, cur or w.currency, w.currency) * mult)
         delta = due - dec(s.charged)
         if delta > 0:

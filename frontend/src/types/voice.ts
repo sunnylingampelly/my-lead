@@ -1,5 +1,17 @@
 import type { CampaignAudience, CampaignStatus, Estimate, ReadinessCheck, WalletInfo } from './email'
-import type { QuietWait } from './sms'
+import type { QuietWait } from './email'
+
+/** The TRAI DLT registration (India): Indian operators block business calls from unregistered entities. */
+export interface DltConfig {
+  principal_entity_id: string | null
+  entity_name: string | null
+  dlt_platform: string | null
+  /** Kept as stored (sent back unchanged on save). */
+  us_brand_id?: string | null
+  us_campaign_id?: string | null
+  attested_at: string | null
+  attested_by_name: string | null
+}
 
 export type VoiceCategory = 'promotional' | 'transactional' | 'service'
 export type CallerKind = 'series_140' | 'series_160' | 'local' | 'toll_free'

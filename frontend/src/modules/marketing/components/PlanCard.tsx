@@ -25,7 +25,7 @@ export function PlanCard({ plan, currency, gst, compact }: { plan: PublicPlan; c
         </span>
       </div>
       <p className={cn('mt-2 text-sm font-medium', plan.usage_discount > 0 ? 'text-primary' : 'text-muted-foreground')}>
-        {plan.usage_discount > 0 ? `${percent(plan.usage_discount)} off all usage` : 'Usage at standard rates'}
+        {plan.usage_discount > 0 ? `${percent(plan.usage_discount)} off usage (calls excluded)` : 'Usage at standard rates'}
       </p>
       {!compact && (
         <ul className="mt-7 flex-1 space-y-3 text-sm">

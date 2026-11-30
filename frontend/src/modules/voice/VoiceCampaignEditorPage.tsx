@@ -33,7 +33,7 @@ import { cn } from '@/lib/utils'
 import type { CampaignAudience } from '@/types/email'
 import type { VoiceCampaign, VoiceCategory, VoiceLanguage } from '@/types/voice'
 import { CampaignStatusBadge } from '../email/components'
-import { formatMoney } from '../sms/format'
+import { formatMoney } from '@/lib/money'
 import { ScriptPreview, TtsForm } from './components'
 import { AudiencePicker, QuietWaitNotice, ReadinessList, SaveIndicator, StepNav, useCampaignAutosave, useHere, WalletLine, WhatIsThis, withReturnTo } from '../email/campaignKit'
 import { NewAgentDialog } from './AgentsPages'
@@ -120,7 +120,7 @@ function SetupStep({ draft, update }: { draft: Draft; update: Update }) {
             <p className="text-xs text-muted-foreground">
               Indian calls also need your DLT registration.{' '}
               <Link className="font-medium text-primary hover:underline" to={withReturnTo(`/apps/${app!.id}/voice/registration`, here)}>
-                DLT registration (shared by SMS and voice)
+                DLT registration
               </Link>
             </p>
           )}

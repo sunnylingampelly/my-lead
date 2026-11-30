@@ -190,7 +190,7 @@ export function FieldInspector({
             <div className="space-y-1.5">
               <span className="block text-sm font-medium">Ticking this grants consent for</span>
               <div className="flex flex-wrap gap-4">
-                {(['email', 'sms', 'voice'] as Channel[]).map((c) => (
+                {(['email', 'voice'] as Channel[]).map((c) => (
                   <label key={c} className="flex items-center gap-2 text-sm">
                     <Checkbox
                       checked={f.consent_channels.includes(c)}

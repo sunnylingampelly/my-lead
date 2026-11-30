@@ -19,6 +19,7 @@ import type {
   VoicePreview,
   VoiceReadiness,
   VoiceReport,
+  DltConfig,
 } from '@/types/voice'
 
 const data = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data)
@@ -29,6 +30,9 @@ export const voiceApi = (appId: string) => {
   const b = `/apps/${appId}/voice`
   return {
     overview: () => data(http.get<VoiceOverview>(`${b}/overview`)),
+    // The TRAI DLT registration (India) is stored per application under its original path.
+    registration: () => data(http.get<DltConfig>(`/apps/${appId}/sms/registration`)),
+    updateRegistration: (body: Partial<DltConfig> & { attest?: boolean }) => data(http.put<DltConfig>(`/apps/${appId}/sms/registration`, body)),
     options: () => data(http.get<VoiceOptions>(`${b}/options`)),
 
     audio: () => data(http.get<VoiceAudio[]>(`${b}/audio`)),
@@ -83,6 +87,7 @@ export const voiceApi = (appId: string) => {
 export const vqk = {
   all: (appId: string) => ['voice', appId] as const,
   overview: (appId: string) => ['voice', appId, 'overview'] as const,
+  registration: (appId: string) => ['voice', appId, 'registration'] as const,
   options: (appId: string) => ['voice', appId, 'options'] as const,
   agents: (appId: string) => ['voice', appId, 'agents'] as const,
   agent: (appId: string, id: string) => ['voice', appId, 'agent', id] as const,
@@ -97,6 +102,7 @@ export const vqk = {
 
 const LIVE = ['queued', 'sending']
 
+export const useDltRegistration = (appId: string) => useQuery({ queryKey: vqk.registration(appId), queryFn: () => voiceApi(appId).registration() })
 export const useVoiceOverview = (appId: string) => useQuery({ queryKey: vqk.overview(appId), queryFn: () => voiceApi(appId).overview(), refetchOnMount: 'always' })
 export const useVoiceOptions = (appId: string) => useQuery({ queryKey: vqk.options(appId), queryFn: () => voiceApi(appId).options(), staleTime: 300_000 })
 export const useAgents = (appId: string) => useQuery({ queryKey: vqk.agents(appId), queryFn: () => voiceApi(appId).agents() })

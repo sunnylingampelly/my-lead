@@ -22,6 +22,10 @@ def public_pricing(response: Response, currency: Literal["INR", "AED", "USD"] = 
     rates = next(r for r in pricing(currency) if r["country"] == home)
     ai = settings.VOICE_AI_PRICING.get(home) or settings.VOICE_AI_PRICING["default"]
     rates["voice_ai_minute"] = float(wl.convert(ai["per_minute"], ai["currency"], currency))
+    # AI Team: metered from the wallet (about AI_MARKUP x the model cost), at least the minimum per message/run.
+    from app.services.ai_team.metering import typical
+
+    rates.update(typical(currency))
     response.headers["Cache-Control"] = "public, max-age=300"
     uae = home == "AE"
     return {
@@ -30,10 +34,9 @@ def public_pricing(response: Response, currency: Literal["INR", "AED", "USD"] = 
         "gst_rate": float(settings.GST_RATE) if currency == "INR" else None,
         # UAE: sold to VAT-registered businesses only, reverse charge (no UAE VAT on our invoice).
         "reverse_charge": uae,
-        # Channels open in this market (UAE SMS and calls are "coming soon" behind settings flags).
-        # SMS is "coming soon" everywhere while SMS_ENABLED is off.
-        "channels": {"sms": settings.SMS_ENABLED and (settings.SMS_UAE_ENABLED if uae else True),
-                     "voice": settings.VOICE_UAE_ENABLED if uae else True},
+        # Channels open in this market (UAE calls are "coming soon" behind a settings flag). SMS is not offered.
+        "channels": {"voice": settings.VOICE_UAE_ENABLED if uae else True},
         "plans": [_plan_card(p, currency) for p in plans.PLANS.values()],
         "rates": rates,
+        "topup_min": float(settings.TOPUP_MIN[currency]),
     }

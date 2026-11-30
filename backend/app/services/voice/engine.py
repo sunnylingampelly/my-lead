@@ -302,7 +302,7 @@ def simulated_caller_lines(outcome: str, first_name: str | None) -> list[str]:
 
 
 def _simulate_ai(db: Session, call: VoiceCall, snap: dict, contact: Contact | None) -> None:
-    """An AI-agent conversation with a scripted simulated person (offline responder, or Claude when configured)."""
+    """An AI-agent conversation with a scripted simulated person (offline responder, or the AI when configured)."""
     from app.services.voice import ai
 
     outcome = simulated_outcome(call.to_phone)

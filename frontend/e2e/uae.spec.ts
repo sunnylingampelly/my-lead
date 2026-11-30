@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { createOrgAndApp, registerAndVerify, uniqueEmail } from './helpers'
 
-// United Arab Emirates: AED wallet, TRN-only sales (reverse charge), SMS and calls "coming soon",
+// United Arab Emirates: AED wallet, TRN-only sales (reverse charge), calls "coming soon" (SMS is not offered),
 // Arabic in the chatbot renders right to left, and AED on the marketing pricing page.
 
-test('UAE organization: AED wallet, TRN required, SMS and voice coming soon', async ({ page }) => {
+test('UAE organization: AED wallet, TRN required, voice coming soon, no SMS', async ({ page }) => {
   test.setTimeout(120_000)
   await registerAndVerify(page, 'Omar Haddad', uniqueEmail('uae'))
   await createOrgAndApp(page, 'Falcon Trading', 'Falcon Dubai', 'AE')
@@ -45,13 +45,13 @@ test('UAE organization: AED wallet, TRN required, SMS and voice coming soon', as
   await expect(page.getByText('Billing details saved')).toBeVisible()
   await expect(details.getByTestId('trn-required')).toHaveCount(0)
 
-  // Prices table includes the UAE; SMS prices read "Coming soon".
+  // Prices table includes the UAE and no SMS prices.
   await expect(page.getByText('United Arab Emirates').first()).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText(/\bSMS\b/)
 
-  // SMS: coming soon (every market).
+  // SMS is not offered: old links go to the application overview.
   await page.goto(`${base}/sms`)
-  await expect(page.getByTestId('sms-coming-soon')).toContainText('SMS is coming soon')
-  await expect(page.getByTestId('sms-coming-soon')).toContainText('UAE')
+  await expect(page).toHaveURL(new RegExp(`${base}$`))
 
   // Voice: coming soon for the UAE, with the reason and the rules that will apply.
   await page.goto(`${base}/voice`)

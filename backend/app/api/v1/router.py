@@ -18,6 +18,7 @@ from app.api.v1 import (
     notifications,
     organizations,
     privacy,
+    prospects,
     public_chat,
     public_email,
     public_forms,
@@ -41,6 +42,7 @@ api_router.include_router(audience.router)
 api_router.include_router(privacy.router)
 api_router.include_router(crm.router)
 api_router.include_router(forms.router)
+api_router.include_router(prospects.router)
 api_router.include_router(public_forms.router)
 api_router.include_router(public_pricing.router)
 api_router.include_router(notifications.router)

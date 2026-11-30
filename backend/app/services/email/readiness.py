@@ -49,11 +49,11 @@ def effective_country(ctx, chosen: str | None) -> str | None:
     return country if country in SUPPORTED_COUNTRIES else None
 
 
-def wallet_check(db: Session, ctx, amount, currency: str | None) -> ReadinessCheck:
+def wallet_check(db: Session, ctx, amount, currency: str | None, channel: str | None = None) -> ReadinessCheck:
     """Enough credit for the estimate; carries balance and estimate so the UI can show both."""
     from app.services.billing import wallet as wl
 
-    cov = wl.coverage(db, ctx.organization_id, amount, currency)
+    cov = wl.coverage(db, ctx.organization_id, amount, currency, channel)
     has = getattr(ctx, "has", None)
     can_top_up = bool(has and has(Perm.BILLING_MANAGE))
     detail = None

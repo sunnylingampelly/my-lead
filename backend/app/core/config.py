@@ -5,6 +5,31 @@ from typing import Annotated, Literal
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+# ---------------------------------------------------------------- call pricing (Telnyx cost + markup)
+# Telnyx's actual per-minute cost in USD: Call Control fee ($0.002) + outbound termination, read from the
+# account's call detail records on 26 Nov 2026 (India 0.0351, US 0.005). UAE: no answered calls yet, so
+# 0.30 is a conservative placeholder (Twilio's UAE mobile rate); UAE calling is off at launch anyway.
+# Re-check these whenever Telnyx changes its rates: everything below is derived from them.
+TELNYX_COST_PER_MINUTE_USD: dict = {"IN": 0.0371, "US": 0.007, "AE": 0.30, "default": 0.10}
+# AI calls add the speech layer (ConversationRelay, $0.05/min) and the model (fast model via OpenRouter, ~$0.001/min).
+TELNYX_AI_EXTRA_PER_MINUTE_USD: float = 0.051
+CALL_MARKUP_PERCENT: float = 10.0
+_CALL_FX = {"INR": 83.0, "AED": 3.6725, "USD": 1.0}  # same rates as FX_RATES below
+_CALL_CURRENCY = {"IN": "INR", "US": "USD", "AE": "AED", "default": "USD"}
+
+
+def _call_prices(extra_usd: float = 0.0) -> dict:
+    """Per-minute sell price = (Telnyx cost + extra) × (1 + markup), in the market's currency, rounded up."""
+    import math
+
+    out = {}
+    for market, cost in TELNYX_COST_PER_MINUTE_USD.items():
+        cur = _CALL_CURRENCY[market]
+        price = (cost + extra_usd) * (1 + CALL_MARKUP_PERCENT / 100) * _CALL_FX[cur]
+        step = 10_000 if cur == "USD" else 100  # USD to 4 decimals, INR/AED to paise/fils
+        out[market] = {"currency": cur, "per_minute": math.ceil(price * step - 1e-9) / step}
+    return out
+
 _INSECURE_DEFAULT = "change-me-in-production-please-use-a-long-random-value"
 
 
@@ -81,7 +106,7 @@ class Settings(BaseSettings):
         "US": {"currency": "USD", "per_email": 0.0010},
         # AED rows across the *_PRICING settings are the USD prices x 3.6725, rounded.
         # OWNER: review the AED margins before launch.
-        "AE": {"currency": "AED", "per_email": 0.0037},
+        "AE": {"currency": "AED", "per_email": 0.004},
         "default": {"currency": "USD", "per_email": 0.0010},
     }
     # Conversion between a channel's price currency and the wallet currency. Pairs without a direct rate
@@ -138,38 +163,33 @@ class Settings(BaseSettings):
     BACKUP_DIR: str | None = None
     # Simulation-mode test top-ups only; live payments need a payment provider (Phase 8).
     TEST_TOPUP_MAX: dict = {"INR": 100000, "USD": 1000, "AED": 3700}
+    # Real (Stripe / Razorpay) top-ups: smallest and largest amount per checkout, in the wallet currency.
+    TOPUP_MIN: dict = {"INR": 500, "AED": 50, "USD": 10}
+    TOPUP_MAX: dict = {"INR": 500000, "AED": 37000, "USD": 10000}
     VOICE_MAX_CONCURRENT_CALLS: int = 10
-    # Price per started minute of an answered call, by country.
-    VOICE_PRICING: dict = {
-        "IN": {"currency": "INR", "per_minute": 0.60},
-        "US": {"currency": "USD", "per_minute": 0.0140},
-        # USD 0.10 (international) x 3.6725; OWNER: review the AED margin. UAE voice is off at launch.
-        "AE": {"currency": "AED", "per_minute": 0.37},
-        "default": {"currency": "USD", "per_minute": 0.10},
-    }
-    # AI calling agents: price per started minute of an answered AI-agent call (replaces VOICE_PRICING for
-    # those calls; usage discounts apply at settlement). Estimates assume AI_CALL_EXPECTED_MINUTES per answer.
-    VOICE_AI_PRICING: dict = {
-        "IN": {"currency": "INR", "per_minute": 6.0},
-        "US": {"currency": "USD", "per_minute": 0.12},
-        # USD 0.15 (international) x 3.6725; OWNER: review the AED margin. UAE voice is off at launch.
-        "AE": {"currency": "AED", "per_minute": 0.55},
-        "default": {"currency": "USD", "per_minute": 0.15},
-    }
+    # Price per started minute of an answered call, by country: Telnyx cost + CALL_MARKUP_PERCENT (owner's
+    # decision, 26 Nov 2026). Calls are excluded from plan discounts (NO_DISCOUNT_CHANNELS), so a discounted
+    # minute is never sold below Telnyx's cost. India ₹3.39, US $0.0077, AE AED 1.22.
+    VOICE_PRICING: dict = Field(default_factory=_call_prices)
+    # AI calling agents (replaces VOICE_PRICING for those calls): India ₹8.05, US $0.0638, AE AED 1.42.
+    # Estimates assume AI_CALL_EXPECTED_MINUTES per answer.
+    VOICE_AI_PRICING: dict = Field(default_factory=lambda: _call_prices(TELNYX_AI_EXTRA_PER_MINUTE_USD))
+    # Usage channels priced at provider cost + a thin markup: no plan discount applies to them.
+    NO_DISCOUNT_CHANNELS: tuple = ("voice",)
     AI_CALL_EXPECTED_MINUTES: int = 2
-    # Claude for AI calling agents. Without a key, test chats and simulated calls use an offline responder.
-    ANTHROPIC_API_KEY: str | None = None
-    AI_AGENT_MODEL: str = "claude-opus-5-5"
-    AI_AGENT_EFFORT: str = "low"  # effort for live conversation turns (latency matters on a phone call)
+    # All AI on the platform runs through OpenRouter (OPENROUTER_API_KEY, below). AI calling agents: without a key,
+    # test chats and simulated calls use an offline responder. The fast model keeps calls quick and cheap.
+    AI_AGENT_MODEL: str = "openai/gpt-6-luna"
+    AI_AGENT_EFFORT: str = "low"  # reasoning effort for live turns (latency matters on a phone call); "" = omit
     # Website chatbots (live chat). Each AI reply is charged per reply by the app's default country (usage
-    # discounts apply); human live chat and simulated replies (no ANTHROPIC_API_KEY) are free.
-    CHAT_AI_MODEL: str = "claude-opus-5-5"
+    # discounts apply); human live chat and simulated replies (no OPENROUTER_API_KEY) are free.
+    CHAT_AI_MODEL: str = "openai/gpt-6-luna"
     CHAT_AI_EFFORT: str = "low"
     CHAT_AI_PRICING: dict = {
-        "IN": {"currency": "INR", "per_reply": 1.50},
-        "US": {"currency": "USD", "per_reply": 0.02},
-        "AE": {"currency": "AED", "per_reply": 0.07},  # USD 0.02 x 3.6725; OWNER: review the AED margin
-        "default": {"currency": "USD", "per_reply": 0.02},
+        "IN": {"currency": "INR", "per_reply": 4.0},
+        "US": {"currency": "USD", "per_reply": 0.06},
+        "AE": {"currency": "AED", "per_reply": 0.22},
+        "default": {"currency": "USD", "per_reply": 0.06},
     }
     # Knowledge up to this size goes whole into the (cached) system prompt; above it, the best chunks are
     # retrieved per question with MariaDB FULLTEXT search.
@@ -178,14 +198,46 @@ class Settings(BaseSettings):
     CHAT_FETCH_MAX_BYTES: int = 3_000_000
     CHAT_CRAWL_MAX_PAGES: int = 25
     CHAT_UPLOAD_MAX_BYTES: int = 10_000_000
-    # AI Team (the in-app AI Assistant, AI agents and the automation "AI step") runs on OpenAI's Responses API.
-    # Without OPENAI_API_KEY everything works in a deterministic, clearly labelled simulation mode. The website
-    # chatbot and AI calling agents stay on Claude (above). Fair-use daily limits per plan are in billing/plans.py.
-    OPENAI_API_KEY: str | None = None
-    OPENAI_MODEL: str = "gpt-6.2-astra"
-    OPENAI_MODEL_FAST: str | None = "gpt-6-luna"  # cheap classification/extraction (automation AI step)
-    OPENAI_TIMEOUT_SECONDS: float = 60.0
+    # Prospecting (find companies, research their sites, find decision makers and verified emails). Off-line
+    # simulated data unless PROSPECTS_LIVE is on; live uses DataForSEO (Google Maps listings, paid) when
+    # DATAFORSEO_LOGIN/PASSWORD are set, else OpenStreetMap (free, thinner coverage). Email verification uses
+    # Reoon and ZeroBounce (routed by the domain's mail host); without a verifier key addresses stay "guess".
+    PROSPECTS_LIVE: bool = False
+    DATAFORSEO_LOGIN: str | None = None
+    DATAFORSEO_PASSWORD: str | None = None
+    REOON_API_KEY: str | None = None
+    ZEROBOUNCE_API_KEY: str | None = None
+    PROSPECT_FETCH_TIMEOUT_SECONDS: float = 8.0
+    PROSPECT_RESEARCH_BATCH: int = 10  # companies researched per tick
+    # Charged from the wallet (about 3x cost; usage discounts apply). Simulated runs are free.
+    PROSPECT_PRICING: dict = {
+        "company": {"INR": 0.15, "AED": 0.008, "USD": 0.002},       # per new company found and researched
+        "verification": {"INR": 1.0, "AED": 0.045, "USD": 0.012},  # per email address verified
+    }
+    # Provider cost (USD) used for run cost reporting.
+    PROSPECT_COST_USD: dict = {"dataforseo_query": 0.002, "reoon": 0.0012, "zerobounce": 0.008}
+    # AI: OpenRouter is the platform's only AI provider (one key for the AI Team, the website chatbot and AI calling
+    # agents; the Responses API at AI_BASE_URL). Model settings are OpenRouter model ids. Without OPENROUTER_API_KEY
+    # everything works in a deterministic, clearly labelled simulation mode. Fair-use daily limits: billing/plans.py.
+    OPENROUTER_API_KEY: str | None = None
+    AI_BASE_URL: str = "https://openrouter.ai/api/v1"
+    AI_MODEL: str = "openai/gpt-6.2-astra"  # the smart model: building workflows/agents, long multi-step work
+    AI_MODEL_FAST: str | None = "openai/gpt-6-luna"  # the default for ordinary turns and classify/extract steps
+    AI_TIMEOUT_SECONDS: float = 60.0
     AI_AGENT_MAX_STEPS: int = 8
+    # Metered AI Team billing: provider cost from the tokens each call used (USD per 1M tokens; cached input is
+    # billed at the cached rate), times AI_MARKUP, at least AI_MIN_CHARGE per assistant message / agent run /
+    # workflow AI step, converted to the wallet currency, then the plan's usage discount (Pro: 20% off).
+    # Unknown models are priced like the most expensive one listed.
+    AI_PRICING: dict = {  # OpenRouter list prices, USD per 1M tokens
+        "openai/gpt-6.2-astra": {"input": 8.00, "cached": 0.40, "output": 40.00},
+        "openai/gpt-6-luna": {"input": 0.10, "cached": 0.01, "output": 0.50},
+    }
+    AI_MARKUP: float = 3.0
+    AI_MIN_CHARGE: dict = {"INR": 1.0, "AED": 0.05, "USD": 0.01}
+    # Typical charges shown on pricing pages (a simple question on the fast model; a typical agent run).
+    AI_TYPICAL_CHARGE: dict = {"assistant_message": {"INR": 3.0, "AED": 0.15, "USD": 0.04},
+                               "agent_run": {"INR": 10.0, "AED": 0.45, "USD": 0.12}}
     AI_AGENT_RUN_TIMEOUT_SECONDS: int = 120
     # Slack app ("Add to Slack", OAuth v2). Without SLACK_CLIENT_ID/SECRET a simulated Slack connection logs
     # messages to /dev/slack instead. The signing secret verifies interactivity requests (Approve / Reject).

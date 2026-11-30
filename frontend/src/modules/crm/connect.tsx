@@ -34,7 +34,7 @@ export function ReachChips({ reach, reasons, className }: { reach: Reach | null 
   if (!reach) return null
   return (
     <span className={cn('inline-flex flex-wrap gap-1', className)} aria-label="Reachability">
-      {(['email', 'sms', 'voice'] as Channel[]).map((ch) => {
+      {(['email', 'voice'] as Channel[]).map((ch) => {
         const ok = reach[ch]
         const why = reasons?.[ch]?.[0]
         return (

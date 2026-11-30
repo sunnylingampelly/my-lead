@@ -13,7 +13,7 @@ import { ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, 
 import { Field, Input, Textarea } from '@/components/ui/form-controls'
 import { Avatar, Badge } from '@/components/ui/misc'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { CHANNEL_META, StatusBadge, TagChip } from '@/components/audience'
+import { CHANNEL_META, OFFERED_CHANNELS, StatusBadge, TagChip } from '@/components/audience'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { countryFlag, countryName } from '@/lib/regions'
 import { cn, formatDate, formatDateTime, timeAgo } from '@/lib/utils'
@@ -24,11 +24,11 @@ import { KIND_META } from '../crm/format'
 import { ContactFormDialog } from './ContactFormDialog'
 import { ContactPrivacyActions } from './ContactPrivacyActions'
 
-/** Email, SMS and call history from campaigns (and SMS replies), newest first. */
+/** Email and call history from campaigns, newest first. */
 function CampaignHistory({ appId, contactId }: { appId: string; contactId: string }) {
   const q = useQuery({
     queryKey: ['crm', appId, 'timeline', { contact_id: contactId }, 'campaigns'],
-    queryFn: () => crmApi(appId).timeline({ contact_id: contactId }, { limit: 200, kinds: 'email,sms,call' }),
+    queryFn: () => crmApi(appId).timeline({ contact_id: contactId }, { limit: 200, kinds: 'email,call' }),
   })
   if (q.isLoading) return <p className="p-5 text-sm text-muted-foreground">Loading…</p>
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
@@ -37,7 +37,7 @@ function CampaignHistory({ appId, contactId }: { appId: string; contactId: strin
       <EmptyState
         icon={Send}
         title="No campaigns sent to this contact"
-        description="Email, SMS and voice deliveries, opens, clicks, replies and call outcomes appear here once campaigns run."
+        description="Email and voice deliveries, opens, clicks and call outcomes appear here once campaigns run."
       />
     )
   return (
@@ -69,7 +69,6 @@ function ConsentDialog({ contact, channel, onClose }: { contact: ContactDetail; 
   const qc = useQueryClient()
   const [source, setSource] = useState('')
   const [evidence, setEvidence] = useState('')
-  const [reference, setReference] = useState('')
   const [saving, setSaving] = useState(false)
   if (!channel) return null
   const granted = contact[`${channel}_consent`] && !contact[`${channel}_unsubscribed`]
@@ -84,7 +83,6 @@ function ConsentDialog({ contact, channel, onClose }: { contact: ContactDetail; 
         status,
         source: source || undefined,
         evidence: evidence || undefined,
-        consent_reference: reference || undefined,
       })
       qc.setQueryData(aqk.contact(app!.id, contact.id), updated)
       await qc.invalidateQueries({ queryKey: aqk.all(app!.id) })
@@ -115,11 +113,6 @@ function ConsentDialog({ contact, channel, onClose }: { contact: ContactDetail; 
           {!granted && channel !== 'email' && (
             <Field label={us ? 'Written consent evidence (required for US numbers)' : 'Evidence'} htmlFor="cs-ev" hint={us ? 'TCPA requires prior express written consent.' : undefined}>
               <Textarea id="cs-ev" rows={2} value={evidence} onChange={(e) => setEvidence(e.target.value)} />
-            </Field>
-          )}
-          {!granted && channel === 'sms' && contact.phone_country === 'IN' && (
-            <Field label="DLT consent reference (optional)" htmlFor="cs-ref">
-              <Input id="cs-ref" value={reference} onChange={(e) => setReference(e.target.value)} />
             </Field>
           )}
         </div>
@@ -289,8 +282,8 @@ export function ContactProfilePage() {
                 <CardTitle>Reachability</CardTitle>
                 <CardDescription>Whether marketing on each channel is allowed today, and why not.</CardDescription>
               </CardHeader>
-              <CardContent className="grid gap-3 sm:grid-cols-3">
-                {(['email', 'sms', 'voice'] as Channel[]).map((ch) => {
+              <CardContent className="grid gap-3 sm:grid-cols-2">
+                {OFFERED_CHANNELS.map((ch) => {
                   const e = c.eligibility[ch]
                   const Icon = CHANNEL_META[ch].icon
                   const has = ch === 'email' ? !!c.email : !!c.phone
@@ -318,13 +311,13 @@ export function ContactProfilePage() {
                   )
                 })}
                 {c.jurisdiction === 'US' && (
-                  <p className="flex items-start gap-2 text-xs text-muted-foreground sm:col-span-3">
-                    <ShieldAlert className="mt-0.5 size-3.5 shrink-0" /> Calls and texts to this contact are limited to 8:00–21:00 in {c.timezone ?? 'their local time'}.
+                  <p className="flex items-start gap-2 text-xs text-muted-foreground sm:col-span-2">
+                    <ShieldAlert className="mt-0.5 size-3.5 shrink-0" /> Calls to this contact are limited to 8:00–21:00 in {c.timezone ?? 'their local time'}.
                   </p>
                 )}
                 {c.jurisdiction === 'IN' && (
-                  <p className="flex items-start gap-2 text-xs text-muted-foreground sm:col-span-3">
-                    <ShieldAlert className="mt-0.5 size-3.5 shrink-0" /> Promotional SMS needs a DLT-registered header and template, and is sent 9:00–21:00 IST.
+                  <p className="flex items-start gap-2 text-xs text-muted-foreground sm:col-span-2">
+                    <ShieldAlert className="mt-0.5 size-3.5 shrink-0" /> Promotional calls need your DLT registration and are placed 9:00–21:00 IST.
                   </p>
                 )}
                 {(c.jurisdiction === 'AE' || c.dncr_registered) && (
@@ -464,7 +457,7 @@ export function ContactProfilePage() {
                 <EmptyState
                   icon={Send}
                   title="Campaign history needs CRM access"
-                  description="Ask an admin for CRM access to see the emails, SMS and calls sent to this contact."
+                  description="Ask an admin for CRM access to see the emails and calls sent to this contact."
                 />
               )}
             </CardContent>

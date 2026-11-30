@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { createOrgAndApp, linkFromMailbox, registerAndVerify, uniqueEmail } from './helpers'
 
 /**
- * A brand-new user sends their first email and voice campaign (SMS is coming soon) using only the guidance inside the
+ * A brand-new user sends their first email and voice campaign (SMS is not offered) using only the guidance inside the
  * editors: inline sender / caller / template dialogs, self-describing readiness fixes, "Back to campaign"
  * after registration, and no horizontal scrolling at phone width.
  */
@@ -37,7 +37,7 @@ test('India: first email and voice campaign from inside the editors', async ({ p
   const appId = page.url().match(/\/apps\/([^/?]+)/)![1]
   const base = `/apps/${appId}`
 
-  // One contact who agreed to email, SMS and calls.
+  // One contact who agreed to email and calls.
   const email = `meera.${tag}@example.in`
   const phone = `+9198766${tag}`
   await page.goto(`${base}/audience/import`)
@@ -45,14 +45,15 @@ test('India: first email and voice campaign from inside the editors', async ({ p
   await page.getByTestId('import-file').setInputFiles({ name: 'one.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
   await page.getByRole('button', { name: /Validate/ }).click()
   await page.getByRole('button', { name: 'Continue' }).click()
-  for (const ch of ['Email', 'SMS', 'Voice calls']) await page.getByRole('checkbox', { name: ch, exact: true }).check()
+  await expect(page.getByRole('checkbox', { name: 'SMS', exact: true })).toHaveCount(0)
+  for (const ch of ['Email', 'Voice calls']) await page.getByRole('checkbox', { name: ch, exact: true }).check()
   await page.getByLabel('Where was consent collected?').fill('Store sign-up')
   await page.getByLabel('Consent evidence').fill('Signed form')
   await page.getByRole('checkbox', { name: /I confirm/ }).check()
   await page.getByRole('button', { name: 'Start import' }).click()
   await expect(page.getByTestId('import-status')).toHaveText('Import complete', { timeout: 30_000 })
 
-  // Quiet hours away from "now" in India so promotional texts are not held.
+  // Quiet hours away from "now" in India so promotional calls are not held.
   const istHour = (new Date().getUTCHours() + 5 + (new Date().getUTCMinutes() + 30 >= 60 ? 1 : 0)) % 24
   const hh = (h: number) => `${String(h % 24).padStart(2, '0')}:00`
   await page.goto(`${base}/settings`)
@@ -103,19 +104,18 @@ test('India: first email and voice campaign from inside the editors', async ({ p
     .poll(async () => (await (await page.request.get(`/api/v1/dev/mailbox?to=${encodeURIComponent(email)}`)).json()).items.length, { timeout: 20_000 })
     .toBeGreaterThan(0)
 
-  // ---------------------------------------------------------------- SMS (coming soon everywhere)
+  // ---------------------------------------------------------------- SMS (not offered: old links go to the overview)
   await page.goto(`${base}/sms/campaigns/new`)
-  await expect(page.getByTestId('sms-coming-soon')).toBeVisible()
-  await expect(page.getByLabel('Campaign name')).toHaveCount(0)
-  await atPhoneWidth(page, 'sms coming soon')
+  await expect(page).toHaveURL(new RegExp(`${base}$`))
 
   // ---------------------------------------------------------------- voice
-  // Indian calls need the TRAI DLT entity registration (Voice → Registration; SMS is coming soon).
+  // Indian calls need the TRAI DLT entity registration (Voice → Registration).
   await page.goto(`${base}/voice/registration`)
   await page.getByLabel('Principal Entity ID').fill('1101456789012345678')
   await page.getByRole('checkbox', { name: 'Confirm registration' }).check()
   await page.getByRole('button', { name: 'Save registration' }).click()
   await expect(page.getByTestId('registration-confirmed')).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText(/\bSMS\b|10DLC/)
   await page.goto(`${base}/voice/campaigns/new`)
   await expect(page.getByLabel('Campaign name')).toBeVisible()
   await page.getByRole('radio', { name: 'Transactional', exact: true }).click()
@@ -148,14 +148,14 @@ test('India: first email and voice campaign from inside the editors', async ({ p
     .toBe(true)
 
   // Overview and list pages at phone width.
-  for (const path of ['/email', '/email/campaigns', '/sms', '/voice', '/voice/campaigns', '/voice/agents']) {
+  for (const path of ['/email', '/email/campaigns', '/voice', '/voice/campaigns', '/voice/agents']) {
     await page.goto(base + path)
     await page.waitForLoadState('networkidle')
     await atPhoneWidth(page, path)
   }
 })
 
-test('US app: C3 preselects contacts; SMS is coming soon', async ({ page }) => {
+test('US app: C3 preselects contacts; SMS is not offered', async ({ page }) => {
   await registerAndVerify(page, 'Ula First', uniqueEmail('first-us'))
   await createOrgAndApp(page, 'First Coffee', 'First Coffee App', 'US')
   const appId = page.url().match(/\/apps\/([^/?]+)/)![1]
@@ -172,7 +172,7 @@ test('US app: C3 preselects contacts; SMS is coming soon', async ({ page }) => {
   await expect(page.getByLabel('Campaign name')).toBeVisible()
   await page.getByRole('button', { name: 'Step 3: Audience' }).click()
   await expect(page.getByTestId('picked-contacts')).toContainText('1')
-  // SMS is coming soon: the SMS pages show one coming-soon page with no actions.
+  // SMS is not offered: old SMS links lead to the application overview.
   await page.goto(`/apps/${appId}/sms`)
-  await expect(page.getByTestId('sms-coming-soon')).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/apps/${appId}$`))
 })

@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import select, update
 from starlette.websockets import WebSocketDisconnect
 
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models import ApplicationSettings, Contact, CrmActivity, CrmEvent, CrmTask
 from app.models.voice import PhoneNumber, VoiceCall
@@ -168,7 +169,7 @@ def test_agent_crud_templates_and_plan_limit(app_in):
 
 def test_test_chat_uses_the_offline_responder_without_a_key(app_in):
     a = app_in
-    assert a.get(f"{a.v}/ai/status").json() == {"configured": False, "model": "claude-opus-5-5"}
+    assert a.get(f"{a.v}/ai/status").json() == {"configured": False, "model": "openai/gpt-6-luna"}
     ag = a.post(f"{a.v}/agents", json={"name": "Maya", "template": "lead_qualification"}).json()
     url = f"{a.v}/agents/{ag['id']}/test"
     first = a.post(url, json={"messages": [], "contact": {"first_name": "Ravi"}}).json()
@@ -212,7 +213,7 @@ def test_extraction_model_follows_the_outcome_fields():
     assert m.outcomes.plan == "Pro"
     blocks = ai.system_blocks({"instructions": "Be nice to {{first_name}} at {{business_name}}", "greeting": "Hi"},
                               ai.values_for("Ravi", "Acme"))
-    assert "cache_control" in blocks[-2] and "cache_control" not in blocks[-1]
+    assert blocks[-2].get("stable") and not blocks[-1].get("stable")  # cacheable prefix, then per-call context
     assert "Ravi" not in "".join(b["text"] for b in blocks[:-1]) and "Ravi" in blocks[-1]["text"]
     assert "Acme" in blocks[1]["text"] and "[END_CALL]" in blocks[0]["text"]
 
@@ -234,8 +235,8 @@ def ai_campaign(a, transfer: str | None = None) -> dict:
     rd = a.get(f"{a.v}/campaigns/{camp['id']}/readiness").json()
     assert rd["ready"], rd
     # AI rate x 2 expected minutes per answered call.
-    assert rd["cost"]["ai"] and rd["cost"]["per_minute"] == 6.0 and rd["cost"]["minutes_per_call"] == 2
-    assert rd["cost"]["total"] == 3 * 2 * 6.0
+    assert rd["cost"]["ai"] and rd["cost"]["per_minute"] == settings.VOICE_AI_PRICING["IN"]["per_minute"] and rd["cost"]["minutes_per_call"] == 2
+    assert rd["cost"]["total"] == pytest.approx(3 * 2 * settings.VOICE_AI_PRICING["IN"]["per_minute"])
     prev = a.get(f"{a.v}/campaigns/{camp['id']}/preview").json()
     assert prev["ai_agent"] and prev["steps"][0]["text"].startswith("Hi Asha, this is Maya calling from Acme Solar")
     return {"campaign": camp, "agent": ag}
@@ -254,7 +255,7 @@ def test_ai_campaign_in_simulation_records_transcripts_and_updates_the_crm(app_i
     assert asha["status"] == "completed" and asha["has_transcript"] and asha["ai_interest"] == "hot"
     assert asha["ai_summary"].startswith("Simulated summary") and asha["contact_name"] == "Asha"
     # Charged at the AI rate per started minute.
-    assert float(asha["cost"]) == asha["billable_minutes"] * 6.0 and asha["billable_minutes"] >= 1
+    assert float(asha["cost"]) == pytest.approx(asha["billable_minutes"] * settings.VOICE_AI_PRICING["IN"]["per_minute"]) and asha["billable_minutes"] >= 1
     detail = a.get(f"{a.v}/campaigns/{cid}/calls/{asha['id']}").json()
     roles = [t["role"] for t in detail["transcript"]]
     assert roles[0] == "assistant" and "user" in roles and detail["simulated"]
@@ -475,52 +476,78 @@ def test_relay_interrupt_errors_and_refusals():
     assert s.ended and ai.ERROR_LINE in s.transcript[-1]["text"]
 
 
-class _FakeStream:
-    def __init__(self, chunks, stop_reason):
-        self.text_stream = iter(chunks)
-        self._final = type("Msg", (), {"stop_reason": stop_reason})()
+def test_openai_request_uses_fast_model_low_effort_and_refusal_line(monkeypatch):
+    """With a key set, test chat calls OpenAI's Responses API on the fast model with low reasoning effort and a
+    stable instructions prefix; a refusal ends the call politely; extraction uses structured output."""
+    from types import SimpleNamespace as NS
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def get_final_message(self):
-        return self._final
-
-
-def test_claude_request_uses_effort_caching_and_refusal_fallback(monkeypatch):
-    """With a key set, test chat calls Claude's beta stream with low effort, a cached system prompt and
-    server-side refusal fallback; a refusal that still comes back ends the call politely."""
-    import anthropic
+    import openai
 
     from app.core.config import settings
 
     calls: list[dict] = []
-    outcome = {"chunks": ["Hello! ", "This is Chai calling. [END_CALL]"], "stop": "end_turn"}
+    outcome = {"text": "Hello! This is Chai calling. [END_CALL]", "refuse": False}
+
+    def _create(**kw):
+        calls.append(kw)
+        part = {"type": "refusal", "refusal": "no"} if outcome["refuse"] else \
+            {"type": "output_text", "text": outcome["text"]}
+        return NS(output=[{"type": "message", "content": [part]}],
+                  output_text="" if outcome["refuse"] else outcome["text"])
+
+    def _parse(**kw):
+        calls.append(kw)
+        parsed = kw["text_format"].model_validate({
+            "summary": "Asked for a tasting.", "sentiment": "positive", "interest": "hot", "next_step": None,
+            "callback_requested_at": None, "do_not_call": False, "outcomes": {"budget": None, "size": "Large"}})
+        return NS(output=[{"type": "message", "content": [{"type": "output_text", "text": "{}"}]}],
+                  output_parsed=parsed)
 
     class FakeClient:
         def __init__(self, **kw):
-            self.beta = type("B", (), {"messages": type("M", (), {"stream": self._stream})()})()
+            self.responses = NS(create=_create, parse=_parse)
 
-        def _stream(self, **kw):
-            calls.append(kw)
-            return _FakeStream(outcome["chunks"], outcome["stop"])
-
-    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "test-key")
-    monkeypatch.setattr(anthropic, "Anthropic", FakeClient)
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setattr(openai, "OpenAI", FakeClient)
     agent = {"name": "Asha", "instructions": "Be brief.", "knowledge": "We sell chai.", "greeting": "Hi",
-             "goal": "Book a tasting", "outcome_fields": []}
+             "goal": "Book a tasting", "outcome_fields": [{"key": "budget", "label": "Budget", "type": "number"},
+                                                          {"key": "size", "label": "Size", "type": "choice",
+                                                           "options": ["Small", "Large"]}]}
     r = ai.reply_sync(agent, [{"role": "user", "content": "Who is this?"}], {"business_name": "Chai"})
     assert r == {"text": "Hello! This is Chai calling.", "end": True, "transfer": False, "simulated": False,
                  "error": None}
     req = calls[0]
-    assert req["model"] == "claude-opus-5-5" and req["output_config"] == {"effort": "low"}
-    assert req["fallbacks"] == "default" and req["betas"] == ["server-side-fallback-2026-07-01"]
-    assert "thinking" not in req and "temperature" not in req
-    assert any(b.get("cache_control") == {"type": "ephemeral"} for b in req["system"])
+    assert req["model"] == "openai/gpt-6-luna" and req["reasoning"] == {"effort": "low"} and req["store"] is False
+    assert "temperature" not in req and req["prompt_cache_key"] == "voice-agent-Asha"
+    assert req["instructions"].index("We sell chai.") < req["instructions"].index("Today is")  # volatile last
+    assert req["input"] == [{"role": "user", "content": "Who is this?"}]
 
-    outcome.update(chunks=["I"], stop="refusal")
+    outcome["refuse"] = True
     r = ai.reply_sync(agent, [{"role": "user", "content": "Who is this?"}], {"business_name": "Chai"})
     assert r["text"] == ai.REFUSAL_LINE and r["end"] and r["error"] == "refusal"
+
+    out = ai.extract(agent, [{"role": "user", "text": "Yes, a large one please"}], {"business_name": "Chai"})
+    assert out["interest"] == "hot" and out["outcomes"] == {"size": "Large"} and out["simulated"] is False
+    assert calls[-1]["model"] == "openai/gpt-6-luna" and calls[-1]["store"] is False
+
+
+def test_call_prices_are_telnyx_cost_plus_markup_and_never_discounted(app_in):
+    """Calls are sold at Telnyx cost + 10% (rounded up) and Pro's usage discount never applies to them."""
+    from decimal import Decimal
+
+    from app.core import config
+    from app.core.config import settings
+
+    for market, cur in (("IN", "INR"), ("US", "USD"), ("AE", "AED")):
+        cost = config.TELNYX_COST_PER_MINUTE_USD[market] * config._CALL_FX[cur]
+        sell = settings.VOICE_PRICING[market]["per_minute"]
+        assert settings.VOICE_PRICING[market]["currency"] == cur
+        assert cost * 1.10 - 1e-9 <= sell < cost * 1.10 + 0.01, (market, sell)
+        ai_cost = (config.TELNYX_COST_PER_MINUTE_USD[market] + config.TELNYX_AI_EXTRA_PER_MINUTE_USD) * config._CALL_FX[cur]
+        assert ai_cost * 1.10 - 1e-9 <= settings.VOICE_AI_PRICING[market]["per_minute"] < ai_cost * 1.10 + 0.01
+    assert settings.VOICE_PRICING["IN"]["per_minute"] == 3.39 and settings.VOICE_AI_PRICING["IN"]["per_minute"] == 8.05
+    make_pro(app_in.org["id"])
+    with SessionLocal() as db:
+        assert wl._multiplier(db, app_in.org["id"], "voice") == Decimal("1")
+        assert wl._multiplier(db, app_in.org["id"], "email") == Decimal("0.80")
+        assert wl._multiplier(db, app_in.org["id"]) == Decimal("0.80")

@@ -22,7 +22,6 @@ import { automationApi, type FlowEdge, type FlowNode, type NodeType, type Workfl
 import { useLists, useSegments, useTags } from '@/api/audience'
 import { errorMessage } from '@/api/client'
 import { useSenders, useTemplates } from '@/api/email'
-import { useSmsSenders, useSmsTemplates } from '@/api/sms'
 import { useAudio } from '@/api/voice'
 import { useAssignmentRules, useCrmTeam, usePipelines } from '@/api/crm'
 import { ErrorState, FullPageSpinner } from '@/components/page'
@@ -41,11 +40,11 @@ import { EnrollDialog, SettingsDialog, TestDialog } from './BuilderDialogs'
 import { BuilderContext, type BuilderView } from './context'
 import { FlowNodeCard } from './FlowNodeCard'
 import { Inspector } from './Inspector'
-import { COMING_SOON_STEPS, CRM_ACTION_LABEL, DEFAULT_DATA, NODE_META, newId, TRIGGER_LABEL } from './meta'
+import { CRM_ACTION_LABEL, DEFAULT_DATA, LEAD_PRESETS, type LeadPreset, NODE_META, newId, presetConditionData, TRIGGER_LABEL, UNAVAILABLE_STEPS } from './meta'
 import { RunsPanel, WorkflowStatusBadge } from './RunsPanel'
 
 const nodeTypes = Object.fromEntries(Object.keys(NODE_META).map((k) => [k, FlowNodeCard]))
-const PALETTE: NodeType[] = ['send_email', 'send_sms', 'voice_call', 'wait', 'condition', 'split', 'update_contact', 'crm_action', 'ai_step', 'slack_message', 'end']
+const PALETTE: NodeType[] = ['send_email', 'voice_call', 'wait', 'condition', 'split', 'update_contact', 'crm_action', 'ai_step', 'slack_message', 'end']
 const UNTITLED = 'Untitled workflow'
 const HISTORY = 30
 
@@ -60,12 +59,10 @@ const fromFlow = (nodes: Node[], edges: Edge[]) => ({
 function useSummaries(appId: string) {
   const senders = useSenders(appId)
   const templates = useTemplates(appId)
-  const smsSenders = useSmsSenders(appId)
   const audio = useAudio(appId)
   const lists = useLists(appId)
   const tags = useTags(appId)
   const segments = useSegments(appId)
-  useSmsTemplates(appId)
   const pipelines = usePipelines(appId, true)
   const team = useCrmTeam(appId)
   const rules = useAssignmentRules(appId)
@@ -86,20 +83,15 @@ function useSummaries(appId: string) {
                 ? name(tags.data, d.tag_id, (t) => t.name)
                 : k === 'segment_entered'
                   ? name(segments.data, d.segment_id, (s) => s.name)
-                  : k === 'sms_replied'
-                    ? ((d.keyword as string) || '').toUpperCase()
-                    : k === 'unsubscribed'
-                      ? ((d.channel as string) || '')
-                      : [name(pipelines.data, d.pipeline_id, (p) => p.name), stage?.name].filter(Boolean).join(' → ')
+                  : k === 'unsubscribed'
+                    ? ((d.channel as string) || '')
+                    : [name(pipelines.data, d.pipeline_id, (p) => p.name), stage?.name].filter(Boolean).join(' → ')
           return `${TRIGGER_LABEL[k] ?? k}${target ? `: ${target}` : ''}`
         }
         case 'send_email':
           return name(templates.data, d.template_id, (t) => t.name) || 'Choose a template'
-        case 'send_sms': {
-          const s = name(smsSenders.data, d.sender_ref, (x) => x.sender_id)
-          const body = (d.body as string) || ''
-          return [s, body.slice(0, 40)].filter(Boolean).join(' · ') || 'Write the message'
-        }
+        case 'send_sms':
+          return 'Remove this step'
         case 'voice_call':
           return name(audio.data, d.audio_id, (a) => a.name) || 'Choose a message'
         case 'wait':
@@ -140,35 +132,61 @@ function useSummaries(appId: string) {
           return 'Journey ends'
       }
     },
-    [senders.data, templates.data, smsSenders.data, audio.data, lists.data, tags.data, segments.data, pipelines.data, team.data, rules.data], // eslint-disable-line react-hooks/exhaustive-deps
+    [senders.data, templates.data, audio.data, lists.data, tags.data, segments.data, pipelines.data, team.data, rules.data], // eslint-disable-line react-hooks/exhaustive-deps
   )
 }
 
-function Palette({ disabled, onAdd, onPicked }: { disabled: boolean; onAdd: (t: NodeType) => void; onPicked?: () => void }) {
+function LeadPresets({ disabled, onPreset, onPicked }: { disabled: boolean; onPreset: (p: LeadPreset) => void; onPicked?: () => void }) {
+  const block = (p: LeadPreset) => {
+    const Icon = p.icon
+    return (
+      <button
+        key={p.key}
+        draggable={!disabled && !!p.condition}
+        disabled={disabled}
+        onDragStart={(e) => e.dataTransfer.setData('application/x-preset', p.key)}
+        onClick={() => {
+          onPreset(p)
+          onPicked?.()
+        }}
+        className="flex w-full items-center gap-2 rounded-lg border bg-background px-2 py-1.5 text-left text-sm transition hover:border-primary/50 hover:bg-accent/40 disabled:opacity-50"
+        aria-label={p.trigger ? `Start when: ${p.label}` : `Add ${p.label}`}
+        data-testid={`preset-${p.key}`}
+      >
+        <span className={cn('flex size-6 items-center justify-center rounded-md', p.tone)}>
+          <Icon className="size-3.5" />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-xs font-medium">{p.label}</span>
+          <span className="block truncate text-[11px] text-muted-foreground">{p.description}</span>
+        </span>
+      </button>
+    )
+  }
+  return (
+    <div>
+      <div className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Chatbot &amp; forms</div>
+      <div className="mb-1 px-1 text-[10px] font-medium text-muted-foreground">Start when</div>
+      <div className="space-y-1">{LEAD_PRESETS.filter((p) => p.trigger).map(block)}</div>
+      <div className="mb-1 mt-2 px-1 text-[10px] font-medium text-muted-foreground">Check</div>
+      <div className="space-y-1">{LEAD_PRESETS.filter((p) => p.condition).map(block)}</div>
+    </div>
+  )
+}
+
+function Palette({ disabled, onAdd, onPreset, onPicked }: { disabled: boolean; onAdd: (t: NodeType) => void; onPreset: (p: LeadPreset) => void; onPicked?: () => void }) {
   return (
     <>
-      {(['Messages', 'Flow', 'Contact', 'CRM', 'AI'] as const).map((group) => (
+      {(['Messages', 'Chatbot & forms', 'Flow', 'Contact', 'CRM', 'AI'] as const).map((group) =>
+        group === 'Chatbot & forms' ? (
+          <LeadPresets key={group} disabled={disabled} onPreset={onPreset} onPicked={onPicked} />
+        ) : (
         <div key={group}>
           <div className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{group}</div>
           <div className="space-y-1">
             {PALETTE.filter((t) => NODE_META[t].group === group).map((t) => {
               const m = NODE_META[t]
               const Icon = m.icon
-              // SMS is coming soon in every market: shown, but it can't be added.
-              const soon = COMING_SOON_STEPS.includes(t)
-              if (soon)
-                return (
-                  <div key={t} className="flex w-full cursor-not-allowed items-center gap-2 rounded-lg border border-dashed bg-muted/30 px-2 py-1.5 text-left text-sm opacity-70" aria-disabled="true" data-testid={`step-soon-${t}`}>
-                    <span className={cn('flex size-6 items-center justify-center rounded-md', m.tone)}>
-                      <Icon className="size-3.5" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-xs font-medium">{m.label}</span>
-                      <span className="block truncate text-[11px] text-muted-foreground">{m.description}</span>
-                    </span>
-                    <Badge variant="secondary" className="shrink-0 text-[10px]">Coming soon</Badge>
-                  </div>
-                )
               return (
                 <button
                   key={t}
@@ -194,7 +212,8 @@ function Palette({ disabled, onAdd, onPicked }: { disabled: boolean; onAdd: (t: 
             })}
           </div>
         </div>
-      ))}
+        ),
+      )}
     </>
   )
 }
@@ -381,7 +400,7 @@ function Builder() {
     [setEdges],
   )
 
-  const add = (type: NodeType, position?: { x: number; y: number }) => {
+  const add = (type: NodeType, position?: { x: number; y: number }, preset?: Record<string, unknown>) => {
     const id = newId(type)
     const from = nodes.find((n) => n.id === selected) ?? nodes[nodes.length - 1]
     // Connect from the selected step's first free output: the single output, or Yes then No / A then B.
@@ -390,7 +409,7 @@ function Builder() {
     const free = position ? undefined : outs.find((h) => !used.has(h))
     const dx = outs.length === 2 && free !== undefined ? (free === outs[0] ? -170 : 170) : 0
     const pos = position ?? (from ? { x: from.position.x + dx, y: from.position.y + 160 } : { x: 0, y: 0 })
-    setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), { id, type, position: pos, data: { ...DEFAULT_DATA[type] }, selected: true, deletable: true }])
+    setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), { id, type, position: pos, data: { ...DEFAULT_DATA[type], ...preset }, selected: true, deletable: true }])
     if (from && free !== undefined) {
       setEdges((eds) => [...eds, { id: `${from.id}-${id}-${free ?? ''}`, source: from.id, target: id, sourceHandle: free ?? undefined }])
     }
@@ -399,10 +418,24 @@ function Builder() {
     setCenter(pos.x + 130, pos.y + 40, { zoom: Math.max(getZoom(), 0.8), duration: 300 })
   }
 
+  /** Chatbot & forms blocks: switch the trigger, or add a ready-made Yes/No check. */
+  const applyPreset = (p: LeadPreset, position?: { x: number; y: number }) => {
+    if (p.condition) return add('condition', position, presetConditionData(p))
+    const trig = nodes.find((n) => n.type === 'trigger')
+    if (!trig) return
+    setNodes((ns) => ns.map((n) => (n.id === trig.id ? { ...n, data: { kind: p.trigger }, selected: true } : { ...n, selected: false })))
+    setSelected(trig.id)
+    setCenter(trig.position.x + 130, trig.position.y + 40, { zoom: Math.max(getZoom(), 0.8), duration: 300 })
+    toast.success(`Starts when: ${p.label}. Choose a ${p.trigger === 'form_submitted' ? 'form' : 'chatbot'} on the right, or leave it as any.`)
+  }
+
   const onDrop = (e: DragEvent) => {
     e.preventDefault()
+    const pos = screenToFlowPosition({ x: e.clientX, y: e.clientY })
+    const preset = LEAD_PRESETS.find((p) => p.key === e.dataTransfer.getData('application/x-preset'))
+    if (preset) return applyPreset(preset, pos)
     const type = e.dataTransfer.getData('application/x-step') as NodeType
-    if (type && !COMING_SOON_STEPS.includes(type)) add(type, screenToFlowPosition({ x: e.clientX, y: e.clientY }))
+    if (type && !UNAVAILABLE_STEPS.includes(type)) add(type, pos)
   }
 
   const sel = nodes.find((n) => n.id === selected)
@@ -590,7 +623,7 @@ function Builder() {
       ) : (
         <div className="relative flex min-h-0 flex-1">
           <aside className="hidden w-56 shrink-0 space-y-4 overflow-y-auto border-r bg-card p-3 md:block" aria-label="Steps">
-            <Palette disabled={!editable} onAdd={add} />
+            <Palette disabled={!editable} onAdd={add} onPreset={applyPreset} />
             <p className="px-1 text-[11px] text-muted-foreground">
               Click to add after the selected step (on a condition or split, it fills Yes then No). Or drag onto the canvas and connect by dragging from a dot. Ctrl+Z undoes.
             </p>
@@ -663,7 +696,7 @@ function Builder() {
 
       <Sheet open={paletteOpen} onOpenChange={setPaletteOpen} title="Add a step" description={sel ? `Adds after “${stepLabel(sel.id)}”.` : 'Adds after the last step.'}>
         <div className="space-y-4">
-          <Palette disabled={!editable} onAdd={add} onPicked={() => setPaletteOpen(false)} />
+          <Palette disabled={!editable} onAdd={add} onPreset={applyPreset} onPicked={() => setPaletteOpen(false)} />
         </div>
       </Sheet>
 

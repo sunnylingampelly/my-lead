@@ -1,10 +1,12 @@
-import { Clock, Flag, GitBranch, Handshake, Hash, Mail, MessageSquare, PhoneCall, Sparkles, Split, UserCog, Zap, type LucideIcon } from 'lucide-react'
+import { Ban, Bot, ClipboardCheck, Clock, Flag, Flame, GitBranch, Handshake, Mail, MessagesSquare, PhoneCall, Sparkles, Split, UserCog, Zap } from 'lucide-react'
+import type { ComponentType } from 'react'
+import { SlackLogo } from '@/components/SlackLogo'
 import type { FlowEdge, FlowNode, NodeType, WorkflowGraph } from '@/api/automation'
 
 export interface NodeMeta {
   label: string
   description: string
-  icon: LucideIcon
+  icon: ComponentType<{ className?: string }>
   /** Tailwind classes for the node's icon chip. */
   tone: string
   group: 'Trigger' | 'Messages' | 'Flow' | 'Contact' | 'CRM' | 'AI'
@@ -14,7 +16,8 @@ export interface NodeMeta {
 export const NODE_META: Record<NodeType, NodeMeta> = {
   trigger: { label: 'Trigger', description: 'What starts the journey', icon: Zap, tone: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300', group: 'Trigger', outputs: [null] },
   send_email: { label: 'Send email', description: 'Email from a template', icon: Mail, tone: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300', group: 'Messages', outputs: [null] },
-  send_sms: { label: 'Send SMS', description: 'Text message', icon: MessageSquare, tone: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', group: 'Messages', outputs: [null] },
+  // A retired step type that older workflows may still contain: shown only so it can be removed.
+  send_sms: { label: 'Unavailable step', description: 'No longer offered', icon: Ban, tone: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-500/20 dark:text-zinc-300', group: 'Messages', outputs: [null] },
   voice_call: { label: 'Voice call', description: 'Automated call', icon: PhoneCall, tone: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', group: 'Messages', outputs: [null] },
   wait: { label: 'Wait', description: 'Pause before the next step', icon: Clock, tone: 'bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300', group: 'Flow', outputs: [null] },
   condition: { label: 'Condition', description: 'Yes / no branch', icon: GitBranch, tone: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300', group: 'Flow', outputs: ['yes', 'no'] },
@@ -22,13 +25,13 @@ export const NODE_META: Record<NodeType, NodeMeta> = {
   update_contact: { label: 'Update contact', description: 'Tags and lists', icon: UserCog, tone: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300', group: 'Contact', outputs: [null] },
   crm_action: { label: 'CRM action', description: 'Deals, tasks, owner, lifecycle', icon: Handshake, tone: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300', group: 'CRM', outputs: [null] },
   ai_step: { label: 'AI step', description: 'Classify, extract or write with AI', icon: Sparkles, tone: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300', group: 'AI', outputs: [null] },
-  slack_message: { label: 'Send to Slack', description: 'Post to a Slack channel', icon: Hash, tone: 'bg-purple-100 text-purple-800 dark:bg-purple-500/15 dark:text-purple-300', group: 'AI', outputs: [null] },
+  slack_message: { label: 'Send to Slack', description: 'Post to a Slack channel', icon: SlackLogo, tone: 'bg-purple-100 text-purple-800 dark:bg-purple-500/15 dark:text-purple-300', group: 'AI', outputs: [null] },
   end: { label: 'End', description: 'Finish the journey', icon: Flag, tone: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-500/20 dark:text-zinc-300', group: 'Flow', outputs: [] },
 }
 
-/** SMS is coming soon in every market: these steps and triggers are shown but can't be added. */
-export const COMING_SOON_STEPS: NodeType[] = ['send_sms']
-export const COMING_SOON_TRIGGERS = ['sms_replied']
+/** Retired steps and triggers: never offered; older workflows may still contain them (skipped when run). */
+export const UNAVAILABLE_STEPS: NodeType[] = ['send_sms']
+export const UNAVAILABLE_TRIGGERS = ['sms_replied']
 
 export const TRIGGER_LABEL: Record<string, string> = {
   contact_created: 'Contact is created',
@@ -36,7 +39,7 @@ export const TRIGGER_LABEL: Record<string, string> = {
   tag_added: 'Tag is added',
   segment_entered: 'Enters a segment',
   form_submitted: 'Form is submitted',
-  sms_replied: 'SMS reply received (coming soon)',
+  sms_replied: 'Unavailable trigger',
   email_clicked: 'Email link clicked',
   call_answered: 'Call answered',
   unsubscribed: 'Unsubscribed or opted out',
@@ -55,8 +58,43 @@ export const TRIGGER_LABEL: Record<string, string> = {
 
 /** Triggers fired from CRM events. Deal triggers can be narrowed to a pipeline (and stage). */
 export const CRM_TRIGGERS = ['deal_created', 'deal_stage_changed', 'deal_won', 'deal_lost', 'deal_rotting', 'score_reached', 'sla_breached', 'owner_assigned', 'ai_call_completed', 'chat_lead_captured', 'chat_conversation_closed']
+/**
+ * "Chatbot & forms" blocks in the step palette. `trigger` blocks switch the workflow's trigger (a workflow has one);
+ * `condition` blocks add a Yes/No step whose rule is already filled in (forms and chats are rule fields).
+ */
+export interface LeadPreset {
+  key: string
+  label: string
+  description: string
+  icon: ComponentType<{ className?: string }>
+  tone: string
+  trigger?: string
+  condition?: { field: 'form' | 'chat_bot' | 'chat_lead_quality'; value: string }
+}
+const FORM_TONE = 'bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300'
+const CHAT_TONE = 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300'
+export const LEAD_PRESETS: LeadPreset[] = [
+  { key: 'start-form', label: 'Form is submitted', description: 'Start when a lead form is sent', icon: ClipboardCheck, tone: FORM_TONE, trigger: 'form_submitted' },
+  { key: 'start-chat-lead', label: 'Chatbot captures a lead', description: 'Start when the bot gets their details', icon: Bot, tone: CHAT_TONE, trigger: 'chat_lead_captured' },
+  { key: 'start-chat-end', label: 'Chat conversation ends', description: 'Start when a chat is closed', icon: MessagesSquare, tone: CHAT_TONE, trigger: 'chat_conversation_closed' },
+  { key: 'if-form', label: 'Submitted a form?', description: 'Yes / no: any form or one form', icon: ClipboardCheck, tone: FORM_TONE, condition: { field: 'form', value: 'any' } },
+  { key: 'if-chat', label: 'Chatted with the bot?', description: 'Yes / no: any chatbot or one bot', icon: Bot, tone: CHAT_TONE, condition: { field: 'chat_bot', value: 'any' } },
+  { key: 'if-hot-chat', label: 'Hot chat lead?', description: 'Yes / no: the AI rated a chat hot', icon: Flame, tone: CHAT_TONE, condition: { field: 'chat_lead_quality', value: 'hot' } },
+]
+
+/** The Condition step's data for a preset. */
+export function presetConditionData(p: LeadPreset): Record<string, unknown> {
+  return {
+    kind: 'rules',
+    label: p.label,
+    rules: { type: 'group', match: 'all', conditions: [{ type: 'condition', field: p.condition!.field, operator: 'is', value: p.condition!.value }] },
+  }
+}
+
+/** Triggers from lead forms and website chatbots (shown as their own group; each can be narrowed to one form / bot). */
+export const LEAD_CAPTURE_TRIGGERS = ['form_submitted', 'chat_lead_captured', 'chat_conversation_closed']
 /** Triggers fired by how contacts respond on a channel. */
-export const ENGAGEMENT_TRIGGERS = ['sms_replied', 'email_clicked', 'call_answered', 'unsubscribed']
+export const ENGAGEMENT_TRIGGERS = ['email_clicked', 'call_answered', 'unsubscribed']
 export const DEAL_TRIGGERS =['deal_created', 'deal_stage_changed', 'deal_won', 'deal_lost', 'deal_rotting']
 
 export const CRM_ACTION_LABEL: Record<string, string> = {
@@ -94,7 +132,7 @@ export interface Starter {
   key: string
   name: string
   description: string
-  group?: 'CRM'
+  group?: 'CRM' | 'Forms & chat'
   graph: WorkflowGraph
 }
 
@@ -150,6 +188,52 @@ export const STARTERS: Starter[] = [
         n('email_b', 'send_email', 180, 300, { label: 'Version B' }),
       ],
       edges: [e('trigger', 'split'), e('split', 'email', 'a'), e('split', 'email_b', 'b')],
+    },
+  },
+  {
+    key: 'form_lead',
+    name: 'Form submitted → thank-you and follow-up',
+    description: 'When someone submits a lead form: a thank-you email, an owner, and a follow-up task due within 4 hours.',
+    group: 'Forms & chat',
+    graph: {
+      nodes: [
+        n('trigger', 'trigger', 0, 0, { kind: 'form_submitted' }),
+        n('email', 'send_email', 0, 140, { label: 'Thank-you email' }),
+        n('assign', 'crm_action', 0, 280, { action: 'assign_owner', user_id: '', label: 'Assign an owner' }),
+        n('task', 'crm_action', 0, 420, { action: 'create_task', title: 'Follow up with {{name}} (form lead)', task_type: 'call', priority: 'high', due_in_hours: 4, label: 'Follow-up task' }),
+      ],
+      edges: [e('trigger', 'email'), e('email', 'assign'), e('assign', 'task')],
+    },
+  },
+  {
+    key: 'chat_lead',
+    name: 'Chatbot lead → email, then a call',
+    description: 'When the chatbot captures a lead: an email right away, and a call two days later if they didn’t open it.',
+    group: 'Forms & chat',
+    graph: {
+      nodes: [
+        n('trigger', 'trigger', 0, 0, { kind: 'chat_lead_captured' }),
+        n('email', 'send_email', 0, 140, { label: 'Thanks for chatting' }),
+        n('wait', 'wait', 0, 280, { amount: 2, unit: 'days' }),
+        n('opened', 'condition', 0, 420, { kind: 'engagement', node_id: 'email', event: 'opened' }),
+        n('done', 'end', -180, 580),
+        n('call', 'voice_call', 180, 580, { label: 'Follow-up call' }),
+      ],
+      edges: [e('trigger', 'email'), e('email', 'wait'), e('wait', 'opened'), e('opened', 'done', 'yes'), e('opened', 'call', 'no')],
+    },
+  },
+  {
+    key: 'chat_hot',
+    name: 'Hot chat → urgent task',
+    description: 'When a chat the AI rates hot ends: mark them a lead and give the owner an urgent call task.',
+    group: 'Forms & chat',
+    graph: {
+      nodes: [
+        n('trigger', 'trigger', 0, 0, { kind: 'chat_conversation_closed', lead_quality: 'hot' }),
+        n('lead', 'crm_action', 0, 140, { action: 'set_lifecycle', lifecycle_stage: 'lead', label: 'Mark as lead' }),
+        n('task', 'crm_action', 0, 280, { action: 'create_task', title: 'Call {{name}} now (hot chat)', task_type: 'call', priority: 'high', due_in_hours: 1, label: 'Urgent call task' }),
+      ],
+      edges: [e('trigger', 'lead'), e('lead', 'task')],
     },
   },
   {

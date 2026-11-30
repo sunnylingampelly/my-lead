@@ -5,11 +5,10 @@ import { ErrorState, LoadingRows, PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/misc'
-import { CHANNEL_META, StatCard } from '@/components/audience'
+import { CHANNEL_META, OFFERED_CHANNELS, StatCard } from '@/components/audience'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { countryFlag, countryName, formatCount } from '@/lib/regions'
 import { timeAgo } from '@/lib/utils'
-import type { Channel } from '@/types/audience'
 import { GrowthChart } from './GrowthChart'
 
 export function AudienceOverviewPage() {
@@ -56,7 +55,7 @@ export function AudienceOverviewPage() {
               <StatCard label="Total contacts" value={f(q.data.total)} icon={Users} hint={`${f(q.data.new_last_7_days)} added in the last 7 days`} />
               <StatCard label="Active" value={f(q.data.active)} icon={UserCheck} tone="success" hint={`${f(q.data.unsubscribed)} unsubscribed from everything`} />
               <StatCard label="With email" value={f(q.data.with_email)} icon={CHANNEL_META.email.icon} hint={`${f(q.data.consent.email)} gave email consent`} />
-              <StatCard label="With phone" value={f(q.data.with_phone)} icon={CHANNEL_META.sms.icon} hint={`${f(q.data.consent.sms)} gave SMS consent`} />
+              <StatCard label="With phone" value={f(q.data.with_phone)} icon={CHANNEL_META.voice.icon} hint={`${f(q.data.consent.voice)} gave call consent`} />
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -78,7 +77,7 @@ export function AudienceOverviewPage() {
                   <CardDescription>Consented, not unsubscribed and not suppressed.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  {(['email', 'sms', 'voice'] as Channel[]).map((ch) => {
+                  {OFFERED_CHANNELS.map((ch) => {
                     const n = q.data.reachable[ch]
                     const pct = q.data.total ? Math.round((n / q.data.total) * 100) : 0
                     const Icon = CHANNEL_META[ch].icon
@@ -98,7 +97,7 @@ export function AudienceOverviewPage() {
                       </div>
                     )
                   })}
-                  {q.data.total > 0 && q.data.reachable.email + q.data.reachable.sms + q.data.reachable.voice === 0 && (
+                  {q.data.total > 0 && q.data.reachable.email + q.data.reachable.voice === 0 && (
                     <p className="rounded-md bg-muted p-2 text-xs text-muted-foreground">
                       Nobody has recorded marketing consent yet. Confirm consent during import or on each contact.
                     </p>

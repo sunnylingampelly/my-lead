@@ -9,7 +9,7 @@ import { ErrorState, FullPageSpinner, PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
-import { CHANNEL_META, StatusBadge } from '@/components/audience'
+import { CHANNEL_META, OFFERED_CHANNELS, StatusBadge } from '@/components/audience'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { formatCount } from '@/lib/regions'
 import { cn } from '@/lib/utils'
@@ -290,8 +290,8 @@ export function SegmentBuilderPage() {
                   </div>
                   <div className="text-xs text-muted-foreground">matching contacts</div>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['email', 'sms', 'voice'] as Channel[]).map((ch) => {
+                <div className="grid grid-cols-2 gap-2">
+                  {OFFERED_CHANNELS.map((ch) => {
                     const Icon = CHANNEL_META[ch].icon
                     return (
                       <div key={ch} className="rounded-md border p-2 text-center">

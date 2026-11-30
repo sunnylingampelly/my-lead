@@ -1,4 +1,5 @@
 import {
+  Radar,
   BarChart3,
   Building2,
   ClipboardList,
@@ -8,7 +9,6 @@ import {
   LayoutGrid,
   type LucideIcon,
   Mail,
-  MessageSquare,
   MessagesSquare,
   PhoneCall,
   ScrollText,
@@ -66,6 +66,7 @@ export function appNav(app: Application | null): NavItem[] {
         { label: 'Suppression', to: `${base}/audience/suppression` },
       ],
     },
+    ...(can('crm.read') ? [{ label: 'Prospects', icon: Radar, to: `${base}/prospects` }] : []),
     ...(can('forms.read') ? [{ label: 'Lead forms', icon: ClipboardList, to: `${base}/forms`, shortcut: 'G F' }] : []),
     ...(can('chat.read')
       ? [
@@ -95,8 +96,6 @@ export function appNav(app: Application | null): NavItem[] {
         ...(can('settings.read') ? [{ label: 'Senders', to: `${base}/email/senders` }] : []),
       ],
     },
-    // SMS is coming soon in every market: one entry to the coming-soon page, no sub-pages.
-    { label: 'SMS', icon: MessageSquare, to: `${base}/sms`, badge: 'Soon' },
     {
       label: 'Voice',
       icon: PhoneCall,

@@ -146,15 +146,15 @@ export function AiSection() {
 
 // ------------------------------------------------------------------ compliance
 
-const INDIA = ['TRAI DLT registration for calls (DLT-ready SMS coming soon)', '140 series for promotional calls, 160 for service calls', 'Legal calling hours', 'GST tax invoices with CGST/SGST or IGST', 'DPDP Act export and erasure']
+const INDIA = ['TRAI DLT registration for calls', '140 series for promotional calls, 160 for service calls', 'Legal calling hours', 'GST tax invoices with CGST/SGST or IGST', 'DPDP Act export and erasure']
 const UAE = [
   'Email, lead forms, AI chatbot (Arabic replies), CRM and automation: live',
   'Opt-in consent and one-click unsubscribe (TDRA rules)',
   'PDPL (Federal Decree-Law 45/2021) consent, export and erasure',
   'AED wallet; invoices with your TRN under the reverse charge',
-  'SMS and AI calls: coming soon, with TDRA and Cabinet Resolution 56/2024 rules built in',
+  'AI calls: coming soon, with Cabinet Resolution 56/2024 rules built in',
 ]
-const US = ['TCPA calling windows in the recipient’s time zone', 'Caller identification on every call', 'Press-9 opt-out on marketing calls', 'CAN-SPAM postal address and unsubscribe in email', '10DLC-ready SMS: coming soon', 'GDPR-style export and erasure']
+const US = ['TCPA calling windows in the recipient’s time zone', 'Caller identification on every call', 'Press-9 opt-out on marketing calls', 'CAN-SPAM postal address and unsubscribe in email', 'GDPR-style export and erasure']
 const BASICS = [
   { icon: FileCheck2, title: 'Consent you can prove', text: 'Every opt-in stored with its wording, page, source and time.' },
   { icon: UserRoundCheck, title: 'Data rights', text: 'Export everything about a person, or erase them everywhere.' },
@@ -246,7 +246,7 @@ export function PricingTeaser() {
             lead="Top up a prepaid wallet and every channel draws from it. No contracts, no per-contact pricing. Starter has no monthly fee; Pro lowers every rate."
           />
           <div className="mt-6 flex items-center gap-3 text-sm text-muted-foreground">
-            <Wallet className="size-4 text-primary" aria-hidden /> One wallet for email, calls and AI replies (SMS coming soon)
+            <Wallet className="size-4 text-primary" aria-hidden /> One wallet for email, calls and AI replies
           </div>
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <CurrencyToggle value={currency} onChange={setCurrency} />

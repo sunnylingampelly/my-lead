@@ -1,5 +1,5 @@
 /**
- * The nine Signalcraft products, as shown on the marketing site: menu entries, home bento cards and the
+ * The eight Signalcraft products, as shown on the marketing site: menu entries, home bento cards and the
  * content of each /products/:slug page. Everything described here exists in the product. Prices are
  * never written here; the pricing snippet names the rate and limit keys to read from /public/pricing.
  */
@@ -12,7 +12,6 @@ import {
   GraduationCap,
   Handshake,
   Mail,
-  MessageSquare,
   PhoneCall,
   ShoppingBag,
   Sparkles,
@@ -23,7 +22,7 @@ import {
 import type { FaqItem } from './components/FAQ'
 import type { LimitKey, RateKey } from './pricing'
 
-export type ProductSlug = 'lead-forms' | 'chatbot' | 'email' | 'sms' | 'voice' | 'crm' | 'automation' | 'analytics' | 'ai-team'
+export type ProductSlug = 'lead-forms' | 'chatbot' | 'email' | 'voice' | 'crm' | 'automation' | 'analytics' | 'ai-team'
 
 export type MiniVisual =
   | { kind: 'chips'; items: string[] }
@@ -108,7 +107,7 @@ export const PRODUCTS: Product[] = [
       {
         title: 'Straight into a follow-up',
         text: 'A submission can create a contact, open a deal, assign an owner and start a workflow, so nobody has to copy leads out of an inbox.',
-        bullets: ['Round-robin owner assignment', 'Instant welcome email or text', 'Score points for high-intent answers'],
+        bullets: ['Round-robin owner assignment', 'Instant welcome email', 'Score points for high-intent answers'],
         visual: { kind: 'steps', items: ['Form submitted', 'Owner assigned', 'Welcome email', 'Call task'] },
       },
     ],
@@ -121,7 +120,7 @@ export const PRODUCTS: Product[] = [
       { ...RE, text: 'A site-visit form on each project page, with the project captured in a hidden field and the lead routed to that site’s sales team.' },
       { ...EDU, text: 'An admissions enquiry form with course and city fields, feeding a counsellor pipeline and a brochure email.' },
       { ...D2C, text: 'An exit-intent popup that trades a first-order discount for an email address, with double opt-in for marketing.' },
-      { ...CLINIC, text: 'A hosted appointment-request link for Instagram and Google profiles, with a confirmation text sent straight away.' },
+      { ...CLINIC, text: 'A hosted appointment-request link for Instagram and Google profiles, with a confirmation email sent straight away.' },
       { ...AGENCY, text: 'Separate forms and branding for every client, each in its own application, with reports per campaign.' },
     ],
     compliance: [
@@ -279,71 +278,6 @@ export const PRODUCTS: Product[] = [
     ],
   },
   {
-    slug: 'sms',
-    name: 'SMS',
-    line: 'Coming soon: DLT, 10DLC and UAE-ready texts with two-way replies.',
-    icon: MessageSquare,
-    soon: true,
-    meta: {
-      title: 'SMS (coming soon) · Signalcraft',
-      description: 'SMS is coming soon to Signalcraft: promotional and transactional texts with TRAI DLT in India, 10DLC in the US and TDRA rules in the UAE, plus two-way replies. Email, AI calls, lead forms and the AI chatbot are available today.',
-    },
-    hero: {
-      eyebrow: 'SMS · Coming soon',
-      title: ['Texts that follow ', 'the rules', ', coming soon.'],
-      subhead:
-        'SMS is not available yet. When it opens, you will send promotional and transactional texts with DLT headers and templates in India, 10DLC registration in the US and TDRA rules in the UAE, with replies in a shared inbox. Until then, follow up with email and AI calls.',
-    },
-    features: [
-      {
-        title: 'DLT, 10DLC and TDRA, handled',
-        text: 'You will register sender headers and templates for India’s DLT, or your brand and campaign for US 10DLC. In the UAE, promotional sender IDs will use the "AD-" prefix. Messages will be matched to an approved template before they are sent.',
-        bullets: ['Header and template registration', 'Template matching before every send', 'Promotional and transactional routes'],
-        visual: { kind: 'checks', items: ['Header approved', 'Template matched', 'Promotional route', 'Within legal hours'] },
-      },
-      {
-        title: 'Know the cost of every message',
-        text: 'Signalcraft will count message parts as you type, including Unicode for Hindi, Arabic and other scripts, and show the campaign cost before you launch.',
-        bullets: ['Live character and part count', 'Unicode-aware for regional languages', 'Cost shown before launch'],
-        visual: { kind: 'code', lines: ['Characters   142 / 160', 'Encoding     GSM-7', 'Parts        1', 'Recipients   3,200'] },
-      },
-      {
-        title: 'Two-way conversations',
-        text: 'Replies will arrive in a shared inbox, linked to the contact, so you can answer from the inbox or start a workflow when someone replies.',
-        bullets: ['Shared SMS inbox', 'Replies on the contact timeline', 'STOP handled automatically'],
-        visual: { kind: 'chat', lines: [{ who: 'us', text: 'Your table for 4 is confirmed for 8 pm. Reply C to change.' }, { who: 'them', text: 'C - can we make it 8:30?' }], tag: 'Coming soon' },
-      },
-    ],
-    related: [
-      { slug: 'email', text: 'Available today: reach the same audience and segments by email.' },
-      { slug: 'voice', text: 'Available today: follow up interested leads with an AI call.' },
-      { slug: 'automation', text: 'Build email and call journeys now; SMS steps arrive when SMS opens.' },
-    ],
-    useCases: [
-      { ...RE, text: 'Site-visit reminders and launch-day offers to registered enquirers.' },
-      { ...EDU, text: 'Admission deadlines, test schedules and fee reminders.' },
-      { ...D2C, text: 'Order, shipping and delivery updates on the transactional route.' },
-      { ...CLINIC, text: 'Appointment confirmations and reminders, with replies to reschedule.' },
-      { ...AGENCY, text: 'Separate sender headers and templates for each client.' },
-    ],
-    compliance: [
-      { title: 'TRAI DLT (coming soon)', text: 'Registered headers and templates, with promotional and transactional traffic kept apart.' },
-      { title: 'US 10DLC and TCPA (coming soon)', text: 'Brand and campaign registration, and sends held to permitted local hours.' },
-      { title: 'UAE TDRA (coming soon)', text: '"AD-" sender IDs for promotions, no promotional texts from 21:00 to 07:00 UAE time, and opt-out text on every promotion.' },
-      { title: 'Opt-outs everywhere', text: 'STOP replies will be honoured automatically and suppressed across campaigns.' },
-      { title: 'Quiet hours', text: 'Messages will be scheduled inside legal sending windows in the recipient’s time zone.' },
-    ],
-    pricing: {
-      note: 'SMS is coming soon. Prices will be published here when it opens; nothing is charged for SMS today.',
-    },
-    faq: [
-      { q: 'When can I send SMS?', a: 'SMS is coming soon and is not available in any market yet. Email, AI voice calls, lead forms, the AI chatbot, CRM and automation are available today.' },
-      { q: 'Will I need DLT registration to send in India?', a: 'Yes, Indian regulations require registered sender headers and templates. When SMS opens, Signalcraft will guide you through registration and check every message against your approved templates.' },
-      { q: 'Will people be able to reply?', a: 'Yes. Replies will arrive in the SMS inbox on the contact’s record, and you will be able to start a workflow when someone replies.' },
-      { q: 'What is a message part?', a: 'A standard text holds 160 characters; Unicode text (for example Hindi or Arabic) holds 70. Longer messages are split into parts, and each part is charged.' },
-    ],
-  },
-  {
     slug: 'voice',
     name: 'Voice & AI calls',
     line: 'Recorded calls, text-to-speech, or an AI agent that talks.',
@@ -498,7 +432,7 @@ export const PRODUCTS: Product[] = [
     features: [
       {
         title: 'Triggers from every channel',
-        text: 'Start a journey when a form is submitted, a chat captures a lead, a call is answered, an email is clicked, or a deal changes. SMS replies will join when SMS opens (coming soon).',
+        text: 'Start a journey when a form is submitted, a chat captures a lead, a call is answered, an email is clicked, or a deal changes.',
         bullets: ['Forms, chats and calls', 'Email clicks', 'Deal created, moved, won, lost or quiet'],
         visual: { kind: 'chips', items: ['Form submitted', 'Chat lead captured', 'Call answered', 'Email clicked', 'Deal won', 'Tag added'] },
       },
@@ -510,7 +444,7 @@ export const PRODUCTS: Product[] = [
       },
       {
         title: 'Actions across the platform',
-        text: 'Send an email or place a call (SMS steps are coming soon), add or remove tags and lists, update contact fields, and create deals and tasks for your team.',
+        text: 'Send an email or place a call, add or remove tags and lists, update contact fields, and create deals and tasks for your team.',
         bullets: ['Send on any channel', 'Create deals and tasks', 'Update fields, tags and lists'],
         visual: { kind: 'checks', items: ['Send email “Welcome”', 'Add tag “hot lead”', 'Create task for owner', 'Add to list “Q4 nurture”'] },
       },
@@ -524,7 +458,7 @@ export const PRODUCTS: Product[] = [
       { ...RE, text: 'New enquiry → instant text → AI call in 5 minutes → site-visit task for the owner.' },
       { ...EDU, text: 'Abandoned application → reminder email → counsellor call if not completed in 2 days.' },
       { ...D2C, text: 'First order → thank-you email → review request a week after delivery.' },
-      { ...CLINIC, text: 'Appointment booked → reminder text the day before → feedback email after the visit.' },
+      { ...CLINIC, text: 'Appointment booked → reminder call the day before → feedback email after the visit.' },
       { ...AGENCY, text: 'Reusable journeys copied into each client’s application.' },
     ],
     compliance: [
@@ -661,17 +595,21 @@ export const PRODUCTS: Product[] = [
       { title: 'Every action is logged', text: 'Everything done through the AI is recorded in the audit log as done via the AI Assistant or a named agent.' },
     ],
     pricing: {
-      limits: [
-        { key: 'ai_assistant_messages_per_day', label: 'AI Assistant messages a day' },
-        { key: 'ai_agent_runs_per_day', label: 'AI agent runs a day' },
+      rates: [
+        { key: 'ai_assistant_message_typical', label: 'AI Assistant', unit: 'typical simple question (metered)' },
+        { key: 'ai_agent_run_typical', label: 'AI agent run', unit: 'typical run (metered)' },
       ],
-      note: 'Included on both plans with fair-use daily limits. Emails and calls the AI prepares are charged at the normal rates when you send them.',
+      limits: [
+        { key: 'ai_assistant_messages_per_day', label: 'Fair-use limit: assistant messages a day' },
+        { key: 'ai_agent_runs_per_day', label: 'Fair-use limit: agent runs a day' },
+      ],
+      note: 'Pay per use from your wallet on both plans: metered at about 3× the AI model’s cost, with a small minimum per reply or run, and the charge is shown on every reply. Test runs are free. Emails and calls the AI prepares are charged at the normal rates when you send them.',
     },
     faq: [
       { q: 'Does the AI send emails or launch campaigns on its own?', a: 'No. It can draft an email campaign, but sending, launching and scheduling are always done by you.' },
-      { q: 'Which AI does the AI Team use?', a: 'The AI Team runs on OpenAI models, called without asking the provider to store your data between requests.' },
+      { q: 'Which AI does the AI Team use?', a: 'The AI Team runs on leading AI models through OpenRouter, called without asking the model provider to store your data between requests.' },
       { q: 'Do I need Slack?', a: 'No. Agents can report in the app and by email. Slack adds channel posts and Approve / Reject buttons.' },
-      { q: 'What does it cost?', a: 'It is included on Starter and Pro, up to a fair-use number of assistant messages and agent runs a day. Anything the AI prepares that costs money, like sending an email, is charged as usual when it is sent.' },
+      { q: 'What does it cost?', a: 'It is pay per use from your wallet on Starter and Pro: each assistant reply and agent run is metered at about 3× the AI model’s cost, with a small minimum, and the charge is shown on the reply or run. Pro’s discount applies. Test runs are free, and anything the AI prepares that costs money, like sending an email, is charged as usual when it is sent.' },
     ],
   },
 ]

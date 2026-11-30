@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { ChevronDown, ChevronsLeft, ChevronsRight, Clock3, ListChecks } from 'lucide-react'
+import { ChevronDown, ChevronsLeft, ChevronsRight, Clock3, ListChecks, ShieldCheck } from 'lucide-react'
 import { useChecklist, useProvidersStatus } from '@/api/queries'
 import { useAiStatus } from '@/api/ai'
 import { openAssistant } from '@/modules/ai/lib'
@@ -8,6 +8,7 @@ import { CHECKLIST_ANCHOR, useChecklistHidden } from '@/modules/dashboard/checkl
 import { Logo } from '@/components/logo'
 import { Tooltip } from '@/components/ui/tooltip'
 import { useWorkspace } from '@/hooks/useWorkspace'
+import { useUser } from '@/hooks/useAuth'
 import { APP_COLORS, cn } from '@/lib/utils'
 import { normaliseTimezone } from '@/lib/timezones'
 import { appNav, orgNav, type NavItem } from './navigation'
@@ -225,6 +226,7 @@ export function Sidebar({ collapsed = false, onToggle, onNavigate }: { collapsed
   const live = all.filter((i) => i.to)
   const soon = all.filter((i) => !i.to)
   const orgItems = orgNav(org)
+  const user = useUser()
   const providers = useProvidersStatus(app?.id, !!app?.permissions.includes('settings.read'))
   // Without app context (org pages) or status, assume simulation: it is the safe default.
   const simulation = providers.data?.simulation ?? true
@@ -278,6 +280,16 @@ export function Sidebar({ collapsed = false, onToggle, onNavigate }: { collapsed
             {orgItems.map((i) => (
               <Item key={i.label} item={i} collapsed={collapsed} onNavigate={onNavigate} />
             ))}
+          </div>
+        )}
+        {user.platform_role && (
+          <div className="mt-4 space-y-0.5">
+            {collapsed ? (
+              <div className="mx-auto mb-2 h-px w-6 bg-sidebar-border" />
+            ) : (
+              <div className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">Platform</div>
+            )}
+            <Item item={{ label: 'Platform admin', to: '/admin', icon: ShieldCheck }} collapsed={collapsed} onNavigate={onNavigate} />
           </div>
         )}
       </nav>

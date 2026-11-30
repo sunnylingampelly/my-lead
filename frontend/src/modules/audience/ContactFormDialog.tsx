@@ -330,10 +330,10 @@ export function ContactFormDialog({
                 Only tick a channel if this person agreed to receive marketing on it. Nothing is assumed.
               </p>
               <div className="mt-3 flex flex-wrap gap-4">
-                {(['email', 'sms', 'voice'] as const).map((ch) => (
+                {(['email', 'voice'] as const).map((ch) => (
                   <label key={ch} className="flex items-center gap-2 text-sm">
                     <Checkbox checked={consent[ch]} onChange={(e) => setConsent((c) => ({ ...c, [ch]: e.target.checked }))} />
-                    {ch === 'email' ? 'Email marketing consent' : ch === 'sms' ? 'SMS marketing consent' : 'Voice marketing consent'}
+                    {ch === 'email' ? 'Email marketing consent' : 'Voice marketing consent'}
                   </label>
                 ))}
               </div>
@@ -346,14 +346,9 @@ export function ContactFormDialog({
                     <Field
                       label={needsEvidence ? 'Written consent evidence (required for US numbers)' : 'Evidence'}
                       htmlFor="c-ev"
-                      hint={needsEvidence ? 'TCPA requires prior express written consent for marketing texts and calls.' : 'Recommended. Describe the record you keep.'}
+                      hint={needsEvidence ? 'TCPA requires prior express written consent for marketing calls.' : 'Recommended. Describe the record you keep.'}
                     >
                       <Textarea id="c-ev" rows={2} value={consent.evidence} onChange={(e) => setConsent((c) => ({ ...c, evidence: e.target.value }))} />
-                    </Field>
-                  )}
-                  {consent.sms && phoneCountry === 'IN' && (
-                    <Field label="DLT consent reference (optional)" htmlFor="c-ref" hint="Consent template or reference ID registered on your DLT platform.">
-                      <Input id="c-ref" value={consent.consent_reference} onChange={(e) => setConsent((c) => ({ ...c, consent_reference: e.target.value }))} />
                     </Field>
                   )}
                 </div>

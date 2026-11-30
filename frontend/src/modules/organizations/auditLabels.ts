@@ -53,7 +53,7 @@ const NOUNS: Record<string, string> = {
   billing: 'billing',
 }
 
-/** Past-tense verbs for action suffixes, with an optional object override ("sender_created" → "added an SMS sender ID"). */
+/** Past-tense verbs for action suffixes, with an optional object override ("caller_created" → "added a voice caller ID"). */
 const VERBS: Record<string, string> = {
   created: 'created',
   updated: 'updated',
@@ -79,7 +79,7 @@ const VERBS: Record<string, string> = {
 }
 
 const SPECIAL: Record<string, string> = {
-  'sms.registration_updated': 'updated DLT / 10DLC registration',
+  'sms.registration_updated': 'updated DLT registration',
   'sms.sender_created': 'added an SMS sender ID',
   'sms.sender_attested': 'confirmed an SMS sender ID',
   'sms.sender_deleted': 'removed an SMS sender ID',
