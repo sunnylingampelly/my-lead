@@ -124,7 +124,8 @@ def _field_html(f: dict, countries: list[dict], default_country: str | None) -> 
     elif t == "phone":
         cc = (f.get("default_country") or default_country or "US").upper()
         opts = "".join(f'<option value="{e(c["code"])}"' + (" selected" if c["code"] == cc else "")
-                       + f'>{e(c["name"])} ({e(c["dial"])})</option>' for c in countries)
+                       + f' title="{e(c["name"])}" aria-label="{e(c["name"])} {e(c["dial"])}">'
+                       f'{e(c["code"])} {e(c["dial"])}</option>' for c in countries)
         control = (f'<div class="sc-phone"><select class="sc-cc" id="c_{e(fid)}" aria-label="Country code" '
                    f'data-cc-for="{e(fid)}">{opts}</select><input type="tel" inputmode="tel" autocomplete="tel-national"'
                    f' {common}{ph} value="{e(f.get("default"))}" maxlength="30"></div>')

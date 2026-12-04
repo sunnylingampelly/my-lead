@@ -92,8 +92,10 @@ services:
       context: ./frontend
       dockerfile: ../infrastructure/docker/frontend.Dockerfile
       target: prod
+    # Only reachable from the server itself: Caddy (or another TLS proxy) on the host serves 80/443 and
+    # forwards here. See docs/SERVER_SETUP.md.
     ports:
-      - "80:80"
+      - "127.0.0.1:8080:80"
     restart: unless-stopped
     depends_on:
       backend:

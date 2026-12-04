@@ -3,7 +3,7 @@
 A multi-tenant marketing automation platform. Businesses register, create organizations and
 isolated applications, manage audiences, and run email, SMS and voice campaigns.
 
-**Current state:** All eight phases are built: foundation, audience, email, SMS, voice, automation, billing and analytics, and hardening (platform admin, payments, monitoring, deployment files). See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) to run it on a server. India and the
+**Current state:** All eight phases are built: foundation, audience, email, SMS, voice, automation, billing and analytics, and hardening (platform admin, payments, monitoring, deployment files). See [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) to put it on a server step by step (reference: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)). India and the
 United States are first-class markets: phone formats, timezones, date formats and regional
 compliance rules (TRAI DLT, DPDP, TCPA, CAN-SPAM) are built in. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)
 for what works today and what comes next, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the

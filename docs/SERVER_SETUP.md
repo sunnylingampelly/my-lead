@@ -1,0 +1,462 @@
+# Server setup: step by step
+
+This guide takes Lead Orbit from this repository to a live website with HTTPS on one Linux server.
+Follow the steps in order. Every command is meant to be copied and pasted.
+
+What you end up with:
+
+```
+Internet ──► Caddy (HTTPS, ports 80/443, automatic certificates)
+                └─► frontend container (nginx: the React app, forwards /api and /embed)
+                       └─► backend container (FastAPI)  ──► MySQL, Redis
+                           worker container (Celery: emails, imports, campaigns)
+                           scheduler container (Celery Beat: timed jobs, exactly one)
+```
+
+> **Before going live:** the Docker files have not yet been run end to end on a real server. Do this
+> setup on a test server (or the real one, before you announce it), go through step 11, and only then
+> point customers at it.
+
+---
+
+## Step 0. What you need before you start
+
+| Item | Notes |
+| --- | --- |
+| A server | Ubuntu 24.04 LTS, **2 vCPU, 4 GB RAM, 50 GB SSD** minimum (8 GB RAM is more comfortable). For Indian customers pick a Mumbai region (AWS Lightsail, DigitalOcean BLR, Hetzner, etc.). |
+| A domain | e.g. `app.yourdomain.com`. This guide writes `app.yourdomain.com`: replace it everywhere with yours. |
+| Access to the GitHub repository | The server needs to download the code (step 6). |
+| Your keys | Gmail App Password (have it), OpenRouter API key (have it), Telnyx keys (have them), Razorpay/Stripe keys when you take payments. |
+
+---
+
+## Step 1. Point the domain at the server
+
+In your domain provider's DNS settings, add:
+
+| Type | Name | Value |
+| --- | --- | --- |
+| `A` | `app` (or `@` for the bare domain) | your server's public IPv4 address |
+
+Check it from your own computer (it can take a few minutes):
+
+```bash
+nslookup app.yourdomain.com
+```
+
+It must show your server's IP before step 9 (HTTPS) will work.
+
+---
+
+## Step 2. First login and basic security
+
+Log in as root (your provider shows the IP and password or SSH key):
+
+```bash
+ssh root@YOUR_SERVER_IP
+```
+
+Update the system, set the clock and create a normal user called `deploy`:
+
+```bash
+apt update && apt -y upgrade
+timedatectl set-timezone UTC
+adduser deploy                 # choose a strong password
+usermod -aG sudo deploy
+# Copy your SSH key to the new user so you can log in as deploy:
+rsync --archive --chown=deploy:deploy ~/.ssh /home/deploy
+```
+
+Turn on the firewall (only SSH, HTTP and HTTPS are open):
+
+```bash
+ufw allow OpenSSH
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw --force enable
+ufw status
+```
+
+Add 2 GB of swap (stops the server crashing if memory runs out during a build):
+
+```bash
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+```
+
+From now on log in as `deploy`:
+
+```bash
+exit
+ssh deploy@YOUR_SERVER_IP
+```
+
+---
+
+## Step 3. Install Docker
+
+```bash
+sudo apt -y install ca-certificates curl git
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt update
+sudo apt -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo usermod -aG docker deploy
+```
+
+Log out and back in (so the `docker` group applies), then check:
+
+```bash
+exit
+ssh deploy@YOUR_SERVER_IP
+docker --version && docker compose version
+```
+
+---
+
+## Step 4. Install Caddy (HTTPS)
+
+Caddy gets and renews free HTTPS certificates (Let's Encrypt) by itself.
+
+```bash
+sudo apt -y install debian-keyring debian-archive-keyring apt-transport-https
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+sudo apt update && sudo apt -y install caddy
+```
+
+(It is configured in step 9.)
+
+---
+
+## Step 5. Folders
+
+```bash
+sudo mkdir -p /srv/leadorbit /srv/backups
+sudo chown deploy:deploy /srv/leadorbit /srv/backups
+```
+
+---
+
+## Step 6. Download the code
+
+The repository is private, so give the server its own read-only key:
+
+```bash
+ssh-keygen -t ed25519 -C "leadorbit-server" -f ~/.ssh/github_deploy -N ""
+cat ~/.ssh/github_deploy.pub
+```
+
+Copy the printed line. On GitHub: **repository → Settings → Deploy keys → Add deploy key**, paste it,
+leave "Allow write access" **off**, save. Then:
+
+```bash
+cat >> ~/.ssh/config <<'EOF'
+Host github.com
+  IdentityFile ~/.ssh/github_deploy
+EOF
+git clone git@github.com:sunnylingampelly/my-lead.git /srv/leadorbit/app
+cd /srv/leadorbit/app
+git checkout main        # or feature/platform-v2 until it is merged
+```
+
+---
+
+## Step 7. The settings file (`.env.production`)
+
+Create random secrets first (run it **three** times and keep the three outputs):
+
+```bash
+openssl rand -base64 48 | tr -d '\n/+=' ; echo
+```
+
+Create the file:
+
+```bash
+cd /srv/leadorbit/app
+nano .env.production
+```
+
+Paste this, then replace every `CHANGE_ME` and `app.yourdomain.com`:
+
+```ini
+# ---------- core ----------
+ENVIRONMENT=production
+SECRET_KEY=CHANGE_ME_random_1
+# Encrypts saved provider tokens. NEVER change it after the first start (saved data becomes unreadable).
+ENCRYPTION_KEY=CHANGE_ME_random_2
+FRONTEND_URL=https://app.yourdomain.com
+BACKEND_PUBLIC_URL=https://app.yourdomain.com
+CORS_ORIGINS=https://app.yourdomain.com
+COOKIE_SECURE=true
+LOG_JSON=true
+RATE_LIMIT_ENABLED=true
+STORAGE_BACKEND=local
+
+# ---------- database (used by docker-compose.prod.yml) ----------
+MYSQL_DATABASE=signalcraft
+MYSQL_USER=signalcraft
+MYSQL_PASSWORD=CHANGE_ME_random_3
+MYSQL_ROOT_PASSWORD=CHANGE_ME_another_long_password
+
+# ---------- safety switch ----------
+# simulation = no real campaign emails, calls or charges. Switch to live only after step 11.
+COMMUNICATION_MODE=simulation
+
+# ---------- platform emails (sign-up codes, password resets, invitations) via Gmail ----------
+SYSTEM_EMAIL_PROVIDER=smtp
+SYSTEM_EMAIL_MODE=live
+SYSTEM_EMAIL_FROM_NAME=Lead Orbit
+SYSTEM_EMAIL_FROM_ADDRESS=admin.leadorbit@gmail.com
+SUPPORT_EMAIL=admin.leadorbit@gmail.com
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURITY=starttls
+SMTP_USERNAME=admin.leadorbit@gmail.com
+SMTP_PASSWORD=CHANGE_ME_gmail_app_password_without_spaces
+
+# ---------- AI (chatbot, AI calling agents, AI Team, knowledge search) ----------
+OPENROUTER_API_KEY=CHANGE_ME
+
+# ---------- voice (Telnyx) ----------
+TELNYX_API_KEY=CHANGE_ME
+TELNYX_CONNECTION_ID=CHANGE_ME
+TELNYX_PUBLIC_KEY=CHANGE_ME
+VOICE_LIVE_COUNTRIES=["US"]
+
+# ---------- payments (add when you take money; leave empty until then) ----------
+RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET=
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+
+# ---------- your company on tax invoices (India GST) ----------
+SELLER_LEGAL_NAME=
+SELLER_GSTIN=
+SELLER_ADDRESS=
+SELLER_STATE_CODE=
+SELLER_PAN=
+GST_RATE=18
+```
+
+Save (`Ctrl+O`, `Enter`, `Ctrl+X`) and lock the file so only you can read it:
+
+```bash
+chmod 600 .env.production
+```
+
+Every other setting has a safe default. The full list with explanations is in `.env.example`.
+
+---
+
+## Step 8. Build and start
+
+```bash
+cd /srv/leadorbit/app
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+```
+
+The first build takes 5 to 10 minutes. Then check that everything is running:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production ps
+```
+
+You should see `mysql`, `redis`, `backend`, `worker`, `scheduler` and `frontend` as **running**
+(`healthy` where shown), and `migrate` as **exited (0)**: it set up the database and stopped, which is
+correct.
+
+Check the app answers on the server itself:
+
+```bash
+curl -s http://127.0.0.1:8080/api/v1/health
+```
+
+It should print JSON starting with `{"status":"ok"`. If not, see step 15.
+
+---
+
+## Step 9. HTTPS with Caddy
+
+```bash
+sudo nano /etc/caddy/Caddyfile
+```
+
+Replace everything in it with (your domain on the first line):
+
+```caddy
+app.yourdomain.com {
+    encode gzip zstd
+    reverse_proxy 127.0.0.1:8080 {
+        header_up X-Forwarded-Proto https
+        flush_interval -1
+    }
+}
+```
+
+Apply it:
+
+```bash
+sudo systemctl reload caddy
+sudo systemctl status caddy --no-pager
+```
+
+Open **https://app.yourdomain.com** in your browser. You should see the Lead Orbit website with a
+padlock. (If the certificate fails, step 1's DNS is not pointing at the server yet, or ports 80/443
+are closed.)
+
+---
+
+## Step 10. Create your administrator account
+
+```bash
+cd /srv/leadorbit/app
+docker compose -f docker-compose.prod.yml --env-file .env.production exec backend \
+  python -m app.cli create-superadmin you@yourdomain.com "Your Name"
+```
+
+It asks for a password. Sign in at https://app.yourdomain.com/login. As a platform admin, turn on
+two-step verification under **Account** straight away.
+
+---
+
+## Step 11. Check everything works
+
+Do each of these and tick it off:
+
+- [ ] **Emails:** send a test email from the server:
+      ```bash
+      docker compose -f docker-compose.prod.yml --env-file .env.production exec backend \
+        python scripts/send_test_email.py you@yourdomain.com
+      ```
+      It should print `Sent.` and the email should arrive.
+- [ ] **Sign up** with a different email: the 6-digit code email arrives, the code works, the welcome
+      email arrives.
+- [ ] **Forgot password** works end to end, and the "password changed" email arrives.
+- [ ] Create an organization and application; import a few contacts.
+- [ ] **Chatbot:** create one, add a website as training, test it, and paste its embed code on a test web
+      page: the widget opens and answers.
+- [ ] **Lead form:** publish one, embed it, submit it: the contact appears.
+- [ ] **AI test call** (voice live, see step 12) rings your own phone and the agent speaks.
+- [ ] **Platform admin → Settings** shows the providers you configured as connected.
+
+---
+
+## Step 12. Turn on the real services (when you are ready)
+
+Change values in `.env.production`, then restart (step 14, "Change a setting").
+
+| What | Setting | Also do this |
+| --- | --- | --- |
+| Real campaigns, calls and wallet charges | `COMMUNICATION_MODE=live` | Only after step 11. Customers then need wallet credit. |
+| Real voice calls only | `VOICE_MODE=live` | Countries in `VOICE_LIVE_COUNTRIES`, e.g. `["US","IN"]`. Telnyx needs no webhook setup: each call carries its own callback to `https://app.yourdomain.com/api/v1/webhooks/voice/telnyx`. |
+| Razorpay (INR) | the three `RAZORPAY_*` | Razorpay dashboard → Webhooks → `https://app.yourdomain.com/api/v1/webhooks/payments/razorpay`, events `payment_link.paid`, `payment_link.expired`, `payment_link.cancelled`. |
+| Stripe (USD) | the two `STRIPE_*` | Stripe → Developers → Webhooks → `https://app.yourdomain.com/api/v1/webhooks/payments/stripe`, events `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`. |
+| Slack for AI Team | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | See docs/DEPLOYMENT.md, "AI Team: Slack". |
+| Customer campaign email (Amazon SES or Brevo) | see docs/DEPLOYMENT.md section 3 | Platform emails keep using Gmail. |
+
+---
+
+## Step 13. Backups (do this on day one)
+
+Create the backup script:
+
+```bash
+cat > /srv/leadorbit/backup.sh <<'EOF'
+#!/bin/sh
+# Daily database dump, kept for 14 days. Copy /srv/backups off the server too (see below).
+set -e
+cd /srv/leadorbit/app
+STAMP=$(date +%Y%m%d_%H%M)
+docker compose -f docker-compose.prod.yml --env-file .env.production exec -T mysql \
+  sh -c 'mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers "$MYSQL_DATABASE"' \
+  | gzip > /srv/backups/leadorbit_$STAMP.sql.gz
+# Uploaded files (voice recordings, attachments):
+docker run --rm -v signalcraft-prod_backend_var:/data -v /srv/backups:/out alpine \
+  tar czf /out/leadorbit_files_$STAMP.tar.gz -C /data storage 2>/dev/null || true
+find /srv/backups -name 'leadorbit_*' -mtime +14 -delete
+EOF
+chmod 700 /srv/leadorbit/backup.sh
+```
+
+Check the volume name it uses, and fix the script if yours differs:
+
+```bash
+docker volume ls | grep backend_var
+```
+
+Run it once by hand and check a file appears:
+
+```bash
+/srv/leadorbit/backup.sh && ls -lh /srv/backups
+```
+
+Schedule it every night at 02:30:
+
+```bash
+(crontab -l 2>/dev/null; echo "30 2 * * * /srv/leadorbit/backup.sh >> /srv/backups/backup.log 2>&1") | crontab -
+```
+
+**A backup that stays on the same server is lost with the server.** Turn on your provider's automatic
+server snapshots too, or copy `/srv/backups` elsewhere every day (for example with `rclone` to S3 or
+Google Drive).
+
+Restore (into the running database; only when you really need to):
+
+```bash
+gunzip -c /srv/backups/leadorbit_YYYYMMDD_HHMM.sql.gz | \
+  docker compose -f docker-compose.prod.yml --env-file .env.production exec -T mysql \
+  sh -c 'mysql -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
+```
+
+---
+
+## Step 14. Day-to-day commands
+
+Run these from `/srv/leadorbit/app`. To type less, create a shortcut once:
+
+```bash
+echo "alias lo='docker compose -f /srv/leadorbit/app/docker-compose.prod.yml --env-file /srv/leadorbit/app/.env.production --project-directory /srv/leadorbit/app'" >> ~/.bashrc
+source ~/.bashrc
+```
+
+| Task | Command |
+| --- | --- |
+| See what's running | `lo ps` |
+| Live logs (all / one service) | `lo logs -f --tail=100` / `lo logs -f backend` |
+| **Deploy a new version** | `cd /srv/leadorbit/app && git pull && lo up -d --build` (database changes are applied automatically by `migrate`) |
+| **Change a setting** | edit `.env.production`, then `lo up -d` (recreates containers with the new values) |
+| Restart one service | `lo restart worker` |
+| Stop everything | `lo down` (data is kept in volumes; **never** add `-v`, that deletes the database) |
+| Database shell | `lo exec mysql sh -c 'mysql -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'` |
+| Disk space | `df -h` and `docker system df`; clean old images with `docker image prune -f` |
+
+---
+
+## Step 15. If something goes wrong
+
+| Symptom | Check |
+| --- | --- |
+| `migrate` shows `exited (1)` | `lo logs migrate`. Usually a wrong `MYSQL_*` value or the database was still starting: run `lo up -d` again. |
+| `backend` keeps restarting | `lo logs backend`. In production it refuses to start with a weak `SECRET_KEY` (under 32 characters), a missing `ENCRYPTION_KEY`, or `COOKIE_SECURE` not `true`; the log says which. |
+| Website loads but sign-in fails | `FRONTEND_URL`, `CORS_ORIGINS` and the address in the browser must all be exactly `https://app.yourdomain.com`. |
+| No emails arrive | Run the test in step 11. `auth_failed` means the Gmail App Password is wrong (no spaces) or 2-Step Verification was turned off on the Gmail account. Also look in spam. Gmail allows about 500 emails a day. |
+| Chat widget or form doesn't show on a customer's website | Open `https://app.yourdomain.com/embed/chat.js` in a browser: it must load. Check the bot's **Allowed domains** setting. |
+| AI call connects but is silent | `lo logs backend | grep -i relay`. Caddy and nginx must pass WebSockets (the configs above do). |
+| HTTPS certificate error | DNS (step 1) must point here and ports 80 and 443 must be open (`sudo ufw status`). `sudo journalctl -u caddy --no-pager | tail -50`. |
+| Server slow or out of memory | `free -h`, `docker stats`. Move to 8 GB RAM, or lower `--concurrency` of the worker in `docker-compose.prod.yml`. |
+
+---
+
+## Go-live checklist
+
+- [ ] Step 11 fully ticked on the real domain
+- [ ] Backups run nightly **and** are copied off the server (or snapshots are on)
+- [ ] Your admin account has two-step verification on
+- [ ] `.env.production` is only on the server (never in git) and you have a copy in a password manager
+- [ ] `COMMUNICATION_MODE=live` and payment keys set only when you are ready to charge
+- [ ] Uptime monitor (e.g. UptimeRobot, free) on `https://app.yourdomain.com/api/v1/health`
+- [ ] Optional: error reports with `SENTRY_DSN` (see docs/DEPLOYMENT.md, "Monitoring")
