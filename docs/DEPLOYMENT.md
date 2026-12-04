@@ -3,6 +3,9 @@
 This guide is for whoever runs Lead Orbit on a server. It covers the production stack, required
 settings, provider webhooks, the first administrator, and day-to-day operations.
 
+**Setting up a server for the first time? Follow [SERVER_SETUP.md](SERVER_SETUP.md) step by step;** this page
+is the reference behind it.
+
 > **Status.** The Docker files are written but have not yet been run end to end, because Docker
 > and MySQL were not available on the development machine. The schema has been compiled to MySQL
 > DDL (all migrations), and every index fits MySQL's key-size limit. Run the stack on a staging
@@ -28,7 +31,8 @@ docker compose -f docker-compose.prod.yml --env-file .env.production up -d --bui
 docker compose -f docker-compose.prod.yml exec backend python -m app.cli create-superadmin you@example.com "Your Name"
 ```
 
-Put TLS in front of the `frontend` service (a load balancer, Caddy or nginx with certificates).
+The `frontend` service listens on `127.0.0.1:8080` only. Put TLS in front of it (Caddy, as in SERVER_SETUP.md,
+or a load balancer / nginx with certificates).
 Set `COOKIE_SECURE=true` once the site is served over HTTPS.
 
 ## 2. Required settings
@@ -182,6 +186,6 @@ Linux production (crontab of the deploy user, 02:30 every day):
 30 2 * * * cd /srv/signalcraft/backend && ./.venv/bin/python scripts/backup_db.py >> /var/log/signalcraft-backup.log 2>&1
 ```
 
-With Docker, run it inside the API container instead:
-`docker compose -f docker-compose.prod.yml exec -T api python scripts/backup_db.py` (mount `BACKUP_DIR` on a
-volume that is copied off the host). Run the restore drill at least monthly.
+With Docker, the backend image has no `mysqldump`: dump from the `mysql` container instead, as in
+[SERVER_SETUP.md, step 13](SERVER_SETUP.md#step-13-backups-do-this-on-day-one). Run a restore drill at least
+monthly.
