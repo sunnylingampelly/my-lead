@@ -1,4 +1,4 @@
-/* Signalcraft lead form runtime (iframe and hosted page). Vanilla JS, no dependencies. */
+/* Lead Orbit lead form runtime (iframe and hosted page). Vanilla JS, no dependencies. */
 (function () {
   'use strict'
   var cfgEl = document.getElementById('sc-config')
@@ -25,7 +25,7 @@
 
   function post(type, extra) {
     if (!inFrame) return
-    var msg = { source: 'signalcraft-form', iid: cfg.iid, id: cfg.public_id, type: type }
+    var msg = { source: 'leadorbit-form', iid: cfg.iid, id: cfg.public_id, type: type }
     for (var k in extra || {}) msg[k] = extra[k]
     try { window.parent.postMessage(msg, targetOrigin) } catch (e) { /* ignore */ }
   }

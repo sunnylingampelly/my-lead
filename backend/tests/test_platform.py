@@ -97,7 +97,7 @@ def test_health_and_error_envelope():
 def test_dev_mailbox_lists_simulated_mail():
     Api().register("mb@example.com", verify=False)
     box = Api().get("/dev/mailbox?to=mb@example.com").json()
-    assert box["simulation"] is True and box["items"][0]["subject"].startswith("Verify your email")
+    assert box["simulation"] is True and box["items"][0]["subject"].endswith("is your Lead Orbit verification code")
 
 
 def test_production_settings_guards():

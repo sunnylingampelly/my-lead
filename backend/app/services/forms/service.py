@@ -61,13 +61,13 @@ def embed_info(public_id: str) -> EmbedInfo:
     tag = f'<script src="{script}" async></script>'
 
     def popup(mode: str) -> str:
-        return f'<script src="{script}" data-signalcraft-popup="{public_id}" data-mode="{mode}" async></script>'
+        return f'<script src="{script}" data-leadorbit-popup="{public_id}" data-mode="{mode}" async></script>'
 
     return EmbedInfo(
         script_url=script, iframe_url=f"{b}/embed/form/{public_id}", hosted_url=f"{b}/embed/f/{public_id}",
-        inline=f'{tag}\n<div data-signalcraft-inline="{public_id}"></div>',
+        inline=f'{tag}\n<div data-leadorbit-inline="{public_id}"></div>',
         popup=popup("popup"), slide_in=popup("slide_in"), floating=popup("floating"),
-        button=f'<button type="button" data-signalcraft-form="{public_id}">Contact us</button>\n{tag}')
+        button=f'<button type="button" data-leadorbit-form="{public_id}">Contact us</button>\n{tag}')
 
 
 def clean_definition(raw) -> dict:

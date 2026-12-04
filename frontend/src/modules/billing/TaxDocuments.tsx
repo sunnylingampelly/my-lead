@@ -117,7 +117,7 @@ export function BillingDetailsCard({ orgId, onSaved }: { orgId: string; onSaved?
           {india
             ? 'Tax invoices for top-ups are made out to these details. GST is added to top-ups; leave GSTIN empty if you are not registered.'
             : uae
-              ? 'Signalcraft currently sells to VAT-registered UAE businesses. Invoices show your TRN and charge no UAE VAT: you account for it under the reverse charge.'
+              ? 'Lead Orbit currently sells to VAT-registered UAE businesses. Invoices show your TRN and charge no UAE VAT: you account for it under the reverse charge.'
               : 'Invoices for top-ups are made out to these details. Services to customers outside India are zero-rated (no GST).'}
         </CardDescription>
       </CardHeader>
@@ -220,7 +220,7 @@ export function GstBreakdown({ orgId, amount, onNeedDetails }: { orgId: string; 
       <div className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning-strong" data-testid={d.trn_required ? 'trn-required-prompt' : 'needs-billing-details'}>
         <p>
           {d.trn_required
-            ? d.trn_message ?? 'Signalcraft currently sells to VAT-registered UAE businesses. Add your TRN in the billing details to top up.'
+            ? d.trn_message ?? 'Lead Orbit currently sells to VAT-registered UAE businesses. Add your TRN in the billing details to top up.'
             : 'Add your billing details first. We need them to issue a GST invoice for this payment.'}
         </p>
         <Button size="sm" variant="outline" className="mt-2" onClick={onNeedDetails} data-testid="add-billing-details">

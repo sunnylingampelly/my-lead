@@ -88,11 +88,11 @@ test('Lead forms: copy the inline embed snippet', async ({ page, context }) => {
   await publish(page)
   await expect(page.getByTestId('publish-banner')).toBeHidden()
 
-  await expect(page.getByTestId('snippet-inline')).toContainText('data-signalcraft-inline')
+  await expect(page.getByTestId('snippet-inline')).toContainText('data-leadorbit-inline')
   await page.getByTestId('snippet-inline-copy').click()
   await expect(page.getByText('Copied', { exact: true }).first()).toBeVisible()
   const clip = await page.evaluate(() => navigator.clipboard.readText())
-  expect(clip).toContain('data-signalcraft-inline')
+  expect(clip).toContain('data-leadorbit-inline')
   expect(clip).toContain('/embed/forms.js')
 })
 

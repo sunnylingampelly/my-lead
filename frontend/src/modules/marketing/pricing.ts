@@ -30,7 +30,6 @@ export type LimitKey =
   | 'ai_agent_runs_per_day'
 export type RateKey =
   | 'email'
-  | 'voice_minute'
   | 'voice_ai_minute'
   | 'chat_reply'
   // AI Team is metered (about 3x the AI model's cost) with a minimum per reply/run; "typical" helps budgeting.
@@ -136,9 +135,9 @@ export function discounted(rate: number, discount: number) {
  * Calls are sold at the carrier's cost + a thin markup, so plan discounts never apply to them
  * (mirrors NO_DISCOUNT_CHANNELS on the server).
  */
-export const NO_DISCOUNT_RATES: ReadonlySet<string> = new Set(['voice_minute', 'voice_ai_minute'])
+export const NO_DISCOUNT_RATES: ReadonlySet<string> = new Set(['voice_ai_minute'])
 
-/** The rate a plan pays for one item. @example planRate('voice_minute', 3.39, 0.2) // 3.39 */
+/** The rate a plan pays for one item. @example planRate('voice_ai_minute', 6.6, 0.2) // 6.6 */
 export function planRate(key: string, rate: number, discount: number) {
   return NO_DISCOUNT_RATES.has(key) ? tidy(rate) : discounted(rate, discount)
 }
@@ -160,7 +159,6 @@ export function findPlan(p: PublicPricing | undefined, key: 'starter' | 'pro') {
 
 export interface Volumes {
   emails: number
-  voiceMinutes: number
   aiMinutes: number
   chatReplies: number
   /** AI Assistant questions and AI agent runs, at typical metered prices. */
@@ -171,13 +169,12 @@ export interface Volumes {
 /**
  * Monthly usage at list (Starter) rates.
  * @example
- * usageAtListRates({ emails: 10000, voiceMinutes: 0, aiMinutes: 100, chatReplies: 0 },
+ * usageAtListRates({ emails: 10000, aiMinutes: 100, chatReplies: 0 },
  *   { email: 0.05, voice_ai_minute: 6, ... }) // 500 + 600 = 1100
  */
 export function usageAtListRates(v: Volumes, rates: Record<RateKey, number>) {
   return tidy(
     v.emails * rates.email +
-      v.voiceMinutes * rates.voice_minute +
       v.aiMinutes * rates.voice_ai_minute +
       v.chatReplies * rates.chat_reply +
       (v.aiQuestions ?? 0) * (rates.ai_assistant_message_typical ?? 0) +
@@ -185,9 +182,9 @@ export function usageAtListRates(v: Volumes, rates: Record<RateKey, number>) {
   )
 }
 
-/** Monthly spend on calls at list rates: never discounted. */
+/** Monthly spend on AI calls at list rates: never discounted. */
 export function callUsage(v: Volumes, rates: Record<RateKey, number>) {
-  return tidy(v.voiceMinutes * rates.voice_minute + v.aiMinutes * rates.voice_ai_minute)
+  return tidy(v.aiMinutes * rates.voice_ai_minute)
 }
 
 /**

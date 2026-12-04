@@ -1,12 +1,14 @@
-/*! Signalcraft chat widget loader. Paste: <script src=".../embed/chat.js" data-bot="KEY" async></script>
- *  JS API: Signalcraft.chat.open() / close() / toggle() / identify({name, email, phone})
+/*! Lead Orbit chat widget loader. Paste: <script src=".../embed/chat.js" data-bot="KEY" async></script>
+ *  JS API: LeadOrbit.chat.open() / close() / toggle() / identify({name, email, phone})
  *          / setAttributes({...}) / on('lead' | 'open' | 'close' | 'message', fn) / off(event, fn)
  *  The launcher lives in a closed shadow root (no style clashes with the page); the chat itself runs in an
- *  iframe served by Signalcraft, isolated from the page. Messages between them are origin-checked. */
+ *  iframe served by Lead Orbit, isolated from the page. Messages between them are origin-checked. */
 (function () {
   "use strict";
   var w = window, d = document;
-  var root = (w.Signalcraft = w.Signalcraft || {});
+  // window.LeadOrbit; window.Signalcraft (the platform's former name) stays an alias for snippets already pasted.
+  var root = (w.LeadOrbit = w.LeadOrbit || w.Signalcraft || {});
+  w.Signalcraft = root;
   if (root.chat && root.chat._loaded) return;
   var script = d.currentScript || d.querySelector('script[data-bot][src*="/embed/chat.js"]');
   var key = script && script.getAttribute("data-bot");
@@ -100,8 +102,8 @@
   function build(c) {
     var a = c.appearance || {};
     var host = d.createElement("div");
-    host.id = "signalcraft-chat";
-    host.setAttribute("data-signalcraft", "chat");
+    host.id = "leadorbit-chat";
+    host.setAttribute("data-leadorbit", "chat");
     var shadow = host.attachShadow ? host.attachShadow({ mode: "closed" }) : host;
     var style = d.createElement("style");
     style.textContent = css(a);

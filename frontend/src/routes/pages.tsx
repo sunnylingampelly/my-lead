@@ -87,7 +87,6 @@ export const BillingPage = named(() => import('@/modules/billing/BillingPage'), 
 export const WorkflowBuilderPage = named(() => import('@/modules/automation/WorkflowBuilderPage'), 'WorkflowBuilderPage')
 export const VoiceCampaignEditorPage = named(() => import('@/modules/voice/VoiceCampaignEditorPage'), 'VoiceCampaignEditorPage')
 export const VoiceReportPage = named(() => import('@/modules/voice/VoiceReportPage'), 'VoiceReportPage')
-export const VoiceAudioPage = named(voice, 'VoiceAudioPage')
 export const VoiceCampaignsPage = named(voice, 'VoiceCampaignsPage')
 export const VoiceOverviewPage = named(voice, 'VoiceOverviewPage')
 export const VoiceAgentEditorPage = named(agents, 'VoiceAgentEditorPage')

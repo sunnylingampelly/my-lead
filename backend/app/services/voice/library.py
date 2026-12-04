@@ -1,4 +1,4 @@
-"""The audio library: uploaded recordings and text-to-speech scripts. (Calls come from Signalcraft-managed
+"""The audio library: uploaded recordings and text-to-speech scripts. (Calls come from Lead Orbit-managed
 numbers picked automatically, see services/voice/numbers.py.)"""
 import io
 
@@ -170,4 +170,4 @@ def read_audio(db: Session, token: str) -> tuple[bytes, str] | None:
 
 
 def max_upload_info() -> dict:
-    return {"max_bytes": MAX_AUDIO_BYTES, "max_seconds": MAX_AUDIO_SECONDS, "live": settings.COMMUNICATION_MODE == "live"}
+    return {"max_bytes": MAX_AUDIO_BYTES, "max_seconds": MAX_AUDIO_SECONDS, "live": settings.voice_live}

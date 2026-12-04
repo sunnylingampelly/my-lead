@@ -146,7 +146,7 @@ export function AiSection() {
 
 // ------------------------------------------------------------------ compliance
 
-const INDIA = ['TRAI DLT registration for calls', '140 series for promotional calls, 160 for service calls', 'Legal calling hours', 'GST tax invoices with CGST/SGST or IGST', 'DPDP Act export and erasure']
+const INDIA = ['Email, lead forms, AI chatbot, CRM and automation: live', 'Opt-in consent with proof for every contact', 'GST tax invoices with CGST/SGST or IGST', 'DPDP Act export and erasure', 'AI calls: coming soon, with TRAI calling hours built in']
 const UAE = [
   'Email, lead forms, AI chatbot (Arabic replies), CRM and automation: live',
   'Opt-in consent and one-click unsubscribe (TDRA rules)',
@@ -198,7 +198,7 @@ export function Compliance() {
             The rules are <Accent>built in</Accent>, not bolted on.
           </>
         }
-        lead="Signalcraft checks consent, quiet hours and registrations before anything is sent, so your team can focus on the message."
+        lead="Lead Orbit checks consent, quiet hours and registrations before anything is sent, so your team can focus on the message."
       />
       <Stagger className="mt-16 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <StaggerItem>

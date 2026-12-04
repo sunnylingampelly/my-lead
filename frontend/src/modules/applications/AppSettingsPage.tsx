@@ -182,8 +182,6 @@ function DeliveryTab() {
               <Select id="vp" {...register('default_voice_provider')}>
                 {opt('voice', 'simulation', 'Simulation')}
                 {opt('voice', 'telnyx', 'Telnyx')}
-                {opt('voice', 'exotel', 'Exotel')}
-                {opt('voice', 'twilio', 'Twilio')}
               </Select>
             </Field>
             <div />

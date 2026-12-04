@@ -1,6 +1,6 @@
 # Deployment
 
-This guide is for whoever runs Signalcraft on a server. It covers the production stack, required
+This guide is for whoever runs Lead Orbit on a server. It covers the production stack, required
 settings, provider webhooks, the first administrator, and day-to-day operations.
 
 > **Status.** The Docker files are written but have not yet been run end to end, because Docker
@@ -52,8 +52,7 @@ Configure only what you use. Admins can see which providers are configured under
 | Email (Brevo) | `BREVO_API_KEY`, `BREVO_WEBHOOK_TOKEN` | `/api/v1/webhooks/email/brevo?token=<BREVO_WEBHOOK_TOKEN>` |
 | Email (Amazon SES) | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | SNS subscription to `/api/v1/webhooks/email/ses` |
 | SMS India and US (Amazon SNS) | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (or an IAM role), optional `AWS_ACCOUNT_ID` | Replies: SNS topic for two-way SMS subscribed to `/api/v1/webhooks/sms/sns`. Receipts: enable SNS delivery status logging; the app reads them from CloudWatch (needs `sns:Publish`, `logs:FilterLogEvents`, `sts:GetCallerIdentity`) |
-| Voice (Telnyx) | `TELNYX_API_KEY`, `TELNYX_ACCOUNT_SID`, `TELNYX_TEXML_APP_ID`, `TELNYX_PUBLIC_KEY` | Set per call automatically |
-| Voice (Exotel) | `EXOTEL_SID`, `EXOTEL_API_KEY`, `EXOTEL_API_TOKEN`, `EXOTEL_APP_ID`, `EXOTEL_WEBHOOK_TOKEN` | Set per call automatically |
+| Voice (Telnyx Call Control, the only voice provider) | `TELNYX_API_KEY`, `TELNYX_CONNECTION_ID` (the Call Control application), `TELNYX_PUBLIC_KEY`, `VOICE_LIVE_COUNTRIES` | Set per call automatically (`/api/v1/webhooks/voice/telnyx`); AI calls connect to `wss://<host>/api/v1/public/voice/agent/<call>/ws` (the proxy must allow WebSocket upgrades) |
 | Payments USD (Stripe) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | `/api/v1/webhooks/payments/stripe` with events `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed` |
 | Payments INR (Razorpay) | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | `/api/v1/webhooks/payments/razorpay` with events `payment_link.paid`, `payment_link.expired`, `payment_link.cancelled` |
 
@@ -78,17 +77,17 @@ Pro: 500 and 2,000), set in `backend/app/services/billing/plans.py`.
 
 ### AI Team: Slack
 
-Agents post reports and approval requests (Approve / Reject / Open in Signalcraft) to Slack. Create
+Agents post reports and approval requests (Approve / Reject / Open in Lead Orbit) to Slack. Create
 one Slack app for the platform; each customer organization installs it with "Add to Slack".
 
 1. Go to https://api.slack.com/apps → **Create New App** → *From scratch*. Name it (e.g.
-   "Signalcraft") and pick your own workspace for development.
+   "Lead Orbit") and pick your own workspace for development.
 2. **OAuth & Permissions**
    - *Redirect URLs*: add `<BACKEND_PUBLIC_URL>/api/v1/integrations/slack/oauth/callback`
      (HTTPS in production; the exact URL is also shown in the app under AI Team → Integrations).
    - *Bot Token Scopes*: `chat:write`, `chat:write.public`, `channels:read`, `groups:read`,
      `users:read`, `users:read.email`. (`users:read.email` lets an Approve click be matched to a
-     Signalcraft user by email; without it every click is refused.)
+     Lead Orbit user by email; without it every click is refused.)
 3. **Interactivity & Shortcuts**: turn *Interactivity* on and set the *Request URL* to
    `<BACKEND_PUBLIC_URL>/api/v1/integrations/slack/interactivity`.
 4. **Basic Information → App Credentials**: copy the *Client ID*, *Client Secret* and *Signing
@@ -96,8 +95,8 @@ one Slack app for the platform; each customer organization installs it with "Add
    the API and workers.
 5. To let other workspaces install it: **Manage Distribution** → *Activate Public Distribution*
    (Slack reviews the app only if you list it in the Slack Marketplace, which is optional).
-6. In Signalcraft: **AI Team → Integrations → Add to Slack**, approve the scopes, then pick channels
-   on each agent. For private channels, invite the bot first (`/invite @Signalcraft`).
+6. In Lead Orbit: **AI Team → Integrations → Add to Slack**, approve the scopes, then pick channels
+   on each agent. For private channels, invite the bot first (`/invite @Lead Orbit`).
 
 Every interactivity request is verified (v0 HMAC-SHA256 of the raw body with the signing secret,
 rejected if the timestamp is more than five minutes off). The clicking Slack user is looked up with
@@ -150,7 +149,7 @@ database named in `DATABASE_URL`, gzips it to `<BACKUP_DIR>/signalcraft_YYYYmmdd
 (default `backend/var/backups`) and prunes old files, keeping the newest backup of each of the last
 `BACKUP_KEEP_DAILY` days (7) and of each of the last `BACKUP_KEEP_WEEKLY` ISO weeks (4). The password goes
 through `MYSQL_PWD`, never the command line. `MYSQLDUMP_PATH` / `MYSQL_PATH` point at the client tools
-(default: `PATH`, then `D:\xxmp\mysql\bin`). The admin area's **Settings** tab shows the newest backup and
+(default: `PATH`, then `C:\xampp\mysql\bin`). The admin area's **Settings** tab shows the newest backup and
 flags it when it is older than 26 hours.
 
 ```bash
@@ -174,7 +173,7 @@ Schedule it daily.
 Windows (Task Scheduler, 03:00 every day; one line in an elevated prompt):
 
 ```bat
-schtasks /Create /TN "Signalcraft DB backup" /SC DAILY /ST 03:00 /RU SYSTEM /TR "cmd /c cd /d D:\my-lead\backend && .venv\Scripts\python.exe scripts\backup_db.py >> var\backups\backup.log 2>&1"
+schtasks /Create /TN "Lead Orbit DB backup" /SC DAILY /ST 03:00 /RU SYSTEM /TR "cmd /c cd /d D:\my-lead\backend && .venv\Scripts\python.exe scripts\backup_db.py >> var\backups\backup.log 2>&1"
 ```
 
 Linux production (crontab of the deploy user, 02:30 every day):

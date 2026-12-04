@@ -1,4 +1,4 @@
-"""Back up the Signalcraft MySQL/MariaDB database with mysqldump, gzip it, and prune old backups.
+"""Back up the Lead Orbit MySQL/MariaDB database with mysqldump, gzip it, and prune old backups.
 
     python scripts/backup_db.py                     # dump + prune
     python scripts/backup_db.py --keep-daily 14 --keep-weekly 8
@@ -6,7 +6,7 @@
 
 Settings (environment, or backend/.env for DATABASE_URL):
     DATABASE_URL        mysql+pymysql://user:pass@host:port/dbname  (database name taken from here)
-    MYSQLDUMP_PATH      path to mysqldump (default: on PATH, else D:\\xxmp\\mysql\\bin\\mysqldump.exe)
+    MYSQLDUMP_PATH      path to mysqldump (default: on PATH, else C:\\xampp\\mysql\\bin\\mysqldump.exe)
     BACKUP_DIR          output folder (default: backend/var/backups)
     BACKUP_KEEP_DAILY   newest backup of each of the last N days to keep (default 7)
     BACKUP_KEEP_WEEKLY  newest backup of each of the last N ISO weeks to keep (default 4)
@@ -26,7 +26,7 @@ from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_BACKUP_DIR = BACKEND_DIR / "var" / "backups"
-XAMPP_BIN = Path(r"D:\xxmp\mysql\bin")
+XAMPP_BIN = Path(r"C:\xampp\mysql\bin")
 PREFIX = "signalcraft"
 NAME_RE = re.compile(rf"^{PREFIX}_(\d{{8}}_\d{{4}})\.sql\.gz$")
 

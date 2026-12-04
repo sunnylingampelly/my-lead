@@ -48,7 +48,7 @@ export const voiceApi = (appId: string) => {
 
     campaigns: (p: Paging) => data(http.get<Page<VoiceCampaignListItem>>(`${b}/campaigns`, clean(p))),
     campaign: (id: string) => data(http.get<VoiceCampaign>(`${b}/campaigns/${id}`)),
-    createCampaign: (body: { name: string; category?: string; audio_id?: string | null; agent_id?: string | null; audience?: CampaignAudience }) => data(http.post<VoiceCampaign>(`${b}/campaigns`, body)),
+    createCampaign: (body: { name: string; category?: string; agent_id?: string | null; audience?: CampaignAudience }) => data(http.post<VoiceCampaign>(`${b}/campaigns`, body)),
     recipientIds: (id: string, status?: string) => data(http.get<RecipientIds>(`${b}/campaigns/${id}/recipients/ids`, { params: status ? { status } : {} })),
     updateCampaign: (id: string, body: Partial<VoiceCampaign>) => data(http.patch<VoiceCampaign>(`${b}/campaigns/${id}`, body)),
     deleteCampaign: (id: string) => data(http.delete(`${b}/campaigns/${id}`)),
@@ -56,8 +56,8 @@ export const voiceApi = (appId: string) => {
     estimate: (audience: CampaignAudience, country?: string | null) => data(http.post<Estimate>(`${b}/campaigns/estimate`, { ...audience, country })),
     readiness: (id: string) => data(http.get<VoiceReadiness>(`${b}/campaigns/${id}/readiness`)),
     preview: (id: string) => data(http.get<VoicePreview>(`${b}/campaigns/${id}/preview`)),
-    test: (id: string, phones: string[]) =>
-      data(http.post<{ provider: string; results: { phone: string; accepted: boolean; error: string | null }[] }>(`${b}/campaigns/${id}/test`, { phones })),
+    test: (id: string, phones: string[]) => data(http.post<{ calls: TestCallOut[] }>(`${b}/campaigns/${id}/test`, { phones })),
+    getTestCall: (id: string, callId: string) => data(http.get<TestCallOut>(`${b}/campaigns/${id}/test/${callId}`)),
     schedule: (id: string, scheduled_at: string, timezone: string) => data(http.post<VoiceCampaign>(`${b}/campaigns/${id}/schedule`, { scheduled_at, timezone })),
     unschedule: (id: string) => data(http.post<VoiceCampaign>(`${b}/campaigns/${id}/unschedule`)),
     send: (id: string) => data(http.post<VoiceCampaign>(`${b}/campaigns/${id}/send`)),
@@ -123,3 +123,21 @@ export const useVoiceCampaign = (appId: string, id: string) =>
   })
 export const useVoiceReport = (appId: string, id: string, live: boolean) =>
   useQuery({ queryKey: vqk.report(appId, id), queryFn: () => voiceApi(appId).report(id), refetchInterval: live ? 2500 : 15_000 })
+
+/** A test call to your own phone with the campaign's AI agent. */
+export interface TestCallOut {
+  id: string
+  to: string
+  from: string | null
+  status: string
+  simulated: boolean
+  answered_by: string | null
+  duration_seconds: number
+  cost: number | null
+  transcript: { role: string; text: string }[]
+  summary: string | null
+  interest: string | null
+  /** The post-call summary step has run (whether or not it produced a summary). */
+  summary_done: boolean
+  error: string | null
+}

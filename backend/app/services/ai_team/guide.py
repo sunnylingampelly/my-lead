@@ -20,8 +20,9 @@ GUIDE: list[tuple[str, tuple[str, ...], str, str]] = [
      "Add a sender in **Email → Senders**, confirm the email we send to it, then add the SPF, DKIM and DMARC records "
      "shown on the senders page to your domain's DNS for the best deliverability.", "/email/senders"),
     ("Voice and AI calls", ("voice", "call", "ai agent call", "calling"),
-     "Voice campaigns play a recording or text-to-speech message; AI calling agents hold a conversation and log the "
-     "outcome (interest, summary) to the contact. Set them up under **Voice**.", "/voice"),
+     "Voice campaigns are AI calls: an AI calling agent you train holds the conversation and logs the outcome "
+     "(interest, summary) to the contact. Create and activate an agent under **Voice → AI agents**, then start a "
+     "campaign with it.", "/voice"),
     ("CRM pipeline", ("deal", "pipeline", "stage", "crm", "rotting", "stale"),
      "Deals live on the board in **CRM → Deals**. Drag a deal to change its stage. Stages can rot after a number of "
      "days without activity (set it in CRM settings), and rotting deals are highlighted.", "/crm/deals"),

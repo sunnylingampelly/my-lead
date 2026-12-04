@@ -61,14 +61,6 @@ def resume_voice_campaigns() -> int:
     return len(rows)
 
 
-# Provider status → our event type.
-TWILIO = {"initiated": "placed", "queued": "placed", "ringing": "ringing", "in-progress": "answered",
-          "answered": "answered", "completed": "completed", "busy": "busy", "no-answer": "no_answer",
-          "failed": "failed", "canceled": "failed"}
-EXOTEL = {"completed": "completed", "busy": "busy", "no-answer": "no_answer", "failed": "failed",
-          "canceled": "failed", "in-progress": "answered", "ringing": "ringing"}
-
-
 @celery_app.task(name="app.tasks.voice.process_voice_webhook", autoretry_for=(OperationalError,),
                  retry_backoff=True, max_retries=5)
 def process_voice_webhook(webhook_event_id: str) -> str:
@@ -80,29 +72,31 @@ def process_voice_webhook(webhook_event_id: str) -> str:
             return w.status if w else "missing"
         p = w.payload
         provider = w.provider.removeprefix("voice_")
-        mapping = TWILIO if provider in ("twilio", "telnyx") else EXOTEL if provider == "exotel" else None
-        type_ = mapping.get(str(p.get("status", "")).lower()) if mapping else p.get("type")
-        if p.get("call_ref"):
-            # Telnyx: the call was identified by the signed token in the callback URL.
-            call = db.get(VoiceCall, p["call_ref"])
+        applied = False
+        if provider == "telnyx":
+            from app.services.voice import telnyx_flow
+
+            call = db.get(VoiceCall, p.get("call_ref"))
             if call is not None and int(p.get("attempt") or 0) != call.attempts:
                 call = None  # a late event from an earlier attempt
-            elif call is not None and p.get("call_id"):
-                call.provider_call_id = str(p["call_id"])
-        else:
+            if call is not None:
+                if p.get("ccid") and call.provider_call_id != p["ccid"]:
+                    call.provider_call_id = str(p["ccid"])
+                applied = telnyx_flow.handle(db, call, p, w.event_id)
+        else:  # the simulator
             call = db.scalar(select(VoiceCall).where(VoiceCall.provider == provider,
                                                      VoiceCall.provider_call_id == str(p.get("call_id"))))
-        applied = False
-        if call is not None and type_:
-            answered_by = p.get("answered_by")
-            if answered_by and answered_by.startswith("machine"):
-                answered_by = "machine"
-            elif answered_by:
-                answered_by = "human"
-            applied = events.apply(db, call, type_, provider=provider, provider_event_id=w.event_id,
-                                   duration=int(p["duration"]) if str(p.get("duration") or "").isdigit() else None,
-                                   answered_by=answered_by, digits=p.get("digits"),
-                                   error_code=str(p["error_code"]) if p.get("error_code") else None)
+            type_ = p.get("type")
+            if call is not None and type_:
+                answered_by = p.get("answered_by")
+                if answered_by and answered_by.startswith("machine"):
+                    answered_by = "machine"
+                elif answered_by:
+                    answered_by = "human"
+                applied = events.apply(db, call, type_, provider=provider, provider_event_id=w.event_id,
+                                       duration=int(p["duration"]) if str(p.get("duration") or "").isdigit() else None,
+                                       answered_by=answered_by, digits=p.get("digits"),
+                                       error_code=str(p["error_code"]) if p.get("error_code") else None)
         w.status = "processed" if applied else "ignored"
         if not applied:
             w.error = "No matching call, unknown status or duplicate"

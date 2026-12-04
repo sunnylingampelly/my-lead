@@ -61,7 +61,7 @@ export function RichText({ id, value, onChange, disabled, label }: { id: string;
         suppressContentEditableWarning
         onInput={emit}
         onBlur={emit}
-        className="min-h-[96px] px-3 py-2 text-sm outline-none [&_a]:text-primary [&_a]:underline [&_ul]:list-disc [&_ul]:pl-5"
+        className="min-h-[96px] px-3 py-2 text-sm outline-none focus-visible:ring-0 [&_a]:text-primary [&_a]:underline [&_ul]:list-disc [&_ul]:pl-5"
       />
     </div>
   )

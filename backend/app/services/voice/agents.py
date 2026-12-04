@@ -10,9 +10,9 @@ from app.services import audit_service
 
 ACTIVE_CAMPAIGNS = ("scheduled", "queued", "sending", "paused")
 # Changing any of these changes how the agent behaves on a call, so the version goes up.
-BEHAVIOUR = ("language", "voice", "goal", "greeting", "instructions", "knowledge", "outcome_fields",
+BEHAVIOUR = ("language", "voice", "goal", "greeting", "instructions", "knowledge", "knowledge_bot_id", "outcome_fields",
              "transfer_number", "max_call_minutes")
-NULLABLE = ("goal", "knowledge", "transfer_number")
+NULLABLE = ("goal", "knowledge", "knowledge_bot_id", "transfer_number")
 
 
 def _f(key: str, label: str, type_: str = "text", description: str | None = None, options: list | None = None):
@@ -187,6 +187,8 @@ def update_agent(db: Session, ctx, agent_id: str, data: AgentUpdate) -> VoiceAge
     ctx.require(Perm.CAMPAIGNS_WRITE)
     a = agent_row(db, ctx, agent_id)
     changes = data.model_dump(exclude_unset=True)
+    if changes.get("knowledge_bot_id"):
+        _check_bot(db, ctx, changes["knowledge_bot_id"])
     behaviour = False
     for k, v in changes.items():
         if v is None and k not in NULLABLE:
@@ -204,6 +206,13 @@ def update_agent(db: Session, ctx, agent_id: str, data: AgentUpdate) -> VoiceAge
         _validate_active(a)
     db.flush()
     return a
+
+
+def _check_bot(db: Session, ctx, bot_id: str) -> None:
+    from app.models.chat import ChatBot
+
+    if not db.scalar(select(ChatBot.id).where(ChatBot.id == bot_id, ChatBot.application_id == ctx.application_id)):
+        raise ValidationFailed("Pick one of this app's chatbots", code="UNKNOWN_CHATBOT")
 
 
 def _validate_active(a: VoiceAgent) -> None:
@@ -237,7 +246,8 @@ def duplicate_agent(db: Session, ctx, agent_id: str) -> VoiceAgent:
     a = VoiceAgent(organization_id=ctx.organization_id, application_id=ctx.application_id,
                    name=f"{s.name} (copy)"[:120], status="draft", template=s.template, language=s.language,
                    voice=s.voice, goal=s.goal, greeting=s.greeting, instructions=s.instructions, knowledge=s.knowledge,
-                   outcome_fields=[dict(f) for f in (s.outcome_fields or [])], transfer_number=s.transfer_number,
+                   knowledge_bot_id=s.knowledge_bot_id, outcome_fields=[dict(f) for f in (s.outcome_fields or [])],
+                   transfer_number=s.transfer_number,
                    max_call_minutes=s.max_call_minutes, version=1, created_by_id=ctx.user.id if ctx.user else None)
     db.add(a)
     db.flush()
@@ -259,6 +269,7 @@ def snapshot(a: VoiceAgent) -> dict:
     """Everything a call needs from the agent, frozen when a campaign launches."""
     return {"id": a.id, "version": a.version, "name": a.name, "language": a.language, "voice": a.voice,
             "goal": a.goal, "greeting": a.greeting, "instructions": a.instructions, "knowledge": a.knowledge,
+            "knowledge_bot_id": a.knowledge_bot_id, "application_id": a.application_id,
             "outcome_fields": list(a.outcome_fields or []), "transfer_number": a.transfer_number,
             "max_call_minutes": a.max_call_minutes}
 

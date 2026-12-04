@@ -233,7 +233,7 @@ function CompaniesTab({ appId, searches, busy, write, onNew }: { appId: string; 
         <EmptyState
           icon={Radar}
           title={searches.length ? 'No companies match' : 'Find your first prospects'}
-          description={searches.length ? 'Try other filters, or run a search again.' : 'Describe your ideal customer (what they do and where) and Signalcraft finds matching companies, who runs them and how to reach them.'}
+          description={searches.length ? 'Try other filters, or run a search again.' : 'Describe your ideal customer (what they do and where) and Lead Orbit finds matching companies, who runs them and how to reach them.'}
           action={write && !searches.length ? <Button onClick={onNew}><Plus /> New search</Button> : undefined}
         />
       ) : (
@@ -583,7 +583,7 @@ function NewSearchDialog({ appId, meta, onClose }: { appId: string; meta: Prospe
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>New prospect search</DialogTitle>
-          <DialogDescription>Describe your ideal customer. Signalcraft finds matching companies, reads their websites and finds who to contact.</DialogDescription>
+          <DialogDescription>Describe your ideal customer. Lead Orbit finds matching companies, reads their websites and finds who to contact.</DialogDescription>
         </DialogHeader>
         <div className="grid max-h-[60vh] gap-4 overflow-y-auto pr-1">
           <Field label="Search name" htmlFor="ps-name">

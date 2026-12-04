@@ -6,26 +6,7 @@ const shot = async (page: import('@playwright/test').Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true })
 }
 
-function wav(seconds: number) {
-  const rate = 8000
-  const n = rate * seconds
-  const b = Buffer.alloc(44 + n * 2)
-  b.write('RIFF', 0)
-  b.writeUInt32LE(36 + n * 2, 4)
-  b.write('WAVEfmt ', 8)
-  b.writeUInt32LE(16, 16)
-  b.writeUInt16LE(1, 20)
-  b.writeUInt16LE(1, 22)
-  b.writeUInt32LE(rate, 24)
-  b.writeUInt32LE(rate * 2, 28)
-  b.writeUInt16LE(2, 32)
-  b.writeUInt16LE(16, 34)
-  b.write('data', 36)
-  b.writeUInt32LE(n * 2, 40)
-  return b
-}
-
-test('India voice: managed numbers, audio library, campaign, outcomes, call log, press-9 opt-out and an AI agent', async ({ page, browser }) => {
+test('India voice: managed numbers, AI calls only, an AI agent, a campaign, outcomes, opt-out and the call log', async ({ page, browser }) => {
   test.setTimeout(240_000)
   const tag = String(Date.now()).slice(-5)
   await registerAndVerify(page, 'Vani Voice', uniqueEmail('voice'))
@@ -63,7 +44,7 @@ test('India voice: managed numbers, audio library, campaign, outcomes, call log,
   await page.getByRole('button', { name: 'Save registration' }).click()
   await expect(page.getByTestId('registration-confirmed')).toBeVisible()
 
-  // Phone numbers are Signalcraft's job: nothing to get, choose or pay for, and no page for it.
+  // Phone numbers are Lead Orbit's job: nothing to get, choose or pay for, and no page for it.
   await navTo(page, 'Voice')
   await expect(page.getByTestId('voice-setup')).not.toContainText('phone number')
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Phone numbers' })).toHaveCount(0)
@@ -71,49 +52,20 @@ test('India voice: managed numbers, audio library, campaign, outcomes, call log,
   await page.goto(`/apps/${appId}/voice/numbers`)
   await expect(page).toHaveURL(new RegExp(`/apps/${appId}/voice$`))
 
-  // Audio library: upload a recording and write a text-to-speech message.
-  await navTo(page, 'Audio library')
-  await page.getByTestId('audio-file').setInputFiles({ name: 'welcome.wav', mimeType: 'audio/wav', buffer: wav(2) })
-  await expect(page.getByText('Recording · WAV · 2s')).toBeVisible()
-  await page.getByRole('button', { name: 'Text to speech' }).click()
-  const dlg = page.getByRole('dialog')
-  await dlg.getByLabel('Name').fill('Order update')
-  await dlg.getByLabel('What should the call say?').fill('Namaste {{first_name}}, your Chai order has shipped and arrives tomorrow.')
-  await dlg.getByRole('button', { name: 'Save message' }).click()
-  await expect(page.getByText('Order update')).toBeVisible()
-  await shot(page, 'v1-library')
+  // Voice campaigns are AI calls only: no audio library, and old links lead to the voice overview.
+  await expect(page.getByTestId('voice-setup')).toContainText('Create and activate an AI calling agent')
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Audio library' })).toHaveCount(0)
+  await page.goto(`/apps/${appId}/voice/audio`)
+  await expect(page).toHaveURL(new RegExp(`/apps/${appId}/voice$`))
 
-  // Campaign from the message.
-  await page.getByRole('button', { name: 'Use' }).first().click()
-  await page.getByRole('radio', { name: 'Transactional', exact: true }).click()
-  await expect(page.getByTestId('managed-number-note')).toBeVisible()
-  await page.getByRole('button', { name: /Next: Message/ }).click()
-  await expect(page.getByTestId('script-preview')).toContainText('Namaste Asha, your Chai order has shipped')
-  await expect(page.getByTestId('script-preview')).toContainText('To stop receiving these calls, press 9.')
-  await shot(page, 'v2-message')
-  await page.getByRole('button', { name: /Next: Audience/ }).click()
-  await page.getByText('All reachable contacts').click()
-  await expect(page.getByTestId('eligible-count')).toHaveText('3')
-  await page.getByRole('button', { name: /Next: Review/ }).click()
-  await expect(page.getByTestId('cost-estimate')).toContainText('₹10.17')
-  await expect(page.getByTestId('launch')).toBeEnabled()
-  await page.getByTestId('launch').click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Start calling' }).click()
-
-  // Report: one answered, one opted out, one waiting for a retry.
-  await expect(page.getByRole('heading', { name: 'Order update', level: 1 })).toBeVisible()
-  await expect(page.getByText('Simulation mode.')).toBeVisible()
-  await expect(page.getByTestId('outcomes')).toContainText('Answered', { timeout: 20_000 })
-  await expect(page.getByTestId('report-kpis')).toContainText('Opted out1')
-  await expect(page.getByTestId('waiting-banner')).toContainText('1 call will be retried')
-  await expect(page.getByText('Pressed 9')).toBeVisible()
-  await shot(page, 'v3-report')
-
-  // The simulated calls are in the development call log.
-  const log = await browser.newPage()
-  await log.goto('/dev/calls')
-  await expect(log.getByTestId('call-log')).toContainText('Namaste Priya, your Chai order has shipped')
-  await log.close()
+  // A campaign before there is an agent: the AI agent step says how to get one; no recording or text-to-speech.
+  await page.getByRole('button', { name: 'New voice campaign' }).first().click()
+  await expect(page.getByLabel('Campaign name')).toBeVisible()
+  await page.getByRole('button', { name: /Next: AI agent/ }).click()
+  await expect(page.getByTestId('no-agents')).toContainText('You don’t have an AI agent yet')
+  await expect(page.getByTestId('message-type-tts')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Text to speech' })).toHaveCount(0)
+  await expect(page.getByText('Introduction')).toHaveCount(0)
 
   // ---------------------------------------------------------------- AI agent
   // Create from a template, test it in the browser (simulated without an API key), teach it a rule.
@@ -156,21 +108,43 @@ test('India voice: managed numbers, audio library, campaign, outcomes, call log,
   await page.getByLabel('Campaign name').fill('Chai AI follow-up')
   await page.getByRole('radio', { name: 'Transactional', exact: true }).click()
   await expect(page.getByTestId('managed-number-note')).toBeVisible()
-  await page.getByRole('button', { name: /Next: Message/ }).click()
-  await page.getByTestId('message-type-ai_agent').click()
+  await page.getByRole('button', { name: /Next: AI agent/ }).click()
   await page.getByRole('radio', { name: 'Maya' }).check()
-  await expect(page.getByTestId('ai-price')).toContainText('₹8.05 per started minute')
+  await expect(page.getByTestId('ai-price')).toContainText('₹8.23 per started minute')
   await expect(page.getByTestId('script-preview')).toContainText('this is Maya calling from')
   await page.getByRole('button', { name: /Next: Audience/ }).click()
   await page.getByText('All reachable contacts').click()
+  await expect(page.getByTestId('eligible-count')).toHaveText('3')
   await page.getByRole('button', { name: /Next: Review/ }).click()
   await expect(page.getByTestId('cost-estimate')).toContainText('AI rate')
+  // A test call to your own phone first: the agent calls, and the result shows right here (simulated).
+  const tc = page.getByTestId('test-call')
+  await tc.getByLabel('Your phone number').fill('+919876511122')
+  await tc.getByTestId('test-call-start').click()
+  await expect(tc.getByTestId('test-call-status')).toContainText('Call finished', { timeout: 30_000 })
+  await expect(tc.getByTestId('test-call-status')).toContainText('Simulated')
+  await shot(page, 'v2b-test-call')
+  await expect(page.getByRole('link', { name: /chat with the agent in your browser/ })).toBeVisible()
   await expect(page.getByTestId('launch')).toBeEnabled()
   await page.getByTestId('launch').click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Start calling' }).click()
 
-  // The call log: open an AI call and read the transcript, summary and captured fields.
+  // Report: Priya answered, Meera asked to stop (opted out), Arun never answers and waits for a retry.
   await expect(page.getByRole('heading', { name: 'Chai AI follow-up', level: 1 })).toBeVisible()
+  await expect(page.getByText('Simulation mode.')).toBeVisible()
+  await expect(page.getByTestId('outcomes')).toContainText('Answered', { timeout: 20_000 })
+  await expect(page.getByTestId('report-kpis')).toContainText('Opted out1')
+  await expect(page.getByTestId('waiting-banner')).toContainText('1 call will be retried')
+  await expect(page.getByText(/AI agent “Maya”/)).toBeVisible()
+  await shot(page, 'v3-report')
+
+  // The simulated calls are in the development call log.
+  const log = await browser.newPage()
+  await log.goto('/dev/calls')
+  await expect(log.getByTestId('call-log')).toContainText('this is Maya calling from')
+  await log.close()
+
+  // The call log: open an AI call and read the transcript, summary and captured fields.
   const aiCall = page.getByTestId('view-call').filter({ hasText: 'Simulated summary' }).first()
   await expect(aiCall).toBeVisible({ timeout: 30_000 })
   await aiCall.click()

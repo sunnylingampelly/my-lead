@@ -1,47 +1,33 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import {
-  ArrowLeft,
-  ArrowRight,
-  AudioLines,
-  Bot,
-  CalendarClock,
-  Clock,
-  Loader2,
-  Phone,
-  PhoneCall,
-  Plus,
-  Settings2,
-  Upload,
-  Users,
-} from 'lucide-react'
-import { useAgents, useAudio, useVoiceCampaign, useVoiceOptions, voiceApi, vqk } from '@/api/voice'
+import { ArrowLeft, ArrowRight, Bot, CalendarClock, Clock, Loader2, Phone, PhoneCall, Plus, Settings2, Users } from 'lucide-react'
+import { useAgents, useVoiceCampaign, useVoiceOptions, useVoiceOverview, voiceApi, vqk } from '@/api/voice'
 import { errorMessage } from '@/api/client'
 import { ErrorState, FullPageSpinner } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { ConfirmDialog } from '@/components/ui/dialog'
 import { Field, Input, Select } from '@/components/ui/form-controls'
 import { Badge, Skeleton } from '@/components/ui/misc'
-import { Checkbox } from '@/components/audience'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { formatCount } from '@/lib/regions'
 import { TIMEZONES } from '@/lib/timezones'
 import { cn } from '@/lib/utils'
 import type { CampaignAudience } from '@/types/email'
-import type { VoiceCampaign, VoiceCategory, VoiceLanguage } from '@/types/voice'
+import type { VoiceCampaign, VoiceCategory } from '@/types/voice'
 import { CampaignStatusBadge } from '../email/components'
+import { TestCallCard } from './TestCallCard'
 import { formatMoney } from '@/lib/money'
-import { ScriptPreview, TtsForm } from './components'
+import { ScriptPreview } from './components'
 import { AudiencePicker, QuietWaitNotice, ReadinessList, SaveIndicator, StepNav, useCampaignAutosave, useHere, WalletLine, WhatIsThis, withReturnTo } from '../email/campaignKit'
 import { NewAgentDialog } from './AgentsPages'
-import { CATEGORY_LABEL, formatDuration } from './format'
+import { CATEGORY_LABEL } from './format'
 
 const STEPS = [
   { key: 'setup', label: 'Setup', icon: Settings2 },
-  { key: 'message', label: 'Message', icon: AudioLines },
+  { key: 'message', label: 'AI agent', icon: Bot },
   { key: 'audience', label: 'Audience', icon: Users },
   { key: 'review', label: 'Review & call', icon: PhoneCall },
 ] as const
@@ -59,7 +45,7 @@ function useAutosave(appId: string, campaign: VoiceCampaign | undefined) {
   })
 }
 
-/** The country calls go to. Signalcraft picks the caller number for it automatically at dial time. */
+/** The country calls go to. Lead Orbit picks the caller number for it automatically at dial time. */
 function useMarket(): 'IN' | 'US' {
   const { app } = useWorkspace()
   return app!.default_country === 'US' ? 'US' : 'IN'
@@ -71,6 +57,8 @@ function SetupStep({ draft, update }: { draft: Draft; update: Update }) {
   const { app } = useWorkspace()
   const here = useHere()
   const market = useMarket()
+  // India's DLT rules only apply once India calling is switched on (an Indian provider); until then, nothing to show.
+  const dlt = !!useVoiceOverview(app!.id).data?.setup.dlt_required
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <Card className="min-w-0">
@@ -106,17 +94,17 @@ function SetupStep({ draft, update }: { draft: Draft; update: Update }) {
       <Card className="min-w-0">
         <CardHeader>
           <CardTitle>Who the call comes from</CardTitle>
-          <CardDescription>Signalcraft places the calls from a number it manages for {market === 'US' ? 'the United States' : 'India'}. There’s nothing to set up or pay for.</CardDescription>
+          <CardDescription>Lead Orbit places the calls from a number it manages for {market === 'US' ? 'the United States' : 'India'}. There’s nothing to set up or pay for.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex items-start gap-3 rounded-lg border bg-muted/30 p-3 text-sm" data-testid="managed-number-note">
             <Phone className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <span>
               Each person always sees the same number, so repeat calls and retries look consistent.
-              {market === 'IN' && ' Promotional and service calls use the TRAI-required number series automatically.'}
+              {market === 'IN' && dlt && ' Promotional and service calls use the TRAI-required number series automatically.'}
             </span>
           </div>
-          {market === 'IN' && (
+          {market === 'IN' && dlt && (
             <p className="text-xs text-muted-foreground">
               Indian calls also need your DLT registration.{' '}
               <Link className="font-medium text-primary hover:underline" to={withReturnTo(`/apps/${app!.id}/voice/registration`, here)}>
@@ -130,26 +118,18 @@ function SetupStep({ draft, update }: { draft: Draft; update: Update }) {
   )
 }
 
-const blankTts = (lang: VoiceLanguage): { name: string; tts_text: string; tts_language: VoiceLanguage; tts_voice: 'female' | 'male' } => ({ name: '', tts_text: '', tts_language: lang, tts_voice: 'female' })
-
 function MessageStep({ draft, update, flush }: { draft: Draft; update: Update; flush: () => Promise<boolean> }) {
   const { app } = useWorkspace()
-  const qc = useQueryClient()
-  const audio = useAudio(app!.id)
   const options = useVoiceOptions(app!.id)
   const market = useMarket()
-  const [tts, setTts] = useState<ReturnType<typeof blankTts> | null>(null)
-  const [busy, setBusy] = useState(false)
-  const fileRef = useRef<HTMLInputElement>(null)
-  const defaultLang: VoiceLanguage = market === 'US' || app!.default_country === 'AE' ? 'en-US' : 'en-IN'
   const agents = useAgents(app!.id)
-  const audioKind = audio.data?.find((a) => a.id === draft.audio_id)?.kind
-  const type = draft.message_type ?? (audioKind === 'tts' ? 'tts' : audioKind ? 'audio' : null)
-  const isAi = type === 'ai_agent'
-  const country = market
-  const aiPrice = options.data?.ai_pricing?.[country] ?? options.data?.ai_pricing?.default
+  const aiPrice = options.data?.ai_pricing?.[market] ?? options.data?.ai_pricing?.default
   const [newAgent, setNewAgent] = useState(false)
-  const previewKey = [draft.audio_id, draft.intro_text, draft.opt_out_keypress, draft.agent_id, draft.message_type]
+  // Drafts made before calls became AI-only may still hold a recording or text-to-speech message.
+  const legacy = draft.message_type === 'audio' || draft.message_type === 'tts'
+  const chosen = agents.data?.find((a) => a.id === draft.agent_id)
+  const anyActive = agents.data?.some((a) => a.status === 'active')
+  const previewKey = [draft.agent_id, draft.message_type]
   const [debounced, setDebounced] = useState(JSON.stringify(previewKey))
   useEffect(() => {
     const t = setTimeout(() => setDebounced(JSON.stringify(previewKey)), 900)
@@ -163,170 +143,81 @@ function MessageStep({ draft, update, flush }: { draft: Draft; update: Update; f
     },
     placeholderData: (p) => p,
   })
-  const created = async (id: string) => {
-    await qc.invalidateQueries({ queryKey: vqk.audio(app!.id) })
-    const kind = (await voiceApi(app!.id).audio()).find((a) => a.id === id)?.kind
-    update({ audio_id: id, message_type: kind === 'tts' ? 'tts' : 'audio' }, true)
-  }
-  const usStrict = market === 'US' && draft.category === 'promotional'
-  const TYPES = [
-    { key: 'audio' as const, label: 'Recorded audio', hint: 'Play a recording you upload (MP3 or WAV).', icon: Upload },
-    { key: 'tts' as const, label: 'Text to speech', hint: 'Type a message; the phone network reads it aloud.', icon: AudioLines },
-    { key: 'ai_agent' as const, label: 'AI agent', hint: 'An agent you trained holds a real conversation.', icon: Bot },
-  ]
-  const library = (audio.data ?? []).filter((a) => !type || (type === 'tts' ? a.kind === 'tts' : a.kind === 'upload'))
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0 space-y-6">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Message type">
-          {TYPES.map((t) => (
-            <button
-              key={t.key}
-              role="radio"
-              aria-checked={type === t.key}
-              data-testid={`message-type-${t.key}`}
-              onClick={() => update({ message_type: t.key }, true)}
-              className={cn('flex min-w-0 items-start gap-3 rounded-xl border p-3 text-left transition', type === t.key ? 'border-primary bg-accent/40' : 'hover:bg-muted')}
-            >
-              <t.icon className="mt-0.5 size-5 shrink-0 text-primary" />
-              <span className="min-w-0">
-                <span className="block text-sm font-medium">{t.label}</span>
-                <span className="block text-xs text-muted-foreground">{t.hint}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-        {isAi ? (
-          <Card className="min-w-0">
-            <CardHeader>
-              <CardTitle>AI agent</CardTitle>
-              <CardDescription>When someone answers, this agent talks with them. The transcript, a summary and what it captured are saved to the call and the contact’s CRM timeline.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {agents.isLoading ? (
-                <Skeleton className="h-24 w-full" />
-              ) : !agents.data?.length ? (
-                <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-                  You don’t have an AI agent yet.{' '}
-                  <button className="font-medium text-primary hover:underline" onClick={() => setNewAgent(true)}>
-                    Create one from a template
-                  </button>
-                </p>
-              ) : (
-                <div className="space-y-2" role="radiogroup" aria-label="AI agent">
-                  {agents.data.map((a) => (
-                    <label key={a.id} className={cn('flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border p-3 transition', draft.agent_id === a.id && 'border-primary bg-accent/40')}>
-                      <input type="radio" className="accent-[hsl(var(--primary))]" checked={draft.agent_id === a.id} onChange={() => update({ agent_id: a.id, message_type: 'ai_agent' }, true)} aria-label={a.name} />
-                      <Bot className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{a.name}</span>
-                        <span className="block truncate text-xs text-muted-foreground">{a.goal || 'No goal yet'}</span>
-                      </span>
-                      <Badge variant={a.status === 'active' ? 'success' : 'secondary'}>{a.status === 'active' ? 'Active' : 'Draft'}</Badge>
-                    </label>
-                  ))}
-                  <div className="flex flex-wrap gap-3 text-xs">
-                    <button className="inline-flex items-center gap-1 font-medium text-primary hover:underline" onClick={() => setNewAgent(true)}>
-                      <Plus className="size-3" /> New agent
-                    </button>
-                    {draft.agent_id && (
-                      <Link className="font-medium text-primary hover:underline" to={`/apps/${app!.id}/voice/agents/${draft.agent_id}`}>
-                        Open and test this agent
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              )}
-              {aiPrice && (
-                <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground" data-testid="ai-price">
-                  AI calls cost {formatMoney(aiPrice.per_minute, aiPrice.currency)} per started minute of conversation. Estimates assume about {options.data?.ai_expected_minutes ?? 2} minutes per answered call. Pressing 9 during the call always opts the person out.
-                </p>
-              )}
-            </CardContent>
-          </Card>
-        ) : (
         <Card className="min-w-0">
-          <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
-            <div>
-              <CardTitle>Message</CardTitle>
-              <CardDescription>A recording you upload, or text spoken by the phone network’s voice. Text can be personalised.</CardDescription>
-            </div>
-            <div className="flex shrink-0 gap-2">
-              <Button size="sm" variant="outline" loading={busy} onClick={() => fileRef.current?.click()}>
-                <Upload /> Upload
-              </Button>
-              <Button size="sm" onClick={() => setTts(blankTts(defaultLang))}>
-                <Plus /> Text to speech
-              </Button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="audio/mpeg,audio/wav,.mp3,.wav"
-                className="hidden"
-                data-testid="audio-file"
-                onChange={async (e) => {
-                  const f = e.target.files?.[0]
-                  e.target.value = ''
-                  if (!f) return
-                  setBusy(true)
-                  try {
-                    const a = await voiceApi(app!.id).uploadAudio(f, f.name.replace(/\.[^.]+$/, ''))
-                    await created(a.id)
-                    toast.success('Recording uploaded')
-                  } catch (err) {
-                    toast.error(errorMessage(err))
-                  } finally {
-                    setBusy(false)
-                  }
-                }}
-              />
-            </div>
+          <CardHeader>
+            <CardTitle>AI agent</CardTitle>
+            <CardDescription>When someone answers, this agent talks with them. The transcript, a summary and what it captured are saved to the call and the contact’s CRM timeline.</CardDescription>
           </CardHeader>
-          <CardContent>
-            {audio.isLoading ? (
-              <Skeleton className="h-32 w-full" />
-            ) : !audio.data?.length ? (
-              <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Your audio library is empty. Upload an MP3 or WAV, or write a text-to-speech message.</p>
-            ) : !library.length ? (
-              <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{type === 'tts' ? 'No text-to-speech messages yet. Write one with “Text to speech”.' : 'No recordings yet. Upload an MP3 or WAV.'}</p>
+          <CardContent className="space-y-3">
+            {legacy && !draft.agent_id && (
+              <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200" data-testid="legacy-message">
+                This draft used a recorded or text-to-speech message. Voice campaigns are now AI calls: choose an agent to hold the conversation.
+              </p>
+            )}
+            {agents.isLoading ? (
+              <Skeleton className="h-24 w-full" />
+            ) : !agents.data?.length ? (
+              <div className="rounded-lg border border-dashed p-6 text-center" data-testid="no-agents">
+                <Bot className="mx-auto size-6 text-muted-foreground" />
+                <p className="mt-2 text-sm font-medium">You don’t have an AI agent yet</p>
+                <p className="mt-1 text-xs text-muted-foreground">Create an agent from a template, test it in the browser and activate it. Then pick it here.</p>
+                <div className="mt-3 flex flex-wrap justify-center gap-2">
+                  <Button size="sm" onClick={() => setNewAgent(true)}>
+                    <Plus /> Create an agent
+                  </Button>
+                  <Button size="sm" variant="outline" asChild>
+                    <Link to={`/apps/${app!.id}/voice/agents`}>AI agents</Link>
+                  </Button>
+                </div>
+              </div>
             ) : (
-              <div className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2" role="radiogroup" aria-label="Message">
-                {library.map((a) => (
-                  <label key={a.id} className={cn('flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition', draft.audio_id === a.id && 'border-primary bg-accent/40')}>
-                    <input type="radio" className="mt-1 accent-[hsl(var(--primary))]" checked={draft.audio_id === a.id} onChange={() => update({ audio_id: a.id, message_type: a.kind === 'tts' ? 'tts' : 'audio' }, true)} aria-label={a.name} />
+              <div className="space-y-2" role="radiogroup" aria-label="AI agent">
+                {agents.data.map((a) => (
+                  <label key={a.id} className={cn('flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border p-3 transition', draft.agent_id === a.id && 'border-primary bg-accent/40')}>
+                    <input type="radio" className="accent-[hsl(var(--primary))]" checked={draft.agent_id === a.id} onChange={() => update({ agent_id: a.id, message_type: 'ai_agent' }, true)} aria-label={a.name} />
+                    <Bot className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2">
-                        <span className="truncate text-sm font-medium">{a.name}</span>
-                        <Badge variant="secondary">{a.kind === 'tts' ? `TTS · ${a.tts_language}` : 'Recording'}</Badge>
-                      </span>
-                      <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">{a.kind === 'tts' ? a.tts_text : `${formatDuration(a.duration_seconds)} · ${a.content_type === 'audio/wav' ? 'WAV' : 'MP3'}`}</span>
+                      <span className="block truncate text-sm font-medium">{a.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{a.goal || 'No goal yet'}</span>
                     </span>
+                    <Badge variant={a.status === 'active' ? 'success' : 'secondary'}>{a.status === 'active' ? 'Active' : 'Draft'}</Badge>
                   </label>
                 ))}
+                {(!anyActive || (chosen && chosen.status !== 'active')) && (
+                  <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground" data-testid="activate-agent-hint">
+                    Only an active agent can make calls.{' '}
+                    <Link className="font-medium text-primary hover:underline" to={`/apps/${app!.id}/voice/agents/${(chosen ?? agents.data[0]!).id}`}>
+                      Test and activate {(chosen ?? agents.data[0]!).name}
+                    </Link>
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-3 text-xs">
+                  <button className="inline-flex items-center gap-1 font-medium text-primary hover:underline" onClick={() => setNewAgent(true)}>
+                    <Plus className="size-3" /> New agent
+                  </button>
+                  {draft.agent_id && (
+                    <Link className="font-medium text-primary hover:underline" to={`/apps/${app!.id}/voice/agents/${draft.agent_id}`}>
+                      Open and test this agent
+                    </Link>
+                  )}
+                </div>
               </div>
+            )}
+            {aiPrice && (
+              <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground" data-testid="ai-price">
+                AI calls cost {formatMoney(aiPrice.per_minute, aiPrice.currency)} per started minute of conversation. Estimates assume about {options.data?.ai_expected_minutes ?? 2} minutes per answered call. Pressing 9 during the call always opts the person out.
+              </p>
             )}
           </CardContent>
         </Card>
-        )}
         <Card className="min-w-0">
           <CardHeader>
             <CardTitle>Call settings</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {!isAi && (
-            <>
-            <Field label="Introduction" htmlFor="c-intro" hint={usStrict ? 'Required for US marketing calls: say who is calling at the very start (TCPA).' : 'Spoken first. Saying who is calling builds trust and is required in the US.'}>
-              <Input id="c-intro" value={draft.intro_text ?? ''} maxLength={300} onChange={(e) => update({ intro_text: e.target.value })} />
-            </Field>
-            <label className="flex items-start gap-3 rounded-lg border p-3 text-sm">
-              <Checkbox checked={!!draft.opt_out_keypress} onChange={(e) => update({ opt_out_keypress: e.target.checked })} aria-label="Press 9 to opt out" />
-              <span>
-                <span className="font-medium">Offer “press 9 to stop these calls”</span>
-                <span className="block text-xs text-muted-foreground">Pressing 9 removes consent and suppresses the number straight away. Required for US prerecorded marketing calls.</span>
-              </span>
-            </label>
-            </>
-            )}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Attempts per person" htmlFor="c-att" hint="Busy and unanswered calls are retried.">
                 <Select id="c-att" value={draft.max_attempts ?? 2} onChange={(e) => update({ max_attempts: Number(e.target.value) })}>
@@ -353,39 +244,6 @@ function MessageStep({ draft, update, flush }: { draft: Draft; update: Update; f
       <div className="min-w-0 lg:sticky lg:top-20 lg:h-fit">
         <ScriptPreview steps={preview.data?.steps ?? []} language={preview.data?.language} seconds={preview.data?.seconds} label={preview.data?.contact_label} />
       </div>
-      <Dialog open={!!tts} onOpenChange={(o) => !o && setTts(null)}>
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>New text-to-speech message</DialogTitle>
-            <DialogDescription>Saved to your audio library so you can reuse it.</DialogDescription>
-          </DialogHeader>
-          {tts && <TtsForm appId={app!.id} languages={options.data?.languages} value={tts} onChange={setTts} />}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setTts(null)}>
-              Cancel
-            </Button>
-            <Button
-              loading={busy}
-              disabled={!tts?.name.trim() || !tts?.tts_text.trim()}
-              onClick={async () => {
-                setBusy(true)
-                try {
-                  const a = await voiceApi(app!.id).createTts(tts!)
-                  await created(a.id)
-                  setTts(null)
-                  toast.success('Message saved')
-                } catch (e) {
-                  toast.error(errorMessage(e))
-                } finally {
-                  setBusy(false)
-                }
-              }}
-            >
-              Save message
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
       <NewAgentDialog open={newAgent} onOpenChange={setNewAgent} />
     </div>
   )
@@ -460,8 +318,8 @@ function ReviewStep({ draft, goTo, flush }: { draft: Draft; goTo: (s: StepKey) =
   const api = voiceApi(app!.id)
   const market = useMarket()
   const ready = useQuery({ queryKey: vqk.readiness(app!.id, draft.id!), queryFn: () => api.readiness(draft.id!), refetchOnMount: 'always' })
-  const [testTo, setTestTo] = useState('')
-  const [testing, setTesting] = useState(false)
+  const agents = useAgents(app!.id)
+  const agent = agents.data?.find((a) => a.id === draft.agent_id)
   const [mode, setMode] = useState<'now' | 'schedule'>('now')
   const [when, setWhen] = useState(() => {
     const d = new Date(Date.now() + 60 * 60 * 1000)
@@ -521,10 +379,10 @@ function ReviewStep({ draft, goTo, flush }: { draft: Draft; goTo: (s: StepKey) =
           <CardContent>
             <dl className="divide-y text-sm">
               {[
-                ['Calls from', `A Signalcraft number for ${market === 'US' ? 'the US' : 'India'}`, 'setup'],
-                ['Message', draft.message_type === 'ai_agent' ? 'AI agent conversation' : draft.message_type === 'tts' ? 'Text to speech' : draft.audio_id ? 'Recorded audio' : '—', 'message'],
+                ['Calls from', `A Lead Orbit number for ${market === 'US' ? 'the US' : 'India'}`, 'setup'],
+                ['AI agent', agent ? `${agent.name}${agent.status === 'active' ? '' : ' (not active yet)'}` : '—', 'message'],
                 ['Type', CATEGORY_LABEL[draft.category ?? 'promotional'], 'setup'],
-                ['Call length', ready.data ? (cost?.ai ? `About ${cost.minutes_per_call} minutes per answered call (estimate)` : `About ${formatDuration(ready.data.seconds)}`) : '—', 'message'],
+                ['Call length', cost ? `About ${cost.minutes_per_call} minutes per answered call (estimate)` : '—', 'message'],
                 ['Attempts', `${draft.max_attempts ?? 2} per person`, 'message'],
                 ['Recipients', ready.data?.estimate ? `${f(eligible)} reachable contacts` : '—', 'audience'],
                 ['Maximum cost', cost ? `${formatMoney(cost.total, cost.currency)} if everyone answers (${formatMoney(cost.per_minute, cost.currency)} per minute${cost.ai ? ', AI rate' : ''})` : '—', 'audience'],
@@ -558,36 +416,14 @@ function ReviewStep({ draft, goTo, flush }: { draft: Draft; goTo: (s: StepKey) =
         </Card>
       </div>
       <div className="min-w-0 space-y-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Place a test call</CardTitle>
-            <CardDescription>Up to three numbers, comma separated, in the phone number’s country.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex gap-2">
-            <Input className="min-w-0" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder={market === 'US' ? '+1 415 555 2671' : '+91 98765 43210'} aria-label="Test phone numbers" />
-            <Button
-              variant="outline"
-              loading={testing}
-              disabled={!testTo.trim()}
-              onClick={async () => {
-                setTesting(true)
-                try {
-                  await flush()
-                  const r = await api.test(draft.id!, testTo.split(',').map((s) => s.trim()).filter(Boolean))
-                  const failed = r.results.filter((x) => !x.accepted)
-                  if (failed.length) toast.error(failed.map((x) => `${x.phone}: ${x.error}`).join('\n'))
-                  else toast.success(`Test call placed${r.provider === 'simulation' ? ' in the development call log' : ''}`)
-                } catch (e) {
-                  toast.error(errorMessage(e))
-                } finally {
-                  setTesting(false)
-                }
-              }}
-            >
-              Call
-            </Button>
-          </CardContent>
-        </Card>
+        <TestCallCard
+          appId={app!.id}
+          campaignId={draft.id!}
+          agentId={draft.agent_id}
+          agentActive={agent?.status === 'active'}
+          price={ready.data?.cost ? { per_minute: ready.data.cost.per_minute, currency: ready.data.cost.currency } : undefined}
+          flush={flush}
+        />
         <Card className="border-primary/30">
           <CardHeader>
             <CardTitle>Start</CardTitle>
@@ -663,7 +499,7 @@ export function VoiceCampaignEditorPage() {
   const doneSteps = useMemo(() => {
     const d = new Set<StepKey>()
     if (draft.name) d.add('setup')
-    if (draft.message_type === 'ai_agent' ? draft.agent_id : draft.audio_id) d.add('message')
+    if (draft.agent_id) d.add('message')
     if (draft.audience?.all || draft.audience?.segment_ids?.length || draft.audience?.list_ids?.length || draft.audience?.contact_ids?.length) d.add('audience')
     return d
   }, [draft])
@@ -739,7 +575,7 @@ export function VoiceCampaignEditorPage() {
   )
 }
 
-export function NewVoiceCampaignButton({ variant = 'default', label = 'New voice campaign', audioId, name }: { variant?: 'default' | 'outline'; label?: string; audioId?: string; name?: string }) {
+export function NewVoiceCampaignButton({ variant = 'default', label = 'New voice campaign', name }: { variant?: 'default' | 'outline'; label?: string; name?: string }) {
   const { app } = useWorkspace()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
@@ -750,7 +586,7 @@ export function NewVoiceCampaignButton({ variant = 'default', label = 'New voice
       onClick={async () => {
         setBusy(true)
         try {
-          const c = await voiceApi(app!.id).createCampaign({ name: name ?? `Calls ${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`, audio_id: audioId })
+          const c = await voiceApi(app!.id).createCampaign({ name: name ?? `Calls ${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` })
           navigate(`/apps/${app!.id}/voice/campaigns/${c.id}/edit`)
         } catch (e) {
           toast.error(errorMessage(e))

@@ -20,7 +20,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Do I need my own phone number for calls?',
-    a: 'No. Signalcraft places calls from numbers it manages for each country, using the series Indian rules require for promotional and service calls. There is nothing to rent or register. Calls to the UAE are coming soon: UAE rules require calling from your own licensed UAE number.',
+    a: 'No. Lead Orbit places calls from numbers it manages for each country, using the series Indian rules require for promotional and service calls. There is nothing to rent or register. Calls to the UAE are coming soon: UAE rules require calling from your own licensed UAE number.',
   },
   {
     q: 'How does the AI learn about my business?',
@@ -42,7 +42,7 @@ const FAQ_ITEMS = [
 
 export function HomePage() {
   usePageMeta(
-    'Signalcraft · Lead forms, AI chatbot, email, AI calls and CRM',
+    'Lead Orbit · Lead forms, AI chatbot, email, AI calls and CRM',
     'Capture every lead and follow up on every channel. Lead forms, an AI chatbot, email and AI voice calls, a CRM and automation in one workspace, with compliance for India, the UAE and the US built in.',
   )
   return (

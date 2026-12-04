@@ -101,7 +101,8 @@ def test_public_pricing_in_aed():
     assert p["channels"] == {"voice": False}  # calls coming soon; SMS is not offered at all
     assert {x["key"]: x["price"] for x in p["plans"]}["pro"] == 179
     assert p["rates"]["email"] == pytest.approx(0.004) and p["rates"]["voice_ai_minute"] == pytest.approx(settings.VOICE_AI_PRICING["AE"]["per_minute"])
-    assert p["rates"]["voice_minute"] == pytest.approx(settings.VOICE_PRICING["AE"]["per_minute"]) and p["rates"]["chat_reply"] == pytest.approx(0.22)
+    # Voice campaigns are AI calls only: no recorded / text-to-speech call price is shown.
+    assert "voice_minute" not in p["rates"] and p["rates"]["chat_reply"] == pytest.approx(0.22)
     assert p["rates"]["ai_assistant_message_from"] == 0.05 and p["rates"]["ai_assistant_message_typical"] == 0.15
     assert p["rates"]["ai_agent_run_typical"] == 0.45 and p["topup_min"] == 50
     assert Api().client.get("/api/v1/public/pricing?currency=EUR").status_code == 422
@@ -127,7 +128,7 @@ def test_uae_contact_phone_and_region(api_factory):
 def live_aed(api_factory, monkeypatch):
     monkeypatch.setattr(settings, "COMMUNICATION_MODE", "live")
     for k, v in (("RAZORPAY_KEY_ID", "rzp_test"), ("RAZORPAY_KEY_SECRET", "secret"), ("RAZORPAY_WEBHOOK_SECRET", "hook"),
-                 ("SELLER_LEGAL_NAME", "Signalcraft Technologies Pvt Ltd"), ("SELLER_GSTIN", "29AAPFU0939F1ZR"),
+                 ("SELLER_LEGAL_NAME", "Lead Orbit Technologies Pvt Ltd"), ("SELLER_GSTIN", "29AAPFU0939F1ZR"),
                  ("SELLER_STATE_CODE", "29"), ("SELLER_LUT_NUMBER", "AD290000000000X")):
         monkeypatch.setattr(settings, k, v)
     sent: list[dict] = []
@@ -349,10 +350,11 @@ def uae_voice(api_factory):
     a = uae_app(uae_org(api_factory, "nadia@example.com"))
     a.v = f"{a.base}/voice"
     a.contacts = _uae_contacts(a, "voice")
-    t = a.post(f"{a.v}/audio/tts", json={"name": "Offer", "tts_text": "Hello {{first_name}}, our offer ends soon.",
-                                         "tts_language": "en-US"})
-    assert t.status_code == 201, t.text
-    a.camp = a.post(f"{a.v}/campaigns", json={"name": "Offer calls", "audio_id": t.json()["id"]}).json()
+    agent = a.post(f"{a.v}/agents", json={"name": "Arabic agent", "language": "ar-AE"})
+    assert agent.status_code == 201 and agent.json()["language"] == "ar-AE", agent.text
+    a.agent = agent.json()
+    a.camp = a.post(f"{a.v}/campaigns", json={"name": "Offer calls", "agent_id": a.agent["id"]}).json()
+    assert a.camp["message_type"] == "ai_agent"
     a.patch(f"{a.v}/campaigns/{a.camp['id']}", json={"audience": {"all": True}})
     return a
 
@@ -366,7 +368,8 @@ def test_uae_voice_kill_switch_and_coming_soon(uae_voice, monkeypatch):
     r = a.post(f"{a.v}/campaigns/{a.camp['id']}/send")
     assert r.status_code == 422 and r.json()["error"]["code"] == "CAMPAIGN_NOT_READY"
     t = a.post(f"{a.v}/campaigns/{a.camp['id']}/test", json={"phones": ["+971501234567"]})
-    assert t.status_code == 422 and uae.VOICE_COMING_SOON in t.json()["error"]["message"]
+    # A test call is refused too (this agent is inactive, and UAE calling is off).
+    assert t.status_code == 422 and t.json()["error"]["code"] in ("AGENT_NOT_ACTIVE", "CALLING_UNAVAILABLE")
     setup = a.get(f"{a.v}/overview").json()["setup"]
     assert setup["coming_soon"] == uae.VOICE_COMING_SOON and setup["market_rules"]
     # Even switched on, calls need the customer's own UAE number, which isn't supported yet.
@@ -450,14 +453,13 @@ def test_uae_ai_refusal_opts_out_and_notice_is_spoken(uae_voice, monkeypatch):
                           "tts_text": "Our offer ends soon.", "language": "en-US"}, None, None, sample=True)
     assert plain.steps[0].text.startswith("This call is recorded.")
     # The AI heard "not interested" on a UAE call: the contact is opted out of calls for good.
-    agent = a.post(f"{a.v}/agents", json={"name": "Arabic agent", "language": "ar-AE"})
-    assert agent.status_code == 201 and agent.json()["language"] == "ar-AE", agent.text
+    agent = a.agent
     with SessionLocal() as db:
         camp = db.get(VoiceCampaign, a.camp["id"])
         camp.snapshot = {"message_type": "ai_agent", "country": "AE", "agent": {"name": "Arabic agent"}}
         call = VoiceCall(organization_id=a.org["id"], application_id=a.app_id, campaign_id=a.camp["id"],
                          contact_id=a.contacts["Khalid"], to_phone="+971551234567", country="AE",
-                         status="completed", attempts=1, agent_id=agent.json()["id"],
+                         status="completed", attempts=1, agent_id=agent["id"],
                          transcript=[{"role": "assistant", "text": "Hello"}, {"role": "user", "text": "لا شكرا"}])
         db.add(call)
         db.commit()

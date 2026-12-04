@@ -187,7 +187,7 @@ export interface FormOut {
   published_version: number | null
   published_at: string | null
   has_unpublished_changes: boolean
-  /** Starter: "Powered by Signalcraft" badge */
+  /** Starter: "Powered by Lead Orbit" badge */
   branding: boolean
   embed: EmbedInfo
   created_at: string

@@ -113,7 +113,7 @@ def touch_visitor(db: Session, bot: ChatBot, token: str | None, page: PageInfo |
 
 
 def identify(v: ChatVisitor, data: dict) -> None:
-    """Data the website passes with Signalcraft.chat.identify() / setAttributes(). Trusted no more than the page."""
+    """Data the website passes with LeadOrbit.chat.identify() / setAttributes(). Trusted no more than the page."""
     if data.get("name"):
         v.name = str(data["name"]).strip()[:200]
     if data.get("email") and re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", str(data["email"]).strip()):
@@ -686,7 +686,7 @@ def rate(db: Session, conv: ChatConversation, rating: str, comment: str | None) 
 
 
 def transcript_email(db: Session, bot: ChatBot, conv: ChatConversation, to_email: str) -> bool:
-    from app.services.mail_templates import RenderedEmail
+    from app.services.mail_templates import RenderedEmail, render
     from app.services.notifications import enqueue_system_email
 
     if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", to_email.strip()):
@@ -703,14 +703,10 @@ def transcript_email(db: Session, bot: ChatBot, conv: ChatConversation, to_email
                          f'{escape(m["body"])}</div></td></tr>')
         rows_text.append(f"{name} ({when} UTC):\n{m['body']}\n")
     subject = f"Your chat with {business}"
-    html = (f'<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:Arial,sans-serif;color:#0f172a">'
-            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" '
-            f'style="padding:32px 16px"><table role="presentation" width="560" cellpadding="0" cellspacing="0" '
-            f'style="background:#fff;border-radius:12px;border:1px solid #e5e7eb"><tr><td style="padding:28px 32px">'
-            f'<h1 style="font-size:18px;margin:0 0 16px">{escape(subject)}</h1><table role="presentation" '
-            f'width="100%">{"".join(rows_html)}</table><p style="font-size:12px;color:#64748b;margin-top:20px">You '
-            f'asked for this transcript in the chat on {escape(business)}\'s website.</p></td></tr></table></td></tr>'
-            f'</table></body></html>')
+    html = render(title=subject, body_html=f'<table role="presentation" width="100%" style="font-family:Arial,'
+                  f'sans-serif;font-size:14px;line-height:21px;color:#334155">{"".join(rows_html)}</table>',
+                  preheader=f"The conversation you had with {business}.", brand=business,
+                  footer=f"You asked for this transcript in the chat on {business}'s website.")
     text = f"{subject}\n\n" + "\n".join(rows_text)
     return enqueue_system_email("chat_transcript", to_email.strip(), None, RenderedEmail(subject, html, text),
                                 idempotency_key=f"chat-transcript:{conv.id}:{to_email.strip().lower()}:"
@@ -735,7 +731,8 @@ def tick(db: Session, limit: int = 200) -> dict:
     pending = list(db.scalars(select(ChatConversation.id).where(
         ChatConversation.status == "closed", ChatConversation.ai_processed_at.is_(None)).limit(50)))
     done = sum(1 for cid in pending if process_closed_job(cid) == "processed")
-    return {"closed": len(idle), "summarised": done}
+    embedded = knowledge.embed_pending(db)
+    return {"closed": len(idle), "summarised": done, "embedded": embedded}
 
 
 def tick_job() -> dict:

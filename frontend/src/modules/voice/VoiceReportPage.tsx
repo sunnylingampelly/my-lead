@@ -212,7 +212,7 @@ export function VoiceReportPage() {
   const progress = camp.recipient_count ? Math.round((100 * done) / camp.recipient_count) : 0
   const launchable = can('campaigns.launch')
   const waiting = rep.data?.waiting ?? []
-  const snap = camp.snapshot as { caller_number?: string; audio_name?: string }
+  const snap = camp.snapshot as { caller_number?: string; audio_name?: string; agent_name?: string }
 
   return (
     <>
@@ -228,6 +228,7 @@ export function VoiceReportPage() {
                 · from <span className="font-mono">{snap.caller_number}</span>
               </span>
             )}
+            {snap.agent_name && <span>· AI agent “{snap.agent_name}”</span>}
             {snap.audio_name && <span>· “{snap.audio_name}”</span>}
             {camp.launched_at && <span>· started {formatDateTime(camp.launched_at)}</span>}
             {camp.status === 'scheduled' && camp.scheduled_at && (
@@ -303,7 +304,7 @@ export function VoiceReportPage() {
           <EmptyState
             icon={camp.status === 'draft' ? Pencil : CalendarClock}
             title={camp.status === 'draft' ? 'No calls yet' : 'Scheduled'}
-            description={camp.status === 'draft' ? 'Finish the message and audience, then start or schedule calling from the review step.' : `Calling starts at ${formatDateTime(camp.scheduled_at!)}.`}
+            description={camp.status === 'draft' ? 'Choose the AI agent and audience, then start or schedule calling from the review step.' : `Calling starts at ${formatDateTime(camp.scheduled_at!)}.`}
           />
         </Card>
       ) : (
@@ -340,9 +341,9 @@ export function VoiceReportPage() {
             <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6" data-testid="report-kpis">
               <Kpi label="Recipients" value={f(st.recipients)} sub={`${f(st.attempts)} call attempts`} help="People with consent who were in the audience when calling started." />
               <Kpi label="Answered" value={pct(rep.data?.rates.answer_rate)} sub={`${f(st.answered)} people`} help="Answered by a person ÷ calls that finished. Voicemail is counted separately." />
-              <Kpi label="Voicemail" value={f(st.voicemail)} sub="Answering machine" help="The call connected to an answering machine and the message was played." />
+              <Kpi label="Voicemail" value={f(st.voicemail)} sub="Answering machine" help="The call reached an answering machine. AI agents hang up without leaving a message." />
               <Kpi label="Not reached" value={f(st.no_answer + st.busy)} sub={`${f(st.no_answer)} no answer · ${f(st.busy)} busy`} help="After all attempts. Busy and unanswered calls are retried first." />
-              <Kpi label="Opted out" value={f(st.opted_out)} sub={rep.data?.rates.opt_out_rate != null ? `${pct(rep.data.rates.opt_out_rate)} of answered` : 'Pressed 9'} help="Pressed 9 during the call. Their consent is removed and the number suppressed." />
+              <Kpi label="Opted out" value={f(st.opted_out)} sub={rep.data?.rates.opt_out_rate != null ? `${pct(rep.data.rates.opt_out_rate)} of answered` : 'Asked to stop'} help="Asked not to be called again, or pressed 9, during the call. Their consent is removed and the number suppressed." />
               <Kpi label="Cost" value={formatMoney(st.cost, camp.currency)} sub={`${f(st.billable_minutes)} billable min · avg ${formatDuration(rep.data?.rates.average_seconds)}`} help="Started minutes of connected calls × the per-minute price. Simulated campaigns are not charged." />
             </div>
           )}

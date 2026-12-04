@@ -17,7 +17,7 @@ class CallerIn(BaseModel):
     label: str | None = Field(default=None, max_length=80)
     country: Literal["IN", "US"]
     kind: Literal["series_140", "series_160", "local", "toll_free"]
-    provider: Literal["simulation", "telnyx", "exotel", "twilio"] = "simulation"
+    provider: Literal["simulation", "telnyx"] = "simulation"
 
     @field_validator("number")
     @classmethod

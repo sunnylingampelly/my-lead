@@ -7,7 +7,7 @@ import { PRODUCTS } from '../products'
 import { useHomePath } from '../useHomePath'
 
 const BADGES = [
-  { icon: ShieldCheck, label: 'TRAI DLT' },
+  { icon: ShieldCheck, label: 'GST invoices' },
   { icon: PhoneCall, label: 'TCPA windows' },
   { icon: ShieldCheck, label: 'UAE TDRA & PDPL' },
   { icon: FileCheck2, label: 'Consent evidence' },
@@ -67,7 +67,7 @@ export function Footer() {
           <Column title="Products" links={PRODUCTS.slice(0, 4).map((p) => ({ to: `/products/${p.slug}`, label: p.name }))} />
           <Column title="More products" links={PRODUCTS.slice(4).map((p) => ({ to: `/products/${p.slug}`, label: p.name }))} />
           <Column
-            title="Signalcraft"
+            title="Lead Orbit"
             links={[{ to: '/pricing', label: 'Pricing' }, { to: `${home}#flow`, label: 'How a lead flows' }, { to: `${home}#faq`, label: 'FAQ' }, ...account]}
           />
         </div>
@@ -79,7 +79,7 @@ export function Footer() {
           ))}
         </ul>
         <div className="mt-8 flex flex-col gap-2 text-xs text-white/40 sm:flex-row sm:justify-between">
-          <span>© {new Date().getFullYear()} Signalcraft. All rights reserved.</span>
+          <span>© {new Date().getFullYear()} Lead Orbit. All rights reserved.</span>
           <span>Built for India, the UAE and the US.</span>
         </div>
       </div>

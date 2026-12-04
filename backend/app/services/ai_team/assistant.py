@@ -174,7 +174,7 @@ def plan(text: str, hint: dict) -> list[tuple[str, dict]]:
 
         return [("create_ai_agent", {"template": guess_template(t) or "daily_report"})]
     if "slack" in t and re.search(r"\b(post|send|share|tell)\b", t):
-        msg = re.split(r":", text, maxsplit=1)[-1].strip() if ":" in text else "Hello from the Signalcraft AI Assistant"
+        msg = re.split(r":", text, maxsplit=1)[-1].strip() if ":" in text else "Hello from the Lead Orbit AI Assistant"
         ch = re.search(r"#([\w-]+)", text)
         return [("post_to_slack", {"channel": ch.group(1) if ch else "general", "text": msg})]
     if re.search(r"\btag\b", t) and re.search(r"\b(add|tag)\b", t):

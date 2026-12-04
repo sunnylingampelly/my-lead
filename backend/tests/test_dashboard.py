@@ -3,7 +3,7 @@ compliance status and the providers-status endpoint."""
 from tests.conftest import invite_and_join
 from tests.test_sms import india, ready_india  # noqa: F401 (fixture)
 
-# No phone number step: calls come from Signalcraft-managed numbers.
+# No phone number step: calls come from Lead Orbit-managed numbers.
 ORDER = ["invite_team", "import_contacts", "lead_form", "verify_sender", "first_email", "sms_setup", "first_workflow", "first_deal", "add_chatbot", "create_segment"]
 
 
@@ -82,7 +82,7 @@ def test_recent_activity_links_to_records(owner):
 def test_providers_status(owner):
     s = owner.get(f"/apps/{owner.app['id']}/providers/status").json()
     assert s["communication_mode"] == "simulation" and s["simulation"] is True
-    assert set(s["providers"]["voice"]) == {"simulation", "telnyx", "exotel", "twilio"}
+    assert set(s["providers"]["voice"]) == {"simulation", "telnyx"}
     assert all(isinstance(v, bool) for ch in s["providers"].values() for v in ch.values())
     r = owner.patch(f"/applications/{owner.app['id']}/settings", json={"default_voice_provider": "telnyx"})
     assert r.status_code == 200 and r.json()["default_voice_provider"] == "telnyx"

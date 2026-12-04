@@ -6,7 +6,7 @@
 
 It refuses to touch an existing database unless --force is given (then it is dropped and recreated), and it
 never restores into a system database or the `live` database. Connection details come from DATABASE_URL;
-the mysql client from MYSQL_PATH (default: on PATH, else next to mysqldump in D:\\xxmp\\mysql\\bin).
+the mysql client from MYSQL_PATH (default: on PATH, else next to mysqldump in C:\\xampp\\mysql\\bin).
 """
 import argparse
 import gzip

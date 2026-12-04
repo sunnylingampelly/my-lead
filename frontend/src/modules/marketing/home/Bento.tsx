@@ -125,7 +125,7 @@ const aiVisual = (
       <div className="mt-1 text-muted-foreground">Form submissions and chat leads vs yesterday, and the deals going cold</div>
       <div className="mt-1.5 flex gap-1.5">
         <span className="rounded bg-success-soft px-1.5 py-0.5 text-success-strong">Approve</span>
-        <span className="rounded border px-1.5 py-0.5">Open in Signalcraft</span>
+        <span className="rounded border px-1.5 py-0.5">Open in Lead Orbit</span>
       </div>
     </div>
   </Surface>

@@ -105,7 +105,6 @@ export function appNav(app: Application | null): NavItem[] {
       children: [
         { label: 'Calls', to: `${base}/voice/campaigns` },
         { label: 'AI agents', to: `${base}/voice/agents` },
-        { label: 'Audio library', to: `${base}/voice/audio` },
       ],
     },
     ...(can('crm.read')

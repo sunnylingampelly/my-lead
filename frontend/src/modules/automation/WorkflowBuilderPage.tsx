@@ -22,7 +22,7 @@ import { automationApi, type FlowEdge, type FlowNode, type NodeType, type Workfl
 import { useLists, useSegments, useTags } from '@/api/audience'
 import { errorMessage } from '@/api/client'
 import { useSenders, useTemplates } from '@/api/email'
-import { useAudio } from '@/api/voice'
+import { useAgents } from '@/api/voice'
 import { useAssignmentRules, useCrmTeam, usePipelines } from '@/api/crm'
 import { ErrorState, FullPageSpinner } from '@/components/page'
 import { Button } from '@/components/ui/button'
@@ -59,7 +59,7 @@ const fromFlow = (nodes: Node[], edges: Edge[]) => ({
 function useSummaries(appId: string) {
   const senders = useSenders(appId)
   const templates = useTemplates(appId)
-  const audio = useAudio(appId)
+  const agents = useAgents(appId)
   const lists = useLists(appId)
   const tags = useTags(appId)
   const segments = useSegments(appId)
@@ -93,7 +93,7 @@ function useSummaries(appId: string) {
         case 'send_sms':
           return 'Remove this step'
         case 'voice_call':
-          return name(audio.data, d.audio_id, (a) => a.name) || 'Choose a message'
+          return name(agents.data, d.agent_id, (a) => `AI agent: ${a.name}`) || 'Choose an AI agent'
         case 'wait':
           return `Wait ${d.amount ?? 1} ${d.unit ?? 'days'}`
         case 'condition':
@@ -132,7 +132,7 @@ function useSummaries(appId: string) {
           return 'Journey ends'
       }
     },
-    [senders.data, templates.data, audio.data, lists.data, tags.data, segments.data, pipelines.data, team.data, rules.data], // eslint-disable-line react-hooks/exhaustive-deps
+    [senders.data, templates.data, agents.data, lists.data, tags.data, segments.data, pipelines.data, team.data, rules.data], // eslint-disable-line react-hooks/exhaustive-deps
   )
 }
 

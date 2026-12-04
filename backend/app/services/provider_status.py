@@ -24,8 +24,6 @@ def status(ctx: AppContext) -> dict:
             "email": {"simulation": True, "ses": aws, "brevo": _has(s.BREVO_API_KEY)},
             "sms": {"simulation": True, "sns": aws and bool(s.AWS_REGION)},
             "voice": {"simulation": True,
-                      "telnyx": _has(s.TELNYX_API_KEY, s.TELNYX_ACCOUNT_SID, s.TELNYX_TEXML_APP_ID),
-                      "exotel": _has(s.EXOTEL_SID, s.EXOTEL_API_KEY, s.EXOTEL_API_TOKEN, s.EXOTEL_APP_ID),
-                      "twilio": _has(s.TWILIO_ACCOUNT_SID, s.TWILIO_AUTH_TOKEN)},
+                      "telnyx": _has(s.TELNYX_API_KEY, s.TELNYX_CONNECTION_ID)},
         },
     }

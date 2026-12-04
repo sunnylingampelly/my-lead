@@ -330,7 +330,7 @@ def _amount(node: dict) -> str:
 
 def _send_preview(db: Session, node: dict, contact: Contact) -> tuple[str, str]:
     from app.models.email import EmailTemplate
-    from app.models.voice import VoiceAudio
+    from app.models.voice import VoiceAgent
 
     d, t = data(node), node["type"]
     if t == "send_email":
@@ -349,8 +349,8 @@ def _send_preview(db: Session, node: dict, contact: Contact) -> tuple[str, str]:
         if contact.sms_unsubscribed_at:
             return "would_skip", f"Would skip the {what}: opted out of SMS"
         return "would_send", f"Would send {what} to {contact.phone}"
-    audio = db.get(VoiceAudio, d.get("audio_id")) if d.get("audio_id") else None
-    what = f"call with “{audio.name}”" if audio else "call (no message chosen)"
+    agent = db.get(VoiceAgent, d.get("agent_id")) if d.get("agent_id") else None
+    what = f"AI call with “{agent.name}”" if agent else "AI call (no agent chosen)"
     if not contact.phone:
         return "would_skip", f"Would skip the {what}: no phone number"
     if contact.voice_unsubscribed_at:

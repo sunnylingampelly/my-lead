@@ -64,7 +64,9 @@ def test_trial_credit_currency_and_summary(india, owner):
     assert owner.get(f"/organizations/{owner.org['id']}/billing").json()["currency"] == "USD"
     p = {r["country"]: r for r in s["pricing"]}
     assert not any(k.startswith("sms") for k in p["IN"])  # SMS is not offered: no SMS prices
-    assert p["US"]["voice_minute"] == pytest.approx(settings.VOICE_PRICING["US"]["per_minute"] * 83, rel=1e-3)
+    # Voice campaigns are AI calls only: the AI per-minute rate is the voice price shown.
+    assert "voice_minute" not in p["US"]
+    assert p["US"]["voice_ai_minute"] == pytest.approx(settings.VOICE_AI_PRICING["US"]["per_minute"] * 83, rel=1e-3)
     assert p["IN"]["voice_ai_minute"] == settings.VOICE_AI_PRICING["IN"]["per_minute"] and p["IN"]["chat_reply"] == 4.0
 
 

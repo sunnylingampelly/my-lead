@@ -102,7 +102,7 @@ UAE = RegionProfile(
          "summary": "Consent is the default basis for marketing. People can ask to see, delete or move their "
                     "data, and data sent abroad needs safeguards. DIFC and ADGM have their own data laws."},
         {"name": "UAE VAT",
-         "summary": "Signalcraft sells to UAE VAT-registered businesses. Invoices carry your TRN and no UAE VAT: "
+         "summary": "Lead Orbit sells to UAE VAT-registered businesses. Invoices carry your TRN and no UAE VAT: "
                     "you account for VAT under the reverse charge."},
     ),
 )

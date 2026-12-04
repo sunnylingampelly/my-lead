@@ -14,9 +14,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models import ApplicationSettings, Contact, CrmActivity, CrmEvent, CrmTask
 from app.models.voice import PhoneNumber, VoiceCall
-from app.providers.voice.base import AgentRelay, CallScript, ScriptStep
 from app.providers.voice.simulation import call_log_path
-from app.providers.voice.twilio import twiml
 from app.services.billing import wallet as wl
 from app.services.voice import ai, numbers, relay, rules
 from app.utils.time import utcnow
@@ -110,9 +108,9 @@ def test_admin_loads_numbers_into_the_pool(app_in, api_factory):
     a = app_in
     assert a.post("/admin/phone-numbers", json={"bulk": "+14155550111"}).status_code == 403
     r = root.post("/admin/phone-numbers", json={
-        "numbers": [{"number": "+1 (415) 555-0123", "country": "US", "kind": "local", "provider": "twilio",
+        "numbers": [{"number": "+1 (415) 555-0123", "country": "US", "kind": "local", "provider": "telnyx",
                      "provider_ref": "PN123"}],
-        "bulk": "+18885550100, toll_free, twilio, PN9\n+14155550123\nnot a number\n+18885550199",
+        "bulk": "+18885550100, toll_free, telnyx, PN9\n+14155550123\nnot a number\n+18885550199",
         "country": "US", "kind": "toll_free"})
     assert r.status_code == 200, r.text
     out = r.json()
@@ -291,40 +289,41 @@ def test_ai_campaign_in_simulation_records_transcripts_and_updates_the_crm(app_i
     # Still calling (a retry is pending), so the agent can't be switched off or deleted.
     assert a.post(f"{a.v}/agents/{x['agent']['id']}/deactivate").json()["error"]["code"] == "AGENT_IN_USE"
     assert a.delete(f"{a.v}/agents/{x['agent']['id']}").status_code == 409
-    assert a.post(f"{a.v}/campaigns/{cid}/test", json={"phones": ["+919876543210"]}).json()["error"]["code"] == \
-        "AI_TEST_CALL_UNSUPPORTED"
+    # A test call to your own phone works on a running campaign too (simulated here).
+    tc = a.post(f"{a.v}/campaigns/{cid}/test", json={"phones": ["+919876543210"]})
+    assert tc.status_code == 200 and tc.json()["calls"][0]["simulated"]
 
 
-def test_ai_calls_need_a_twilio_number_in_live_mode(app_in, monkeypatch):
+def test_live_calls_only_to_switched_on_countries(app_in, monkeypatch):
+    """Live mode: Telnyx numbers, and only the countries in VOICE_LIVE_COUNTRIES (India is coming soon)."""
     a = app_in
     a.put(f"{a.base}/sms/registration", json={"principal_entity_id": "1101456789012345678", "attest": True})
-    add_pool_number("+911402223334", "IN", "series_140", provider="exotel")
+    add_pool_number("+911402223334", "IN", "series_140", provider="telnyx")
+    add_pool_number("+911602223334", "IN", "series_160", provider="telnyx")
     monkeypatch.setattr(numbers.settings, "COMMUNICATION_MODE", "live")
-    monkeypatch.setattr(numbers, "_usable", lambda provider: provider != "simulation")
+    monkeypatch.setattr(numbers, "_usable", lambda provider: provider == "telnyx")
     ag = a.post(f"{a.v}/agents", json={"name": "Maya", "template": "feedback"}).json()
     a.post(f"{a.v}/agents/{ag['id']}/activate")
     camp = a.post(f"{a.v}/campaigns", json={"name": "Survey", "agent_id": ag["id"]}).json()
     a.patch(f"{a.v}/campaigns/{camp['id']}", json={"audience": {"all": True}})
-    rd = a.get(f"{a.v}/campaigns/{camp['id']}/readiness").json()
-    # Only an Exotel number is in the pool: fine for recorded messages, but AI agents need Twilio.
-    calling = next(ch for ch in rd["checks"] if ch["key"] == "calling")
-    assert not calling["ok"] and "isn't available yet" in calling["detail"]
+
+    def calling(cid):
+        rd = a.get(f"{a.v}/campaigns/{cid}/readiness").json()
+        return next(ch for ch in rd["checks"] if ch["key"] == "calling")
+
+    monkeypatch.setattr(numbers.settings, "VOICE_LIVE_COUNTRIES", ["US"])
+    c = calling(camp["id"])
+    assert not c["ok"] and "coming soon" in c["detail"]
+    monkeypatch.setattr(numbers.settings, "VOICE_LIVE_COUNTRIES", ["US", "IN"])
+    assert calling(camp["id"])["ok"]  # AI and message calls both run on Telnyx numbers
     plain = a.post(f"{a.v}/campaigns", json={"name": "Plain"}).json()
-    rd = a.get(f"{a.v}/campaigns/{plain['id']}/readiness").json()
-    assert next(ch for ch in rd["checks"] if ch["key"] == "calling")["ok"]
+    assert calling(plain["id"])["ok"]
 
 
 # ------------------------------------------------------------------ ConversationRelay
 
 
-def test_conversation_relay_twiml_and_marker_filter():
-    xml = twiml(CallScript(steps=(ScriptStep("say", text="Hi"),), relay=AgentRelay(
-        url="wss://x.test/api/v1/public/voice/agent/c1/ws?token=t&x=1", greeting="Hi <Asha>", language="en-IN",
-        voice="female", action_url="https://x.test/a")))
-    assert '<Connect action="https://x.test/a"><ConversationRelay url="wss://x.test/api/v1/public/voice/agent/c1/ws' \
-           '?token=t&amp;x=1"' in xml
-    assert 'welcomeGreeting="Hi &lt;Asha&gt;"' in xml and 'language="en-IN"' in xml and 'dtmfDetection="true"' in xml
-    assert 'interruptible="any"' in xml and 'voice="Kajal-Neural"' in xml
+def test_marker_filter():
     f = ai.MarkerFilter()
     out = "".join(f.feed(p) for p in ["Thanks, bye. [EN", "D_CA", "LL]"]) + f.flush()
     assert out.strip() == "Thanks, bye." and f.end and not f.transfer
@@ -334,13 +333,14 @@ def test_conversation_relay_twiml_and_marker_filter():
 
 
 def _live_call(a, transfer: str | None = None) -> tuple[str, str]:
-    """Run an AI campaign in simulation, then reopen Asha's call as if it were in progress on Twilio."""
+    """Run an AI campaign in simulation, then reopen Asha's call as if it were in progress on Telnyx."""
     x = ai_campaign(a, transfer)
     cid = x["campaign"]["id"]
     a.post(f"{a.v}/campaigns/{cid}/send")
     with SessionLocal() as db:
         call = db.scalar(select(VoiceCall).where(VoiceCall.campaign_id == cid, VoiceCall.to_phone == "+919876543210"))
-        call.status, call.transcript, call.ai_processed_at, call.provider = "in_progress", None, None, "twilio"
+        call.status, call.transcript, call.ai_processed_at, call.provider = "in_progress", None, None, "telnyx"
+        call.handoff = None
         db.commit()
         return call.id, cid
 
@@ -404,7 +404,8 @@ def test_relay_dtmf_9_opts_out_and_transfer_dials_the_agent_number(app_in, monke
     with SessionLocal() as db:
         assert db.get(VoiceCall, call_id).opted_out
 
-    # Hand-off: [TRANSFER] ends the session with the agent's transfer number; the action URL dials it.
+    # Hand-off: [TRANSFER] ends the session and records the hand-off; when Telnyx reports the relay ended, the
+    # call is transferred to the agent's own number (never one taken from a request).
     async def wants_human(agent, messages, values):
         yield "text", "Connecting you now. [TRANSFER]"
         yield "done", "end_turn"
@@ -419,16 +420,52 @@ def test_relay_dtmf_9_opts_out_and_transfer_dials_the_agent_number(app_in, monke
         msgs = []
         while not msgs or msgs[-1]["type"] != "end":
             msgs.append(json.loads(ws.receive_text()))
-    handoff = msgs[-1]["handoffData"]
-    assert json.loads(handoff) == {"reason": "transfer", "transfer_to": "+919876511111"}
-    r = a.client.post(f"/api/v1/public/voice/agent/{call_id}/action?token={relay.ws_token(call_id)}",
-                      data={"HandoffData": handoff, "SessionStatus": "ended"})
-    assert r.status_code == 200 and "<Dial>+919876511111</Dial>" in r.text
-    forged = json.dumps({"reason": "transfer", "transfer_to": "+15550001111"})
-    r = a.client.post(f"/api/v1/public/voice/agent/{call_id}/action?token={relay.ws_token(call_id)}",
-                      data={"HandoffData": forged})
-    assert "<Hangup/>" in r.text and "Dial" not in r.text
-    assert a.client.post(f"/api/v1/public/voice/agent/{call_id}/action?token=bad").status_code == 404
+    assert json.loads(msgs[-1]["handoffData"]) == {"reason": "transfer", "transfer_to": "+919876511111"}
+    with SessionLocal() as db:
+        call = db.get(VoiceCall, call_id)
+        assert call.handoff == "transfer"
+        attempt, from_number = call.attempts, call.from_number
+    from tests.voice_helpers import TelnyxHooks
+
+    hooks = TelnyxHooks(a.client, monkeypatch, call_id, attempt)
+    hooks.post("call.conversation_relay.ended", step="ai", reason="ended_by_app")
+    assert hooks.api.commands == [("transfer", "+919876511111", from_number)]
+    with SessionLocal() as db:
+        db.execute(update(VoiceCall).where(VoiceCall.id == call_id).values(handoff=None))
+        db.commit()
+    hooks.post("call.conversation.ended", step="ai")
+    assert hooks.api.commands[-1] == ("hangup",)  # no hand-off requested: just hang up
+
+
+def test_telnyx_starts_the_relay_for_people_and_hangs_up_on_voicemail(app_in, monkeypatch):
+    from tests.voice_helpers import TelnyxHooks
+
+    a = app_in
+    call_id, cid = _live_call(a)
+    with SessionLocal() as db:
+        call = db.get(VoiceCall, call_id)
+        call.status, call.answered_at = "ringing", None
+        # A second person in the same campaign, whose phone goes to voicemail.
+        other = db.scalar(select(VoiceCall).where(VoiceCall.campaign_id == cid, VoiceCall.id != call_id))
+        other.status, other.provider, other.ended_at, other.answered_at, other.answered_by =             "ringing", "telnyx", None, None, None
+        db.commit()
+        attempt, other_id, other_attempt = call.attempts, other.id, other.attempts
+    hooks = TelnyxHooks(a.client, monkeypatch, call_id, attempt)
+    hooks.post("call.answered", occurred_at="2026-07-01T10:00:00Z")
+    hooks.post("call.machine.detection.ended", result="human")
+    (kind, url, greeting, language), = hooks.api.commands
+    assert kind == "relay" and f"/public/voice/agent/{call_id}/ws?token=" in url and url.startswith("ws")
+    assert "Maya" in greeting and language
+
+    # Voicemail: an AI agent never talks to the greeting.
+    vm = TelnyxHooks(a.client, monkeypatch, other_id, other_attempt)
+    vm.post("call.answered", occurred_at="2026-07-01T10:00:00Z")
+    vm.post("call.machine.detection.ended", result="machine")
+    assert vm.api.commands == [("hangup",)]
+    vm.post("call.hangup", hangup_cause="normal_clearing", end_time="2026-07-01T10:00:12Z")
+    with SessionLocal() as db:
+        call = db.get(VoiceCall, other_id)
+        assert call.status == "voicemail" and call.answered_by == "machine"
 
 
 def test_relay_interrupt_errors_and_refusals():
@@ -532,22 +569,141 @@ def test_openai_request_uses_fast_model_low_effort_and_refusal_line(monkeypatch)
 
 
 def test_call_prices_are_telnyx_cost_plus_markup_and_never_discounted(app_in):
-    """Calls are sold at Telnyx cost + 10% (rounded up) and Pro's usage discount never applies to them."""
+    """Calls are sold at Telnyx cost (per minute + machine detection + speech) + 10%, rounded up, and Pro's usage
+    discount never applies to them."""
     from decimal import Decimal
 
     from app.core import config
     from app.core.config import settings
 
     for market, cur in (("IN", "INR"), ("US", "USD"), ("AE", "AED")):
-        cost = config.TELNYX_COST_PER_MINUTE_USD[market] * config._CALL_FX[cur]
+        cost = (config.TELNYX_COST_PER_MINUTE_USD[market] + config.TELNYX_MESSAGE_EXTRA_PER_MINUTE_USD) *             config._CALL_FX[cur]
         sell = settings.VOICE_PRICING[market]["per_minute"]
         assert settings.VOICE_PRICING[market]["currency"] == cur
         assert cost * 1.10 - 1e-9 <= sell < cost * 1.10 + 0.01, (market, sell)
         ai_cost = (config.TELNYX_COST_PER_MINUTE_USD[market] + config.TELNYX_AI_EXTRA_PER_MINUTE_USD) * config._CALL_FX[cur]
         assert ai_cost * 1.10 - 1e-9 <= settings.VOICE_AI_PRICING[market]["per_minute"] < ai_cost * 1.10 + 0.01
-    assert settings.VOICE_PRICING["IN"]["per_minute"] == 3.39 and settings.VOICE_AI_PRICING["IN"]["per_minute"] == 8.05
+    assert settings.VOICE_PRICING["IN"]["per_minute"] == 4.49 and settings.VOICE_AI_PRICING["IN"]["per_minute"] == 8.23
+    assert settings.VOICE_PRICING["US"]["per_minute"] == 0.0209 and settings.VOICE_AI_PRICING["US"]["per_minute"] == 0.066
     make_pro(app_in.org["id"])
     with SessionLocal() as db:
         assert wl._multiplier(db, app_in.org["id"], "voice") == Decimal("1")
         assert wl._multiplier(db, app_in.org["id"], "email") == Decimal("0.80")
         assert wl._multiplier(db, app_in.org["id"]) == Decimal("0.80")
+
+
+def test_test_call_rings_your_phone_with_the_agent(app_in, monkeypatch):
+    """A test call before launch: placed with the campaign's agent, billed at the AI rate, kept out of the
+    campaign list and report, and limited to a few an hour."""
+    from app.services.voice import campaigns as vc
+
+    a = app_in
+    x = ai_campaign(a)
+    cid = x["campaign"]["id"]
+    bad = a.post(f"{a.v}/campaigns/{cid}/test", json={"phones": ["not a phone"]})
+    assert bad.status_code == 422 and bad.json()["error"]["code"] == "INVALID_PHONE"
+    r = a.post(f"{a.v}/campaigns/{cid}/test", json={"phones": ["+919876500001"]})
+    assert r.status_code == 200, r.text
+    call = r.json()["calls"][0]
+    assert call["simulated"] and call["to"] == "+919876500001"
+    out = a.get(f"{a.v}/campaigns/{cid}/test/{call['id']}").json()
+    assert out["status"] == "completed" and out["duration_seconds"] > 0 and out["cost"] > 0
+    assert out["transcript"][0]["role"] == "assistant" and "Maya" in out["transcript"][0]["text"]
+    assert out["summary_done"] and out["summary"]  # summarised right away, like a live call after it ends
+    # Not one of the customer's campaigns, and not in this campaign's report.
+    names = [c["name"] for c in a.get(f"{a.v}/campaigns").json()["items"]]
+    assert not any(n.startswith("Test call:") for n in names)
+    assert a.get(f"{a.v}/campaigns/{cid}").json()["status"] == "draft"
+    assert a.get(f"{a.v}/campaigns/{cid}/test/does-not-exist").status_code == 404
+    # The hourly limit.
+    monkeypatch.setattr(vc, "TEST_CALLS_PER_HOUR", 1)
+    lim = a.post(f"{a.v}/campaigns/{cid}/test", json={"phones": ["+919876500002"]})
+    assert lim.status_code == 422 and lim.json()["error"]["code"] == "TEST_CALL_LIMIT"
+    # An agent that isn't active can't call.
+    monkeypatch.setattr(vc, "TEST_CALLS_PER_HOUR", 10)
+    a.post(f"{a.v}/agents/{x['agent']['id']}/deactivate")
+    off = a.post(f"{a.v}/campaigns/{cid}/test", json={"phones": ["+919876500003"]})
+    assert off.status_code == 422 and off.json()["error"]["code"] in ("AGENT_NOT_ACTIVE", "AGENT_REQUIRED")
+
+
+# ------------------------------------------------------------------ knowledge from a chatbot's training
+
+
+def _training_bot(a, body: str) -> str:
+    r = a.post(f"{a.base}/chat/bots", json={"name": "Site helper", "template": "website_assistant",
+                                            "website": "acme.example.com"})
+    assert r.status_code == 201, r.text
+    bot_id = r.json()["id"]
+    r = a.post(f"{a.base}/chat/bots/{bot_id}/sources", json={"kind": "text", "title": "Handbook", "content": body})
+    assert r.status_code == 201, r.text
+    return bot_id
+
+
+HANDBOOK = "\n\n".join(t + " " + ("Some background about the company and its founders. " * 14) for t in [
+    "Installation: a 5kW rooftop system is installed in two days.",
+    "Warranty: every inverter is covered for ten years against manufacturing defects.",
+    "Subsidy: homes can claim the PM Surya Ghar subsidy of up to 78,000 rupees.",
+    "Payment: we offer zero-cost EMI over twelve months on all systems."])
+
+
+def test_agent_uses_a_chatbots_training_inline_when_small(app_in):
+    from app.services.voice import knowledge as voice_knowledge
+
+    a = app_in
+    bot_id = _training_bot(a, "We install rooftop solar in Pune and Mumbai. Site survey is free.")
+    ag = a.post(f"{a.v}/agents", json={"name": "Maya", "template": "lead_qualification"}).json()
+    r = a.patch(f"{a.v}/agents/{ag['id']}", json={"knowledge_bot_id": "00000000-0000-0000-0000-000000000000"})
+    assert r.status_code == 422 and "UNKNOWN_CHATBOT" in r.text
+    r = a.patch(f"{a.v}/agents/{ag['id']}", json={"knowledge_bot_id": bot_id})
+    assert r.status_code == 200 and r.json()["knowledge_bot_id"] == bot_id and r.json()["version"] == ag["version"] + 1
+    with SessionLocal() as db:
+        from app.models.voice import VoiceAgent
+        from app.services.voice import agents
+
+        snap = agents.snapshot(db.get(VoiceAgent, ag["id"]))
+        assert snap["knowledge_bot_id"] == bot_id
+        prepared = voice_knowledge.prepare(db, snap, [{"role": "user", "content": "Where do you work?"}])
+        assert "Pune and Mumbai" in prepared["linked_knowledge"] and not prepared.get("retrieved")
+        text = ai.instructions_text(ai.system_blocks(prepared, {"business_name": "Acme Solar"}))
+        assert "Pune and Mumbai" in text
+        # A bot from another app is never read, even if an old snapshot points at it.
+        assert voice_knowledge.linked(db, snap, "another-app") == ("", None)
+    assert a.post(f"{a.v}/agents/{ag['id']}/test", json={"messages": [
+        {"role": "user", "content": "Where do you work?"}]}).status_code == 200
+    r = a.patch(f"{a.v}/agents/{ag['id']}", json={"knowledge_bot_id": None})
+    assert r.status_code == 200 and r.json()["knowledge_bot_id"] is None
+
+
+def test_large_training_is_searched_on_every_turn_of_a_call(app_in, monkeypatch):
+    monkeypatch.setattr(settings, "VOICE_KNOWLEDGE_INLINE_CHARS", 500)
+    a = app_in
+    bot_id = _training_bot(a, HANDBOOK)
+    x = ai_campaign(a)
+    a.patch(f"{a.v}/agents/{x['agent']['id']}", json={"knowledge_bot_id": bot_id})
+    a.post(f"{a.v}/campaigns/{x['campaign']['id']}/send")
+    with SessionLocal() as db:
+        call = db.scalar(select(VoiceCall).where(VoiceCall.campaign_id == x["campaign"]["id"],
+                                                 VoiceCall.to_phone == "+919876543210"))
+        call.status, call.transcript, call.ai_processed_at, call.provider = "in_progress", None, None, "telnyx"
+        db.commit()
+        call_id = call.id
+    seen: list[dict] = []
+
+    async def fake_stream(agent, messages, values):
+        seen.append(agent)
+        yield "text", "Sure. "
+        yield "done", "end_turn"
+
+    monkeypatch.setattr(ai, "stream_reply", fake_stream)
+    with a.client.websocket_connect(f"/api/v1/public/voice/agent/{call_id}/ws?token={relay.ws_token(call_id)}") as ws:
+        ws.send_text(json.dumps({"type": "setup", "callSid": "CA1", "customParameters": {}}))
+        for said in ["How long is the warranty on the inverter?", "And the subsidy amount?"]:
+            ws.send_text(json.dumps({"type": "prompt", "voicePrompt": said, "last": True}))
+            while not json.loads(ws.receive_text()).get("last"):
+                pass
+    assert len(seen) == 2
+    assert "ten years" in seen[0]["retrieved"][0]["content"]
+    assert "78,000" in seen[1]["retrieved"][0]["content"]
+    assert "ten years" not in ai.system_blocks(seen[0], {})[2]["text"]  # not pasted whole into the prompt
+    blocks = ai.system_blocks(seen[1], {"business_name": "Acme Solar"})
+    assert "78,000" in blocks[-1]["text"] and not blocks[-1].get("stable")  # per-turn, after the cached prefix

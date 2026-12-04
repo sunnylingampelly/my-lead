@@ -13,7 +13,7 @@ import httpx
 
 from app.core.config import settings
 
-USER_AGENT = "Mozilla/5.0 (compatible; SignalcraftBot/1.0; +https://signalcraft.app/bot)"
+USER_AGENT = "Mozilla/5.0 (compatible; LeadOrbitBot/1.0)"
 MAX_BYTES = 1_500_000
 MAX_REDIRECTS = 4
 

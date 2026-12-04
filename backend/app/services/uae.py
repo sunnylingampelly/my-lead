@@ -1,7 +1,7 @@
 """United Arab Emirates (AE): rules shared by billing, SMS and voice.
 
 Launch scope (docs/UAE_COMPLIANCE.md): email, lead forms, chatbot, CRM, automation and an AED wallet are on.
-Signalcraft sells only to UAE VAT-registered businesses (a TRN is required; invoices are reverse charge, with
+Lead Orbit sells only to UAE VAT-registered businesses (a TRN is required; invoices are reverse charge, with
 no UAE VAT). SMS and calls to the UAE are built but switched off behind SMS_UAE_ENABLED / VOICE_UAE_ENABLED.
 
 Product defaults, not legal advice.
@@ -20,7 +20,7 @@ DIAL_CODE = "+971"
 SMS_COMING_SOON = "SMS to the UAE is coming soon: carriers are updating sender-ID registration."
 VOICE_COMING_SOON = ("Calls to the UAE are coming soon: UAE rules require calling from your own licensed "
                      "UAE number.")
-TRN_REQUIRED = ("Signalcraft currently sells to VAT-registered UAE businesses. Add your 15-digit Tax Registration "
+TRN_REQUIRED = ("Lead Orbit currently sells to VAT-registered UAE businesses. Add your 15-digit Tax Registration "
                 "Number (TRN) in the billing details to top up.")
 
 # ------------------------------------------------------------------ VAT / billing

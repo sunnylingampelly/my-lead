@@ -212,7 +212,7 @@ def draft_from_prompt(db: Session, ctx, prompt: str) -> dict:
 
     metering.ensure_can_afford(db, ctx.organization_id)
     data, turn = llm.structured(
-        "You configure AI agents for Signalcraft, a marketing and sales platform. From the person's description, "
+        "You configure AI agents for Lead Orbit, a marketing and sales platform. From the person's description, "
         "choose a short name, clear step-by-step instructions, what starts the agent (an event or a schedule in "
         "the application's timezone) and the smallest set of tools it needs. Prefer mode 'approve' whenever the "
         f"agent changes data or drafts messages.\n\nEvents: {', '.join(EVENTS)}.\nTools:\n{catalog}",

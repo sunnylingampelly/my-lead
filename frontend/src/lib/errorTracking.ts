@@ -20,7 +20,7 @@ export function initErrorTracking() {
         Sentry.init({
           dsn,
           environment: (import.meta.env.VITE_SENTRY_ENVIRONMENT as string | undefined) ?? import.meta.env.MODE,
-          release: (import.meta.env.VITE_SENTRY_RELEASE as string | undefined) ?? 'signalcraft-frontend@0.1.0',
+          release: (import.meta.env.VITE_SENTRY_RELEASE as string | undefined) ?? 'leadorbit-frontend@0.1.0',
           sendDefaultPii: false,
           tracesSampleRate: 0,
           beforeSend(event) {

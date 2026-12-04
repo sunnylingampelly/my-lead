@@ -7,7 +7,7 @@ const PRODUCTS = ['lead-forms', 'chatbot', 'email', 'voice', 'crm', 'automation'
 test('home: hero, bento links to product pages, FAQ', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Capture every lead')
-  await expect(page).toHaveTitle(/Signalcraft/)
+  await expect(page).toHaveTitle(/Lead Orbit/)
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /Lead forms/)
 
   // The animated product story has four tabs.
@@ -33,7 +33,7 @@ for (const slug of PRODUCTS) {
     await page.goto(`/products/${slug}`)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(page.getByTestId(`demo-${slug}`)).toBeVisible()
-    await expect(page).toHaveTitle(/Signalcraft/)
+    await expect(page).toHaveTitle(/Lead Orbit/)
     await expect(page.getByTestId('product-pricing')).toBeAttached()
   })
 }
@@ -85,7 +85,7 @@ test('pricing: live plan prices, comparison, rate card, calculator', async ({ pa
   await page.getByRole('radio', { name: '₹ INR' }).click()
   await expect(page.getByTestId('plan-pro')).toContainText('₹2,999')
   await expect(page.getByTestId('plan-pro')).toContainText('+ GST')
-  await expect(page.getByTestId('rate-card')).toContainText('₹3.39')
+  await expect(page.getByTestId('rate-card')).toContainText('₹8.23') // AI calling agent, per started minute
   await expect(page.getByTestId('calculator')).toContainText('GST on top-ups')
 
   // USD: $49, no GST.
@@ -105,8 +105,9 @@ test('pricing: live plan prices, comparison, rate card, calculator', async ({ pa
   // Rate card in USD: the approved prices, including the metered AI rows.
   await page.getByRole('radio', { name: '$ USD' }).click()
   const rates = page.getByTestId('rate-card')
-  await expect(rates.getByTestId('rate-voice_minute')).toHaveText('$0.0077')
-  await expect(rates.getByTestId('rate-voice_ai_minute')).toHaveText('$0.0638')
+  // Voice is AI calls only: no recorded / text-to-speech call rate.
+  await expect(rates.getByTestId('rate-voice_minute')).toHaveCount(0)
+  await expect(rates.getByTestId('rate-voice_ai_minute')).toHaveText('$0.066')
   await expect(rates.getByTestId('rate-chat_reply')).toHaveText('$0.06')
   await expect(rates.getByTestId('rate-ai_assistant_message_typical')).toHaveText('≈ $0.04')
   await expect(rates.getByTestId('rate-ai_agent_run_typical')).toHaveText('≈ $0.12')
@@ -114,7 +115,8 @@ test('pricing: live plan prices, comparison, rate card, calculator', async ({ pa
   await expect(page.getByTestId('calculator')).toContainText('AI Assistant questions')
   await expect(page.getByTestId('calculator')).toContainText('AI agent runs')
   await page.getByRole('radio', { name: '₹ INR' }).click()
-  await expect(rates.getByTestId('rate-voice_minute')).toHaveText('₹3.39')
+  await expect(rates.getByTestId('rate-voice_ai_minute')).toHaveText('₹8.23')
+  await expect(page.getByRole('slider', { name: 'Voice call minutes' })).toHaveCount(0)
 
   // Calculator: Starter is cheaper at low volume; Pro wins at high volume.
   const result = page.getByTestId('calc-result')
@@ -169,6 +171,17 @@ test('SMS is not offered: no product page, menu entry, bento card, rate or calcu
   }
   await expect(page.getByTestId('calculator')).not.toContainText('SMS')
   await expect(page.getByRole('slider', { name: /SMS/ })).toHaveCount(0)
+})
+
+test('voice is AI calls only: no recorded or text-to-speech calls on the site', async ({ page }) => {
+  await page.goto('/products/voice')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.locator('main')).toContainText('AI agent')
+  await expect(page.locator('body')).not.toContainText(/text-to-speech|recorded message|prerecorded/i)
+  await page.goto('/pricing')
+  await expect(page.getByTestId('rate-card')).toContainText('AI calling agent')
+  await expect(page.getByTestId('rate-card')).not.toContainText(/text-to-speech|recorded/i)
+  await expect(page.getByTestId('calculator')).not.toContainText('Voice call minutes')
 })
 
 test('pricing in AED: toggle, Pro at AED 179 and the UAE note', async ({ page }) => {

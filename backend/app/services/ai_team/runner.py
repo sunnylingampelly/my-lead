@@ -374,7 +374,7 @@ def _email_report(db: Session, agent: AiAgent, run: AgentRun, title: str, text: 
 
     url = f"{settings.FRONTEND_URL.rstrip('/')}/apps/{agent.application_id}/ai/agents/{agent.id}?run={run.id}"
     body = "".join(f"<p style=\"margin:0 0 8px\">{_html.escape(line)}</p>" for line in text.splitlines() if line.strip())
-    email = RenderedEmail(subject=title, html=_layout(title, body, "Open in Signalcraft", url,
+    email = RenderedEmail(subject=title, html=_layout(title, body, "Open in Lead Orbit", url,
                                                       "You get this because an AI agent reports to you."),
                           text=f"{text}\n\n{url}")
     for u in db.scalars(select(User).where(User.id.in_(user_ids))):

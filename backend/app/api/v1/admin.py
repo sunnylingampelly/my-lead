@@ -204,7 +204,7 @@ def phone_number_pool(_: Admin, db: DB, paging: Paging, status: str | None = Que
 
 @router.post("/phone-numbers")
 def add_phone_numbers(body: PoolAdd, me: Super, db: DB):
-    """Load numbers bought from Twilio/Exotel/Telnyx into the pool: a list, or a bulk paste (one per line)."""
+    """Load numbers bought from Telnyx into the pool: a list, or a bulk paste (one per line)."""
     from app.services.voice import numbers
 
     items = [n.model_dump() for n in body.numbers]

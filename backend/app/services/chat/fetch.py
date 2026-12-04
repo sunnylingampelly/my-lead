@@ -6,7 +6,7 @@ Everything a customer points us at is untrusted, so fetching is locked down (SSR
   reserved or carrier-grade NAT ranges); the connection is then pinned to that address (TLS still verifies
   the real hostname), so a second DNS answer can't redirect us inside the network;
 * at most MAX_REDIRECTS redirects, each re-checked; timeouts; a byte cap while streaming;
-* a User-Agent naming Signalcraft, and robots.txt is respected when crawling a site.
+* a User-Agent naming Lead Orbit, and robots.txt is respected when crawling a site.
 """
 import io
 import ipaddress

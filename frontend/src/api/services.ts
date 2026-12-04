@@ -35,6 +35,7 @@ export const authApi = {
   loginMfa: (body: { mfa_token: string; code: string }) => data(http.post<AuthResponse>('/auth/login/mfa', body)),
   logout: () => data(http.post('/auth/logout')),
   verifyEmail: (token: string) => data(http.post<User>('/auth/verify-email', { token })),
+  verifyEmailCode: (code: string) => data(http.post<User>('/auth/verify-email-code', { code })),
   resendVerification: () => data(http.post<{ message: string }>('/auth/resend-verification')),
   forgotPassword: (email: string) => data(http.post<{ message: string }>('/auth/forgot-password', { email })),
   resetPassword: (token: string, new_password: string) =>

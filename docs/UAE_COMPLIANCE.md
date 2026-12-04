@@ -9,7 +9,7 @@ confirmation from UAE counsel, a carrier or a tax agent before relying on them.
 |---|---|---|
 | Email, lead forms, AI chatbot (Arabic replies), CRM, automation, analytics | **On** | Rules are workable: opt-in consent, sender identity, easy unsubscribe |
 | AED wallet | **On** | Razorpay international payments in AED (settles in INR) |
-| Who can buy | **UAE VAT-registered businesses only** (TRN required) | Reverse charge needs no UAE VAT registration; non-registered buyers would require Signalcraft to register first |
+| Who can buy | **UAE VAT-registered businesses only** (TRN required) | Reverse charge needs no UAE VAT registration; non-registered buyers would require Lead Orbit to register first |
 | SMS to UAE | **Off ("coming soon")**, rules built | AWS has paused new UAE sender-ID registrations; promotional SMS is limited to UAE-licensed senders |
 | Voice / AI calls to UAE | **Off ("coming soon")**, rules built | Marketing calls must come from the customer's own licensed UAE numbers; outbound-capable numbers take 15–120 days |
 
@@ -38,9 +38,9 @@ confirmation from UAE counsel, a carrier or a tax agent before relying on them.
   (TDRA Unsolicited Electronic Communications policy, via law-firm summaries; PDPL consent also applies).
 
 ## VAT and invoices
-- UAE VAT is 5%. Signalcraft (an Indian company, no UAE establishment) selling to **UAE VAT-registered businesses**:
-  the customer accounts for VAT by **reverse charge**. Signalcraft charges no UAE VAT and needs no UAE registration for these sales.
-- Selling to non-registered UAE customers requires Signalcraft to register for UAE VAT first (the threshold for non-residents is effectively AED 0).
+- UAE VAT is 5%. Lead Orbit (an Indian company, no UAE establishment) selling to **UAE VAT-registered businesses**:
+  the customer accounts for VAT by **reverse charge**. Lead Orbit charges no UAE VAT and needs no UAE registration for these sales.
+- Selling to non-registered UAE customers requires Lead Orbit to register for UAE VAT first (the threshold for non-residents is effectively AED 0).
   https://tax.gov.ae/en/services/vat.registration.aspx
 - India side: export of services, zero-rated under an LUT. Invoice wording: "Supply meant for export under LUT without payment of IGST".
 - A B2B invoice shows the customer's TRN and "Reverse charge – recipient to account for UAE VAT".
@@ -62,5 +62,5 @@ confirmation from UAE counsel, a carrier or a tax agent before relying on them.
 ## Owner actions outside code
 - Activate Razorpay international payments (AED). File the Indian LUT for FY 2026-27.
 - Get quotes for a UAE SMS provider (Unifonic, Infobip, Twilio), since AWS is paused.
-- UAE counsel: does Resolution 56 reach Signalcraft as a platform, and what are the conditions for automated or AI calls?
+- UAE counsel: does Resolution 56 reach Lead Orbit as a platform, and what are the conditions for automated or AI calls?
 - Before opening sales to non-registered UAE customers: register for UAE VAT through a tax agent.

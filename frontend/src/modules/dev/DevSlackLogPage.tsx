@@ -47,7 +47,7 @@ export function DevSlackLogPage() {
     refetchInterval: 3000,
   })
   const click = async (actionId: string, approve: boolean) => {
-    if (!email.trim()) return toast.error('Enter the email of the Signalcraft user clicking the button')
+    if (!email.trim()) return toast.error('Enter the email of the Lead Orbit user clicking the button')
     try {
       const r = await http.post<{ ok: boolean; message: string }>('/dev/slack/click', { action_id: actionId, approve, email })
       if (r.data.ok) toast.success(r.data.message)
@@ -71,7 +71,7 @@ export function DevSlackLogPage() {
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 overflow-y-auto p-4 sm:p-6">
         <label className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Click buttons as (Signalcraft user email):</span>
+          <span className="text-muted-foreground">Click buttons as (Lead Orbit user email):</span>
           <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" className="max-w-xs" data-testid="slack-click-email" />
         </label>
         {q.isLoading ? (

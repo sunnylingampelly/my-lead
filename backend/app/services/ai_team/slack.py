@@ -1,5 +1,5 @@
 """Slack for the AI Team: one workspace connection per organization ("Add to Slack", OAuth v2), channel listing,
-Block Kit messages with Approve / Reject / Open in Signalcraft buttons, and the interactivity endpoint's logic.
+Block Kit messages with Approve / Reject / Open in Lead Orbit buttons, and the interactivity endpoint's logic.
 
 Docs (docs.slack.dev): OAuth v2 install (https://slack.com/oauth/v2/authorize → oauth.v2.access), request
 verification (X-Slack-Signature = "v0=" + HMAC-SHA256(signing secret, "v0:{timestamp}:{raw body}"), rejected
@@ -39,7 +39,7 @@ log = get_logger(__name__)
 API = "https://slack.com/api/"
 AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize"
 # chat:write posts, chat:write.public posts to public channels the bot hasn't joined, channels:read/groups:read
-# list channels for the picker, users:read + users:read.email map a clicking Slack user to a Signalcraft user.
+# list channels for the picker, users:read + users:read.email map a clicking Slack user to a Lead Orbit user.
 BOT_SCOPES = ("chat:write", "chat:write.public", "channels:read", "groups:read", "users:read", "users:read.email")
 SIGNATURE_WINDOW = 60 * 5
 SIM_CHANNELS = [{"id": "CSIMGENERAL", "name": "general", "is_private": False},
@@ -309,7 +309,7 @@ def _mrkdwn(text: str) -> str:
     return re.sub(r"\[([^\]]+)\]\((/[^)\s]*)\)", lambda m: f"<{base}{m.group(2)}|{m.group(1)}>", text)
 
 
-def text_blocks(text: str, open_url: str | None, open_label: str = "Open in Signalcraft",
+def text_blocks(text: str, open_url: str | None, open_label: str = "Open in Lead Orbit",
                 extra_buttons: list[dict] | None = None) -> list[dict]:
     chunks = [text[i:i + 2900] for i in range(0, min(len(text), 2900 * 5), 2900)] or [""]
     blocks: list[dict] = [{"type": "section", "text": {"type": "mrkdwn", "text": _mrkdwn(c)}} for c in chunks]
@@ -337,7 +337,7 @@ def approval_blocks(a: AiPendingAction, agent_name: str) -> list[dict]:
          "action_id": "ai_approve", "value": a.id},
         {"type": "button", "text": {"type": "plain_text", "text": "Reject"}, "style": "danger",
          "action_id": "ai_reject", "value": a.id},
-        {"type": "button", "text": {"type": "plain_text", "text": "Open in Signalcraft"}, "action_id": "ai_open",
+        {"type": "button", "text": {"type": "plain_text", "text": "Open in Lead Orbit"}, "action_id": "ai_open",
          "url": app_url(a.application_id, "/ai/approvals")}]})
     return blocks
 
@@ -419,7 +419,7 @@ def handle_interaction(db: Session, payload: dict) -> dict:
         return {"ok": True, "message": ""}
     act = next((x for x in payload.get("actions") or [] if x.get("action_id") in ("ai_approve", "ai_reject")), None)
     if act is None:
-        return {"ok": True, "message": ""}  # "Open in Signalcraft" is a link button: nothing to do
+        return {"ok": True, "message": ""}  # "Open in Lead Orbit" is a link button: nothing to do
     response_url = payload.get("response_url")
     a = db.get(AiPendingAction, str(act.get("value") or ""))
     conn = connection(db, a.organization_id) if a else None
@@ -436,14 +436,14 @@ def handle_interaction(db: Session, payload: dict) -> dict:
     member = db.scalar(select(OrganizationMember.id).where(OrganizationMember.organization_id == a.organization_id,
                                                           OrganizationMember.user_id == user.id)) if user else None
     if user is None or member is None:
-        return refuse("We couldn't match your Slack account to a Signalcraft user (by email). Ask an admin to "
-                      "invite you with the email you use in Slack, or approve it in Signalcraft.")
+        return refuse("We couldn't match your Slack account to a Lead Orbit user (by email). Ask an admin to "
+                      "invite you with the email you use in Slack, or approve it in Lead Orbit.")
     try:
         ctx = resolve_app_context(db, user, a.application_id)
     except Exception:  # noqa: BLE001 - NotFound/Forbidden: no access to the application
-        return refuse("You don't have access to this application in Signalcraft.")
+        return refuse("You don't have access to this application in Lead Orbit.")
     if not ctx.has(Perm.AI_MANAGE):
-        return refuse("Your Signalcraft role can't approve AI agent actions.")
+        return refuse("Your Lead Orbit role can't approve AI agent actions.")
     if a.status != "pending":
         return refuse(f"Already handled ({a.status}).")
     try:

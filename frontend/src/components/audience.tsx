@@ -1,8 +1,6 @@
 import * as React from 'react'
 import { Mail, MessageSquare, PhoneCall } from 'lucide-react'
 import { Badge } from '@/components/ui/misc'
-import { Input, Select } from '@/components/ui/form-controls'
-import { PRIMARY_COUNTRIES, OTHER_COUNTRIES } from '@/lib/regions'
 import { cn } from '@/lib/utils'
 import type { Channel, ContactListItem, ContactStatus } from '@/types/audience'
 
@@ -61,35 +59,8 @@ export function Checkbox({ className, ...props }: React.InputHTMLAttributes<HTML
   )
 }
 
-/** Country code picker + number. India, the UAE and the US first. The server parses and validates to E.164. */
-export function PhoneInput({
-  country,
-  onCountry,
-  id,
-  ...props
-}: { country: string; onCountry: (c: string) => void } & React.InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <div className="flex gap-2">
-      <Select value={country} onChange={(e) => onCountry(e.target.value)} aria-label="Phone country" className="w-28">
-        <optgroup label="Primary markets">
-          {PRIMARY_COUNTRIES.map((c) => (
-            <option key={c.code} value={c.code}>
-              {c.flag} {c.dial}
-            </option>
-          ))}
-        </optgroup>
-        <optgroup label="Other">
-          {OTHER_COUNTRIES.map((c) => (
-            <option key={c.code} value={c.code}>
-              {c.flag} {c.dial}
-            </option>
-          ))}
-        </optgroup>
-      </Select>
-      <Input id={id} type="tel" inputMode="tel" placeholder={country === 'IN' ? '98765 43210' : country === 'AE' ? '50 123 4567' : '(415) 555-2671'} {...props} />
-    </div>
-  )
-}
+// The phone field (flag + country code picker beside the number) lives in components/PhoneInput.
+export { PhoneInput } from '@/components/PhoneInput'
 
 export function StatCard({
   label,

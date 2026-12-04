@@ -119,7 +119,7 @@ def test_bot_crud_templates_and_chatbot_limit(chat):
                                      "ecommerce"}
     bot = new_bot(chat, "lead_qualifier", live=False)
     assert bot["status"] == "draft" and bot["lead_capture"]["mode"] == "after" and bot["fallback"] == "collect"
-    assert bot["quick_replies"] and "Signalcraft" not in bot["welcome_message"]
+    assert bot["quick_replies"] and "Lead Orbit" not in bot["welcome_message"]
     assert bot["snippet"] == (f'<script src="{settings.BACKEND_PUBLIC_URL.rstrip("/")}/embed/chat.js" '
                               f'data-bot="{bot["public_key"]}" async></script>')
     # Starter allows one chatbot.
@@ -252,7 +252,7 @@ def test_url_source_fetches_clean_text_and_crawls(chat, web):
     assert src["title"] == "Solar FAQ" and "25 year" in src["content"] and "Free installation" in src["content"]
     for junk in ("do not index", "Menu item", "Site header", "Copyright footer"):
         assert junk not in src["content"]
-    # Requests identify Signalcraft.
+    # Requests identify Lead Orbit.
     # Crawl: the sitemap's same-site pages, skipping what robots.txt disallows.
     pages["https://docs.example.com/"] = (200, "text/html", "<title>Docs</title><main><p>Start here.</p></main>")
     pages["https://docs.example.com/robots.txt"] = (200, "text/plain",
@@ -761,7 +761,7 @@ def test_html_extraction_and_markers():
 
 def test_bot_needs_a_website_and_only_runs_there(chat):
     """Chatbots spend the wallet on every AI reply, so each one is tied to the owner's websites: one is required
-    to create it and to go live, and a bot with none listed runs only on Signalcraft's own preview pages."""
+    to create it and to go live, and a bot with none listed runs only on Lead Orbit's own preview pages."""
     r = chat.post(f"{chat.c}/bots", json={"name": "No site"})
     assert r.status_code == 422
     r = chat.post(f"{chat.c}/bots", json={"name": "Bad site", "website": "not a website"})
@@ -784,3 +784,79 @@ def test_bot_needs_a_website_and_only_runs_there(chat):
     assert r.status_code == 422 and r.json()["error"]["code"] == "DOMAIN_REQUIRED"
     r = chat.patch(f"{chat.c}/bots/{bot['id']}", json={"allowed_domains": ["shop.example.com", "bad_site!.com"]})
     assert r.status_code == 422 and r.json()["error"]["code"] == "INVALID_DOMAIN"
+
+
+# ------------------------------------------------------------------ meaning search (RAG)
+
+CONCEPTS = [("refund", "money back", "वापसी"), ("shipping", "delivery"), ("warranty", "guarantee"),
+            ("showroom", "visit us")]
+
+
+def fake_embed(texts, timeout=30.0):
+    """A tiny stand-in embedding model: one dimension per concept, whatever words express it."""
+    return [[float(sum(t.lower().count(w) for w in words)) for words in CONCEPTS] + [0.1] for t in texts]
+
+
+def test_hybrid_search_finds_passages_by_meaning(chat, monkeypatch):
+    from app.services import rag
+    from app.services.chat import conversations
+
+    monkeypatch.setattr(settings, "CHAT_KNOWLEDGE_INLINE_CHARS", 3000)
+    bot = new_bot(chat, live=False)
+    topics = ["Shipping takes three to five business days across India.",
+              "Our refund policy: return any unused item within 30 days for a full refund to the original card.",
+              "Warranty: every inverter is covered for ten years against manufacturing defects.",
+              "Showroom hours are ten to seven, Monday to Saturday, at MG Road in Bengaluru."]
+    body = "\n\n".join(f"{t} " + ("Filler sentence about the company history and values. " * 14) for t in topics)
+    r = chat.post(f"{chat.c}/bots/{bot['id']}/sources", json={"kind": "text", "title": "Handbook", "content": body})
+    assert r.status_code == 201
+    question = "Can I get my money back?"  # shares no keyword with the refund passage
+    with SessionLocal() as db:
+        b = db.get(ChatBot, bot["id"])
+        assert knowledge.retrieve(db, b, question) == []  # keywords alone find nothing
+        assert knowledge.embed_pending(db) == 0  # no AI key: nothing is embedded
+    monkeypatch.setattr(rag, "enabled", lambda: True)
+    monkeypatch.setattr(rag, "embed", fake_embed)
+    assert chat.get(f"{chat.c}/bots/{bot['id']}").json()["search"]["indexed"] == 0
+    with SessionLocal() as db:
+        assert conversations.tick(db)["embedded"] >= 2  # the chat tick fills in the vectors
+    s = chat.get(f"{chat.c}/bots/{bot['id']}").json()["search"]
+    assert s["meaning_search"] and s["chunks"] >= 2 and s["indexed"] == s["chunks"]
+    with SessionLocal() as db:
+        b = db.get(ChatBot, bot["id"])
+        assert knowledge.embed_pending(db) == 0  # done once
+        found = knowledge.retrieve(db, b, question)
+        assert found and "refund policy" in found[0]["content"]
+        hindi = knowledge.retrieve(db, b, "क्या मुझे वापसी मिल सकती है?")  # another language, same meaning
+        assert hindi and "refund policy" in hindi[0]["content"]
+        both = knowledge.retrieve(db, b, "how long does shipping take?")  # keyword and meaning agree
+        assert "Shipping takes" in both[0]["content"]
+
+        # Editing a source re-chunks it; the new chunks are embedded again on the next tick.
+        src = knowledge.sources(db, b.id)[0]
+    r = chat.patch(f"{chat.c}/bots/{bot['id']}/sources/{src.id}", json={"content": body + "\n\nNew: free delivery."})
+    assert r.status_code == 200, r.text
+    with SessionLocal() as db:
+        assert knowledge.embedded_count(db, bot["id"]) == 0
+        assert knowledge.embed_pending(db) >= 2
+
+    def broken(texts, timeout=30.0):
+        raise RuntimeError("API down")
+
+    monkeypatch.setattr(rag, "embed", broken)
+    with SessionLocal() as db:
+        b = db.get(ChatBot, bot["id"])
+        found = knowledge.retrieve(db, b, "refund policy days")  # the query can't be embedded: keywords still work
+        assert found and "refund" in found[0]["content"]
+
+
+def test_rag_vectors_and_fusion():
+    from app.services import rag
+
+    v = rag.unpack(rag.pack([3.0, 4.0]))
+    assert v.tolist() == pytest.approx([0.6, 0.8])
+    assert rag.dot(v, v) == pytest.approx(1.0)
+    assert rag.nearest(v, [("a", rag.normalise([0, 1])), ("b", rag.normalise([1, 1])), ("c", rag.normalise([1, -9]))],
+                       2, min_score=0.0) == [("b", pytest.approx(0.98995, abs=1e-4)), ("a", pytest.approx(0.8))]
+    # Ranked high by both lists beats ranked first by only one.
+    assert rag.fuse(["x", "y", "z"], ["y", "w"], k=3) == ["y", "x", "w"]

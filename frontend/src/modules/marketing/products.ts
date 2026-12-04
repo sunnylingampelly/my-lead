@@ -1,5 +1,5 @@
 /**
- * The eight Signalcraft products, as shown on the marketing site: menu entries, home bento cards and the
+ * The eight Lead Orbit products, as shown on the marketing site: menu entries, home bento cards and the
  * content of each /products/:slug page. Everything described here exists in the product. Prices are
  * never written here; the pricing snippet names the rate and limit keys to read from /public/pricing.
  */
@@ -76,7 +76,7 @@ export const PRODUCTS: Product[] = [
     line: 'Inline, popup, slide-in or hosted forms that land in your CRM.',
     icon: ClipboardList,
     meta: {
-      title: 'Lead forms · Signalcraft',
+      title: 'Lead forms · Lead Orbit',
       description: 'Build inline, popup, slide-in and hosted lead forms with UTM capture, spam protection and consent records. Every submission lands in your contacts and CRM.',
     },
     hero: {
@@ -145,7 +145,7 @@ export const PRODUCTS: Product[] = [
     line: 'An AI assistant trained on your business, with a shared live inbox.',
     icon: Bot,
     meta: {
-      title: 'AI chatbot & live chat · Signalcraft',
+      title: 'AI chatbot & live chat · Lead Orbit',
       description: 'A website chatbot trained on your pages, FAQs and documents. It answers, captures leads and hands over to your team in a shared live-chat inbox.',
     },
     hero: {
@@ -215,7 +215,7 @@ export const PRODUCTS: Product[] = [
     line: 'A visual editor, readiness checks and authenticated sending.',
     icon: Mail,
     meta: {
-      title: 'Email campaigns · Signalcraft',
+      title: 'Email campaigns · Lead Orbit',
       description: 'Design emails in a visual editor, send to segments, and track opens and clicks. Readiness checks, domain authentication and suppression are built in.',
     },
     hero: {
@@ -233,7 +233,7 @@ export const PRODUCTS: Product[] = [
       },
       {
         title: 'Readiness checks before you send',
-        text: 'Signalcraft checks your sender, domain, links, unsubscribe footer and audience before launch, and shows the cost up front.',
+        text: 'Lead Orbit checks your sender, domain, links, unsubscribe footer and audience before launch, and shows the cost up front.',
         bullets: ['Sender and domain verified', 'Unsubscribe link present', 'Cost shown before launch'],
         visual: { kind: 'checks', items: ['Sending domain authenticated', 'Unsubscribe footer present', 'All links valid', 'Suppressed contacts excluded'] },
       },
@@ -241,7 +241,7 @@ export const PRODUCTS: Product[] = [
         title: 'Authenticated sending',
         text: 'Verify your domain with SPF, DKIM and DMARC so mailbox providers know the email is really from you. Bounces and complaints are suppressed automatically.',
         bullets: ['SPF, DKIM and DMARC guidance', 'Automatic bounce suppression', 'One-click unsubscribe'],
-        visual: { kind: 'code', lines: ['SPF    ✓  include:signalcraft', 'DKIM   ✓  sc1._domainkey', 'DMARC  ✓  p=quarantine', 'Status    Ready to send'] },
+        visual: { kind: 'code', lines: ['SPF    ✓  include:leadorbit', 'DKIM   ✓  sc1._domainkey', 'DMARC  ✓  p=quarantine', 'Status    Ready to send'] },
       },
       {
         title: 'Reports that lead to action',
@@ -272,7 +272,7 @@ export const PRODUCTS: Product[] = [
       note: 'Pay per email sent, from your prepaid wallet. Templates, the editor and reports are included.',
     },
     faq: [
-      { q: 'Do I need my own domain?', a: 'To send at volume you should verify a domain you own. Signalcraft shows the SPF, DKIM and DMARC records to add, and checks them for you.' },
+      { q: 'Do I need my own domain?', a: 'To send at volume you should verify a domain you own. Lead Orbit shows the SPF, DKIM and DMARC records to add, and checks them for you.' },
       { q: 'What happens to bounces and unsubscribes?', a: 'They are added to your suppression list automatically and excluded from future sends.' },
       { q: 'Can I test before sending?', a: 'Yes. Send a test to yourself, preview on mobile, and run the readiness checks. New workspaces also run in simulation mode, so nothing real is sent until you go live.' },
     ],
@@ -280,24 +280,24 @@ export const PRODUCTS: Product[] = [
   {
     slug: 'voice',
     name: 'Voice & AI calls',
-    line: 'Recorded calls, text-to-speech, or an AI agent that talks.',
+    line: 'AI calling agents that hold a real conversation.',
     icon: PhoneCall,
     meta: {
-      title: 'Voice & AI calling agents · Signalcraft',
-      description: 'Call leads with recorded messages, text-to-speech or a trained AI agent that holds a real conversation, from numbers Signalcraft manages. No numbers to rent.',
+      title: 'Voice & AI calling agents · Lead Orbit',
+      description: 'Call leads with a trained AI agent that holds a real conversation and logs the outcome to your CRM, from numbers Lead Orbit manages. No numbers to rent.',
     },
     hero: {
       eyebrow: 'Voice & AI calls',
       title: ['AI agents that ', 'call, qualify', ' and book the next step.'],
       subhead:
-        'Run recorded or text-to-speech campaigns, or let a trained AI agent hold a real conversation. Calls come from numbers Signalcraft manages, so there is nothing to rent.',
+        'Every campaign call is handled by an AI agent you train: it holds a real conversation, qualifies the lead and logs the outcome. Calls come from numbers Lead Orbit manages, so there is nothing to rent.',
     },
     features: [
       {
-        title: 'Three kinds of call',
-        text: 'Play a recorded message, read a script with text-to-speech, or hand the call to an AI agent that listens and replies in real time.',
-        bullets: ['Recorded audio', 'Text-to-speech in seven languages', 'Conversational AI agents'],
-        visual: { kind: 'chips', items: ['Recorded', 'Text-to-speech', 'AI agent', 'English', 'Hindi', 'Press 9 to opt out'] },
+        title: 'A conversation, not a broadcast',
+        text: 'The AI agent introduces itself, listens and replies in real time, answers questions from what you taught it and ends politely when asked.',
+        bullets: ['Listens and replies in real time', 'Seven languages across India, the US and the UAE', 'Press 9 or ask to stop, any time'],
+        visual: { kind: 'chips', items: ['AI agent', 'English', 'Hindi', 'Tamil', 'Telugu', 'Spanish', 'Press 9 to opt out'] },
       },
       {
         title: 'An agent you train like a teammate',
@@ -313,7 +313,7 @@ export const PRODUCTS: Product[] = [
       },
       {
         title: 'No numbers to rent',
-        text: 'Signalcraft places calls from numbers it manages in each country, using the series Indian rules require for promotional and service calls.',
+        text: 'Lead Orbit places calls from numbers it manages in each country, using the series Indian rules require for promotional and service calls.',
         bullets: ['140 series for promotional calls', '160 series for service calls', 'Caller ID handled for you'],
         visual: { kind: 'steps', items: ['Campaign', 'Rules check', 'Managed number', 'Call placed'] },
       },
@@ -326,7 +326,7 @@ export const PRODUCTS: Product[] = [
     useCases: [
       { ...RE, text: 'Call every new enquiry within minutes to confirm budget and book a site visit.' },
       { ...EDU, text: 'Reach applicants who started but did not finish, and book a counsellor call.' },
-      { ...D2C, text: 'Confirm cash-on-delivery orders before dispatch with a short automated call.' },
+      { ...D2C, text: 'Confirm cash-on-delivery orders before dispatch with a short AI call.' },
       { ...CLINIC, text: 'Appointment reminders with an easy way to confirm or reschedule.' },
       { ...AGENCY, text: 'Run qualification calls for clients’ ad campaigns, with outcomes in their CRM.' },
     ],
@@ -339,14 +339,13 @@ export const PRODUCTS: Product[] = [
     ],
     pricing: {
       rates: [
-        { key: 'voice_minute', label: 'Recorded or text-to-speech call', unit: 'per started minute' },
         { key: 'voice_ai_minute', label: 'AI agent call', unit: 'per started minute' },
       ],
       limits: [{ key: 'voice_agents', label: 'AI calling agents' }],
-      note: 'Pay per started minute of connected call time. Numbers, recording and summaries are included.',
+      note: 'Pay per started minute of connected call time. Numbers, transcripts and summaries are included.',
     },
     faq: [
-      { q: 'Do I need to buy a phone number?', a: 'No. Signalcraft places calls from numbers it manages in each country, in the series Indian rules require. There is nothing to rent or register.' },
+      { q: 'Do I need to buy a phone number?', a: 'No. Lead Orbit places calls from numbers it manages in each country, in the series Indian rules require. There is nothing to rent or register.' },
       { q: 'What languages can the AI agent speak?', a: 'For India: English, Hindi, Tamil and Telugu. For the US: English and Spanish. Arabic (UAE) is available too; calls to UAE numbers are coming soon. Each agent speaks the language you set for it.' },
       { q: 'What happens after a call?', a: 'The recording, transcript, summary, interest level and any callback time are saved to the contact, and a callback becomes a CRM task.' },
       { q: 'Can people opt out?', a: 'Yes. They can press 9, or simply tell the AI agent to stop calling. Either way they are added to your do-not-call list.' },
@@ -358,7 +357,7 @@ export const PRODUCTS: Product[] = [
     line: 'Pipelines, deals, tasks, lead scoring and round-robin owners.',
     icon: Handshake,
     meta: {
-      title: 'CRM · Signalcraft',
+      title: 'CRM · Lead Orbit',
       description: 'Pipelines, deals, companies, tasks and reports, with lead scoring, round-robin assignment and a timeline of every form, chat, email and call.',
     },
     hero: {
@@ -409,7 +408,7 @@ export const PRODUCTS: Product[] = [
       note: 'The CRM is included on every plan. There is no per-seat charge.',
     },
     faq: [
-      { q: 'Can I import my existing contacts?', a: 'Yes. Import from a spreadsheet, map the columns to fields, and Signalcraft merges duplicates.' },
+      { q: 'Can I import my existing contacts?', a: 'Yes. Import from a spreadsheet, map the columns to fields, and Lead Orbit merges duplicates.' },
       { q: 'Is the CRM a separate product?', a: 'No. It shares one contact record with forms, chat, email and voice, so every interaction is already there.' },
       { q: 'Can I have more than one pipeline?', a: 'Yes. Create pipelines with their own stages, for example one for new business and one for renewals.' },
     ],
@@ -420,14 +419,14 @@ export const PRODUCTS: Product[] = [
     line: 'Journeys that react to forms, chats, calls, clicks and deals.',
     icon: Workflow,
     meta: {
-      title: 'Automation · Signalcraft',
+      title: 'Automation · Lead Orbit',
       description: 'Build visual journeys that react to forms, chats, calls, email clicks and deal changes, then send, wait, branch and assign across every channel.',
     },
     hero: {
       eyebrow: 'Automation',
       title: ['Follow-ups that ', 'run themselves.', ''],
       subhead:
-        'Draw a journey once: when a form is submitted, wait, send an email, call if it was not opened, and assign the lead. Signalcraft runs it for every contact.',
+        'Draw a journey once: when a form is submitted, wait, send an email, call if it was not opened, and assign the lead. Lead Orbit runs it for every contact.',
     },
     features: [
       {
@@ -481,7 +480,7 @@ export const PRODUCTS: Product[] = [
     line: 'Every channel in one report, with spend and conversion.',
     icon: BarChart3,
     meta: {
-      title: 'Analytics · Signalcraft',
+      title: 'Analytics · Lead Orbit',
       description: 'See leads, conversations, campaigns, calls, deals and spend across every channel in one report, so you know what is working.',
     },
     hero: {
@@ -542,7 +541,7 @@ export const PRODUCTS: Product[] = [
     line: 'An AI assistant and AI agents that work across every module, and in Slack.',
     icon: Sparkles,
     meta: {
-      title: 'AI Team · Signalcraft',
+      title: 'AI Team · Lead Orbit',
       description: 'An in-app AI assistant that answers questions about your data and prepares changes for you to confirm, plus AI agents that qualify leads, watch deals and post reports to Slack.',
     },
     hero: {
@@ -572,9 +571,9 @@ export const PRODUCTS: Product[] = [
       },
       {
         title: 'Approve from Slack',
-        text: 'Add Signalcraft to Slack and agents post reports and approval requests to the channel you pick, with Approve, Reject and Open in Signalcraft buttons. Clicks are matched to your teammates by email.',
+        text: 'Add Lead Orbit to Slack and agents post reports and approval requests to the channel you pick, with Approve, Reject and Open in Lead Orbit buttons. Clicks are matched to your teammates by email.',
         bullets: ['“Add to Slack” in one click', 'Channel picker', 'Only teammates with permission can approve'],
-        visual: { kind: 'chips', items: ['#sales', 'Approve', 'Reject', 'Open in Signalcraft', 'Daily report', 'Hot lead'] },
+        visual: { kind: 'chips', items: ['#sales', 'Approve', 'Reject', 'Open in Lead Orbit', 'Daily report', 'Hot lead'] },
       },
     ],
     related: [

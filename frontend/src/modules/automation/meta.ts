@@ -18,7 +18,7 @@ export const NODE_META: Record<NodeType, NodeMeta> = {
   send_email: { label: 'Send email', description: 'Email from a template', icon: Mail, tone: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300', group: 'Messages', outputs: [null] },
   // A retired step type that older workflows may still contain: shown only so it can be removed.
   send_sms: { label: 'Unavailable step', description: 'No longer offered', icon: Ban, tone: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-500/20 dark:text-zinc-300', group: 'Messages', outputs: [null] },
-  voice_call: { label: 'Voice call', description: 'Automated call', icon: PhoneCall, tone: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', group: 'Messages', outputs: [null] },
+  voice_call: { label: 'AI call', description: 'An AI agent calls the contact', icon: PhoneCall, tone: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', group: 'Messages', outputs: [null] },
   wait: { label: 'Wait', description: 'Pause before the next step', icon: Clock, tone: 'bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300', group: 'Flow', outputs: [null] },
   condition: { label: 'Condition', description: 'Yes / no branch', icon: GitBranch, tone: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300', group: 'Flow', outputs: ['yes', 'no'] },
   split: { label: 'A/B split', description: 'Random split by percentage', icon: Split, tone: 'bg-pink-100 text-pink-700 dark:bg-pink-500/15 dark:text-pink-300', group: 'Flow', outputs: ['a', 'b'] },
@@ -111,7 +111,7 @@ export const DEFAULT_DATA: Record<NodeType, Record<string, unknown>> = {
   trigger: { kind: 'contact_created' },
   send_email: {},
   send_sms: { category: 'promotional', append_opt_out: true },
-  voice_call: { category: 'promotional', opt_out_keypress: true, intro_text: '' },
+  voice_call: { category: 'promotional', agent_id: '' },
   wait: { amount: 1, unit: 'days' },
   condition: { kind: 'engagement', event: 'opened' },
   split: { percent_a: 50 },
@@ -163,7 +163,7 @@ export const STARTERS: Starter[] = [
   {
     key: 'reengage',
     name: 'Win back',
-    description: 'When someone is tagged inactive, email them and call the ones who still don’t click.',
+    description: 'When someone is tagged inactive, email them and have an AI agent call the ones who still don’t click.',
     graph: {
       nodes: [
         n('trigger', 'trigger', 0, 0, { kind: 'tag_added' }),
@@ -171,7 +171,7 @@ export const STARTERS: Starter[] = [
         n('wait', 'wait', 0, 280, { amount: 3, unit: 'days' }),
         n('clicked', 'condition', 0, 420, { kind: 'engagement', node_id: 'email', event: 'clicked' }),
         n('done', 'end', -180, 580),
-        n('call', 'voice_call', 180, 580, { label: 'Personal call' }),
+        n('call', 'voice_call', 180, 580, { label: 'AI follow-up call' }),
       ],
       edges: [e('trigger', 'email'), e('email', 'wait'), e('wait', 'clicked'), e('clicked', 'done', 'yes'), e('clicked', 'call', 'no')],
     },
@@ -207,8 +207,8 @@ export const STARTERS: Starter[] = [
   },
   {
     key: 'chat_lead',
-    name: 'Chatbot lead → email, then a call',
-    description: 'When the chatbot captures a lead: an email right away, and a call two days later if they didn’t open it.',
+    name: 'Chatbot lead → email, then an AI call',
+    description: 'When the chatbot captures a lead: an email right away, and an AI call two days later if they didn’t open it.',
     group: 'Forms & chat',
     graph: {
       nodes: [
@@ -217,7 +217,7 @@ export const STARTERS: Starter[] = [
         n('wait', 'wait', 0, 280, { amount: 2, unit: 'days' }),
         n('opened', 'condition', 0, 420, { kind: 'engagement', node_id: 'email', event: 'opened' }),
         n('done', 'end', -180, 580),
-        n('call', 'voice_call', 180, 580, { label: 'Follow-up call' }),
+        n('call', 'voice_call', 180, 580, { label: 'AI follow-up call' }),
       ],
       edges: [e('trigger', 'email'), e('email', 'wait'), e('wait', 'opened'), e('opened', 'done', 'yes'), e('opened', 'call', 'no')],
     },

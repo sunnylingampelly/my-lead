@@ -197,7 +197,7 @@ export function ContactProfilePage() {
               <Badge variant="outline">
                 {countryFlag(c.jurisdiction)} {c.jurisdiction_name}
                 {c.jurisdiction === 'US' && ' · TCPA & CAN-SPAM'}
-                {c.jurisdiction === 'IN' && ' · TRAI DLT & DPDP'}
+                {c.jurisdiction === 'IN' && ' · DPDP'}
               </Badge>
             )}
             <span>Added {formatDate(c.created_at)}</span>
@@ -317,7 +317,7 @@ export function ContactProfilePage() {
                 )}
                 {c.jurisdiction === 'IN' && (
                   <p className="flex items-start gap-2 text-xs text-muted-foreground sm:col-span-2">
-                    <ShieldAlert className="mt-0.5 size-3.5 shrink-0" /> Promotional calls need your DLT registration and are placed 9:00–21:00 IST.
+                    <ShieldAlert className="mt-0.5 size-3.5 shrink-0" /> Promotional calls are placed 9:00–21:00 IST.
                   </p>
                 )}
                 {(c.jurisdiction === 'AE' || c.dncr_registered) && (

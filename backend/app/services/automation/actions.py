@@ -82,11 +82,14 @@ def upsert_campaign(db: Session, wf, node: dict):
         c.append_opt_out = d.get("append_opt_out", True) is not False
         c.launched_at = c.launched_at or utcnow()
     else:
+        from app.models.voice import VoiceAgent
+
+        # Call steps are AI-agent calls: the step names an active agent of this application.
         c.category = d.get("category") or "promotional"
-        c.audio_id = d.get("audio_id") or None
-        intro = d.get("intro_text")
-        c.intro_text = intro if intro is not None else c.intro_text
-        c.opt_out_keypress = d.get("opt_out_keypress", True) is not False
+        a = db.get(VoiceAgent, d.get("agent_id")) if d.get("agent_id") else None
+        c.agent_id = a.id if a is not None and a.application_id == wf.application_id else None
+        c.message_type, c.audio_id, c.intro_text = "ai_agent", None, None
+        c.opt_out_keypress = True
         c.max_attempts, c.retry_delay_minutes = 1, 60
         c.launched_at = c.launched_at or utcnow()
     db.flush()
@@ -120,10 +123,10 @@ def freeze(db: Session, wf, node: dict, c) -> None:
         from app.core.config import settings
         from app.services.voice import rules as voice_rules
 
-        # No caller to freeze: each call picks a Signalcraft number (and so its provider) at dial time.
+        # No caller to freeze: each call picks a Lead Orbit number (and so its provider) at dial time.
         c.snapshot = draft_snapshot(db, c)
-        c.provider = "auto" if settings.COMMUNICATION_MODE == "live" else "simulation"
-        c.currency = voice_rules.price_per_minute((c.snapshot or {}).get("country") or None)[1]
+        c.provider = "auto" if settings.voice_live else "simulation"
+        c.currency = voice_rules.price_per_minute((c.snapshot or {}).get("country") or None, ai=True)[1]
     db.flush()
 
 
@@ -194,6 +197,9 @@ def voice_call(db: Session, campaign: VoiceCampaign, contact: Contact) -> SendRe
     from app.services.voice import engine
 
     snap = campaign.snapshot or {}
+    if snap.get("message_type") != "ai_agent":
+        # A step published before calls became AI-agent only: skipped safely until an agent is chosen.
+        return SendResult("skipped", "Recorded and text-to-speech calls are no longer offered; choose an AI agent")
     if not contact.phone:
         return SendResult("skipped", "No phone number")
     call = db.scalar(select(VoiceCall).where(VoiceCall.campaign_id == campaign.id, VoiceCall.contact_id == contact.id))
@@ -204,13 +210,24 @@ def voice_call(db: Session, campaign: VoiceCampaign, contact: Contact) -> SendRe
         call = VoiceCall(organization_id=campaign.organization_id, application_id=campaign.application_id,
                          campaign_id=campaign.id, contact_id=contact.id, to_phone=contact.phone,
                          country=snap.get("country"), status="placing", attempts=0, duration_seconds=0,
-                         billable_minutes=0, opted_out=False)
+                         billable_minutes=0, opted_out=False, agent_id=(snap.get("agent") or {}).get("id"))
         db.add(call)
         db.flush()
     else:
         call.status = "placing"
     app, _, quiet = _app_bits(db, campaign.application_id)
     engine._place_batch(db, campaign, app, quiet, [call])
+    if call.provider == "simulation":
+        # Simulated conversations finish at once: summarise them and log the outcome, as campaigns do.
+        from app.services.voice import ai_results
+
+        try:
+            with db.begin_nested():
+                ai_results.process_call(db, call)
+        except Exception:  # noqa: BLE001 - the periodic AI-results sweep picks the call up again
+            from app.core.logging import get_logger
+
+            get_logger(__name__).exception("workflow_ai_call_processing_failed", call_id=call.id)
     return _result(call.status, call.error_message or call.deferred_reason, call.next_attempt_at)
 
 

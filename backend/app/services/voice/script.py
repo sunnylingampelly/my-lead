@@ -3,7 +3,7 @@ opt-out prompt. Built from the snapshot frozen at launch, personalised per conta
 from app.core.config import settings
 from app.providers.voice.base import AgentRelay, CallScript, ScriptStep
 from app.services import uae
-from app.services.email import render, tokens
+from app.services.email import render
 from app.services.voice import rules
 from app.services.voice.library import audio_url
 
@@ -56,12 +56,10 @@ def build(snap: dict, contact, call_id: str | None, sample: bool = False) -> Cal
                                 language=lang, voice=voice))
     elif snap.get("audio_id"):
         steps.append(ScriptStep("play", url=audio_url(snap["audio_id"])))
-    gather_url = prompt = None
+    prompt = None
     if snap.get("opt_out_keypress"):
         prompt = ScriptStep("say", text=rules.opt_out_prompt(lang), language=lang, voice=voice)
-        if call_id:
-            gather_url = render.public_url(f"/public/voice/keypress/{tokens.make('vk', call_id)}")
-    return CallScript(steps=tuple(steps), gather_digit_url=gather_url, gather_prompt=prompt)
+    return CallScript(steps=tuple(steps), gather_prompt=prompt)
 
 
 def agent_greeting(snap: dict, values: dict) -> str:
@@ -81,8 +79,7 @@ def build_agent(snap: dict, contact, call_id: str | None, sample: bool = False) 
     values = ai.values_for("Asha" if sample and contact is None else None, snap.get("business_name") or "us", contact)
     greeting = agent_greeting(snap, values)
     lang, voice = agent.get("language") or snap.get("language"), agent.get("voice") or snap.get("voice")
-    rel = AgentRelay(url=relay.ws_url(call_id), greeting=greeting, language=lang, voice=voice,
-                     action_url=relay.action_url(call_id)) if call_id else None
+    rel = AgentRelay(url=relay.ws_url(call_id), greeting=greeting, language=lang, voice=voice) if call_id else None
     return CallScript(steps=(ScriptStep("say", text=greeting, language=lang, voice=voice),), relay=rel)
 
 
@@ -104,12 +101,8 @@ def estimated_seconds(snap: dict) -> float:
 
 
 def status_callback(provider: str, call_id: str, attempt: int) -> str | None:
+    """Telnyx posts every call event to one webhook; the call is identified by its client_state."""
     if provider == "telnyx":
-        # The signed token binds the callback to this call; the attempt number ignores late events
-        # from an earlier attempt.
-        return render.public_url(f"/webhooks/voice/telnyx/status/{tokens.make('vt', call_id)}/{attempt}")
-    if provider == "twilio":
-        return render.public_url("/webhooks/voice/twilio/status")
-    if provider == "exotel":
-        return render.public_url(f"/webhooks/voice/exotel/status?token={settings.EXOTEL_WEBHOOK_TOKEN or ''}")
+        return render.public_url("/webhooks/voice/telnyx")
     return None
+

@@ -137,6 +137,9 @@ def bot_out(db: Session, b: ChatBot, with_counts: bool = True) -> dict:
             ChatKnowledgeSource.bot_id == b.id)) or 0
         out["conversation_count"] = db.scalar(select(func.count()).select_from(ChatConversation).where(
             ChatConversation.bot_id == b.id)) or 0
+        from app.services.chat.knowledge import search_status
+
+        out["search"] = search_status(db, b)
     return out
 
 
