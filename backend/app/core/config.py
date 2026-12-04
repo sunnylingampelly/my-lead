@@ -72,9 +72,24 @@ class Settings(BaseSettings):
 
     # Communication. "simulation" never contacts a real provider.
     COMMUNICATION_MODE: Literal["simulation", "live"] = "simulation"
-    SYSTEM_EMAIL_PROVIDER: Literal["simulation", "ses", "brevo"] = "simulation"
+    SYSTEM_EMAIL_PROVIDER: Literal["simulation", "ses", "brevo", "smtp"] = "simulation"
+    # Platform-email-only override of COMMUNICATION_MODE ("" follows it). SYSTEM_EMAIL_MODE=live sends real
+    # sign-up codes, password resets and invitations while campaigns, calls and the rest stay simulated.
+    SYSTEM_EMAIL_MODE: Literal["", "simulation", "live"] = ""
     SYSTEM_EMAIL_FROM_NAME: str = "Lead Orbit"
     SYSTEM_EMAIL_FROM_ADDRESS: str = "no-reply@leadorbit.local"
+    # Where replies to platform emails go (defaults to the from address) and the help address shown in them.
+    SYSTEM_EMAIL_REPLY_TO: str | None = None
+    SUPPORT_EMAIL: str | None = None
+    # SMTP (SYSTEM_EMAIL_PROVIDER=smtp), e.g. Gmail: smtp.gmail.com, 587, starttls, the address and an App Password.
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_SECURITY: Literal["starttls", "ssl", "none"] = "starttls"
+    SMTP_USERNAME: str | None = None
+    SMTP_PASSWORD: str | None = None
+    # Sign-up verification: the 6-digit code in the email works for this long (the link for EMAIL_VERIFICATION_TTL_HOURS).
+    EMAIL_CODE_TTL_MINUTES: int = 30
+    EMAIL_CODE_MAX_ATTEMPTS: int = 5
     BREVO_API_KEY: str | None = None
     # Shared secret Brevo appends to webhook URLs (?token=...). Webhooks are rejected when unset.
     BREVO_WEBHOOK_TOKEN: str | None = None
@@ -324,6 +339,11 @@ class Settings(BaseSettings):
         return self
 
     @property
+    def system_email_live(self) -> bool:
+        """Platform emails really leave (verification codes, resets, invitations, invoices)."""
+        return (self.SYSTEM_EMAIL_MODE or self.COMMUNICATION_MODE) == "live" and self.SYSTEM_EMAIL_PROVIDER != "simulation"
+
+    @property
     def voice_live(self) -> bool:
         """Real phone calls (Telnyx) rather than simulated ones."""
         return (self.VOICE_MODE or self.COMMUNICATION_MODE) == "live"
@@ -333,7 +353,7 @@ class Settings(BaseSettings):
         return (
             self.DEV_MAILBOX_ENABLED
             and self.ENVIRONMENT != "production"
-            and self.SYSTEM_EMAIL_PROVIDER == "simulation"
+            and not self.system_email_live
         )
 
 

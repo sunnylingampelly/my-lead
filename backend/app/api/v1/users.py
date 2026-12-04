@@ -48,6 +48,7 @@ def change_password(body: ChangePasswordRequest, request: Request, user: Current
     auth_service.change_password(db, user, current_password=body.current_password, new_password=body.new_password,
                                  current_session_id=getattr(request.state, "session_id", None))
     db.commit()
+    auth_service.send_password_changed_email(user, via_reset=False, ip=ip_of(request))
     return Message(message="Password changed. Other sessions were signed out.")
 
 
@@ -114,6 +115,7 @@ def mfa_enable(body: MfaCodeRequest, request: Request, user: CurrentUser, db: DB
     codes = mfa_service.enable(db, user, body.code, current_session_id=getattr(request.state, "session_id", None),
                                ip=ip_of(request))
     db.commit()
+    auth_service.send_mfa_changed_email(user, enabled=True, ip=ip_of(request))
     return RecoveryCodesOut(recovery_codes=codes)
 
 
@@ -131,4 +133,5 @@ def mfa_disable(body: MfaDisableRequest, request: Request, user: CurrentUser, db
     """Turn two-factor off. Requires the password and a current code (or a recovery code)."""
     mfa_service.disable(db, user, body.password, body.code, ip=ip_of(request))
     db.commit()
+    auth_service.send_mfa_changed_email(user, enabled=False, ip=ip_of(request))
     return Message(message="Two-factor authentication is off")

@@ -33,6 +33,7 @@ def send_system_email(self, *, kind: str, to_email: str, to_name: str | None, su
             text=text,
             from_email=settings.SYSTEM_EMAIL_FROM_ADDRESS,
             from_name=settings.SYSTEM_EMAIL_FROM_NAME,
+            reply_to=settings.SYSTEM_EMAIL_REPLY_TO,
             tags=(f"system:{kind}",),
             idempotency_key=idempotency_key,
         )

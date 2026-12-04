@@ -6,6 +6,7 @@ from app.core.errors import Unauthorized
 from app.core.rate_limit import rate_limit
 from app.schemas.auth import (
     AuthResponse,
+    CodeRequest,
     EmailRequest,
     LoginRequest,
     MfaChallengeOut,
@@ -62,11 +63,13 @@ def register(body: RegisterRequest, request: Request, response: Response, db: DB
     if body.invitation_token:
         invitation_service.accept(db, user, body.invitation_token)
     else:
-        token = auth_service.create_email_verification(db, user)
+        token, code = auth_service.create_email_verification(db, user)
     issued = auth_service.issue_session(db, user, family_id=None, user_agent=request.headers.get("user-agent"), ip=ip)
     db.commit()
     if token:
-        auth_service.send_verification_email(user, token)
+        auth_service.send_verification_email(user, token, code)
+    else:
+        auth_service.send_welcome_email(user)
     return _auth_response(response, issued)
 
 
@@ -119,8 +122,22 @@ def logout(request: Request, response: Response, db: DB):
 
 @router.post("/verify-email", response_model=UserOut, dependencies=[Depends(rate_limit("verify", 30))])
 def verify_email(body: TokenRequest, db: DB):
-    user = auth_service.verify_email(db, body.token)
+    user, newly = auth_service.verify_email(db, body.token)
     db.commit()
+    if newly:
+        auth_service.send_welcome_email(user)
+    return UserOut.model_validate(user)
+
+
+@router.post("/verify-email-code", response_model=UserOut, dependencies=[Depends(rate_limit("verify_code", 10))])
+def verify_email_code(body: CodeRequest, user: CurrentUser, db: DB):
+    """The signed-in user types the 6-digit code from their verification email."""
+    if user.email_verified:
+        return UserOut.model_validate(user)
+    newly = auth_service.verify_email_code(db, user, body.code)
+    db.commit()
+    if newly:
+        auth_service.send_welcome_email(user)
     return UserOut.model_validate(user)
 
 
@@ -128,10 +145,10 @@ def verify_email(body: TokenRequest, db: DB):
 def resend_verification(user: CurrentUser, db: DB):
     if user.email_verified:
         return Message(message="Email already verified")
-    token = auth_service.create_email_verification(db, user)
+    token, code = auth_service.create_email_verification(db, user)
     db.commit()
-    auth_service.send_verification_email(user, token)
-    return Message(message="Verification email sent")
+    auth_service.send_verification_email(user, token, code)
+    return Message(message="We sent a new code to your email")
 
 
 @router.post("/forgot-password", response_model=Message, status_code=status.HTTP_202_ACCEPTED,
@@ -143,7 +160,8 @@ def forgot_password(body: EmailRequest, request: Request, db: DB):
 
 @router.post("/reset-password", response_model=Message, dependencies=[Depends(rate_limit("reset", 10))])
 def reset_password(body: ResetPasswordRequest, request: Request, response: Response, db: DB):
-    auth_service.reset_password(db, token=body.token, new_password=body.new_password, ip=ip_of(request))
+    user = auth_service.reset_password(db, token=body.token, new_password=body.new_password, ip=ip_of(request))
     db.commit()
+    auth_service.send_password_changed_email(user, via_reset=True, ip=ip_of(request))
     _clear_refresh_cookie(response)
     return Message(message="Password updated. Please sign in with your new password.")

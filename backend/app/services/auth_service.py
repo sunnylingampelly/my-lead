@@ -1,4 +1,7 @@
 """Registration, login, refresh-token rotation, email verification and password reset."""
+import hashlib
+import hmac
+import secrets
 from dataclasses import dataclass
 from datetime import timedelta
 from urllib.parse import quote
@@ -50,27 +53,46 @@ def register(db: Session, *, email: str, password: str, full_name: str, ip: str 
     return user
 
 
-def create_email_verification(db: Session, user: User) -> str:
-    # Invalidate older outstanding links so only the newest works.
+def _code_hash(record_id: str, code: str) -> str:
+    """Keyed hash: a 6-digit code can't be recovered from a database copy without the server secret."""
+    return hmac.new(settings.SECRET_KEY.encode(), f"{record_id}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def create_email_verification(db: Session, user: User) -> tuple[str, str]:
+    """(link token, 6-digit code) for a new verification email. Older links and codes stop working."""
     db.execute(
         update(EmailVerification)
         .where(EmailVerification.user_id == user.id, EmailVerification.used_at.is_(None))
         .values(used_at=utcnow())
     )
     token = generate_token()
+    code = f"{secrets.randbelow(1_000_000):06d}"
     now = utcnow()
-    db.add(EmailVerification(user_id=user.id, email=user.email, token_hash=hash_token(token), created_at=now,
-                             expires_at=now + timedelta(hours=settings.EMAIL_VERIFICATION_TTL_HOURS)))
-    return token
+    record = EmailVerification(id=new_uuid(), user_id=user.id, email=user.email, token_hash=hash_token(token),
+                               created_at=now, expires_at=now + timedelta(hours=settings.EMAIL_VERIFICATION_TTL_HOURS),
+                               code_expires_at=now + timedelta(minutes=settings.EMAIL_CODE_TTL_MINUTES),
+                               code_attempts=0)
+    record.code_hash = _code_hash(record.id, code)
+    db.add(record)
+    return token, code
 
 
-def send_verification_email(user: User, token: str) -> None:
+def send_verification_email(user: User, token: str, code: str | None = None) -> None:
     url = f"{settings.FRONTEND_URL}/verify-email?token={quote(token)}"
     enqueue_system_email("email_verification", user.email, user.full_name,
-                         mail_templates.verification_email(user.full_name, url))
+                         mail_templates.verification_email(user.full_name, url, code))
 
 
-def verify_email(db: Session, token: str) -> User:
+def _mark_verified(db: Session, user: User) -> bool:
+    """True when this call verified the address (so the welcome email goes out once)."""
+    if user.email_verified_at is not None:
+        return False
+    user.email_verified_at = utcnow()
+    audit_service.record(db, "user.email_verified", actor_user_id=user.id, target_type="user", target_id=user.id)
+    return True
+
+
+def verify_email(db: Session, token: str) -> tuple[User, bool]:
     record = db.scalar(select(EmailVerification).where(EmailVerification.token_hash == hash_token(token)))
     if record is None or record.used_at is not None or record.expires_at < utcnow():
         raise ValidationFailed("This verification link is invalid or has expired", code="INVALID_TOKEN")
@@ -78,10 +100,51 @@ def verify_email(db: Session, token: str) -> User:
     if user is None or user.email != record.email:
         raise ValidationFailed("This verification link is invalid or has expired", code="INVALID_TOKEN")
     record.used_at = utcnow()
-    if user.email_verified_at is None:
-        user.email_verified_at = utcnow()
-        audit_service.record(db, "user.email_verified", actor_user_id=user.id, target_type="user", target_id=user.id)
-    return user
+    return user, _mark_verified(db, user)
+
+
+def verify_email_code(db: Session, user: User, code: str) -> bool:
+    """Check the 6-digit code from the newest verification email. Wrong tries are counted (and committed) so the
+    code is dead after EMAIL_CODE_MAX_ATTEMPTS; a new email gives a new code."""
+    code = "".join(ch for ch in (code or "") if ch.isdigit())
+    record = db.scalar(select(EmailVerification).where(EmailVerification.user_id == user.id,
+                                                       EmailVerification.used_at.is_(None))
+                       .order_by(EmailVerification.created_at.desc()).limit(1).with_for_update())
+    now = utcnow()
+    if record is None or record.code_hash is None or record.email != user.email:
+        raise ValidationFailed("That code isn't valid any more. Send a new code.", code="INVALID_CODE")
+    if (record.code_expires_at or record.expires_at) < now:
+        raise ValidationFailed("That code has expired. Send a new code.", code="CODE_EXPIRED")
+    if record.code_attempts >= settings.EMAIL_CODE_MAX_ATTEMPTS:
+        raise ValidationFailed("Too many wrong tries. Send a new code.", code="TOO_MANY_ATTEMPTS")
+    if len(code) != 6 or not hmac.compare_digest(record.code_hash, _code_hash(record.id, code)):
+        record.code_attempts += 1
+        left = settings.EMAIL_CODE_MAX_ATTEMPTS - record.code_attempts
+        db.commit()
+        if left <= 0:
+            raise ValidationFailed("Too many wrong tries. Send a new code.", code="TOO_MANY_ATTEMPTS")
+        raise ValidationFailed(f"That code isn't right. {left} {'try' if left == 1 else 'tries'} left.",
+                               code="WRONG_CODE")
+    record.used_at = now
+    return _mark_verified(db, user)
+
+
+def send_welcome_email(user: User) -> None:
+    enqueue_system_email("welcome", user.email, user.full_name,
+                         mail_templates.welcome_email(user.full_name, f"{settings.FRONTEND_URL}/"),
+                         idempotency_key=f"welcome:{user.id}")
+
+
+def send_password_changed_email(user: User, *, via_reset: bool, ip: str | None) -> None:
+    enqueue_system_email("password_changed", user.email, user.full_name,
+                         mail_templates.password_changed_email(user.full_name, f"{settings.FRONTEND_URL}/forgot-password",
+                                                               via_reset=via_reset, ip=ip))
+
+
+def send_mfa_changed_email(user: User, *, enabled: bool, ip: str | None) -> None:
+    enqueue_system_email("mfa_changed", user.email, user.full_name,
+                         mail_templates.mfa_changed_email(user.full_name, enabled, f"{settings.FRONTEND_URL}/account",
+                                                          ip=ip))
 
 
 # ---------------------------------------------------------------- sessions
@@ -263,7 +326,7 @@ def request_password_reset(db: Session, *, email: str, ip: str | None) -> None:
     db.commit()
     url = f"{settings.FRONTEND_URL}/reset-password?token={quote(token)}"
     enqueue_system_email("password_reset", user.email, user.full_name,
-                         mail_templates.password_reset_email(user.full_name, url))
+                         mail_templates.password_reset_email(user.full_name, url, ip=ip, at=now))
 
 
 def reset_password(db: Session, *, token: str, new_password: str, ip: str | None) -> User:

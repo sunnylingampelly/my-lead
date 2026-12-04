@@ -686,7 +686,7 @@ def rate(db: Session, conv: ChatConversation, rating: str, comment: str | None) 
 
 
 def transcript_email(db: Session, bot: ChatBot, conv: ChatConversation, to_email: str) -> bool:
-    from app.services.mail_templates import RenderedEmail
+    from app.services.mail_templates import RenderedEmail, render
     from app.services.notifications import enqueue_system_email
 
     if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", to_email.strip()):
@@ -703,14 +703,10 @@ def transcript_email(db: Session, bot: ChatBot, conv: ChatConversation, to_email
                          f'{escape(m["body"])}</div></td></tr>')
         rows_text.append(f"{name} ({when} UTC):\n{m['body']}\n")
     subject = f"Your chat with {business}"
-    html = (f'<!doctype html><html><body style="margin:0;background:#f4f5f7;font-family:Arial,sans-serif;color:#0f172a">'
-            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" '
-            f'style="padding:32px 16px"><table role="presentation" width="560" cellpadding="0" cellspacing="0" '
-            f'style="background:#fff;border-radius:12px;border:1px solid #e5e7eb"><tr><td style="padding:28px 32px">'
-            f'<h1 style="font-size:18px;margin:0 0 16px">{escape(subject)}</h1><table role="presentation" '
-            f'width="100%">{"".join(rows_html)}</table><p style="font-size:12px;color:#64748b;margin-top:20px">You '
-            f'asked for this transcript in the chat on {escape(business)}\'s website.</p></td></tr></table></td></tr>'
-            f'</table></body></html>')
+    html = render(title=subject, body_html=f'<table role="presentation" width="100%" style="font-family:Arial,'
+                  f'sans-serif;font-size:14px;line-height:21px;color:#334155">{"".join(rows_html)}</table>',
+                  preheader=f"The conversation you had with {business}.", brand=business,
+                  footer=f"You asked for this transcript in the chat on {business}'s website.")
     text = f"{subject}\n\n" + "\n".join(rows_text)
     return enqueue_system_email("chat_transcript", to_email.strip(), None, RenderedEmail(subject, html, text),
                                 idempotency_key=f"chat-transcript:{conv.id}:{to_email.strip().lower()}:"

@@ -9,11 +9,99 @@ import { errorMessage } from '@/api/client'
 import { useAuth } from '@/hooks/useAuth'
 import { DevMailboxHint } from '@/modules/dev/DevMailboxHint'
 
-/** Shown after registration until the user clicks the link in their inbox. */
+const RESEND_WAIT = 60
+
+/** Six boxes for the emailed code: typing moves along, Backspace moves back, pasting fills them all. */
+function CodeInput({ value, onChange, disabled, invalid }: { value: string; onChange: (v: string) => void; disabled?: boolean; invalid?: boolean }) {
+  const refs = useRef<(HTMLInputElement | null)[]>([])
+  const digits = Array.from({ length: 6 }, (_, i) => value[i] ?? '')
+  const put = (i: number, raw: string) => {
+    const typed = raw.replace(/\D/g, '')
+    if (!typed) return
+    const next = (value.slice(0, i) + typed + value.slice(i + typed.length)).slice(0, 6)
+    onChange(next)
+    refs.current[Math.min(i + typed.length, 5)]?.focus()
+  }
+  return (
+    <div className="flex justify-between gap-2" role="group" aria-label="Verification code">
+      {digits.map((d, i) => (
+        <input
+          key={i}
+          ref={(el) => {
+            refs.current[i] = el
+          }}
+          value={d}
+          inputMode="numeric"
+          autoComplete={i === 0 ? 'one-time-code' : 'off'}
+          maxLength={6}
+          disabled={disabled}
+          aria-label={`Digit ${i + 1}`}
+          aria-invalid={invalid || undefined}
+          data-testid={`code-${i}`}
+          className={`h-12 w-full min-w-0 rounded-lg border bg-background text-center font-mono text-xl font-semibold shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/30 disabled:opacity-60 sm:h-14 sm:text-2xl ${invalid ? 'border-destructive' : 'border-input'}`}
+          onChange={(e) => put(i, e.target.value)}
+          onFocus={(e) => e.target.select()}
+          onKeyDown={(e) => {
+            if (e.key === 'Backspace') {
+              e.preventDefault()
+              if (value[i]) onChange(value.slice(0, i) + value.slice(i + 1))
+              else if (i > 0) {
+                onChange(value.slice(0, i - 1) + value.slice(i))
+                refs.current[i - 1]?.focus()
+              }
+            } else if (e.key === 'ArrowLeft' && i > 0) refs.current[i - 1]?.focus()
+            else if (e.key === 'ArrowRight' && i < 5) refs.current[i + 1]?.focus()
+          }}
+          onPaste={(e) => {
+            e.preventDefault()
+            put(0, e.clipboardData.getData('text'))
+          }}
+        />
+      ))}
+    </div>
+  )
+}
+
+/** Shown after registration: type the 6-digit code from the email (or click the link in it). */
 export function VerifyEmailSentPage() {
   const { user, logout, setUser } = useAuth()
   const navigate = useNavigate()
   const [sending, setSending] = useState(false)
+  const [code, setCode] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [wait, setWait] = useState(RESEND_WAIT)
+  const tried = useRef('')
+
+  useEffect(() => {
+    if (wait <= 0) return
+    const t = window.setTimeout(() => setWait((w) => w - 1), 1000)
+    return () => window.clearTimeout(t)
+  }, [wait])
+
+  const submit = async (value: string) => {
+    if (value.length !== 6 || checking) return
+    tried.current = value
+    setChecking(true)
+    setError(null)
+    try {
+      const u = await authApi.verifyEmailCode(value)
+      setUser(u)
+      toast.success('Email verified. Welcome to Lead Orbit!')
+      navigate('/', { replace: true })
+    } catch (e) {
+      setError(errorMessage(e))
+      setCode('')
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  // Submit by itself once all six digits are in (once per distinct code).
+  useEffect(() => {
+    if (code.length === 6 && code !== tried.current) void submit(code)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code])
 
   useEffect(() => {
     if (user?.email_verified) navigate('/', { replace: true })
@@ -27,22 +115,53 @@ export function VerifyEmailSentPage() {
   }, [setUser])
 
   return (
-    <AuthLayout title="Check your inbox" subtitle={<>We sent a verification link to <strong className="text-foreground">{user?.email}</strong>.</>}>
+    <AuthLayout title="Check your inbox" subtitle={<>We sent a 6-digit code to <strong className="text-foreground">{user?.email}</strong>.</>}>
       <div className="flex size-12 items-center justify-center rounded-full bg-accent text-primary">
         <MailCheck className="size-6" />
       </div>
+      <form
+        className="mt-5 space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          tried.current = ''
+          void submit(code)
+        }}
+      >
+        <CodeInput
+          value={code}
+          onChange={(v) => {
+            setCode(v)
+            if (error) setError(null)
+          }}
+          disabled={checking}
+          invalid={!!error}
+        />
+        {error && (
+          <p role="alert" className="text-sm font-medium text-destructive" data-testid="code-error">
+            {error}
+          </p>
+        )}
+        <Button type="submit" className="w-full" loading={checking} disabled={code.length !== 6}>
+          Verify email
+        </Button>
+      </form>
       <p className="mt-4 text-sm text-muted-foreground">
-        Click the link in that email to verify your address. Then you can create your organization and first application.
+        You can also click the button in that email. Can&rsquo;t find it? Check your spam or promotions folder.
       </p>
       <div className="mt-6 flex flex-col gap-2">
         <Button
           variant="outline"
           loading={sending}
+          disabled={wait > 0}
           onClick={async () => {
             setSending(true)
             try {
               const r = await authApi.resendVerification()
               toast.success(r.message)
+              setCode('')
+              setError(null)
+              tried.current = ''
+              setWait(RESEND_WAIT)
             } catch (e) {
               toast.error(errorMessage(e))
             } finally {
@@ -50,7 +169,7 @@ export function VerifyEmailSentPage() {
             }
           }}
         >
-          Resend email
+          {wait > 0 ? `Send a new code in ${wait}s` : 'Send a new code'}
         </Button>
         <Button
           variant="ghost"

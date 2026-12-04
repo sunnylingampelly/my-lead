@@ -465,6 +465,7 @@ def send_invoice(db: Session, invoice_id: str) -> bool:
     result = get_system_email_provider().send(OutboundEmail(
         to_email=to, to_name=(i.buyer or {}).get("legal_name"), subject=mail.subject, html=mail.html, text=mail.text,
         from_email=settings.SYSTEM_EMAIL_FROM_ADDRESS, from_name=settings.SYSTEM_EMAIL_FROM_NAME,
+        reply_to=settings.SYSTEM_EMAIL_REPLY_TO,
         tags=("system:invoice",), idempotency_key=f"invoice:{i.id}",
         attachments=((pdf_filename(i), "application/pdf", render_pdf(i)),)))
     if result.accepted:

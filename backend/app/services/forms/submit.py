@@ -593,7 +593,8 @@ def send_confirmation(db: Session, submission_id: str) -> bool:
                    f"<p>Hi {escape(name)}, please confirm that you want to hear from "
                    f"<strong>{escape(sender.from_name)}</strong>.</p>",
                    "Yes, confirm my subscription", url,
-                   f"This link expires in {security.CONFIRM_TTL_DAYS} days. If you didn't sign up, ignore this email.")
+                   f"This link expires in {security.CONFIRM_TTL_DAYS} days. If you didn't sign up, ignore this email.",
+                   brand=sender.from_name)
     provider, _ = provider_for(db.get(ApplicationSettings, form.application_id))
     try:
         res = provider.send(OutboundEmail(
