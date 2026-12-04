@@ -5,16 +5,17 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select, update
 
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models import ApplicationSettings
 from app.models.automation import WorkflowRun
 from app.models.email import EmailMessage
 from app.models.sms import SmsMessage
-from app.models.voice import VoiceCall
+from app.models.voice import VoiceCall, VoiceCampaign
 from app.services.automation import engine
 from app.services.automation.graph import Graph, structural_issues
 from app.services.email import tokens
-from tests.conftest import Api, invite_and_join, token_from_last_email
+from tests.conftest import Api, invite_and_join, make_pro, token_from_last_email
 
 
 def node(id_, type_, **data):
@@ -209,18 +210,39 @@ def test_sms_step_uses_sms_engine(auto):
     assert a.get(f"{a.base}/sms/campaigns").json()["total"] == 0
 
 
-def test_voice_step_picks_a_signalcraft_number(auto):
-    """A voice step has no caller to choose: the call comes from a pool number picked at dial time."""
+def test_voice_step_is_an_ai_agent_call(auto):
+    """A call step is an AI-agent call: it needs an active agent of this application, freezes the agent at
+    publish, and the call comes from a pool number picked at dial time."""
     a = auto
     a.put(f"{a.base}/sms/registration", json={"principal_entity_id": "1101456789012345678", "attest": True})
-    audio = a.post(f"{a.base}/voice/audio/tts", json={"name": "Order", "tts_text": "Your order has shipped.",
-                                                       "tts_language": "en-IN"}).json()
+    ag = a.post(f"{a.base}/voice/agents", json={"name": "Maya", "template": "lead_qualification"}).json()
     g = {"nodes": [node("t", "trigger", kind="contact_created"),
-                   node("v", "voice_call", audio_id=audio["id"], category="transactional")],
+                   node("v", "voice_call", agent_id=ag["id"], category="transactional")],
          "edges": [edge("t", "v")]}
     a.post(f"{a.base}/contacts", json={"first_name": "Kiran", "phone": "+919876511111",
                                        "consent": {"voice": True, "source": "Store"}})
     w = a.post(f"{a.a}/workflows", json={"name": "Shipped call", "graph": g}).json()
+    # A draft agent, an old recording step and another application's agent are all refused.
+    r = a.post(f"{a.a}/workflows/{w['id']}/publish", json={"activate": True})
+    assert r.status_code == 422 and any("Activate the AI agent" in i["message"] for i in r.json()["error"]["details"])
+    audio = a.post(f"{a.base}/voice/audio/tts", json={"name": "Order", "tts_text": "Your order has shipped.",
+                                                       "tts_language": "en-IN"}).json()
+    old = {**g, "nodes": [g["nodes"][0], node("v", "voice_call", audio_id=audio["id"], category="transactional")]}
+    a.patch(f"{a.a}/workflows/{w['id']}", json={"graph": old})
+    r = a.post(f"{a.a}/workflows/{w['id']}/publish", json={"activate": True})
+    assert r.status_code == 422 and any("Choose the AI agent" in i["message"] for i in r.json()["error"]["details"])
+    make_pro(a.org["id"])  # a second application and a second agent
+    other = a.post("/applications", json={"organization_id": a.org["id"], "name": "Other app",
+                                          "default_country": "IN"}).json()
+    theirs = a.post(f"/apps/{other['id']}/voice/agents", json={"name": "Theirs", "template": "lead_qualification"})
+    assert theirs.status_code == 201, theirs.text
+    a.post(f"/apps/{other['id']}/voice/agents/{theirs.json()['id']}/activate")
+    foreign = {**g, "nodes": [g["nodes"][0], node("v", "voice_call", agent_id=theirs.json()["id"])]}
+    a.patch(f"{a.a}/workflows/{w['id']}", json={"graph": foreign})
+    assert a.post(f"{a.a}/workflows/{w['id']}/publish", json={"activate": True}).status_code == 422
+
+    assert a.post(f"{a.base}/voice/agents/{ag['id']}/activate").status_code == 200
+    a.patch(f"{a.a}/workflows/{w['id']}", json={"graph": g})
     r = a.post(f"{a.a}/workflows/{w['id']}/publish", json={"activate": True})
     assert r.status_code == 200, r.text
     r = a.post(f"{a.base}/contacts", json={"first_name": "Meera", "phone": "+919876598765",
@@ -228,8 +250,15 @@ def test_voice_step_picks_a_signalcraft_number(auto):
     assert engine.tick()["enrolled"] == 1
     with SessionLocal() as db:
         call = db.scalar(select(VoiceCall).where(VoiceCall.contact_id == r.json()["id"]))
-    # Transactional calls to India come from a 160-series number.
-    assert call is not None and call.from_number and call.from_number.startswith("+91160"), call
+        camp = db.get(VoiceCampaign, call.campaign_id)
+        # Transactional calls to India come from a 160-series number.
+        assert call.from_number and call.from_number.startswith("+91160"), call
+        # An AI conversation, billed at the AI rate and summarised like a campaign call.
+        assert camp.message_type == "ai_agent" and camp.snapshot["agent_id"] == ag["id"] and camp.audio_id is None
+        assert call.agent_id == ag["id"] and call.transcript and call.ai_processed_at is not None
+        assert float(call.cost) == pytest.approx(call.billable_minutes * settings.VOICE_AI_PRICING["IN"]["per_minute"])
+    dry = a.post(f"{a.a}/workflows/{w['id']}/test", json={"contact_id": r.json()["id"]}).json()["steps"]
+    assert any("AI call with “Maya”" in st["detail"] for st in dry), dry
 
 
 def test_permissions_and_isolation(auto):

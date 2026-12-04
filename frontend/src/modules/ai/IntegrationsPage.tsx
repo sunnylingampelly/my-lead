@@ -127,7 +127,7 @@ export function IntegrationsPage() {
                 )}
                 {s.simulated && <Badge variant="warning">Simulated</Badge>}
               </CardTitle>
-              <CardDescription>AI agents post reports and approval requests with Approve / Reject buttons. Teammates are matched to Signalcraft by their email address.</CardDescription>
+              <CardDescription>AI agents post reports and approval requests with Approve / Reject buttons. Teammates are matched to Lead Orbit by their email address.</CardDescription>
             </div>
           </CardHeader>
           <CardContent className="space-y-5">
@@ -147,7 +147,7 @@ export function IntegrationsPage() {
                       </span>
                     )) ?? <span className="text-xs text-muted-foreground">Loading…</span>}
                   </div>
-                  {!s.simulated && <p className="mt-1.5 text-xs text-muted-foreground">For private channels, invite the bot first (/invite @Signalcraft).</p>}
+                  {!s.simulated && <p className="mt-1.5 text-xs text-muted-foreground">For private channels, invite the bot first (/invite @Lead Orbit).</p>}
                 </div>
                 {s.simulated && (
                   <p className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-xs text-warning-strong">

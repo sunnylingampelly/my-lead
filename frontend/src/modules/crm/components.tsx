@@ -5,6 +5,8 @@ import { Flame, Loader2, Plus, Search, X } from 'lucide-react'
 import { audienceApi } from '@/api/audience'
 import { ApiError, errorMessage } from '@/api/client'
 import { cqk, crmApi, useCrmTeam, useLostReasons, usePipelines } from '@/api/crm'
+import { PhoneNumberInput } from '@/components/PhoneInput'
+import { browserCountry } from '@/lib/regions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
@@ -405,7 +407,7 @@ export function QuickContactDialog({
             <Input id="qc-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="asha@company.com" />
           </Field>
           <Field label="Phone" htmlFor="qc-phone" error={err || undefined}>
-            <Input id="qc-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210" />
+            <PhoneNumberInput id="qc-phone" value={phone} onChange={setPhone} defaultCountry={browserCountry()} />
           </Field>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onDone(null)} disabled={busy}>

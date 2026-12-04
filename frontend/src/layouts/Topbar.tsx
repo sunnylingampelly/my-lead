@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeft, BookOpen, Check, ChevronsUpDown, Keyboard, LogOut, Menu, Monitor, Moon, Plus, Search, ShieldCheck, Sun, TriangleAlert, User as UserIcon, Wallet as WalletIcon } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, ChevronsUpDown, Keyboard, LogOut, Menu, Monitor, Moon, Plus, Search, ShieldCheck, Sun, User as UserIcon } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { billingApi, bqk } from '@/api/billing'
 import { CountryFlag } from '@/components/CountryFlag'
@@ -23,8 +23,8 @@ import { useAuth, useUser } from '@/hooks/useAuth'
 import { useTheme, type ThemePreference } from '@/hooks/useTheme'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { APP_COLORS, cn } from '@/lib/utils'
-import { formatMoney } from '@/lib/money'
 import { NotificationsBell } from './NotificationsBell'
+import { WalletMenu } from './WalletMenu'
 
 function Switcher({ label, mobileLabel, value, children, testId, swatch, className }: { label: string; mobileLabel?: string; value: string; children: React.ReactNode; testId: string; swatch?: React.ReactNode; className?: string }) {
   return (
@@ -88,7 +88,7 @@ export function Topbar({ onMenu, onSearch, onShortcuts }: { onMenu: () => void; 
             <ShieldCheck className="size-4" />
           </span>
           <div className="min-w-0 leading-tight">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Signalcraft</div>
+            <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Lead Orbit</div>
             <div className="truncate text-sm font-semibold">Platform admin</div>
           </div>
           <span className="ml-1 hidden rounded-full border border-primary/30 bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground sm:inline">
@@ -156,49 +156,7 @@ export function Topbar({ onMenu, onSearch, onShortcuts }: { onMenu: () => void; 
       )}
 
       <div className="ml-auto flex shrink-0 items-center gap-1">
-        {org && wallet.data?.plan && (
-          <Link
-            to={`/orgs/${org.id}/billing#plan`}
-            className={cn(
-              'hidden h-7 items-center rounded-full border px-2 text-xs font-medium sm:flex',
-              wallet.data.plan.status === 'past_due'
-                ? 'border-warning-border bg-warning-soft text-warning-strong'
-                : wallet.data.plan.key === 'pro'
-                  ? 'border-primary/30 bg-accent text-accent-foreground'
-                  : 'text-muted-foreground hover:bg-muted',
-            )}
-            data-testid="plan-badge"
-          >
-            {wallet.data.plan.name}
-            {wallet.data.plan.status === 'past_due' && ' · past due'}
-          </Link>
-        )}
-        {wallet.data && org && (
-          // Always-visible wallet balance (what campaigns can spend now). Red when below the alert level.
-          <Tooltip
-            content={
-              wallet.data.low
-                ? `Low balance: below your alert level of ${formatMoney(wallet.data.low_balance_threshold, wallet.data.currency)}`
-                : wallet.data.held
-                  ? `${formatMoney(wallet.data.held, wallet.data.currency)} held for running campaigns · Balance ${formatMoney(wallet.data.balance, wallet.data.currency)}`
-                  : 'Wallet balance available to spend'
-            }
-          >
-            <Link
-              to={`/orgs/${org.id}/billing${wallet.data.low && wallet.data.can_manage ? '?topup=1' : ''}`}
-              className={cn(
-                'flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2 text-xs font-medium tabular-nums transition',
-                wallet.data.low ? 'border-danger-border bg-danger-soft text-danger-strong' : 'bg-background/60 text-foreground hover:bg-muted',
-              )}
-              aria-label={`Wallet: ${formatMoney(wallet.data.available, wallet.data.currency)} available${wallet.data.low ? ', low balance' : ''}`}
-              data-testid="wallet-chip"
-              data-low={wallet.data.low ? 'true' : undefined}
-            >
-              {wallet.data.low ? <TriangleAlert className="size-3.5" /> : <WalletIcon className="size-3.5 text-muted-foreground" />}
-              <span>{formatMoney(wallet.data.available, wallet.data.currency)}</span>
-            </Link>
-          </Tooltip>
-        )}
+        {org && wallet.data && <WalletMenu orgId={org.id} data={wallet.data} />}
         {adminArea && (
           <Button variant="outline" size="sm" asChild className="hidden sm:inline-flex">
             <Link to="/">

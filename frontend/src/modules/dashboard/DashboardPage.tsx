@@ -42,7 +42,7 @@ function greeting() {
 const CHANNELS = [
   { key: 'audience', label: 'Audience', icon: UsersRound, path: 'audience', unit: 'contacts added', text: 'Contacts, imports, segments and lists' },
   { key: 'email', label: 'Email', icon: Mail, path: 'email', unit: 'emails', text: 'Campaigns, templates and delivery tracking' },
-  { key: 'voice', label: 'Voice', icon: PhoneCall, path: 'voice', unit: 'calls', text: 'Voice broadcasts with retries and windows' },
+  { key: 'voice', label: 'Voice', icon: PhoneCall, path: 'voice', unit: 'calls', text: 'AI calling agents with retries and calling windows' },
 ] as const
 
 function ChecklistRow({ item }: { item: ChecklistItem }) {

@@ -12,7 +12,7 @@ from app.models import ContactList, Segment, Tag
 from app.models.automation import Workflow, WorkflowRun, WorkflowStep
 from app.models.email import EmailCampaign, EmailSender, EmailTemplate
 from app.models.sms import SmsCampaign, SmsSender, SmsTemplate
-from app.models.voice import VoiceAudio, VoiceCampaign
+from app.models.voice import VoiceAgent, VoiceCampaign
 from app.schemas.common import Page, PageParams
 from app.services import audit_service
 from app.services.audience.segments import compile_rules
@@ -111,8 +111,11 @@ def node_issues(db: Session, ctx, g: Graph) -> list[Issue]:
             if not (d.get("body") or d.get("template_id")):
                 issues.append(Issue(nid, "Write the message or choose a template"))
         elif t == "voice_call":
-            if not _owned(db, VoiceAudio, d.get("audio_id"), app_id):
-                issues.append(Issue(nid, "Choose a recording or text-to-speech message"))
+            agent = _owned(db, VoiceAgent, d.get("agent_id"), app_id)
+            if agent is None:
+                issues.append(Issue(nid, "Choose the AI agent that will hold the conversation"))
+            elif agent.status != "active":
+                issues.append(Issue(nid, f"Activate the AI agent “{agent.name}” before calling with it"))
         elif t == "wait":
             secs = 0
             try:
@@ -485,8 +488,8 @@ def describe(db: Session, node: dict) -> str:
         body = (d.get("body") or "").strip()
         return f"Send SMS: {body[:50]}" if body else "Send SMS"
     if t == "voice_call":
-        a = db.get(VoiceAudio, d.get("audio_id")) if d.get("audio_id") else None
-        return f"Voice call: {a.name}" if a else "Voice call"
+        a = db.get(VoiceAgent, d.get("agent_id")) if d.get("agent_id") else None
+        return f"AI call: {a.name}" if a else "AI call"
     if t == "update_contact":
         action = d.get("action") or ""
         target = db.get(Tag, d.get("tag_id")) if action.endswith("tag") and d.get("tag_id") else (

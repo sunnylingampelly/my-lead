@@ -89,7 +89,7 @@ export function AdminSidebar({ collapsed = false, onToggle, onNavigate }: { coll
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground" data-testid="admin-sidebar">
       <div className={cn('flex h-14 shrink-0 items-center border-b border-sidebar-border', collapsed ? 'justify-center' : 'px-4')}>
         {collapsed ? (
-          <svg viewBox="0 0 32 32" className="size-7" aria-label="Signalcraft">
+          <svg viewBox="0 0 32 32" className="size-7" aria-label="Lead Orbit">
             <rect width="32" height="32" rx="8" fill="#4f46e5" />
             <path d="M8 19c3-6 6-6 8 0s5 6 8 0" stroke="#fff" strokeWidth="2.6" fill="none" strokeLinecap="round" />
           </svg>

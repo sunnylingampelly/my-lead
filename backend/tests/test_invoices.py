@@ -32,7 +32,7 @@ PROFILE = {"legal_name": "Chai India Pvt Ltd", "gstin": "27AAPFU0939F1ZV", "addr
 
 @pytest.fixture
 def seller(monkeypatch):
-    monkeypatch.setattr(settings, "SELLER_LEGAL_NAME", "Signalcraft Technologies Pvt Ltd")
+    monkeypatch.setattr(settings, "SELLER_LEGAL_NAME", "Lead Orbit Technologies Pvt Ltd")
     monkeypatch.setattr(settings, "SELLER_GSTIN", "29AAPFU0939F1ZR")
     monkeypatch.setattr(settings, "SELLER_STATE_CODE", "29")
     monkeypatch.setattr(settings, "SELLER_ADDRESS", "1 MG Road, Bengaluru")

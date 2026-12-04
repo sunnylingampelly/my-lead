@@ -128,7 +128,10 @@ def test_agent(agent_id: str, body: AgentTest, ctx: AppCtx, db: DB):
     ctx.require(Perm.CAMPAIGNS_WRITE)
     a = agents.agent_row(db, ctx, agent_id)
     msgs = [m.model_dump() for m in body.messages]
-    out = ai.reply_sync(agents.snapshot(a), msgs, _test_values(db, ctx, body))
+    from app.services.voice import knowledge as voice_knowledge
+
+    agent = voice_knowledge.prepare(db, agents.snapshot(a), msgs, ctx.application_id)
+    out = ai.reply_sync(agent, msgs, _test_values(db, ctx, body))
     return {"reply": out["text"], "end_call": out["end"], "transfer": out["transfer"], "simulated": out["simulated"],
             "error": out["error"]}
 
@@ -240,7 +243,7 @@ def readiness(campaign_id: str, ctx: AppCtx, db: DB):
     ctx.require(Perm.CAMPAIGNS_READ)
     c = campaigns._get(db, ctx, campaign_id)
     checks, est = campaigns.readiness(db, ctx, c)
-    # Calls go to the application's market from Signalcraft-managed numbers.
+    # Calls go to the application's market from Lead Orbit-managed numbers.
     _, country = campaigns.country_of(db, ctx, c)
     snap = campaigns.draft_snapshot(db, c)
     seconds = script.estimated_seconds(snap) if snap else 0
@@ -267,9 +270,15 @@ def preview(campaign_id: str, ctx: AppCtx, db: DB, contact_id: str | None = Quer
 
 @router.post("/campaigns/{campaign_id}/test")
 def test_call(campaign_id: str, body: TestCall, ctx: AppCtx, db: DB):
+    """Ring your own phone(s) with the campaign's AI agent (charged at the AI rate)."""
     out = campaigns.test_call(db, ctx, campaign_id, body)
     db.commit()
     return out
+
+
+@router.get("/campaigns/{campaign_id}/test/{call_id}")
+def get_test_call(campaign_id: str, call_id: str, ctx: AppCtx, db: DB):
+    return campaigns.get_test_call(db, ctx, campaign_id, call_id)
 
 
 @router.post("/campaigns/{campaign_id}/schedule", response_model=CampaignOut)

@@ -1,9 +1,11 @@
-/* Signalcraft lead forms loader. Inline: <div data-signalcraft-inline="ID"></div>.
-   Popup / slide-in / floating: <script ... data-signalcraft-popup="ID" data-mode="popup"></script>.
-   Click trigger: any element with data-signalcraft-form="ID". Forms render in isolated iframes. */
+/* Lead Orbit lead forms loader. Inline: <div data-leadorbit-inline="ID"></div>.
+   Popup / slide-in / floating: <script ... data-leadorbit-popup="ID" data-mode="popup"></script>.
+   Click trigger: any element with data-leadorbit-form="ID". Forms render in isolated iframes. */
 (function () {
   'use strict'
-  if (window.SignalcraftForms) { window.SignalcraftForms.scan(); return }
+  if (window.LeadOrbitForms) { window.LeadOrbitForms.scan(); return }
+  // Snippets pasted before the rename use data-signalcraft-* attributes: read both.
+  function attr(el, name) { return el.getAttribute('data-leadorbit-' + name) || el.getAttribute('data-signalcraft-' + name) }
   var me = document.currentScript || document.querySelector('script[src*="/embed/forms.js"]')
   var BASE = me ? new URL(me.src, location.href).origin : ''
   var ls = { get: function (k) { try { return localStorage.getItem(k) } catch (e) { return null } }, set: function (k, v) { try { localStorage.setItem(k, v) } catch (e) { /* private mode */ } } }
@@ -54,7 +56,7 @@
 
   function mountInline(el) {
     if (el.getAttribute('data-scf-mounted')) return
-    var id = el.getAttribute('data-signalcraft-inline')
+    var id = attr(el, 'inline')
     if (!id) return
     el.setAttribute('data-scf-mounted', '1')
     el.appendChild(makeFrame(id, 'inline', el))
@@ -154,25 +156,25 @@
   }
 
   function scan() {
-    document.querySelectorAll('[data-signalcraft-inline]').forEach(mountInline)
-    document.querySelectorAll('[data-signalcraft-popup]').forEach(function (el) {
+    document.querySelectorAll('[data-leadorbit-inline],[data-signalcraft-inline]').forEach(mountInline)
+    document.querySelectorAll('[data-leadorbit-popup],[data-signalcraft-popup]').forEach(function (el) {
       if (el.getAttribute('data-scf-mounted')) return
       el.setAttribute('data-scf-mounted', '1')
-      setupPopup(el.getAttribute('data-signalcraft-popup'), el.getAttribute('data-mode'))
+      setupPopup(attr(el, 'popup'), el.getAttribute('data-mode'))
     })
   }
 
   document.addEventListener('click', function (e) {
-    var t = e.target && e.target.closest ? e.target.closest('[data-signalcraft-form]') : null
+    var t = e.target && e.target.closest ? e.target.closest('[data-leadorbit-form],[data-signalcraft-form]') : null
     if (!t) return
     e.preventDefault()
-    open(t.getAttribute('data-signalcraft-form'), t.getAttribute('data-mode') === 'slide_in' ? 'slide_in' : 'popup')
+    open(attr(t, 'form'), t.getAttribute('data-mode') === 'slide_in' ? 'slide_in' : 'popup')
   })
 
   window.addEventListener('message', function (e) {
     if (e.origin !== BASE) return
     var d = e.data
-    if (!d || d.source !== 'signalcraft-form' || !frames[d.iid]) return
+    if (!d || d.source !== 'leadorbit-form' || !frames[d.iid]) return
     var inst = frames[d.iid]
     if (d.type === 'resize' && d.height > 0) inst.frame.style.height = Math.min(d.height, 5000) + 'px'
     else if (d.type === 'submitted') ls.set('scf_done_' + inst.id, '1')
@@ -183,7 +185,8 @@
     var timer = null
     new MutationObserver(function () { clearTimeout(timer); timer = setTimeout(scan, 50) }).observe(document.documentElement, { childList: true, subtree: true })
   }
-  window.SignalcraftForms = { scan: scan, open: function (id, mode) { open(id, mode || 'popup') }, close: close }
+  window.LeadOrbitForms = { scan: scan, open: function (id, mode) { open(id, mode || 'popup') }, close: close }
+  window.SignalcraftForms = window.LeadOrbitForms // the former name
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan)
   else scan()
 })()

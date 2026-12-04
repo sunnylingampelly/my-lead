@@ -129,7 +129,7 @@ function Features({ p }: { p: Product }) {
 function WorksWith({ p }: { p: Product }) {
   return (
     <Section labelledBy="related-title" className="bg-muted/40">
-      <SectionHeading id="related-title" eyebrow="One workspace" title={<>Works with the rest of <Accent>Signalcraft.</Accent></>} lead="One contact record, one wallet and one timeline, so every tool knows what the others did." />
+      <SectionHeading id="related-title" eyebrow="One workspace" title={<>Works with the rest of <Accent>Lead Orbit.</Accent></>} lead="One contact record, one wallet and one timeline, so every tool knows what the others did." />
       <Stagger className="mt-14 grid grid-cols-1 gap-4 md:grid-cols-3">
         {p.related.map((r) => {
           const other = PRODUCT_BY_SLUG[r.slug]
@@ -260,14 +260,14 @@ function PrevNext({ p }: { p: Product }) {
 }
 
 function ProductNotFound() {
-  usePageMeta('Product not found · Signalcraft', 'This product page does not exist. Explore the eight Signalcraft products.')
+  usePageMeta('Product not found · Lead Orbit', 'This product page does not exist. Explore the eight Lead Orbit products.')
   return (
     <section className="mk-ink relative overflow-hidden px-4 pb-28 pt-44 sm:px-6 sm:pb-36 sm:pt-52" aria-labelledby="nf-title">
       <Aurora />
       <div className="relative mx-auto max-w-3xl text-center">
         <p className="font-serif text-7xl italic text-indigo-200/80">404</p>
         <h1 id="nf-title" className="mt-4 text-4xl font-semibold tracking-[-0.03em] sm:text-5xl">We couldn’t find that product.</h1>
-        <p className="mt-4 text-lg text-white/60">It may have moved. Here’s everything Signalcraft does:</p>
+        <p className="mt-4 text-lg text-white/60">It may have moved. Here’s everything Lead Orbit does:</p>
         <ul className="mt-10 grid grid-cols-1 gap-2 text-left sm:grid-cols-2">
           {PRODUCTS.map((p) => (
             <li key={p.slug}>

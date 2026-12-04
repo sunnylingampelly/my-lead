@@ -159,11 +159,6 @@ export function ComplianceTab() {
               </li>
             ))}
           </ul>
-          <div className="mt-4 space-y-1 border-t pt-3 text-xs">
-            <Link to={`/apps/${appId}/voice/registration`} className="block font-medium text-primary hover:underline">
-              Voice DLT registration (India) →
-            </Link>
-          </div>
         </CardContent>
       </Card>
     </div>

@@ -1,4 +1,4 @@
-# Signalcraft
+# Lead Orbit
 
 A multi-tenant marketing automation platform. Businesses register, create organizations and
 isolated applications, manage audiences, and run email, SMS and voice campaigns.

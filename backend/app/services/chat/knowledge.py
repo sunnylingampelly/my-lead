@@ -7,6 +7,9 @@ Retrieval design
   into ~1,500-character overlapping chunks (chat_knowledge_chunks) and the best chunks for each question
   are found with MariaDB FULLTEXT (MATCH ... AGAINST in natural language mode), with a keyword (LIKE)
   fallback, and placed after the cached block.
+* Hybrid search: when an AI key is set, every chunk also gets a meaning vector (services/rag.py, filled in the
+  background by embed_pending) and the question is matched by meaning too; both rankings are merged, so a
+  question worded differently from the document (or in another language) still finds the right passage.
 """
 import re
 from collections import Counter
@@ -20,6 +23,7 @@ from app.core.errors import NotFound, ValidationFailed
 from app.core.logging import get_logger
 from app.models.chat import ChatBot, ChatKnowledgeChunk, ChatKnowledgeSource, ChatMessage
 from app.schemas.chat import ImproveAnswer, SourceCreate, SourceUpdate
+from app.services import rag
 from app.services.chat import fetch
 from app.utils.time import utcnow
 
@@ -377,8 +381,28 @@ def _fulltext_query(question: str) -> str:
     return " ".join(words(question)[:24])
 
 
-def retrieve(db: Session, bot: ChatBot, question: str, k: int = TOP_K, exclude_faq: bool = True) -> list[dict]:
-    """The best chunks for a question: FULLTEXT relevance first, keyword overlap as the fallback."""
+def retrieve(db: Session, bot: ChatBot, question: str, k: int = TOP_K, exclude_faq: bool = True,
+             query_vector=None) -> list[dict]:
+    """The best chunks for a question: keyword relevance (FULLTEXT, then LIKE) merged with meaning search."""
+    keyword = _keyword_ranked(db, bot, question, max(k, 12), exclude_faq)
+    semantic: list[str] = []
+    if rag.enabled() and embedded_count(db, bot.id):
+        qv = query_vector if query_vector is not None else rag.embed_query(question)
+        if qv is not None:
+            semantic = [cid for cid, _ in rag.nearest(qv, _vectors(db, bot, exclude_faq), max(k, 12), min_score=0.25)]
+    if not semantic:
+        return [{"id": i, "title": t, "content": c} for i, t, c in keyword[:k]]
+    ids = rag.fuse(semantic, [r[0] for r in keyword], k=k)
+    known = {r[0]: r for r in keyword}
+    missing = [i for i in ids if i not in known]
+    if missing:
+        for cid, title, content in db.execute(select(ChatKnowledgeChunk.id, ChatKnowledgeChunk.title,
+                                                     ChatKnowledgeChunk.content).where(ChatKnowledgeChunk.id.in_(missing))):
+            known[cid] = (cid, title, content)
+    return [{"id": i, "title": known[i][1], "content": known[i][2]} for i in ids if i in known]
+
+
+def _keyword_ranked(db: Session, bot: ChatBot, question: str, k: int, exclude_faq: bool) -> list[tuple[str, str, str]]:
     q = _fulltext_query(question)
     if not q:
         return []
@@ -393,7 +417,70 @@ def retrieve(db: Session, bot: ChatBot, question: str, k: int = TOP_K, exclude_f
             found = []
     if len(found) < k:
         found += [r for r in _keyword_search(db, bot, question, k, exclude_faq) if r[0] not in {f[0] for f in found}]
-    return [{"id": i, "title": t, "content": c} for i, t, c in found[:k]]
+    return found[:k]
+
+
+# ------------------------------------------------------------------ meaning search (embeddings)
+
+
+def _embedded_filter():
+    return (ChatKnowledgeChunk.embedding.is_not(None), ChatKnowledgeChunk.embedding_model == rag.model())
+
+
+def embedded_count(db: Session, bot_id: str) -> int:
+    return int(db.scalar(select(func.count()).select_from(ChatKnowledgeChunk).where(
+        ChatKnowledgeChunk.bot_id == bot_id, *_embedded_filter())) or 0)
+
+
+def _vectors(db: Session, bot: ChatBot, exclude_faq: bool):
+    stamp = (embedded_count(db, bot.id), bot.knowledge_chars, rag.model())
+
+    def load():
+        q = (select(ChatKnowledgeChunk.id, ChatKnowledgeChunk.embedding)
+             .join(ChatKnowledgeSource, ChatKnowledgeSource.id == ChatKnowledgeChunk.source_id)
+             .where(ChatKnowledgeChunk.bot_id == bot.id, ChatKnowledgeSource.status == "ready", *_embedded_filter()))
+        if exclude_faq:
+            q = q.where(ChatKnowledgeSource.kind != "faq")
+        return list(db.execute(q))
+
+    return rag.cached_vectors(f"chat:{bot.id}:{int(exclude_faq)}", stamp, load)
+
+
+def search_status(db: Session, bot: ChatBot) -> dict:
+    """How much of the training can be searched by meaning (shown on the training page)."""
+    total = int(db.scalar(select(func.count()).select_from(ChatKnowledgeChunk).where(
+        ChatKnowledgeChunk.bot_id == bot.id)) or 0)
+    done = embedded_count(db, bot.id) if rag.enabled() else 0
+    return {"meaning_search": rag.enabled(), "chunks": total, "indexed": min(done, total)}
+
+
+def _embed_text(title: str, content: str) -> str:
+    """A chunk's title (page or document name) helps its meaning; FAQ chunks already start with the question."""
+    if title and not content.startswith("Q: "):
+        return title + "\n\n" + content
+    return content
+
+
+def embed_pending(db: Session, limit: int = 256) -> int:
+    """Give meaning vectors to chunks that don't have one yet (or were made by another model). Run by the chat tick;
+    a few hundred chunks a minute, so a large new website is searchable by meaning within minutes."""
+    if not rag.enabled():
+        return 0
+    rows = list(db.execute(select(ChatKnowledgeChunk.id, ChatKnowledgeChunk.title, ChatKnowledgeChunk.content).where(
+        (ChatKnowledgeChunk.embedding.is_(None)) | (ChatKnowledgeChunk.embedding_model != rag.model())
+        | ChatKnowledgeChunk.embedding_model.is_(None)).limit(limit)))
+    if not rows:
+        return 0
+    try:
+        vectors = rag.embed([_embed_text(t, c) for _, t, c in rows])
+    except Exception:  # noqa: BLE001 - try again next tick
+        log.warning("chat_embed_failed", chunks=len(rows))
+        return 0
+    for (cid, _, _), vec in zip(rows, vectors, strict=True):
+        db.execute(ChatKnowledgeChunk.__table__.update().where(ChatKnowledgeChunk.id == cid)
+                   .values(embedding=rag.pack(vec), embedding_model=rag.model()))
+    db.commit()
+    return len(rows)
 
 
 def _keyword_search(db: Session, bot: ChatBot, question: str, k: int, exclude_faq: bool) -> list[tuple[str, str, str]]:

@@ -1,10 +1,10 @@
-"""Live AI-agent calls over Twilio ConversationRelay.
+"""Live AI-agent calls over Telnyx Conversation Relay.
 
-Twilio answers the call, speaks the agent's greeting (welcomeGreeting), transcribes the person and
-connects to our WebSocket. Messages we receive: setup, prompt (voicePrompt, last), interrupt
-(utteranceUntilInterrupt), dtmf (digit), info, error. Messages we send: text (token, last) and end
-(handoffData). After "end", Twilio requests the <Connect action> URL, which dials the transfer number
-for a hand-off or hangs up.
+When the person answers, telnyx_flow starts Conversation Relay: Telnyx speaks the agent's greeting, transcribes
+the person and connects to our WebSocket. Messages we receive: setup, prompt (voicePrompt, last), interrupt,
+dtmf (digit), error. Messages we send: text (token, last) and end (handoffData). Ending the relay makes Telnyx
+send call.conversation.ended; telnyx_flow then transfers the call (when the agent asked for a hand-off, recorded
+in VoiceCall.handoff) or hangs up.
 
 The session is transport-agnostic (receive/send callables) so it can be tested without a socket.
 Database work runs in a thread so the event loop is never blocked.
@@ -12,6 +12,8 @@ Database work runs in a thread so the event loop is never blocked.
 import asyncio
 import json
 from collections.abc import Awaitable, Callable
+
+from sqlalchemy.exc import OperationalError
 
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
@@ -45,8 +47,12 @@ def ws_url(call_id: str) -> str:
     return f"{base}?token={ws_token(call_id)}"
 
 
-def action_url(call_id: str) -> str:
-    return render.public_url(f"/public/voice/agent/{call_id}/action?token={ws_token(call_id)}")
+def _retry(fn, *args):
+    """Run a short DB step, once more if MariaDB picked it as a deadlock victim (a webhook touching the same call)."""
+    try:
+        return fn(*args)
+    except OperationalError:
+        return fn(*args)
 
 
 def _load(call_id: str) -> dict | None:
@@ -71,7 +77,19 @@ def _load(call_id: str) -> dict | None:
             transcript = [{"role": "assistant", "text": opening, "at": utcnow().isoformat()}]
             call.transcript = transcript
             db.commit()
-        return {"agent": agent, "values": values, "transcript": transcript}
+        from app.services.voice import knowledge
+
+        linked, search_bot = knowledge.linked(db, agent, campaign.application_id)
+        if linked:
+            agent = {**agent, "linked_knowledge": linked}
+        return {"agent": agent, "values": values, "transcript": transcript, "search_bot": search_bot}
+
+
+def _passages(bot_id: str, query: str) -> list[dict]:
+    from app.services.voice import knowledge
+
+    with SessionLocal() as db:
+        return knowledge.passages(db, bot_id, query)
 
 
 def _save(call_id: str, transcript: list[dict]) -> None:
@@ -79,6 +97,14 @@ def _save(call_id: str, transcript: list[dict]) -> None:
         call = db.get(VoiceCall, call_id)
         if call is not None:
             call.transcript = list(transcript)
+            db.commit()
+
+
+def _set_handoff(call_id: str, value: str) -> None:
+    with SessionLocal() as db:
+        call = db.get(VoiceCall, call_id)
+        if call is not None:
+            call.handoff = value
             db.commit()
 
 
@@ -98,6 +124,7 @@ class RelaySession:
         self.call_id, self._receive, self._send = call_id, receive, send
         self.stream = streamer or ai.stream_reply
         self.agent: dict | None = None
+        self.search_bot: str | None = None
         self.values: dict = {}
         self.transcript: list[dict] = []
         self.started = None
@@ -116,6 +143,9 @@ class RelaySession:
     async def end(self, reason: str, extra: dict | None = None) -> None:
         if self.ended:
             return
+        if reason == "transfer":
+            # Recorded before the relay ends, so the call.conversation.ended webhook transfers the call.
+            await asyncio.to_thread(_set_handoff, self.call_id, "transfer")
         await self._send({"type": "end", "handoffData": json.dumps({"reason": reason, **(extra or {})})})
         self.ended = True
 
@@ -123,7 +153,7 @@ class RelaySession:
         self.transcript.append({"role": role, "text": text, "at": utcnow().isoformat()})
 
     async def persist(self) -> None:
-        await asyncio.to_thread(_save, self.call_id, self.transcript)
+        await asyncio.to_thread(_retry, _save, self.call_id, self.transcript)
 
     # -------------------------------------------------------------- lifecycle
 
@@ -154,7 +184,7 @@ class RelaySession:
                 if msg.get("last", True):
                     await self.on_prompt(str(msg.get("voicePrompt") or ""))
             elif t == "interrupt":
-                self.on_interrupt(str(msg.get("utteranceUntilInterrupt") or ""))
+                self.on_interrupt(str(msg.get("utteranceUntilInterrupt") or msg.get("utterance") or ""))
             elif t == "dtmf":
                 await self.on_dtmf(str(msg.get("digit") or ""))
             elif t == "error":
@@ -165,11 +195,12 @@ class RelaySession:
             await self.end("error")
 
     async def on_setup(self, msg: dict) -> None:
-        data = await asyncio.to_thread(_load, self.call_id)
+        data = await asyncio.to_thread(_retry, _load, self.call_id)
         if data is None:
             await self.end("unknown_call")
             return
         self.agent, self.values, self.transcript = data["agent"], data["values"], data["transcript"]
+        self.search_bot = data.get("search_bot")
         self.started = utcnow()
         minutes = int(self.agent.get("max_call_minutes") or 5)
         self._watchdog = asyncio.create_task(self._time_limit(minutes * 60))
@@ -199,10 +230,13 @@ class RelaySession:
                 await self.end("time_limit")
                 return
             messages = [{"role": x["role"], "content": x["text"]} for x in self.transcript]
+            agent = self.agent
+            if self.search_bot:
+                agent = {**agent, "retrieved": await self._search(messages)}
             f = ai.MarkerFilter()
             spoken: list[str] = []
             outcome = "done"
-            async for kind, value in self.stream(self.agent, messages, self.values):
+            async for kind, value in self.stream(agent, messages, self.values):
                 if kind == "text":
                     piece = f.feed(value)
                     if piece:
@@ -227,6 +261,16 @@ class RelaySession:
             elif f.end or f.transfer:
                 await self.end("completed")
 
+    async def _search(self, messages: list[dict]) -> list[dict]:
+        """This turn's passages from the linked training; nothing (rather than a slow reply) if search is slow."""
+        from app.services.voice.knowledge import turn_query
+
+        try:
+            return await asyncio.wait_for(asyncio.to_thread(_passages, self.search_bot, turn_query(messages)), 3.0)
+        except Exception:  # noqa: BLE001 - answer without passages rather than leave the caller waiting
+            log.warning("voice_turn_search_failed", call_id=self.call_id)
+            return []
+
     def on_interrupt(self, utterance: str) -> None:
         """The person spoke over the agent: keep only what was actually heard."""
         for turn in reversed(self.transcript):
@@ -246,24 +290,3 @@ class RelaySession:
             await self.say(OPT_OUT_LINE)
             await self.persist()
             await self.end("opt_out")
-
-
-def action_twiml(call_id: str, handoff: str | None) -> str:
-    """TwiML for <Connect action>: dial the transfer number on a hand-off, otherwise hang up."""
-    from xml.sax.saxutils import escape
-
-    data = {}
-    try:
-        data = json.loads(handoff) if handoff else {}
-    except ValueError:
-        data = {}
-    to = data.get("transfer_to") if isinstance(data, dict) else None
-    with SessionLocal() as db:
-        call = db.get(VoiceCall, call_id)
-        campaign = db.get(VoiceCampaign, call.campaign_id) if call else None
-        agent = (campaign.snapshot or {}).get("agent") if campaign else None
-    # Only ever dial the number configured on the agent, never one taken from the request.
-    if to and agent and to == agent.get("transfer_number"):
-        return ('<?xml version="1.0" encoding="UTF-8"?><Response>'
-                f"<Dial>{escape(to)}</Dial></Response>")
-    return '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>'

@@ -2,7 +2,7 @@
 conversations and messages, live-chat agents (seats and presence) and canned responses."""
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -77,6 +77,9 @@ class ChatKnowledgeChunk(Base):
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     title: Mapped[str] = mapped_column(String(300), nullable=False, default="")
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    # Meaning-search vector (float32, unit length; see services/rag.py) and the model that made it.
+    embedding: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    embedding_model: Mapped[str | None] = mapped_column(String(80), nullable=True)
 
 
 class ChatVisitor(TenantMixin, Base):

@@ -262,7 +262,7 @@ class FormOut(BaseModel):
     published_version: int | None
     published_at: datetime | None
     has_unpublished_changes: bool
-    branding: bool  # Starter: "Powered by Signalcraft" badge
+    branding: bool  # Starter: "Powered by Lead Orbit" badge
     embed: EmbedInfo
     created_at: datetime
     updated_at: datetime

@@ -6,6 +6,7 @@ import { AlertTriangle, Building2, ChevronDown, Globe, Link2, Mail, MapPin, Penc
 import { ApiError, errorMessage } from '@/api/client'
 import { cqk, crmApi, useCompanies, useCompany, useCompanyContacts, useDeals } from '@/api/crm'
 import { EmptyState, ErrorState, FullPageSpinner, LoadingRows, PageHeader } from '@/components/page'
+import { PhoneNumberInput } from '@/components/PhoneInput'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -147,7 +148,7 @@ export function CompanyFormDialog({ appId, open, onOpenChange, company, onSaved 
             </div>
           </Field>
           <Field label="Phone" htmlFor="co-phone" error={errors.phone}>
-            <Input id="co-phone" type="tel" value={f.phone} onChange={(e) => set('phone', e.target.value)} />
+            <PhoneNumberInput id="co-phone" value={f.phone} onChange={(v) => set('phone', v)} defaultCountry={f.country || null} />
           </Field>
           <Field label="Website" htmlFor="co-website">
             <Input id="co-website" value={f.website} onChange={(e) => set('website', e.target.value)} />

@@ -1,10 +1,9 @@
-import { Bot, BrainCircuit, ClipboardList, Mail, PhoneCall, Sparkles, Workflow, type LucideIcon } from 'lucide-react'
+import { Bot, BrainCircuit, ClipboardList, Mail, PhoneCall, Workflow, type LucideIcon } from 'lucide-react'
 import { channelSoon, findPlan, money, planRate, percent, type Currency, type PublicPricing, type RateKey } from '../pricing'
 
 const RATES: { key: RateKey; icon: LucideIcon; label: string; unit: string; approx?: RateKey }[] = [
   { key: 'email', icon: Mail, label: 'Email', unit: 'per email' },
-  { key: 'voice_minute', icon: PhoneCall, label: 'Voice call (recorded or text-to-speech)', unit: 'per started minute' },
-  { key: 'voice_ai_minute', icon: Sparkles, label: 'AI calling agent', unit: 'per started minute' },
+  { key: 'voice_ai_minute', icon: PhoneCall, label: 'AI calling agent', unit: 'per started minute' },
   { key: 'chat_reply', icon: Bot, label: 'AI chatbot', unit: 'per AI reply' },
   // Metered: shown as the typical charge, with the minimum ("from") in the unit line.
   { key: 'ai_assistant_message_typical', icon: BrainCircuit, label: 'AI Assistant', unit: 'per simple question, typically', approx: 'ai_assistant_message_from' },

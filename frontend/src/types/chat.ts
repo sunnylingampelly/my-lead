@@ -67,6 +67,7 @@ export interface ChatBot {
   routing: 'broadcast' | 'round_robin'
   knowledge_chars: number
   knowledge_mode: 'inline' | 'retrieval'
+  search?: { meaning_search: boolean; chunks: number; indexed: number }
   snippet: string
   embed_url: string
   branding_hidden: boolean

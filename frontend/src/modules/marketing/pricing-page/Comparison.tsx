@@ -20,7 +20,7 @@ const AI_FEATURES: { key: LimitKey; label: string }[] = [
 ]
 
 const BOTH = [
-  'Email and voice campaigns',
+  'Email campaigns and AI calling agents',
   'AI chatbot and shared live-chat inbox',
   'CRM, pipelines and tasks',
   'Automation journeys',
@@ -42,7 +42,7 @@ const yes = (
 export function Comparison({ data, currency }: { data: PublicPricing | undefined; currency: Currency }) {
   const starter = findPlan(data, 'starter')
   const pro = findPlan(data, 'pro')
-  const branded = (p: typeof pro) => !p?.features.some((f) => /no signalcraft branding/i.test(f))
+  const branded = (p: typeof pro) => !p?.features.some((f) => /no lead orbit branding/i.test(f))
   const gst = currency === 'INR' && data?.gst_rate ? ' + GST' : ''
   const wait = <span className="inline-block h-4 w-16 animate-pulse rounded bg-muted" />
 
@@ -89,7 +89,7 @@ export function Comparison({ data, currency }: { data: PublicPricing | undefined
       title: 'Branding',
       rows: [
         {
-          label: 'Signalcraft branding on forms',
+          label: 'Lead Orbit branding on forms',
           s: starter ? (branded(starter) ? 'Shown' : 'Removed') : wait,
           p: pro ? (branded(pro) ? 'Shown' : 'Removed') : wait,
         },

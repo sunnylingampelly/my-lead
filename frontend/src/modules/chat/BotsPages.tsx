@@ -405,6 +405,13 @@ function TrainingTab({ bot, editable }: { bot: ChatBot; editable: boolean }) {
                 ? `Up to ${fmtChars(limit)} characters are read in full for every answer.`
                 : `Over ${fmtChars(limit)} characters: FAQs are always used, other sources are searched for each question.`}
             </span>
+            {bot.knowledge_mode === 'retrieval' && bot.search?.meaning_search && bot.search.chunks > 0 && (
+              <Badge variant="outline" data-testid="meaning-search-status">
+                {bot.search.indexed >= bot.search.chunks
+                  ? 'Searches by meaning and keywords'
+                  : `Preparing meaning search: ${Math.round((bot.search.indexed / bot.search.chunks) * 100)}%`}
+              </Badge>
+            )}
           </div>
           {editable && (
             <>
@@ -862,7 +869,7 @@ function WidgetTab({ bot, editable, save }: { bot: ChatBot; editable: boolean; s
             {check('Show on phones', 'show_on_mobile')}
             {check('Full screen on phones', 'mobile_fullscreen')}
             {check('Sound for new messages', 'sound')}
-            {check(bot.branding_hidden ? '"Powered by Signalcraft" (hidden on Pro)' : 'Show "Powered by Signalcraft"', 'show_branding', bot.branding_hidden)}
+            {check(bot.branding_hidden ? '"Powered by Lead Orbit" (hidden on Pro)' : 'Show "Powered by Lead Orbit"', 'show_branding', bot.branding_hidden)}
           </div>
           <fieldset className="grid gap-3 rounded-lg border p-4">
             <legend className="px-1 text-sm font-medium">Proactive greeting</legend>
@@ -913,7 +920,7 @@ function WidgetPreview({ a, bot }: { a: Appearance; bot: ChatBot }) {
           <p className={cn('max-w-[85%] rounded-2xl rounded-bl-sm px-3 py-2', dark ? 'bg-slate-800' : 'bg-slate-100')}>{bot.welcome_message}</p>
           <p className="ml-auto max-w-[70%] rounded-2xl rounded-br-sm px-3 py-2 text-white" style={{ background: a.color }}>Hi! Do you deliver?</p>
         </div>
-        {a.show_branding && !bot.branding_hidden && <p className="pb-2 text-center text-[10px] opacity-60">Powered by Signalcraft</p>}
+        {a.show_branding && !bot.branding_hidden && <p className="pb-2 text-center text-[10px] opacity-60">Powered by Lead Orbit</p>}
       </div>
       <div className={cn('mt-3 flex', a.position === 'left' ? 'justify-start' : 'justify-end')}>
         <span className="flex h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-white shadow" style={{ background: a.color }}>
@@ -958,7 +965,7 @@ function WebsitesCard({ bot, editable, save }: { bot: ChatBot; editable: boolean
           <Globe className="size-4 text-primary" /> Websites
         </CardTitle>
         <CardDescription>
-          The chat only appears on these websites (and on Signalcraft’s own test page). <code>example.com</code> also covers <code>www.example.com</code>; <code>*.example.com</code> covers every subdomain.
+          The chat only appears on these websites (and on Lead Orbit’s own test page). <code>example.com</code> also covers <code>www.example.com</code>; <code>*.example.com</code> covers every subdomain.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -1066,11 +1073,11 @@ function InstallTab({ bot, editable, save }: { bot: ChatBot; editable: boolean; 
           <CardDescription>Control the widget from your own code, after the script has loaded.</CardDescription>
         </CardHeader>
         <CardContent>
-          <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">{`Signalcraft.chat.open()
-Signalcraft.chat.close()
-Signalcraft.chat.identify({ name: 'Asha', email: 'asha@example.com', phone: '+91…' })
-Signalcraft.chat.setAttributes({ plan: 'gold', order_id: 'A123' })
-Signalcraft.chat.on('lead', (lead) => console.log(lead))   // also 'open', 'close', 'message'`}</pre>
+          <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">{`LeadOrbit.chat.open()
+LeadOrbit.chat.close()
+LeadOrbit.chat.identify({ name: 'Asha', email: 'asha@example.com', phone: '+91…' })
+LeadOrbit.chat.setAttributes({ plan: 'gold', order_id: 'A123' })
+LeadOrbit.chat.on('lead', (lead) => console.log(lead))   // also 'open', 'close', 'message'`}</pre>
         </CardContent>
       </Card>
     </div>

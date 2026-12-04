@@ -19,8 +19,10 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useAgents, useAiStatus, useVoiceOptions, voiceApi, vqk } from '@/api/voice'
+import { useBots } from '@/api/chat'
 import { errorMessage } from '@/api/client'
 import { EmptyState, ErrorState, FullPageSpinner, LoadingRows, PageHeader } from '@/components/page'
+import { PhoneNumberInput } from '@/components/PhoneInput'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -244,7 +246,7 @@ export function VoiceAgentsPage() {
 
 // ------------------------------------------------------------------ editor
 
-type Draft = Pick<VoiceAgent, 'name' | 'language' | 'voice' | 'goal' | 'greeting' | 'instructions' | 'knowledge' | 'outcome_fields' | 'transfer_number' | 'max_call_minutes'>
+type Draft = Pick<VoiceAgent, 'name' | 'language' | 'voice' | 'goal' | 'greeting' | 'instructions' | 'knowledge' | 'knowledge_bot_id' | 'outcome_fields' | 'transfer_number' | 'max_call_minutes'>
 const pick = (a: VoiceAgent): Draft => ({
   name: a.name,
   language: a.language,
@@ -253,6 +255,7 @@ const pick = (a: VoiceAgent): Draft => ({
   greeting: a.greeting,
   instructions: a.instructions,
   knowledge: a.knowledge ?? '',
+  knowledge_bot_id: a.knowledge_bot_id ?? '',
   outcome_fields: a.outcome_fields,
   transfer_number: a.transfer_number ?? '',
   max_call_minutes: a.max_call_minutes,
@@ -497,6 +500,7 @@ export function VoiceAgentEditorPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const options = useVoiceOptions(app!.id)
+  const bots = useBots(app!.id)
   const q = useQuery({ queryKey: vqk.agent(app!.id, agentId!), queryFn: () => voiceApi(app!.id).agent(agentId!) })
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
@@ -531,6 +535,7 @@ export function VoiceAgentEditorPage() {
         ...d,
         goal: d.goal || null,
         knowledge: d.knowledge || null,
+        knowledge_bot_id: d.knowledge_bot_id || null,
         transfer_number: d.transfer_number || null,
         outcome_fields: d.outcome_fields.map((f) => ({ ...f, options: f.type === 'choice' ? (f.options ?? []).map((o) => o.trim()).filter(Boolean) : null })),
       }
@@ -663,6 +668,39 @@ export function VoiceAgentEditorPage() {
                     </>
                   )}
                 </div>
+                <div className="space-y-2 rounded-lg border p-3" data-testid="knowledge-bot">
+                  <Field
+                    label="Also use a chatbot’s training"
+                    htmlFor="ag-kb-bot"
+                    hint={
+                      d.knowledge_bot_id
+                        ? 'Websites, files and FAQs you trained that chatbot on. Large training is searched on every turn of the call, so the agent hears only the passages that match what the person just said.'
+                        : 'Train once, use everywhere: pick a chatbot and this agent answers from the same websites, files and FAQs.'
+                    }
+                    action={
+                      d.knowledge_bot_id ? (
+                        <Link to={`/apps/${app!.id}/chat/bots/${d.knowledge_bot_id}`} className="text-xs font-medium text-primary hover:underline">
+                          Edit training
+                        </Link>
+                      ) : null
+                    }
+                  >
+                    <Select id="ag-kb-bot" value={d.knowledge_bot_id ?? ''} onChange={(e) => set({ knowledge_bot_id: e.target.value })} disabled={!write}>
+                      <option value="">Don’t use a chatbot’s training</option>
+                      {(bots.data ?? []).map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name} ({b.knowledge_chars.toLocaleString()} characters)
+                        </option>
+                      ))}
+                      {!!d.knowledge_bot_id && bots.data && !bots.data.some((b) => b.id === d.knowledge_bot_id) && <option value={d.knowledge_bot_id}>A chatbot you can’t see</option>}
+                    </Select>
+                  </Field>
+                  {!bots.isLoading && !bots.data?.length && (
+                    <p className="text-xs text-muted-foreground">
+                      No chatbots yet. <Link to={`/apps/${app!.id}/chat/bots`} className="font-medium text-primary hover:underline">Create one</Link> and train it on your website to share that knowledge here.
+                    </p>
+                  )}
+                </div>
                 <Textarea id="ag-knowledge" aria-label="Knowledge" rows={18} value={d.knowledge ?? ''} maxLength={MAX_KNOWLEDGE} onChange={(e) => set({ knowledge: e.target.value })} disabled={!write} className="font-mono text-xs" />
                 <p className={cn('text-right text-xs', (d.knowledge ?? '').length > MAX_KNOWLEDGE * 0.9 ? 'text-warning-strong' : 'text-muted-foreground')} data-testid="knowledge-count">
                   {(d.knowledge ?? '').length.toLocaleString()} / {MAX_KNOWLEDGE.toLocaleString()} characters
@@ -691,7 +729,7 @@ export function VoiceAgentEditorPage() {
               </TabsContent>
               <TabsContent value="handoff" className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Transfer to a person (optional)" htmlFor="ag-transfer" hint="If someone asks for a human, the agent connects them to this number. Leave empty to offer a call back instead.">
-                  <Input id="ag-transfer" value={d.transfer_number ?? ''} maxLength={20} onChange={(e) => set({ transfer_number: e.target.value })} disabled={!write} placeholder="+91 98765 43210" />
+                  <PhoneNumberInput id="ag-transfer" value={d.transfer_number} onChange={(v) => set({ transfer_number: v })} disabled={!write} defaultCountry={d.language?.slice(-2) ?? null} />
                 </Field>
                 <Field label="Longest call" htmlFor="ag-max" hint="The agent wraps up politely when time runs out. AI calls are charged per started minute.">
                   <Select id="ag-max" value={d.max_call_minutes} onChange={(e) => set({ max_call_minutes: Number(e.target.value) })} disabled={!write}>

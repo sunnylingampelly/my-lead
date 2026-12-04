@@ -135,6 +135,8 @@ export function AssistantPanel() {
         setBusy(false)
         abort.current = null
         qc.invalidateQueries({ queryKey: aiqk.conversations(appId) })
+        // The reply was charged to the wallet: refresh the header balance and billing pages now, not in a minute.
+        qc.invalidateQueries({ queryKey: ['billing'] })
         setTimeout(() => inputRef.current?.focus(), 0)
       }
     },
@@ -366,7 +368,7 @@ export function AssistantPanel() {
 
             <div className="border-t px-3 pb-3 pt-2">
               {!busy && (
-                <div className="mb-2 flex gap-1.5 overflow-x-auto pb-0.5" aria-label="Suggested questions">
+                <div className="no-scrollbar mb-2 flex gap-1.5 overflow-x-auto pb-0.5" aria-label="Suggested questions">
                   {suggestions.map((p) => (
                     <button key={p} type="button" onClick={() => void send(p)} className="shrink-0 rounded-full border bg-background px-2.5 py-1 text-[11px] text-muted-foreground transition hover:border-primary/50 hover:text-foreground" data-testid="ai-suggestion">
                       {p}
@@ -398,7 +400,7 @@ export function AssistantPanel() {
                   }}
                   maxLength={4000}
                   placeholder="Ask anything, or ask me to do something…"
-                  className="max-h-40 min-h-[36px] flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-muted-foreground"
+                  className="max-h-40 min-h-[36px] flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-0"
                   data-testid="ai-input"
                 />
                 {busy ? (

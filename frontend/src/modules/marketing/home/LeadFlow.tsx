@@ -53,7 +53,7 @@ const STEPS = [
     icon: PhoneCall,
     product: 'AI calling agent',
     title: 'An AI agent calls while she is still interested',
-    text: 'Maya, your AI agent, confirms the headcount and budget and books a callback, from a number Signalcraft manages.',
+    text: 'Maya, your AI agent, confirms the headcount and budget and books a callback, from a number Lead Orbit manages.',
     visual: (
       <Card>
         <div className="flex items-center gap-2">

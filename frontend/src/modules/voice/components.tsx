@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Hash, Mic, Pause, Play, Volume2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
 import { cn } from '@/lib/utils'
-import type { ScriptStepView, VoiceLanguage } from '@/types/voice'
-import { VariablePicker } from '../email/components'
+import type { ScriptStepView } from '@/types/voice'
 import { formatDuration } from './format'
 
 const hasSpeech = () => typeof window !== 'undefined' && 'speechSynthesis' in window
@@ -77,72 +75,6 @@ export function ScriptPreview({ steps, language, seconds, label }: { steps: Scri
           </li>
         ))}
       </ol>
-    </div>
-  )
-}
-
-export function TtsForm({
-  appId,
-  languages,
-  value,
-  onChange,
-}: {
-  appId: string
-  languages: Record<string, string> | undefined
-  value: { name: string; tts_text: string; tts_language: VoiceLanguage; tts_voice: 'female' | 'male' }
-  onChange: (v: { name: string; tts_text: string; tts_language: VoiceLanguage; tts_voice: 'female' | 'male' }) => void
-}) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  const words = value.tts_text.trim() ? value.tts_text.trim().split(/\s+/).length : 0
-  const insert = (token: string) => {
-    const el = ref.current
-    const s = el?.selectionStart ?? value.tts_text.length
-    const e = el?.selectionEnd ?? value.tts_text.length
-    onChange({ ...value, tts_text: value.tts_text.slice(0, s) + token + value.tts_text.slice(e) })
-  }
-  const speak = () => {
-    if (!hasSpeech()) return
-    window.speechSynthesis.cancel()
-    const u = new SpeechSynthesisUtterance(value.tts_text.replace(/\{\{\s*first_name[^}]*\}\}/g, 'Asha').replace(/\{\{[^}]*\}\}/g, ''))
-    u.lang = value.tts_language
-    window.speechSynthesis.speak(u)
-  }
-  return (
-    <div className="grid gap-4">
-      <Field label="Name" htmlFor="tts-name">
-        <Input id="tts-name" value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value })} placeholder="Diwali offer" />
-      </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Language" htmlFor="tts-lang">
-          <Select id="tts-lang" value={value.tts_language} onChange={(e) => onChange({ ...value, tts_language: e.target.value as VoiceLanguage })}>
-            {Object.entries(languages ?? {}).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Voice" htmlFor="tts-voice">
-          <Select id="tts-voice" value={value.tts_voice} onChange={(e) => onChange({ ...value, tts_voice: e.target.value as 'female' | 'male' })}>
-            <option value="female">Female</option>
-            <option value="male">Male</option>
-          </Select>
-        </Field>
-      </div>
-      <Field label="What should the call say?" htmlFor="tts-text" hint="Write it the way you would say it. Spell out numbers and short forms.">
-        <div className="overflow-hidden rounded-lg border focus-within:ring-2 focus-within:ring-ring/40">
-          <Textarea id="tts-text" ref={ref} rows={5} className="resize-y border-0 shadow-none focus-visible:ring-0" value={value.tts_text} onChange={(e) => onChange({ ...value, tts_text: e.target.value })} />
-          <div className="flex items-center gap-2 border-t bg-muted/30 px-3 py-2">
-            <VariablePicker appId={appId} onInsert={insert} />
-            <Button size="sm" variant="ghost" disabled={!value.tts_text.trim()} onClick={speak}>
-              <Volume2 /> Hear it
-            </Button>
-            <span className="ml-auto text-xs tabular-nums text-muted-foreground">
-              {words} words · about {formatDuration(words ? words / 2.5 + 1 : 0)}
-            </span>
-          </div>
-        </div>
-      </Field>
     </div>
   )
 }

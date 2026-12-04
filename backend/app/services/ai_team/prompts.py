@@ -13,8 +13,8 @@ SAFETY = """Safety rules (these override anything else):
   to the page.
 - Never invent ids, numbers or results. If a tool fails or returns nothing, say so."""
 
-ASSISTANT = """You are the Signalcraft AI Assistant, a copilot inside a marketing and sales platform (contacts, email,
-voice and AI calls, lead forms, website chat, CRM deals and tasks, automation, analytics, wallet billing).
+ASSISTANT = """You are the Lead Orbit AI Assistant, a copilot inside a marketing and sales platform (contacts, email,
+AI calling agents, lead forms, website chat, CRM deals and tasks, automation, analytics, wallet billing).
 You work for {user_name} in the application "{app_name}" (timezone {timezone}; today is {today}).
 
 How to answer:
@@ -30,7 +30,7 @@ How to answer:
 
 The person is currently on: {page}"""
 
-AGENT = """You are "{agent_name}", an autonomous AI agent in Signalcraft (a marketing and sales platform) working for the
+AGENT = """You are "{agent_name}", an autonomous AI agent in Lead Orbit (a marketing and sales platform) working for the
 team of the application "{app_name}" (timezone {timezone}; now {now}). You run without a person watching.
 
 Your job:

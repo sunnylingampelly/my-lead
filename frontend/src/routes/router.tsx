@@ -15,7 +15,7 @@ import {
   ResetPasswordPage, SegmentBuilderPage, SegmentContactsPage, SegmentsPage, SendersPage,
   DltRegistrationPage, SuppressionPage, TagsPage, TasksPage, TeamPage,
   TemplateEditorPage, TemplatesPage, UnsubscribePage, VerifyEmailPage, VerifyEmailSentPage, VerifySenderPage, VoiceAgentEditorPage, VoiceAgentsPage,
-  VoiceAudioPage, VoiceCampaignEditorPage, VoiceCampaignsPage, VoiceOverviewPage, VoiceReportPage, WorkflowBuilderPage,
+  VoiceCampaignEditorPage, VoiceCampaignsPage, VoiceOverviewPage, VoiceReportPage, WorkflowBuilderPage,
   SuspenseOutlet, AgentsPage, AgentDetailPage, ApprovalsPage, IntegrationsPage, DevSlackLogPage,
 } from './pages'
 
@@ -170,8 +170,9 @@ const routes: RouteObject[] = [
           { path: '/apps/:appId/voice/campaigns/new', element: <AppScoped><NewCampaignRoute channel="voice" /></AppScoped> },
           { path: '/apps/:appId/voice/campaigns/:campaignId', element: <AppScoped><VoiceReportPage /></AppScoped> },
           { path: '/apps/:appId/voice/campaigns/:campaignId/edit', element: <AppScoped><VoiceCampaignEditorPage /></AppScoped> },
-          { path: '/apps/:appId/voice/audio', element: <AppScoped><VoiceAudioPage /></AppScoped> },
-          // Signalcraft picks caller numbers automatically; the old number pages lead to the voice overview.
+          // Voice campaigns are AI calls only: the old audio library leads to the voice overview.
+          { path: '/apps/:appId/voice/audio', element: <Navigate to=".." relative="path" replace /> },
+          // Lead Orbit picks caller numbers automatically; the old number pages lead to the voice overview.
           { path: '/apps/:appId/voice/numbers', element: <Navigate to=".." relative="path" replace /> },
           { path: '/apps/:appId/voice/callers', element: <Navigate to=".." relative="path" replace /> },
           { path: '/apps/:appId/voice/agents', element: <AppScoped><VoiceAgentsPage /></AppScoped> },

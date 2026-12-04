@@ -32,6 +32,8 @@ export function CtaLink({
   const cls = cn(
     'group inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium transition duration-200 focus-visible:ring-offset-[#0b0b14]',
     size === 'lg' ? 'h-12 px-6 text-[15px]' : 'h-9 px-4 text-sm',
+    // Large calls to action fill the width on phones (easy to tap) and size to their text from 640px up.
+    size === 'lg' && !className?.includes('w-full') && 'w-full sm:w-auto',
     styles[variant],
     className,
   )

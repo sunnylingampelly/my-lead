@@ -409,7 +409,7 @@ def test_approval_mode_queues_and_approves_in_app_and_from_slack(ai, monkeypatch
     approval_msgs = [m for m in slack_log("message") if m.get("action_id")]
     assert len(approval_msgs) == 1
     elements = approval_msgs[0]["blocks"][-1]["elements"]
-    assert [e["text"]["text"] for e in elements] == ["Approve", "Reject", "Open in Signalcraft"]
+    assert [e["text"]["text"] for e in elements] == ["Approve", "Reject", "Open in Lead Orbit"]
     assert elements[0]["value"] == pending[0]["id"]
 
     r = a.post(f"{a.ai}/approvals/{pending[0]['id']}/approve")
@@ -467,7 +467,7 @@ def test_reject_from_slack_and_bad_signatures(ai, monkeypatch):
     monkeypatch.setattr(settings, "SLACK_SIGNING_SECRET", None)
     assert signed_post(a.client, payload).status_code == 401
     monkeypatch.setattr(settings, "SLACK_SIGNING_SECRET", "test-signing-secret")
-    # Unknown Slack user (no Signalcraft user with that email): refused with an ephemeral message.
+    # Unknown Slack user (no Lead Orbit user with that email): refused with an ephemeral message.
     stranger = {**payload, "user": {"id": f"{slack.SIM_USER_PREFIX}stranger@else.example"}}
     r = signed_post(a.client, stranger)
     assert r.status_code == 200 and r.json()["ok"] is False
@@ -975,13 +975,13 @@ def test_new_prices_in_public_pricing_and_minimum_top_up(owner, monkeypatch):
 
     p = Api().client.get("/api/v1/public/pricing?currency=USD").json()
     r = p["rates"]
-    assert (r["voice_minute"], r["voice_ai_minute"]) == (settings.VOICE_PRICING["US"]["per_minute"], settings.VOICE_AI_PRICING["US"]["per_minute"])
+    assert "voice_minute" not in r and r["voice_ai_minute"] == settings.VOICE_AI_PRICING["US"]["per_minute"]
     assert (r["chat_reply"], r["email"]) == (0.06, 0.001)
     assert (r["ai_assistant_message_from"], r["ai_assistant_message_typical"], r["ai_agent_run_typical"]) == \
         (0.01, 0.04, 0.12)
     assert p["topup_min"] == 10
     inr = Api().client.get("/api/v1/public/pricing?currency=INR").json()["rates"]
-    assert (inr["voice_minute"], inr["voice_ai_minute"]) == (settings.VOICE_PRICING["IN"]["per_minute"], settings.VOICE_AI_PRICING["IN"]["per_minute"])
+    assert "voice_minute" not in inr and inr["voice_ai_minute"] == settings.VOICE_AI_PRICING["IN"]["per_minute"]
     assert inr["chat_reply"] == 4.0
     assert (inr["ai_assistant_message_from"], inr["ai_assistant_message_typical"], inr["ai_agent_run_typical"]) == \
         (1.0, 3.0, 10.0)

@@ -1,44 +1,27 @@
-/** Voice overview, campaigns and the audio library. AI agents have their own pages; Signalcraft picks caller numbers automatically. */
-import { useEffect, useRef, useState } from 'react'
+/** Voice overview and campaigns. Every voice campaign is an AI-agent call; agents have their own pages and Lead Orbit picks caller numbers automatically. */
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import {
-  AudioLines,
-  Bot,
-  CalendarClock,
-  CircleDollarSign,
-  Clock,
-  Mic,
-  MoreHorizontal,
-  Pencil,
-  PhoneCall,
-  PhoneIncoming,
-  Plus,
-  Search,
-  Trash2,
-  Upload,
-  UserMinus,
-} from 'lucide-react'
-import { useAudio, useVoiceCampaigns, useVoiceOptions, useVoiceOverview, voiceApi, vqk } from '@/api/voice'
+import { Bot, CalendarClock, CircleDollarSign, Clock, MoreHorizontal, PhoneCall, PhoneIncoming, Search, UserMinus } from 'lucide-react'
+import { useVoiceCampaigns, useVoiceOverview, voiceApi, vqk } from '@/api/voice'
 import { errorMessage } from '@/api/client'
 import { EmptyState, ErrorState, LoadingRows, PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { ConfirmDialog } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Field, Input } from '@/components/ui/form-controls'
-import { Badge, Skeleton } from '@/components/ui/misc'
+import { Input } from '@/components/ui/form-controls'
+import { Skeleton } from '@/components/ui/misc'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { Pagination, StatCard } from '@/components/audience'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { formatCount } from '@/lib/regions'
 import { cn, formatDate, formatDateTime, timeAgo } from '@/lib/utils'
 import { UaeVoiceComingSoon } from './UaeComingSoon'
-import type { VoiceAudio, VoiceCampaignListItem, VoiceLanguage } from '@/types/voice'
+import type { VoiceCampaignListItem } from '@/types/voice'
 import { CampaignStatusBadge, pct } from '../email/components'
 import { formatMoney } from '@/lib/money'
-import { TtsForm } from './components'
 import { CATEGORY_LABEL, formatDuration } from './format'
 import { NewVoiceCampaignButton } from './VoiceCampaignEditorPage'
 import { SetupChecklist } from '../email/campaignKit'
@@ -67,7 +50,7 @@ export function VoiceOverviewPage() {
       <PageHeader
         breadcrumbs={useCrumbs('Overview')}
         title="Voice"
-        description="Automated calls over the last 30 days, from provider call records."
+        description="AI calls over the last 30 days, from provider call records."
         actions={can('campaigns.write') && !q.data?.setup.coming_soon && <NewVoiceCampaignButton />}
       />
       {q.data?.setup.coming_soon && <UaeVoiceComingSoon appId={app!.id} reason={q.data.setup.coming_soon} rules={q.data.setup.market_rules ?? []} />}
@@ -76,14 +59,14 @@ export function VoiceOverviewPage() {
           testId="voice-setup"
           title="Finish voice setup before your first campaign"
           items={[
-            ...(q.data.setup.default_country === 'IN' || !q.data.setup.default_country
+            ...(q.data.setup.dlt_required
               ? [{ key: 'dlt', label: 'DLT registration', done: q.data.setup.dlt_registered, to: `${base}/registration`, term: 'pe_id' }]
               : []),
             {
-              key: 'message',
-              label: 'Record a message, write one, or create an AI agent',
-              done: !!q.data.audio_count || !!(q.data.agents && Object.keys(q.data.agents).length),
-              to: q.data.audio_count ? `${base}/audio` : `${base}/agents`,
+              key: 'agent',
+              label: 'Create and activate an AI calling agent',
+              done: !!q.data.agents?.active,
+              to: `${base}/agents`,
             },
             {
               key: 'consent',
@@ -118,7 +101,7 @@ export function VoiceOverviewPage() {
                   </Button>
                 </CardHeader>
                 {q.data.recent.length === 0 ? (
-                  <EmptyState icon={PhoneCall} title="No voice campaigns yet" description="Pick a phone number, a message or an AI agent and an audience, and the platform handles calling hours, retries and opt-outs." action={can('campaigns.write') && <NewVoiceCampaignButton variant="outline" />} />
+                  <EmptyState icon={PhoneCall} title="No voice campaigns yet" description="Pick an AI agent and an audience. The agent holds each conversation, and the platform handles calling hours, retries and opt-outs." action={can('campaigns.write') && <NewVoiceCampaignButton variant="outline" />} />
                 ) : (
                   <ul className="divide-y border-t">
                     {q.data.recent.map((c) => (
@@ -171,13 +154,9 @@ export function VoiceOverviewPage() {
                   </CardHeader>
                   <CardContent className="space-y-2 text-sm text-muted-foreground">
                     <p>🇮🇳 Promotional calls 09:00–21:00 from 140-series numbers; service calls from 160-series.</p>
-                    <p>🇺🇸 Marketing calls 08:00–21:00 local time, with identification and a press-9 opt-out (TCPA).</p>
+                    <p>🇺🇸 Marketing calls 08:00–21:00 local time, only to people with prior written consent (TCPA).</p>
+                    <p>Pressing 9 during any call opts the person out straight away.</p>
                     <div className="grid gap-2 pt-2">
-                      <Button variant="outline" className="justify-start" asChild>
-                        <Link to={`${base}/audio`}>
-                          <AudioLines /> Audio library ({q.data.audio_count})
-                        </Link>
-                      </Button>
                       <Button variant="outline" className="justify-start" asChild>
                         <Link to={`${base}/agents`}>
                           <Bot /> AI agents ({q.data.agents?.active ?? 0} active)
@@ -340,203 +319,6 @@ export function VoiceCampaignsPage() {
             await voiceApi(appId).deleteCampaign(del!.id)
             await qc.invalidateQueries({ queryKey: vqk.all(appId) })
             toast.success('Draft deleted')
-          } catch (e) {
-            toast.error(errorMessage(e))
-          } finally {
-            setDel(null)
-          }
-        }}
-      />
-    </>
-  )
-}
-
-// ------------------------------------------------------------------ audio library
-
-export function VoiceAudioPage() {
-  const { app, can } = useWorkspace()
-  const q = useAudio(app!.id)
-  const options = useVoiceOptions(app!.id)
-  const qc = useQueryClient()
-  const fileRef = useRef<HTMLInputElement>(null)
-  const [uploading, setUploading] = useState(false)
-  const [edit, setEdit] = useState<{ id: string | null; name: string; tts_text: string; tts_language: VoiceLanguage; tts_voice: 'female' | 'male' } | null>(null)
-  const [rename, setRename] = useState<VoiceAudio | null>(null)
-  const [renameTo, setRenameTo] = useState('')
-  const [del, setDel] = useState<VoiceAudio | null>(null)
-  const [busy, setBusy] = useState(false)
-  const write = can('campaigns.write')
-  const lang: VoiceLanguage = app!.default_country === 'US' || app!.default_country === 'AE' ? 'en-US' : 'en-IN'
-  const refresh = () => qc.invalidateQueries({ queryKey: vqk.all(app!.id) })
-  return (
-    <>
-      <PageHeader
-        breadcrumbs={useCrumbs('Audio library')}
-        title="Audio library"
-        description="Recordings and text-to-speech messages for your calls."
-        actions={
-          write && (
-            <>
-              <Button variant="outline" loading={uploading} onClick={() => fileRef.current?.click()}>
-                <Upload /> Upload recording
-              </Button>
-              <Button onClick={() => setEdit({ id: null, name: '', tts_text: '', tts_language: lang, tts_voice: 'female' })}>
-                <Plus /> Text to speech
-              </Button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="audio/mpeg,audio/wav,.mp3,.wav"
-                className="hidden"
-                data-testid="audio-file"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0]
-                  e.target.value = ''
-                  if (!file) return
-                  setUploading(true)
-                  try {
-                    await voiceApi(app!.id).uploadAudio(file, file.name.replace(/\.[^.]+$/, ''))
-                    await refresh()
-                    toast.success('Recording uploaded')
-                  } catch (err) {
-                    toast.error(errorMessage(err))
-                  } finally {
-                    setUploading(false)
-                  }
-                }}
-              />
-            </>
-          )
-        }
-      />
-      {q.isLoading ? (
-        <LoadingRows />
-      ) : q.isError ? (
-        <ErrorState error={q.error} onRetry={() => q.refetch()} />
-      ) : !q.data?.length ? (
-        <Card>
-          <EmptyState icon={Mic} title="No messages yet" description={`Upload an MP3 or WAV up to ${Math.round((options.data?.max_bytes ?? 5242880) / 1048576)} MB and ${options.data?.max_seconds ?? 120} seconds, or type a message for the phone network to read aloud.`} />
-        </Card>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {q.data.map((a) => (
-            <Card key={a.id} className="flex flex-col">
-              <CardHeader className="pb-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <CardTitle className="truncate text-base">{a.name}</CardTitle>
-                    <CardDescription>
-                      {a.kind === 'tts' ? `Text to speech · ${options.data?.languages[a.tts_language!] ?? a.tts_language} · ${a.tts_voice}` : `Recording · ${a.content_type === 'audio/wav' ? 'WAV' : 'MP3'}`} · {formatDuration(a.duration_seconds)}
-                    </CardDescription>
-                  </div>
-                  <Badge variant="secondary">{a.kind === 'tts' ? 'TTS' : 'Audio'}</Badge>
-                </div>
-              </CardHeader>
-              <CardContent className="flex flex-1 flex-col gap-3">
-                {a.kind === 'tts' ? <p className="line-clamp-4 flex-1 rounded-lg bg-muted/50 p-3 text-sm">{a.tts_text}</p> : <audio controls preload="none" src={a.url ?? undefined} className="w-full" />}
-                {write && (
-                  <div className="flex justify-end gap-1">
-                    <NewVoiceCampaignButton variant="outline" label="Use" audioId={a.id} name={a.name} />
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label={`Edit ${a.name}`}
-                      onClick={() => {
-                        if (a.kind === 'tts') setEdit({ id: a.id, name: a.name, tts_text: a.tts_text ?? '', tts_language: a.tts_language ?? lang, tts_voice: a.tts_voice ?? 'female' })
-                        else {
-                          setRename(a)
-                          setRenameTo(a.name)
-                        }
-                      }}
-                    >
-                      <Pencil />
-                    </Button>
-                    <Button size="icon" variant="ghost" aria-label={`Delete ${a.name}`} onClick={() => setDel(a)}>
-                      <Trash2 />
-                    </Button>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
-      <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{edit?.id ? 'Edit message' : 'New text-to-speech message'}</DialogTitle>
-            <DialogDescription>Read aloud by the phone network. Personalisation fields are filled in for each person.</DialogDescription>
-          </DialogHeader>
-          {edit && <TtsForm appId={app!.id} languages={options.data?.languages} value={edit} onChange={(v) => setEdit({ ...edit, ...v })} />}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEdit(null)}>
-              Cancel
-            </Button>
-            <Button
-              loading={busy}
-              disabled={!edit?.name.trim() || !edit?.tts_text.trim()}
-              onClick={async () => {
-                setBusy(true)
-                try {
-                  const { id, ...body } = edit!
-                  if (id) await voiceApi(app!.id).updateAudio(id, body)
-                  else await voiceApi(app!.id).createTts(body)
-                  await refresh()
-                  setEdit(null)
-                  toast.success('Message saved')
-                } catch (e) {
-                  toast.error(errorMessage(e))
-                } finally {
-                  setBusy(false)
-                }
-              }}
-            >
-              Save message
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={!!rename} onOpenChange={(o) => !o && setRename(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Rename recording</DialogTitle>
-          </DialogHeader>
-          <Field label="Name" htmlFor="rn">
-            <Input id="rn" value={renameTo} onChange={(e) => setRenameTo(e.target.value)} />
-          </Field>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRename(null)}>
-              Cancel
-            </Button>
-            <Button
-              disabled={!renameTo.trim()}
-              onClick={async () => {
-                try {
-                  await voiceApi(app!.id).updateAudio(rename!.id, { name: renameTo })
-                  await refresh()
-                  setRename(null)
-                } catch (e) {
-                  toast.error(errorMessage(e))
-                }
-              }}
-            >
-              Save
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <ConfirmDialog
-        open={!!del}
-        onOpenChange={(o) => !o && setDel(null)}
-        title={`Delete “${del?.name}”?`}
-        description="Finished campaigns keep their results. Campaigns that are scheduled or calling block deletion."
-        confirmLabel="Delete"
-        destructive
-        onConfirm={async () => {
-          try {
-            await voiceApi(app!.id).deleteAudio(del!.id)
-            await refresh()
-            toast.success('Message deleted')
           } catch (e) {
             toast.error(errorMessage(e))
           } finally {

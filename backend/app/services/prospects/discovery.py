@@ -21,7 +21,7 @@ log = get_logger(__name__)
 COUNTRY_NAMES = {"IN": "India", "AE": "United Arab Emirates", "US": "United States"}
 DATAFORSEO_LOCATION = {"IN": 2356, "AE": 2784, "US": 2840}
 OVERPASS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter")
-UA = {"User-Agent": "Signalcraft-Prospecting/1.0 (business directory lookup)"}
+UA = {"User-Agent": "Lead Orbit-Prospecting/1.0 (business directory lookup)"}
 
 
 @dataclass

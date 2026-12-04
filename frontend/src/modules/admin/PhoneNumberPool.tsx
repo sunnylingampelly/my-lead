@@ -46,7 +46,7 @@ function AddNumbersDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
   const qc = useQueryClient()
   const [country, setCountry] = useState<'IN' | 'US'>('IN')
   const [kind, setKind] = useState<string>('series_140')
-  const [provider, setProvider] = useState('twilio')
+  const [provider, setProvider] = useState('telnyx')
   const [bulk, setBulk] = useState('')
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ added: number; skipped: { number: string; reason: string }[] } | null>(null)
@@ -88,17 +88,15 @@ function AddNumbersDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
                 ))}
               </Select>
             </Field>
-            <Field label="Provider" htmlFor="pool-provider" hint="AI agents need Twilio.">
+            <Field label="Provider" htmlFor="pool-provider" hint="Numbers on your Telnyx account (Call Control).">
               <Select id="pool-provider" value={provider} onChange={(e) => setProvider(e.target.value)}>
-                <option value="twilio">Twilio</option>
-                <option value="exotel">Exotel</option>
                 <option value="telnyx">Telnyx</option>
                 <option value="simulation">Simulation</option>
               </Select>
             </Field>
           </div>
           <Field label="Numbers" htmlFor="pool-bulk">
-            <Textarea id="pool-bulk" rows={8} value={bulk} onChange={(e) => setBulk(e.target.value)} className="font-mono text-xs" placeholder={country === 'IN' ? '+911401234567\n+911401234568, series_140, exotel, EX-123' : '+14155550100\n+18885550100, toll_free, twilio, PN123'} />
+            <Textarea id="pool-bulk" rows={8} value={bulk} onChange={(e) => setBulk(e.target.value)} className="font-mono text-xs" placeholder={country === 'IN' ? '+911401234567\n+911401234568, series_140, telnyx, TX-123' : '+14155550100\n+18885550100, toll_free, telnyx, PN123'} />
           </Field>
           {result && (
             <div className="rounded-md bg-muted/50 px-3 py-2 text-sm" data-testid="pool-result">
@@ -202,7 +200,7 @@ export function PhoneNumberPool() {
         ) : q.isError ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : !q.data?.items.length ? (
-          <EmptyState icon={Phone} title="No numbers in the pool" description="Add numbers you bought from Twilio, Exotel or Telnyx so customers can rent them. In simulation mode customers get generated test numbers when the pool is empty." />
+          <EmptyState icon={Phone} title="No numbers in the pool" description="Add numbers you bought from Telnyx so customers can rent them. In simulation mode customers get generated test numbers when the pool is empty." />
         ) : (
           <>
             <div className="overflow-x-auto">

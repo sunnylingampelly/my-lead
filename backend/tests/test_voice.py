@@ -1,10 +1,10 @@
-"""Voice end to end: number rules, calling windows, audio library, calling, retries, press-9 opt-out,
-signed callbacks and access control."""
+"""Voice end to end: number rules, calling windows, AI-agent campaigns (calling, retries, opt-outs), the end of
+recorded / text-to-speech campaigns, the Telnyx message-call flow for calls already in flight, signed callbacks
+and access control."""
 import io
 import json
 import wave
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlencode
 
 import pytest
 from sqlalchemy import select, update
@@ -16,9 +16,7 @@ from app.models import ApplicationSettings, Contact
 from app.models.voice import VoiceCall, VoiceCampaign
 from app.providers.voice.base import CallScript, ScriptStep
 from app.providers.voice.simulation import call_log_path
-from app.providers.voice.twilio import twilio_signature, twiml
 from app.services.email import tokens
-from app.services.email.render import public_url
 from app.services.voice import engine, rules
 from tests.conftest import Api, invite_and_join, make_pro
 
@@ -35,7 +33,7 @@ def wav_bytes(seconds: float = 2.0) -> bytes:
 
 # ------------------------------------------------------------------ pure rules
 
-def test_caller_rules_windows_and_twiml():
+def test_caller_rules_windows_and_voices():
     assert rules.validate_caller("IN", "series_140", "+911401234567") is None
     assert rules.validate_caller("IN", "series_140", "+919876543210")
     assert rules.validate_caller("IN", "series_160", "+911601234567") is None
@@ -58,12 +56,13 @@ def test_caller_rules_windows_and_twiml():
         datetime(2026, 3, 10, 5, 30, tzinfo=UTC)
     assert rules.billable_minutes(61) == 2 and rules.billable_minutes(0) == 0
 
-    xml = twiml(CallScript(steps=(ScriptStep("say", text="Hi <Asha> & co", language="en-IN"),
-                                  ScriptStep("play", url="https://x.test/a.mp3")),
-                           gather_digit_url="https://x.test/k?t=1&u=2",
-                           gather_prompt=ScriptStep("say", text="Press 9.", language="en-IN")))
-    assert "Hi &lt;Asha&gt; &amp; co" in xml and "<Play>https://x.test/a.mp3</Play>" in xml
-    assert 'action="https://x.test/k?t=1&amp;u=2"' in xml and 'numDigits="1"' in xml
+    from app.providers.voice.telnyx import decode_state, encode_state, voice_for
+
+    assert voice_for("en-IN", "female") == "Azure.en-IN-NeerjaNeural"
+    assert voice_for("te-IN", "male") == "Azure.te-IN-MohanNeural" and voice_for("te-IN", None) == "Azure.te-IN-ShrutiNeural"
+    assert voice_for("ar-AE", "male") == "AWS.Polly.Zayd-Neural" and voice_for(None, None) == "AWS.Polly.Joanna-Neural"
+    assert decode_state(encode_state({"c": "x", "a": 2, "s": "g"})) == {"c": "x", "a": 2, "s": "g"}
+    assert decode_state("not base64!") == {} and decode_state(None) == {}
 
 
 # ------------------------------------------------------------------ fixtures
@@ -98,19 +97,62 @@ def india(owner, monkeypatch):
     return owner
 
 
+def active_agent(a, name: str = "Maya") -> dict:
+    ag = a.post(f"{a.v}/agents", json={"name": name, "template": "lead_qualification"})
+    assert ag.status_code == 201, ag.text
+    assert a.post(f"{a.v}/agents/{ag.json()['id']}/activate").status_code == 200
+    return ag.json()
+
+
 def ready_india(a, category: str = "promotional") -> dict:
+    """An AI-agent campaign (the only kind there is) to everyone, ready to call."""
     a.put(f"{a.base}/sms/registration", json={"principal_entity_id": "1101456789012345678", "attest": True})
-    # No caller to choose: Signalcraft picks a managed number for every call.
-    t = a.post(f"{a.v}/audio/tts", json={"name": "Diwali", "tts_text": "Namaste {{first_name}}, our Diwali sale starts "
-                                                                       "today with fifty percent off.",
-                                         "tts_language": "en-IN"})
-    assert t.status_code == 201 and float(t.json()["duration_seconds"]) > 3, t.text
-    camp = a.post(f"{a.v}/campaigns", json={"name": "Diwali calls", "category": category,
-                                           "audio_id": t.json()["id"]}).json()
-    assert camp["caller_ref"] is None and camp["intro_text"].startswith("Hello, this is a call from")
+    # No caller to choose: Lead Orbit picks a managed number for every call.
+    ag = active_agent(a)
+    camp = a.post(f"{a.v}/campaigns", json={"name": "Diwali calls", "category": category, "agent_id": ag["id"]}).json()
+    assert camp["caller_ref"] is None and camp["message_type"] == "ai_agent" and camp["audio_id"] is None
     r = a.patch(f"{a.v}/campaigns/{camp['id']}", json={"audience": {"all": True}})
     assert r.status_code == 200, r.text
     return r.json()
+
+
+def legacy_message_campaign(a, text: str, intro: str | None, category: str = "promotional",
+                            opt_out: bool = True, status: str = "draft") -> str:
+    """A recorded / text-to-speech campaign made before voice campaigns became AI-only. The API can no longer
+    create one, so it is written to the database as it was then (with its snapshot frozen when "sending")."""
+    from app.models.voice import VoiceAudio
+    from app.services.voice.campaigns import draft_snapshot
+
+    t = a.post(f"{a.v}/audio/tts", json={"name": "Old message", "tts_text": text, "tts_language": "en-US"})
+    assert t.status_code == 201, t.text
+    with SessionLocal() as db:
+        audio = db.get(VoiceAudio, t.json()["id"])
+        c = VoiceCampaign(organization_id=audio.organization_id, application_id=a.app_id, name="Old message calls",
+                          category=category, status=status, audio_id=audio.id, message_type="tts", intro_text=intro,
+                          opt_out_keypress=opt_out, max_attempts=2, retry_delay_minutes=60, audience={"all": True},
+                          excluded={}, snapshot={})
+        db.add(c)
+        db.flush()
+        if status == "sending":
+            c.snapshot, c.provider, c.currency = draft_snapshot(db, c), "auto", "USD"
+            c.launched_at = datetime.now(UTC)
+        db.commit()
+        return c.id
+
+
+def legacy_call_in_flight(a, text: str, intro: str | None, category: str = "promotional",
+                          opt_out: bool = True) -> tuple[str, int]:
+    """A call of an older message campaign, ringing on Telnyx: it still runs through the message-call flow."""
+    cid = legacy_message_campaign(a, text, intro, category, opt_out, status="sending")
+    with SessionLocal() as db:
+        c = db.get(VoiceCampaign, cid)
+        call = VoiceCall(organization_id=c.organization_id, application_id=c.application_id, campaign_id=cid,
+                         contact_id=a.jane, to_phone="+14155552671", country="US", status="ringing",
+                         provider="telnyx", provider_call_id="cc-test", attempts=1, duration_seconds=0,
+                         billable_minutes=0, opted_out=False)
+        db.add(call)
+        db.commit()
+        return call.id, call.attempts
 
 
 # ------------------------------------------------------------------ audio library
@@ -139,15 +181,55 @@ def test_audio_upload_validation_and_signed_playback(india):
 
 # ------------------------------------------------------------------ calling
 
-def test_readiness_blocks_missing_registration_and_message(india):
+def test_message_calls_are_no_longer_offered(india):
+    """Voice campaigns are AI-agent calls only: recorded and text-to-speech campaigns can't be created, an older
+    draft can't be launched until an agent is chosen, and older campaigns still load and report."""
+    a = india
+    t = a.post(f"{a.v}/audio/tts", json={"name": "Diwali", "tts_text": "Namaste {{first_name}}.", "tts_language": "en-IN"})
+    r = a.post(f"{a.v}/campaigns", json={"name": "Old style", "audio_id": t.json()["id"]})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "MESSAGE_CALLS_UNAVAILABLE"
+    camp = a.post(f"{a.v}/campaigns", json={"name": "New"}).json()
+    assert camp["message_type"] == "ai_agent" and camp["intro_text"] is None
+    for body in ({"audio_id": t.json()["id"]}, {"message_type": "tts"}, {"message_type": "audio"}):
+        r = a.patch(f"{a.v}/campaigns/{camp['id']}", json=body)
+        assert r.status_code == 422 and r.json()["error"]["code"] == "MESSAGE_CALLS_UNAVAILABLE", body
+
+    old = legacy_message_campaign(a, "Namaste {{first_name}}, our sale starts today.", "Hello from Chai.")
+    got = a.get(f"{a.v}/campaigns/{old}").json()
+    assert got["message_type"] == "tts" and got["audio_id"]
+    assert a.get(f"{a.v}/campaigns/{old}/preview").json()["steps"]  # the old message still previews
+    rd = a.get(f"{a.v}/campaigns/{old}/readiness").json()
+    msg = next(ch for ch in rd["checks"] if ch["key"] == "message")
+    assert not rd["ready"] and not msg["ok"] and "no longer offered" in msg["detail"]
+    assert a.post(f"{a.v}/campaigns/{old}/send").json()["error"]["code"] == "CAMPAIGN_NOT_READY"
+    assert a.post(f"{a.v}/campaigns/{old}/test", json={"phones": ["+919876543210"]}).json()["error"]["code"] == \
+        "MESSAGE_CALLS_UNAVAILABLE"
+    # A copy is an AI-agent draft without a message; choosing an agent turns the old draft into an AI campaign.
+    dup = a.post(f"{a.v}/campaigns/{old}/duplicate").json()
+    assert dup["message_type"] == "ai_agent" and dup["audio_id"] is None and dup["agent_id"] is None
+    ag = active_agent(a)
+    upd = a.patch(f"{a.v}/campaigns/{old}", json={"agent_id": ag["id"]}).json()
+    assert upd["message_type"] == "ai_agent" and upd["agent_id"] == ag["id"] and upd["audio_id"] is None
+    assert next(ch for ch in a.get(f"{a.v}/campaigns/{old}/readiness").json()["checks"]
+                if ch["key"] == "message")["ok"]
+
+
+def test_readiness_blocks_missing_registration_and_message(india, monkeypatch):
     a = india
     camp = a.post(f"{a.v}/campaigns", json={"name": "Promo"}).json()
     a.patch(f"{a.v}/campaigns/{camp['id']}", json={"audience": {"all": True}})
+    # India calling is off (coming soon): no DLT step is asked for, only the agent is missing.
+    monkeypatch.setattr(settings, "VOICE_LIVE_COUNTRIES", ["US"])
+    rd = a.get(f"{a.v}/campaigns/{camp['id']}/readiness").json()
+    assert {ch["key"] for ch in rd["checks"] if not ch["ok"]} == {"message"}
+    assert a.get(f"{a.v}/overview").json()["setup"]["dlt_required"] is False
+    # Once India is switched on, the TRAI DLT registration is required again.
+    monkeypatch.setattr(settings, "VOICE_LIVE_COUNTRIES", ["US", "IN"])
     rd = a.get(f"{a.v}/campaigns/{camp['id']}/readiness").json()
     # No caller step: the platform check passes in simulation, registration and message are missing.
     assert {ch["key"] for ch in rd["checks"] if not ch["ok"]} == {"registration", "message"}
     calling = next(ch for ch in rd["checks"] if ch["key"] == "calling")
-    assert calling["ok"] and calling["label"] == "Signalcraft can place promotional calls to India"
+    assert calling["ok"] and calling["label"] == "Lead Orbit can place promotional calls to India"
     assert rd["estimate"]["eligible"] == 5 and rd["estimate"]["excluded"]["no_consent"] == 1
     assert a.post(f"{a.v}/campaigns/{camp['id']}/send").json()["error"]["code"] == "CAMPAIGN_NOT_READY"
 
@@ -157,20 +239,23 @@ def test_campaign_outcomes_retry_opt_out_and_cost(india):
     c = ready_india(a)
     rd = a.get(f"{a.v}/campaigns/{c['id']}/readiness").json()
     assert rd["ready"], rd
-    assert rd["cost"]["currency"] == "INR" and rd["cost"]["minutes_per_call"] == 1
+    assert rd["cost"]["currency"] == "INR" and rd["cost"]["ai"] and rd["cost"]["minutes_per_call"] == 2
     prev = a.get(f"{a.v}/campaigns/{c['id']}/preview").json()
-    assert prev["steps"][1]["text"].startswith("Namaste Asha,") and prev["steps"][-1]["kind"] == "keypress"
+    assert prev["ai_agent"] and prev["steps"][0]["text"].startswith("Hi Asha, this is Maya calling from")
 
     assert a.post(f"{a.v}/campaigns/{c['id']}/send").status_code == 200
     out = a.get(f"{a.v}/campaigns/{c['id']}").json()
     st = out["stats"]
-    # Five recipients: answered, no answer (retry pending), busy (retry pending), voicemail, opted out.
+    # Five recipients: answered, no answer (retry pending), busy (retry pending), voicemail, asked to stop.
     assert out["status"] == "sending" and out["recipient_count"] == 5 and out["provider"] == "simulation"
+    assert out["snapshot"]["message_type"] == "ai_agent"
     assert (st["answered"], st["voicemail"], st["pending"], st["opted_out"]) == (2, 1, 2, 1)
-    assert st["billable_minutes"] == 3 and st["cost"] == pytest.approx(3 * settings.VOICE_PRICING["IN"]["per_minute"])
+    # Billed per started minute at the AI rate.
+    assert st["billable_minutes"] >= 3
+    assert st["cost"] == pytest.approx(st["billable_minutes"] * settings.VOICE_AI_PRICING["IN"]["per_minute"])
     files = [json.loads(f.read_text(encoding="utf-8")) for f in call_log_path().glob("*.json")]
     asha = next(f for f in files if f["to"] == "+919876543210")
-    assert "Namaste Asha" in asha["script"][1]["text"] and asha["keypress_prompt"] == rules.DEFAULT_OPT_OUT_PROMPT
+    assert "this is Maya calling from" in asha["script"][0]["text"]
     stopper = a.get(f"{a.base}/contacts/{a.contacts['Stopper']}").json()
     assert stopper["voice_consent"] is False and stopper["voice_unsubscribed_at"]
 
@@ -186,14 +271,15 @@ def test_campaign_outcomes_retry_opt_out_and_cost(india):
     rep = a.get(f"{a.v}/campaigns/{c['id']}/report").json()
     assert rep["outcomes"] == {"answered": 2, "voicemail": 1, "no_answer": 1, "busy": 1, "failed": 0}
     assert rep["rates"]["answer_rate"] == pytest.approx(40.0) and rep["simulated"]
-    # Every call came from a Signalcraft 140-series number, the same one for the same person.
+    # Every call came from a Lead Orbit 140-series number, the same one for the same person.
     calls = a.get(f"{a.v}/campaigns/{c['id']}/calls").json()["items"]
     assert all(x["from_number"] and x["from_number"].startswith("+91140") for x in calls if x["attempts"])
     opted = a.get(f"{a.v}/campaigns/{c['id']}/calls?status=opted_out").json()
     assert opted["total"] == 1 and opted["items"][0]["to_phone"] == "+919876599999"
     assert a.patch(f"{a.v}/campaigns/{c['id']}", json={"name": "x"}).status_code == 409
     ov = a.get(f"{a.v}/overview").json()
-    assert ov["last_30_days"]["answered"] == 2 and ov["last_30_days"]["spend"] == {"INR": pytest.approx(3 * settings.VOICE_PRICING["IN"]["per_minute"])}
+    assert ov["last_30_days"]["answered"] == 2
+    assert ov["last_30_days"]["spend"] == {"INR": pytest.approx(out["stats"]["cost"])}
 
 
 def test_calling_window_defers_until_open(india, monkeypatch):
@@ -232,48 +318,72 @@ def us(owner, monkeypatch):
     return owner
 
 
-def test_us_tcpa_checks_and_twilio_callbacks(us, monkeypatch):
+def test_legacy_message_call_telnyx_flow(us, monkeypatch):
+    """A call of an older text-to-speech campaign still in flight, driven by Telnyx webhooks: answer -> person ->
+    intro -> message -> press-9 prompt -> opt-out -> goodbye -> hang-up, billed from the answer to the hang-up.
+    New message campaigns can't be created, but the flow keeps working for calls already placed."""
+    from tests.voice_helpers import TelnyxHooks
+
     a = us
-    t = a.post(f"{a.v}/audio/tts", json={"name": "Sale", "tts_text": "Spring sale ends Sunday.", "tts_language": "en-US"})
-    camp = a.post(f"{a.v}/campaigns", json={"name": "Spring", "audio_id": t.json()["id"]}).json()
-    a.patch(f"{a.v}/campaigns/{camp['id']}", json={"intro_text": "", "opt_out_keypress": False,
-                                                   "audience": {"all": True}})
-    rd = a.get(f"{a.v}/campaigns/{camp['id']}/readiness").json()
-    assert {ch["key"] for ch in rd["checks"] if not ch["ok"]} == {"identification", "opt_out"}
-    assert rd["cost"]["currency"] == "USD"
-    a.patch(f"{a.v}/campaigns/{camp['id']}", json={"intro_text": "Hi, this is Acme calling.", "opt_out_keypress": True})
-    assert a.get(f"{a.v}/campaigns/{camp['id']}/readiness").json()["ready"]
-    a.post(f"{a.v}/campaigns/{camp['id']}/send")  # simulation mode: no Twilio request is made
+    call_id, attempt = legacy_call_in_flight(a, "Spring sale ends Sunday.", "Hi, this is Acme calling.")
+
+    hooks = TelnyxHooks(Api().client, monkeypatch, call_id, attempt)
+    assert hooks.post("call.answered", sign=False).status_code == 401  # forged
+    assert hooks.post("call.answered", occurred_at="2026-07-01T15:00:00Z").status_code == 204
+    assert hooks.post("call.machine.detection.ended", result="human").status_code == 204
+    assert hooks.api.commands == [("speak", "Hi, this is Acme calling.", 0)]
+    hooks.post("call.speak.ended", step=0)
+    assert hooks.api.commands[-1] == ("speak", "Spring sale ends Sunday.", 1)
+    hooks.post("call.speak.ended", step=1)
+    assert hooks.api.commands[-1][0] == "gather" and "press 9" in hooks.api.commands[-1][1].lower()
+    hooks.post("call.gather.ended", step="g", digits="9")
+    assert hooks.api.commands[-1] == ("speak", "You will not receive further calls from us. Goodbye.", "bye")
+    hooks.post("call.speak.ended", step="bye")
+    assert hooks.api.commands[-1] == ("hangup",)
+    # A late event from an earlier attempt never touches this attempt.
+    hooks.post("call.hangup", attempt=attempt + 5, hangup_cause="normal_clearing", end_time="2026-07-01T15:09:00Z")
     with SessionLocal() as db:
-        call = db.scalar(select(VoiceCall).where(VoiceCall.campaign_id == camp["id"]))
-        assert call.status == "completed"
-        # Pretend this attempt went through Twilio and is still ringing, to exercise real callbacks.
-        call.status, call.provider, call.provider_call_id, call.ended_at, call.answered_at = \
-            "ringing", "twilio", "CA123", None, None
-        call.duration_seconds, call.billable_minutes, call.cost = 0, 0, None
-        db.execute(update(VoiceCampaign).where(VoiceCampaign.id == camp["id"]).values(status="sending"))
-        db.commit()
-        call_id = call.id
-    monkeypatch.setattr(settings, "TWILIO_AUTH_TOKEN", "tw-secret")
-    url = public_url("/webhooks/voice/twilio/status")
-    hdr = {"content-type": "application/x-www-form-urlencoded"}
-    anon = Api()
-    params = {"CallSid": "CA123", "CallStatus": "completed", "CallDuration": "75", "AnsweredBy": "human"}
-    assert anon.client.post("/api/v1/webhooks/voice/twilio/status", content=urlencode(params),
-                            headers={**hdr, "x-twilio-signature": "forged"}).status_code == 401
-    r = anon.client.post("/api/v1/webhooks/voice/twilio/status", content=urlencode(params),
-                         headers={**hdr, "x-twilio-signature": twilio_signature("tw-secret", url, params)})
-    assert r.status_code == 204
+        assert db.get(VoiceCall, call_id).status == "in_progress"
+    hooks.post("call.hangup", hangup_cause="normal_clearing", end_time="2026-07-01T15:01:15Z")
     with SessionLocal() as db:
         call = db.get(VoiceCall, call_id)
-        assert call.status == "completed" and call.duration_seconds == 75 and call.billable_minutes == 2
-    # The keypress URL is bound to this call by a signed token.
-    k = anon.client.post(f"/api/v1/public/voice/keypress/{tokens.make('vk', call_id)}", data={"Digits": "9"})
-    assert k.status_code == 200 and "not receive further calls" in k.text
-    assert anon.client.post(f"/api/v1/public/voice/keypress/{tokens.make('va', call_id)}",
-                            data={"Digits": "9"}).status_code == 404
+        assert call.status == "completed" and call.answered_by == "human"
+        assert call.duration_seconds == 75 and call.billable_minutes == 2 and call.cost > 0
+        assert call.opted_out and call.provider_call_id == "cc-test"
+        campaign_id = call.campaign_id
     jane = a.get(f"{a.base}/contacts/{a.jane}").json()
     assert jane["voice_consent"] is False
+    # The older campaign's report still loads.
+    rep = a.get(f"{a.v}/campaigns/{campaign_id}/report")
+    assert rep.status_code == 200 and rep.json()["outcomes"]["answered"] == 1
+    assert rep.json()["campaign"]["message_type"] == "tts"
+
+
+def test_legacy_message_call_voicemail_busy_and_unanswered(us, monkeypatch):
+    """Voicemail: the message waits for the beep. Busy and no answer are retried; nothing is billed."""
+    from tests.voice_helpers import TelnyxHooks
+
+    a = us
+    call_id, attempt = legacy_call_in_flight(a, "Your order shipped.", None, "transactional", opt_out=False)
+    hooks = TelnyxHooks(Api().client, monkeypatch, call_id, attempt)
+    hooks.post("call.answered", occurred_at="2026-07-01T15:00:00Z")
+    hooks.post("call.machine.detection.ended", result="machine")
+    assert hooks.api.commands == []  # wait for the greeting to end
+    hooks.post("call.machine.greeting.ended", result="beep_detected")
+    assert hooks.api.commands[0][0] == "speak"
+    hooks.post("call.hangup", hangup_cause="normal_clearing", end_time="2026-07-01T15:00:40Z")
+    with SessionLocal() as db:
+        call = db.get(VoiceCall, call_id)
+        assert call.status == "voicemail" and call.answered_by == "machine" and call.billable_minutes == 1
+
+    # A second older campaign whose call is busy: queued for a retry, never billed.
+    call2, attempt2 = legacy_call_in_flight(a, "Your order shipped.", None, "transactional", opt_out=False)
+    hooks2 = TelnyxHooks(Api().client, monkeypatch, call2, attempt2)
+    hooks2.post("call.hangup", hangup_cause="user_busy", end_time="2026-07-01T15:00:20Z")
+    with SessionLocal() as db:
+        call = db.get(VoiceCall, call2)
+        assert call.status in ("queued", "busy") and call.billable_minutes == 0 and not call.cost
+        assert call.error_code == "busy"
 
 
 def test_simulation_webhook_requires_signature(india):
@@ -310,85 +420,69 @@ def test_permissions_and_isolation(india):
 
 # ------------------------------------------------------------------ Telnyx
 
-def test_telnyx_request_callbacks_and_signature(us, monkeypatch):
-    import base64
-    import time as _time
-
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-
+def test_telnyx_dial_request_and_errors(monkeypatch):
+    """Call Control dial: the connection, caller, client_state, machine detection and errors."""
     from app.providers.voice import telnyx
-    from app.providers.voice.base import OutboundCall
+    from app.providers.voice.base import AgentRelay, OutboundCall, TransientVoiceError
 
-    sent = {}
+    sent: list[dict] = []
+    reply = {"status": 200, "json": {"data": {"call_control_id": "v3:cc-1"}}}
 
     class Resp:
-        status_code = 200
-        headers = {"content-type": "application/json"}
+        def __init__(self):
+            self.status_code = reply["status"]
 
         def json(self):
-            return {"from": "+14155550100", "to": "+14155552671", "status": "queued", "call_sid": "v3:abc"}
+            return reply["json"]
 
     def fake_post(url, json=None, headers=None, timeout=None):
-        sent.update(url=url, body=json, headers=headers)
+        sent.append({"url": url, "body": json, "headers": headers})
         return Resp()
 
     monkeypatch.setattr(telnyx.httpx, "post", fake_post)
-    p = telnyx.TelnyxVoiceProvider("KEY123", "acct-uuid", "1293384261075731499")
-    res = p.place(OutboundCall(to="+14155552671", caller_id="+14155550100",
-                               script=CallScript(steps=(ScriptStep("say", text="Hello", language="en-US"),)),
-                               status_callback="https://x.test/cb", idempotency_key="c1:1"))
-    assert res.accepted and res.provider_call_id == "v3:abc"
-    assert sent["url"].endswith("/v2/texml/Accounts/acct-uuid/Calls")
-    assert sent["headers"]["Authorization"] == "Bearer KEY123"
-    assert sent["body"]["ApplicationSid"] == "1293384261075731499" and "<Say" in sent["body"]["Texml"]
-    assert sent["body"]["StatusCallback"] == "https://x.test/cb"
+    p = telnyx.TelnyxVoiceProvider("KEY123", "3079836368453502026", "https://x.test/api/v1/webhooks/voice/telnyx")
+    msg = CallScript(steps=(ScriptStep("say", text="Hello", language="en-US"),))
+    res = p.place(OutboundCall(to="+14155552671", caller_id="+13158329829", script=msg, idempotency_key="c1:1",
+                               meta={"state": {"c": "c1", "a": 1}}))
+    assert res.accepted and res.provider_call_id == "v3:cc-1"
+    req = sent[-1]
+    assert req["url"].endswith("/v2/calls") and req["headers"]["Authorization"] == "Bearer KEY123"
+    body = req["body"]
+    assert body["connection_id"] == "3079836368453502026" and body["from"] == "+13158329829"
+    assert body["webhook_url"] == "https://x.test/api/v1/webhooks/voice/telnyx" and body["command_id"] == "c1:1"
+    assert body["answering_machine_detection"] == "detect_beep"  # leave the message after the beep
+    assert telnyx.decode_state(body["client_state"]) == {"c": "c1", "a": 1}
 
-    # A campaign (in simulation mode no request is made); the callback flow is exercised below.
-    a = us
-    t = a.post(f"{a.v}/audio/tts", json={"name": "Note", "tts_text": "Your order shipped.", "tts_language": "en-US"})
-    camp = a.post(f"{a.v}/campaigns", json={"name": "Ship", "category": "transactional",
-                                           "audio_id": t.json()["id"]}).json()
-    a.patch(f"{a.v}/campaigns/{camp['id']}", json={"audience": {"all": True}})
-    a.post(f"{a.v}/campaigns/{camp['id']}/send")
-    with SessionLocal() as db:
-        call = db.scalar(select(VoiceCall).where(VoiceCall.campaign_id == camp["id"]))
-        call.status, call.provider, call.provider_call_id, call.ended_at = "ringing", "telnyx", "c1:1", None
-        call.duration_seconds, call.billable_minutes, call.cost, call.answered_at = 0, 0, None, None
-        db.execute(update(VoiceCampaign).where(VoiceCampaign.id == camp["id"]).values(status="sending"))
-        db.commit()
-        call_id, attempt = call.id, call.attempts
+    ai_script = CallScript(steps=(), relay=AgentRelay(url="wss://x.test/ws", greeting="Hi", language="en-US"))
+    p.place(OutboundCall(to="+14155552671", caller_id="+13158329829", script=ai_script,
+                         meta={"state": {"c": "c2", "a": 1}, "time_limit_secs": 360}))
+    assert sent[-1]["body"]["answering_machine_detection"] == "detect" and sent[-1]["body"]["time_limit_secs"] == 360
 
-    priv = Ed25519PrivateKey.generate()
-    pub = base64.b64encode(priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)).decode()
-    monkeypatch.setattr(settings, "TELNYX_PUBLIC_KEY", pub)
-    tok = tokens.make("vt", call_id)
+    p.start_relay("v3:cc-1", "wss://x.test/ws?token=t", "Hi Asha", "AWS.Polly.Joanna-Neural", "en-US", {"c": "c2"})
+    assert sent[-1]["url"].endswith("/calls/v3:cc-1/actions/conversation_relay_start")
+    assert sent[-1]["body"]["greeting"] == "Hi Asha" and sent[-1]["body"]["interruptible"] == "any"
+    p.gather("v3:cc-1", "Press 9 to stop.", "AWS.Polly.Joanna-Neural", "en-US", {"c": "c1", "s": "g"})
+    assert sent[-1]["url"].endswith("/actions/gather_using_speak") and sent[-1]["body"]["maximum_digits"] == 1
+
+    reply.update(status=422, json={"errors": [{"code": "10011", "detail": "Invalid 'to' number"}]})
+    bad = p.place(OutboundCall(to="+1", caller_id="+13158329829", script=msg))
+    assert not bad.accepted and bad.error_code == "10011" and "Invalid" in bad.error_message
+    reply.update(status=429, json={})
+    with pytest.raises(TransientVoiceError):
+        p.place(OutboundCall(to="+14155552671", caller_id="+13158329829", script=msg))
+
+    # Webhooks without our client_state (another app on the account, test pings) are acknowledged and ignored.
     anon = Api()
-
-    def post(attempt_no: int, form: dict, sign: bool = True):
-        body = urlencode(form).encode()
-        ts = str(int(_time.time()))
-        sig = base64.b64encode(priv.sign(ts.encode() + b"|" + body)).decode() if sign else "AAAA"
-        return anon.client.post(f"/api/v1/webhooks/voice/telnyx/status/{tok}/{attempt_no}", content=body,
-                                headers={"content-type": "application/x-www-form-urlencoded",
-                                         "telnyx-signature-ed25519": sig, "telnyx-timestamp": ts})
-
-    done = {"CallSid": "v3:real", "CallStatus": "completed", "CallDuration": "42", "AnsweredBy": "human"}
-    assert post(attempt, done, sign=False).status_code == 401
-    assert anon.client.post(f"/api/v1/webhooks/voice/telnyx/status/{tokens.make('vk', call_id)}/{attempt}",
-                            content=b"").status_code == 404
-    assert post(attempt + 5, done).status_code == 204  # stale attempt: stored but ignored
-    with SessionLocal() as db:
-        assert db.get(VoiceCall, call_id).status == "ringing"
-    assert post(attempt, done).status_code == 204
-    with SessionLocal() as db:
-        call = db.get(VoiceCall, call_id)
-        assert call.status == "completed" and call.duration_seconds == 42 and call.provider_call_id == "v3:real"
+    monkeypatch.setattr(settings, "TELNYX_PUBLIC_KEY", None)
+    r = anon.client.post("/api/v1/webhooks/voice/telnyx", json={"data": {"id": "x", "event_type": "call.initiated",
+                                                                         "payload": {}}})
+    assert r.status_code == 204
 
 
 # ------------------------------------------------------------------ first-send guidance (UX fixes)
 
-def test_calling_window_and_currency_follow_the_app_market(owner):
+def test_calling_window_and_currency_follow_the_app_market(owner, monkeypatch):
+    monkeypatch.setattr(settings, "VOICE_LIVE_COUNTRIES", ["US", "IN"])  # India on: DLT is checked
     assert rules.DEFAULT_WINDOW[1] == "21:00" and rules.window_for("IN") == ("09:00", "21:00")
     assert rules.window_for("US") == ("08:00", "21:00")
     make_pro(owner.org["id"])  # two more applications than Starter allows

@@ -113,7 +113,7 @@ def touch_visitor(db: Session, bot: ChatBot, token: str | None, page: PageInfo |
 
 
 def identify(v: ChatVisitor, data: dict) -> None:
-    """Data the website passes with Signalcraft.chat.identify() / setAttributes(). Trusted no more than the page."""
+    """Data the website passes with LeadOrbit.chat.identify() / setAttributes(). Trusted no more than the page."""
     if data.get("name"):
         v.name = str(data["name"]).strip()[:200]
     if data.get("email") and re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", str(data["email"]).strip()):
@@ -735,7 +735,8 @@ def tick(db: Session, limit: int = 200) -> dict:
     pending = list(db.scalars(select(ChatConversation.id).where(
         ChatConversation.status == "closed", ChatConversation.ai_processed_at.is_(None)).limit(50)))
     done = sum(1 for cid in pending if process_closed_job(cid) == "processed")
-    return {"closed": len(idle), "summarised": done}
+    embedded = knowledge.embed_pending(db)
+    return {"closed": len(idle), "summarised": done, "embedded": embedded}
 
 
 def tick_job() -> dict:

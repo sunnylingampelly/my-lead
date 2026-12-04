@@ -1,5 +1,6 @@
 /** Live preview of a form draft, rendered the way the embed renders it. */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { CountryFlag } from '@/components/CountryFlag'
 import { ALL_COUNTRIES } from '@/lib/regions'
 import type { FormDefinition, FormField, FormsMeta } from '@/types/forms'
 import { conditionPasses, fontStack, googleFontUrl, sanitizeHtml } from './meta'
@@ -192,7 +193,7 @@ export function FormPreview({
         )}
         {(meta?.branding ?? false) && (
           <p className="mt-4 text-center" style={{ ...muted, fontSize: 11 }}>
-            Powered by <strong>Signalcraft</strong>
+            Powered by <strong>Lead Orbit</strong>
           </p>
         )}
       </div>
@@ -302,13 +303,19 @@ function PreviewField({
     case 'phone':
       control = (
         <div className="flex gap-2">
-          <select aria-label="Country code" value={country} onChange={(e) => setCountry(e.target.value)} style={{ ...inputStyle, width: 96, flex: 'none' }}>
-            {countries.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.code} {c.dial}
-              </option>
-            ))}
-          </select>
+          {/* The flag is drawn beside the native list (option text can't hold an image, and emoji flags don't show on Windows). */}
+          <div style={{ position: 'relative', flex: 'none', width: 112 }}>
+            <span aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 flex -translate-y-1/2">
+              <CountryFlag code={country} decorative />
+            </span>
+            <select aria-label="Country code" value={country} onChange={(e) => setCountry(e.target.value)} style={{ ...inputStyle, width: '100%', paddingLeft: 34 }}>
+              {countries.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.dial} {c.code}
+                </option>
+              ))}
+            </select>
+          </div>
           <input id={id} type="tel" inputMode="tel" required={f.required} placeholder={placeholder} value={str} onChange={(e) => onChange(e.target.value)} style={inputStyle} />
         </div>
       )

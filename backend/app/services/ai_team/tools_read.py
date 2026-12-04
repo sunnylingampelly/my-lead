@@ -491,7 +491,7 @@ def _platform_help(db: Session, ctx, a: dict) -> dict:
         if path:
             links.append(link(topic, app_path(ctx, path)))
     if not parts:
-        parts.append("Signalcraft covers Audience, Email, Voice and AI calls, Lead forms, Website chat, CRM, "
+        parts.append("Lead Orbit covers Audience, Email, Voice and AI calls, Lead forms, Website chat, CRM, "
                      "Automation, Analytics and the AI Team. Ask me about any of them.")
     return result("\n\n".join(parts), {"answer": parts}, links[:3])
 
@@ -505,7 +505,7 @@ def _never_link(ctx, path: str) -> dict:
 
 
 register(Tool(
-    "platform_help", "How-to answers about Signalcraft from the built-in product guide, including how people do "
+    "platform_help", "How-to answers about Lead Orbit from the built-in product guide, including how people do "
     "the things the assistant can't (sending campaigns, deleting, billing, roles).",
     obj({"question": {"type": "string", "maxLength": 500}}, ["question"]),
     (Perm.AI_USE,), "read", _platform_help, label="Help"))

@@ -182,10 +182,10 @@ function SetupSteps({ setup, onEnabled, onCancel }: { setup: MfaSetup; onEnabled
 function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const text = codes.join('\n')
   const download = () => {
-    const href = URL.createObjectURL(new Blob([`Signalcraft recovery codes\nEach code works once.\n\n${text}\n`], { type: 'text/plain' }))
+    const href = URL.createObjectURL(new Blob([`Lead Orbit recovery codes\nEach code works once.\n\n${text}\n`], { type: 'text/plain' }))
     const a = document.createElement('a')
     a.href = href
-    a.download = 'signalcraft-recovery-codes.txt'
+    a.download = 'leadorbit-recovery-codes.txt'
     a.click()
     setTimeout(() => URL.revokeObjectURL(href), 1000)
   }

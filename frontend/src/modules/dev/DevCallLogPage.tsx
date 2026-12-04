@@ -51,7 +51,7 @@ export function DevCallLogPage() {
         ) : q.isError ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : !q.data?.items.length ? (
-          <EmptyState icon={PhoneCall} title="No simulated calls yet" description="Start a voice campaign or place a test call. Calls appear here instead of ringing a phone." />
+          <EmptyState icon={PhoneCall} title="No simulated calls yet" description="Start a voice campaign with an AI agent. Calls appear here instead of ringing a phone." />
         ) : (
           <ul className="space-y-3" data-testid="call-log">
             {q.data.items.map((c) => (

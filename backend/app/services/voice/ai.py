@@ -96,16 +96,22 @@ def system_blocks(agent: dict, values: dict[str, str]) -> list[dict]:
     rules = PLATFORM_RULES + (TRANSFER_RULE if agent.get("transfer_number") else NO_TRANSFER_RULE)
     instructions = personalise(agent.get("instructions"), {**stable_vals, "first_name": "the person"})
     goal = (agent.get("goal") or "").strip()
-    if (agent.get("language") or "").startswith("ar"):
+    lang = agent.get("language") or ""
+    if lang.startswith("ar"):
         rules += ("\n- Speak in Arabic (Gulf Arabic or Modern Standard Arabic). If the person answers in English, "
                   "switch to English.")
+    elif lang and not lang.startswith("en"):
+        from app.services.voice.rules import LANGUAGES
+
+        name = LANGUAGES.get(lang, lang).split(" (")[0]
+        rules += (f"\n- Speak in {name}, written in its own script, since your words are read aloud by a {name} "
+                  "voice. If the person answers in English, switch to English.")
     blocks = [
         {"type": "text", "text": rules},
         {"type": "text", "text": f"You are calling on behalf of {business}.\n"
                                  + (f"Your goal on this call: {goal}\n" if goal else "")
                                  + "\nHow to behave (from the business):\n" + (instructions or "Be helpful.")},
-        {"type": "text", "text": "Knowledge you may use (from the business):\n"
-                                 + ((agent.get("knowledge") or "").strip() or "No extra knowledge was provided.")},
+        {"type": "text", "text": "Knowledge you may use (from the business):\n" + _knowledge(agent)},
     ]
     for b in blocks:
         b["stable"] = True
@@ -115,7 +121,17 @@ def system_blocks(agent: dict, values: dict[str, str]) -> list[dict]:
                + (f"{name}." if name else "a contact whose name we don't have.")
                + f"\n- The call opened with your greeting: \"{greeting_for(agent, values)}\"")
     blocks.append({"type": "text", "text": context})
+    retrieved = [p for p in (agent.get("retrieved") or []) if (p.get("content") or "").strip()]
+    if retrieved:
+        blocks.append({"type": "text", "text": "Passages from the business's training that match what the person "
+                       "just said (use them only if relevant; say it briefly, as speech):\n\n"
+                       + "\n\n---\n\n".join(p["content"].strip()[:2000] for p in retrieved)})
     return blocks
+
+
+def _knowledge(agent: dict) -> str:
+    parts = [(agent.get("knowledge") or "").strip(), (agent.get("linked_knowledge") or "").strip()]
+    return "\n\n".join(p for p in parts if p) or "No extra knowledge was provided."
 
 
 def instructions_text(blocks: list[dict]) -> str:

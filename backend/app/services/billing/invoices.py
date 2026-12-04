@@ -307,8 +307,8 @@ def _pdf():
 
 def _finish(pdf, at: datetime, title: str) -> bytes:
     pdf.set_title(_latin(title))
-    pdf.set_creator("Signalcraft")
-    pdf.set_producer("Signalcraft")
+    pdf.set_creator("Lead Orbit")
+    pdf.set_producer("Lead Orbit")
     pdf.set_creation_date(at if at.tzinfo else at.replace(tzinfo=UTC))
     return bytes(pdf.output())
 

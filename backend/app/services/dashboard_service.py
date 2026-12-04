@@ -85,7 +85,7 @@ def sms_setup(db: Session, application_id: str, country: str | None) -> dict:
 
 
 def voice_ready(db: Session, application_id: str, country: str | None) -> bool:
-    """Calls come from Signalcraft-managed numbers, so voice is ready once Indian apps have DLT registration.
+    """Calls come from Lead Orbit-managed numbers, so voice is ready once Indian apps have DLT registration.
     UAE calls are not available yet (customer-owned UAE numbers are required)."""
     if country == "AE":
         return False
@@ -119,7 +119,7 @@ def _target_href(app_id: str, org_id: str, action: str, target_type: str | None,
         "sms_sender": f"{a}/sms/senders",
         "sms_registration": f"{a}/sms/registration",
         "voice_agent": f"{a}/voice/agents/{tid}",
-        "voice_audio": f"{a}/voice/audio",
+        "voice_audio": f"{a}/voice",  # the audio library is no longer shown
         "crm_deal": f"{a}/crm/deals/{tid}",
         "crm_company": f"{a}/crm/companies/{tid}",
         "crm_pipeline": f"{a}/crm/settings",

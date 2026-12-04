@@ -50,7 +50,7 @@ def init_error_reporting() -> bool:
     sentry_sdk.init(
         dsn=settings.SENTRY_DSN,
         environment=settings.ENVIRONMENT,
-        release=settings.SENTRY_RELEASE or "signalcraft-backend@0.1.0",
+        release=settings.SENTRY_RELEASE or "leadorbit-backend@0.1.0",
         send_default_pii=False,
         max_request_body_size="never",
         traces_sample_rate=settings.SENTRY_TRACES_SAMPLE_RATE,

@@ -11,7 +11,7 @@ from app.utils.time import utcnow
 
 
 class PhoneNumber(TimestampMixin, Base):
-    """A number the platform owns (bought from Twilio/Exotel/Telnyx). Platform inventory, never shown to
+    """A number the platform owns (bought from Telnyx). Platform inventory, never shown to
     customers: calls pick their caller number from the pool automatically (services/voice/numbers.py).
     available | retired. The organization/assignment/renewal columns are left from an earlier rental
     model and are no longer used."""
@@ -101,6 +101,8 @@ class VoiceAgent(TenantMixin, TimestampMixin, Base):
     knowledge: Mapped[str | None] = mapped_column(Text().with_variant(LONGTEXT(), "mysql"), nullable=True)  # ~60k chars
     outcome_fields: Mapped[list] = mapped_column(JSONText(), nullable=False, default=list)
     transfer_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Optional: also use this chatbot's training (web pages, files, FAQs) as knowledge on calls.
+    knowledge_bot_id: Mapped[str | None] = mapped_column(ForeignKey("chat_bots.id", ondelete="SET NULL"), nullable=True)
     max_call_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
@@ -154,7 +156,7 @@ class VoiceCall(TenantMixin, Base):
     campaign_id: Mapped[str] = mapped_column(ForeignKey("voice_campaigns.id", ondelete="CASCADE"), nullable=False)
     contact_id: Mapped[str | None] = mapped_column(ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True)
     to_phone: Mapped[str] = mapped_column(String(20), nullable=False)
-    # The Signalcraft pool number this call was placed from (picked at dial time).
+    # The Lead Orbit pool number this call was placed from (picked at dial time).
     from_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
     country: Mapped[str | None] = mapped_column(String(2), nullable=True)
     # queued|deferred|dialing|ringing|in_progress|completed|no_answer|busy|voicemail|failed|skipped
@@ -177,6 +179,8 @@ class VoiceCall(TenantMixin, Base):
     # AI-agent calls: the conversation and what was captured from it.
     agent_id: Mapped[str | None] = mapped_column(ForeignKey("voice_agents.id", ondelete="SET NULL"), nullable=True)
     transcript: Mapped[list | None] = mapped_column(JSONText(), nullable=True)  # [{role, text, at}]
+    # How the AI conversation ended when it needs a follow-up command: "transfer" (to the agent's number).
+    handoff: Mapped[str | None] = mapped_column(String(20), nullable=True)
     ai_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     ai_sentiment: Mapped[str | None] = mapped_column(String(20), nullable=True)
     ai_interest: Mapped[str | None] = mapped_column(String(20), nullable=True)

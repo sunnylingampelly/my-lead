@@ -15,20 +15,18 @@ class ScriptStep:
 
 @dataclass(frozen=True)
 class AgentRelay:
-    """An AI-agent conversation (Twilio ConversationRelay): the provider speaks the greeting, streams the
+    """An AI-agent conversation (Telnyx Conversation Relay): the provider speaks the greeting, streams the
     person's speech to our WebSocket and speaks our replies."""
     url: str  # wss://.../public/voice/agent/{call_id}/ws?token=...
     greeting: str
     language: str
     voice: str | None = None
-    action_url: str | None = None  # where the provider goes when the conversation ends (hand-off)
 
 
 @dataclass(frozen=True)
 class CallScript:
     steps: tuple[ScriptStep, ...]
-    gather_digit_url: str | None = None  # where the provider posts a keypress
-    gather_prompt: ScriptStep | None = None
+    gather_prompt: ScriptStep | None = None  # the opt-out prompt; the keypress arrives by webhook
     relay: AgentRelay | None = None  # set for AI-agent calls; steps are then unused
 
 
@@ -38,10 +36,9 @@ class OutboundCall:
     caller_id: str
     script: CallScript
     status_callback: str | None = None
-    script_url: str | None = None  # for providers that fetch the script (Exotel)
     machine_detection: bool = True
     idempotency_key: str | None = None
-    meta: dict = field(default_factory=dict)
+    meta: dict = field(default_factory=dict)  # "state": client_state echoed on webhooks; "time_limit_secs"
 
 
 @dataclass(frozen=True)

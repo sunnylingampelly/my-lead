@@ -13,7 +13,7 @@ export interface BillingSummary {
   daily_usage: { date: string; amount: number }[]
   per_application: { application_id: string | null; application: string; spend: number }[]
   holds: { id: string; description: string; amount: number; created_at: string; application_id: string | null }[]
-  pricing: { country: string; email: number; voice_minute: number; voice_ai_minute?: number; chat_reply?: number }[]
+  pricing: { country: string; email: number; voice_ai_minute?: number; chat_reply?: number }[]
   /** AI Team: metered (about ai_markup x the model cost) with a minimum per message / run, in the wallet currency. */
   ai_pricing?: { ai_assistant_message_from: number; ai_assistant_message_typical: number; ai_agent_run_from: number; ai_agent_run_typical: number; ai_markup: number }
   /** Real top-ups (Stripe / Razorpay): smallest and largest amount per payment. */

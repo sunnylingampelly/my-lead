@@ -45,6 +45,7 @@ export interface VoiceAgent {
   greeting: string
   instructions: string
   knowledge: string | null
+  knowledge_bot_id: string | null
   outcome_fields: OutcomeField[]
   transfer_number: string | null
   max_call_minutes: number
@@ -191,7 +192,7 @@ export interface VoiceCall {
   id: string
   contact_id: string | null
   to_phone: string
-  /** The Signalcraft number the call was placed from (picked automatically). */
+  /** The Lead Orbit number the call was placed from (picked automatically). */
   from_number?: string | null
   status: string
   attempts: number
@@ -256,6 +257,8 @@ export interface VoiceOverview {
   setup: {
     default_country: 'IN' | 'AE' | 'US' | null
     dlt_registered: boolean
+    /** India DLT is only asked for once India calling is switched on. */
+    dlt_required?: boolean
     consented: number
     /** UAE while VOICE_UAE_ENABLED is off: why calls are "coming soon", and the rules that will apply. */
     coming_soon?: string | null

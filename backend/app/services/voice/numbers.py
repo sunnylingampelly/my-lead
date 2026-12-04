@@ -1,6 +1,6 @@
 """The platform's phone number pool and automatic caller selection.
 
-* Signalcraft owns the numbers (bought from Twilio, Exotel or Telnyx) and loads them into the pool
+* Lead Orbit owns the numbers (bought from Telnyx) and loads them into the pool
   (platform admin). Customers never see, choose, rent or pay for numbers.
 * Every call gets its caller number at dial time from pick_caller(): a number for the destination
   country and the kind the call category needs (India: 140-series for promotional calls, 160-series
@@ -42,34 +42,45 @@ def kinds_for(country: str | None, category: str) -> tuple[str, ...]:
 
 
 def _usable(provider: str) -> bool:
-    if settings.COMMUNICATION_MODE != "live":
+    if not settings.voice_live:
         return True
     from app.providers.voice.factory import live_credentials_missing
 
     return provider != "simulation" and live_credentials_missing(provider) is None
 
 
-def _candidates(db: Session, country: str, kinds: tuple[str, ...], twilio_only: bool) -> list[PhoneNumber]:
+def india_dlt_required() -> bool:
+    """India's TRAI DLT registration only matters once India calling is switched on (an Indian provider with
+    140/160-series numbers). Until then India calls are "coming soon" and no DLT step is shown."""
+    return "IN" in {c.upper() for c in settings.VOICE_LIVE_COUNTRIES}
+
+
+def live_country(country: str | None) -> bool:
+    """Live calls only go to the countries switched on in VOICE_LIVE_COUNTRIES (simulation: everywhere)."""
+    return not settings.voice_live or (country or "") in {c.upper() for c in settings.VOICE_LIVE_COUNTRIES}
+
+
+def _candidates(db: Session, country: str, kinds: tuple[str, ...]) -> list[PhoneNumber]:
+    if not live_country(country):
+        return []
     q = select(PhoneNumber).where(PhoneNumber.status.in_(USABLE), PhoneNumber.country == country,
                                   PhoneNumber.kind.in_(kinds))
-    if twilio_only and settings.COMMUNICATION_MODE == "live":
-        q = q.where(PhoneNumber.provider == "twilio")
     rows = [p for p in db.scalars(q.order_by(PhoneNumber.id)) if _usable(p.provider)]
     # Preferred kind first (US: local before toll-free); order by id inside a kind keeps the hash stable.
     return sorted(rows, key=lambda p: (kinds.index(p.kind), p.id))
 
 
-def pick_caller(db: Session, *, country: str | None, kind: str | tuple[str, ...], contact_id: str | None,
-                twilio_only: bool = False) -> PhoneNumber | None:
+def pick_caller(db: Session, *, country: str | None, kind: str | tuple[str, ...],
+                contact_id: str | None) -> PhoneNumber | None:
     """The pool number to call this contact from. Stable per contact: a hash of the contact id picks
     among the matching numbers (of the preferred kind) ordered by id."""
     if country not in KINDS:
         return None
     kinds = (kind,) if isinstance(kind, str) else tuple(kind)
-    rows = _candidates(db, country, kinds, twilio_only)
-    if not rows and settings.COMMUNICATION_MODE != "live":
+    rows = _candidates(db, country, kinds)
+    if not rows and not settings.voice_live:
         _fill_simulated(db, country, kinds[0], n=1)
-        rows = _candidates(db, country, kinds, twilio_only)
+        rows = _candidates(db, country, kinds)
     if not rows:
         return None
     best = [p for p in rows if p.kind == rows[0].kind]
@@ -78,7 +89,7 @@ def pick_caller(db: Session, *, country: str | None, kind: str | tuple[str, ...]
 
 
 def availability(db: Session, country: str | None, category: str, ai: bool = False) -> str | None:
-    """None when Signalcraft can place this category of call to this country; otherwise why not."""
+    """None when Lead Orbit can place this category of call to this country; otherwise why not."""
     if country == "AE":
         from app.services import uae
 
@@ -87,9 +98,11 @@ def availability(db: Session, country: str | None, category: str, ai: bool = Fal
                                            "supported yet.")
     if country not in KINDS:
         return "Calling is available to India and the United States."
-    if settings.COMMUNICATION_MODE != "live":
+    if not settings.voice_live:
         return None
-    if not _candidates(db, country, kinds_for(country, category), twilio_only=ai):
+    if not live_country(country):
+        return f"Calling to {COUNTRY_NAME[country]} is coming soon."
+    if not _candidates(db, country, kinds_for(country, category)):
         return f"Calling to {COUNTRY_NAME[country]} isn't available yet. Contact support."
     return None
 
@@ -149,7 +162,7 @@ def admin_list(db: Session, params: PageParams, *, status: str | None = None, co
 
 
 def parse_bulk(text: str, default_country: str, default_kind: str, default_provider: str) -> list[dict]:
-    """One number per line: "+911401234567" or "+911401234567, series_140, exotel, ref"."""
+    """One number per line: "+13155550100" or "+13155550100, local, telnyx, ref"."""
     out = []
     for line in (text or "").splitlines():
         parts = [p.strip() for p in re.split(r"[,\t;]", line) if p.strip()]
@@ -172,7 +185,7 @@ def admin_add(db: Session, actor_id: str, items: list[dict]) -> dict:
         number = _clean(str(it.get("number") or ""))
         country, kind = str(it.get("country") or "").upper(), str(it.get("kind") or "")
         provider = str(it.get("provider") or "simulation").lower()
-        if provider not in ("twilio", "exotel", "telnyx", "simulation"):
+        if provider not in ("telnyx", "simulation"):
             skipped.append({"number": number, "reason": "Unknown provider"})
             continue
         err = rules.validate_caller(country, kind, number)

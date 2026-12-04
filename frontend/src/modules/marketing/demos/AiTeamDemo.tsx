@@ -22,7 +22,7 @@ export function AiTeamDemo({ className }: { className?: string }) {
   const slack = t > 6800
   const approved = t > 10200
   return (
-    <DemoFrame ref={ref} title="Signalcraft · AI Team" className={className} testId="demo-ai-team" bodyClassName="p-0 sm:p-0">
+    <DemoFrame ref={ref} title="Lead Orbit · AI Team" className={className} testId="demo-ai-team" bodyClassName="p-0 sm:p-0">
       <div className="grid sm:grid-cols-2">
         {/* Assistant */}
         <div className="flex min-h-[340px] flex-col border-b border-white/[0.07] sm:border-b-0 sm:border-r">
@@ -83,7 +83,7 @@ export function AiTeamDemo({ className }: { className?: string }) {
                   </span>
                   <div className="min-w-0 space-y-1.5">
                     <div className="text-[11px]">
-                      <span className="font-semibold">Signalcraft</span> <span className="text-white/40">· Stale-deal watchdog</span>
+                      <span className="font-semibold">Lead Orbit</span> <span className="text-white/40">· Stale-deal watchdog</span>
                     </div>
                     <p className="text-white/85">3 deals are going cold:</p>
                     <ul className="space-y-0.5 text-white/75">
@@ -106,7 +106,7 @@ export function AiTeamDemo({ className }: { className?: string }) {
                           <>
                             <span className={cn('rounded px-1.5 py-0.5 font-medium', t > 9800 ? 'bg-emerald-300 text-emerald-950' : 'bg-emerald-500/80')}>Approve</span>
                             <span className="rounded bg-rose-500/70 px-1.5 py-0.5">Reject</span>
-                            <span className="rounded border border-white/15 px-1.5 py-0.5">Open in Signalcraft</span>
+                            <span className="rounded border border-white/15 px-1.5 py-0.5">Open in Lead Orbit</span>
                           </>
                         )}
                       </div>

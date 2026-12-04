@@ -29,10 +29,10 @@ from app.providers.voice.simulation import simulated_outcome
 from app.services import uae
 from app.services.audience.import_processor import TaskContext
 from app.services.audience.query import base_query, eligibility_condition
-from app.services.email import render, tokens
 from app.services.email.campaigns import audience_condition
 from app.services.notification_service import notify
 from app.services.voice import events, rules, script
+from app.services.voice import knowledge as voice_knowledge
 from app.services.voice.campaigns import (
     IN_FLIGHT,
     PENDING,
@@ -111,8 +111,8 @@ def launch(campaign_id: str) -> str:
                 db.execute(VoiceCall.__table__.insert(), rows)
                 created += len(rows)
             snap = snap0
-            # Each call picks its Signalcraft number (and so its provider) at dial time.
-            pname = "auto" if settings.COMMUNICATION_MODE == "live" else "simulation"
+            # Each call picks its Lead Orbit number (and so its provider) at dial time.
+            pname = "auto" if settings.voice_live else "simulation"
             cost = cost_estimate(len(existing) + created, script.estimated_seconds(snap), country, ai=ai_call)
             c.snapshot, c.provider, c.currency = snap, pname, cost["currency"]
             c.recipient_count, c.excluded = len(existing) + created, est.excluded
@@ -145,7 +145,7 @@ def run(campaign_id: str, max_wait_seconds: float = 0) -> str:
                            error_message="The provider never reported how the call ended"))
         db.commit()
         snap = c.snapshot or {}
-        pname = "auto" if settings.COMMUNICATION_MODE == "live" else "simulation"
+        pname = "auto" if settings.voice_live else "simulation"
         app = db.get(Application, c.application_id)
         s = db.scalar(select(ApplicationSettings).where(ApplicationSettings.application_id == c.application_id))
         quiet = (s.quiet_hours_start, s.quiet_hours_end) if s else ("21:00", "09:00")
@@ -243,9 +243,9 @@ def _place_batch(db: Session, c: VoiceCampaign, app: Application, quiet: tuple[s
         if resume_at is not None:
             call.status, call.next_attempt_at, call.deferred_reason = "deferred", resume_at, "calling_window"
             continue
-        # Signalcraft picks the caller number: stable per contact, of the kind this call category needs.
+        # Lead Orbit picks the caller number: stable per contact, of the kind this call category needs.
         pn = pick_caller(db, country=call.country, kind=caller_kinds(call.country, c.category),
-                         contact_id=call.contact_id, twilio_only=ai_call)
+                         contact_id=call.contact_id)
         if pn is None:
             call.status, call.error_code, call.ended_at = "failed", "no_caller_number", utcnow()
             call.error_message = "Calling to this country isn't available yet"
@@ -263,8 +263,10 @@ def _place_batch(db: Session, c: VoiceCampaign, app: Application, quiet: tuple[s
             res = provider.place(OutboundCall(
                 to=call.to_phone, caller_id=pn.number, script=sc,
                 status_callback=script.status_callback(pname, call.id, call.attempts),
-                script_url=render.public_url(f"/public/voice/script/{tokens.make('vs', call.id)}"),
-                idempotency_key=f"{call.id}:{call.attempts}"))
+                idempotency_key=f"{call.id}:{call.attempts}",
+                meta={"state": {"c": call.id, "a": call.attempts},
+                      "time_limit_secs": (int((snap.get("agent") or {}).get("max_call_minutes") or 5) * 60 + 60)
+                      if ai_call else 600}))
         except TransientVoiceError as exc:
             if call.attempts >= TRANSIENT_RETRIES:
                 call.status, call.error_code, call.error_message = "failed", "retries_exhausted", str(exc)[:500]
@@ -320,7 +322,8 @@ def _simulate_ai(db: Session, call: VoiceCall, snap: dict, contact: Contact | No
     if not machine:
         for line in simulated_caller_lines(outcome, contact.first_name if contact else None):
             transcript.append({"role": "user", "text": line, "at": utcnow().isoformat()})
-            r = ai.reply_sync(agent, [{"role": t["role"], "content": t["text"]} for t in transcript], values)
+            msgs = [{"role": t["role"], "content": t["text"]} for t in transcript]
+            r = ai.reply_sync(voice_knowledge.prepare(db, agent, msgs, call.application_id), msgs, values)
             transcript.append({"role": "assistant", "text": r["text"], "at": utcnow().isoformat(),
                                **({"simulated": True} if r.get("simulated") else {})})
             if r["end"] or r["transfer"]:

@@ -2,10 +2,10 @@
 
 Model
 * Every organization has a prepaid wallet in its own currency (INR for India, AED for the UAE, USD otherwise). All usage
-  (email, voice minutes, AI-agent minutes) and the Pro fee is debited from it.
+  (email, AI-agent call minutes, AI Team) and the Pro fee is debited from it.
 * Starter costs nothing per month: standard usage rates and modest limits.
 * Pro has a monthly fee, debited from the wallet, with lower usage rates and higher limits.
-* Calls come from Signalcraft-managed numbers: customers never rent or pay for phone numbers.
+* Calls come from Lead Orbit-managed numbers: customers never rent or pay for phone numbers.
   Voice is charged per minute only.
 
 This module is the single contract other modules use. Callers never read plan prices or limits
@@ -40,10 +40,10 @@ PLANS: dict[str, dict] = {
         "limits": {"applications": 2, "members": 3, "voice_agents": 1, "contacts": 10_000,
                    "lead_forms": 3, "chatbots": 1, "chat_seats": 2,
                    "ai_assistant_messages_per_day": 200, "ai_agent_runs_per_day": 300},
-        "features": ["Email and voice campaigns", "CRM and automation", "1 AI calling agent",
+        "features": ["Email campaigns and AI calls", "CRM and automation", "1 AI calling agent",
                      "3 lead forms", "1 website chatbot, 2 live-chat agents", "Up to 3 team members",
                      "AI Assistant and agents (pay per use from your wallet)"],
-        # Lead forms carry Signalcraft branding on Starter.
+        # Lead forms carry Lead Orbit branding on Starter.
         "form_branding": True,
     },
     PRO: {
@@ -56,7 +56,7 @@ PLANS: dict[str, dict] = {
                    "lead_forms": None, "chatbots": 10, "chat_seats": 25,
                    "ai_assistant_messages_per_day": 2000, "ai_agent_runs_per_day": 5000},
         "features": ["Everything in Starter", "20% off usage incl. AI (calls excluded)", "Up to 20 AI calling agents",
-                     "Up to 25 team members", "Unlimited contacts", "Unlimited lead forms, no Signalcraft branding",
+                     "Up to 25 team members", "Unlimited contacts", "Unlimited lead forms, no Lead Orbit branding",
                      "10 website chatbots, 25 live-chat agents"],
         "form_branding": False,
     },

@@ -7,13 +7,12 @@ import { useSlackChannels, useSlackStatus } from '@/api/ai'
 import type { FlowNode, NodeType } from '@/api/automation'
 import { errorMessage } from '@/api/client'
 import { useCampaigns, useSenders, useTemplates } from '@/api/email'
-import { useAudio, useVoiceCampaigns } from '@/api/voice'
+import { useAgents, useVoiceCampaigns } from '@/api/voice'
 import { useForms } from '@/api/forms'
 import { useBots } from '@/api/chat'
 import { useAssignmentRules, useCrmSettings, useCrmTeam, usePipelines, useScoringRules } from '@/api/crm'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
-import { Checkbox } from '@/components/audience'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn } from '@/lib/utils'
 import type { SegmentGroup } from '@/types/audience'
@@ -511,22 +510,29 @@ function EmailForm({ set, str, appId, base }: FormProps) {
   )
 }
 
-function VoiceForm({ d, set, str, appId, base }: FormProps) {
-  const audio = useAudio(appId)
+function VoiceForm({ str, set, appId, base }: FormProps) {
+  const agents = useAgents(appId)
+  const active = agents.data?.filter((a) => a.status === 'active')
+  const current = agents.data?.find((a) => a.id === str('agent_id'))
   return (
     <>
-      <p className="text-xs text-muted-foreground">Calls come from a number Signalcraft manages for the contact’s country.</p>
-      <Field label="Message" htmlFor="v-audio">
-        <Select id="v-audio" value={str('audio_id')} onChange={(e) => set({ audio_id: e.target.value })}>
-          <option value="">Choose…</option>
-          {audio.data?.map((a) => (
+      <p className="text-xs text-muted-foreground">An AI agent you trained calls the contact and holds the conversation. Calls come from a number Lead Orbit manages for the contact’s country.</p>
+      <Field label="AI agent" htmlFor="v-agent">
+        <Select id="v-agent" value={str('agent_id')} onChange={(e) => set({ agent_id: e.target.value })}>
+          <option value="">Choose an agent…</option>
+          {current && current.status !== 'active' && (
+            <option value={current.id} disabled>
+              {current.name} (not active)
+            </option>
+          )}
+          {active?.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.name} ({a.kind === 'tts' ? 'text to speech' : 'recording'})
+              {a.name}
             </option>
           ))}
         </Select>
       </Field>
-      <CreateElsewhere what="messages" empty={audio.data?.length === 0} to={`${base}/voice/audio`} onRefresh={() => audio.refetch()} refreshing={audio.isFetching} />
+      <CreateElsewhere what="active AI agents" empty={active?.length === 0} to={`${base}/voice/agents`} onRefresh={() => agents.refetch()} refreshing={agents.isFetching} />
       <Field label="Type" htmlFor="v-cat">
         <Select id="v-cat" value={str('category') || 'promotional'} onChange={(e) => set({ category: e.target.value })}>
           <option value="promotional">Promotional</option>
@@ -534,13 +540,7 @@ function VoiceForm({ d, set, str, appId, base }: FormProps) {
           <option value="service">Service</option>
         </Select>
       </Field>
-      <Field label="Introduction" htmlFor="v-intro" hint="Say who is calling. Required for US marketing calls.">
-        <Input id="v-intro" value={str('intro_text')} onChange={(e) => set({ intro_text: e.target.value })} placeholder="Hello, this is a call from …" />
-      </Field>
-      <label className="flex items-start gap-2 text-sm">
-        <Checkbox checked={d.opt_out_keypress !== false} onChange={(e) => set({ opt_out_keypress: e.target.checked })} aria-label="Press 9 to opt out" />
-        Offer “press 9 to stop these calls”
-      </label>
+      <p className="text-xs text-muted-foreground">Each contact is called at most once by this step. The transcript and summary are saved to the contact, and pressing 9 always opts them out.</p>
     </>
   )
 }

@@ -26,7 +26,7 @@ export function CTA({
             )}
           </h2>
           <p className="mx-auto mt-6 max-w-xl text-pretty text-lg text-white/65">{lead}</p>
-          <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <div className="mx-auto mt-10 flex max-w-sm flex-col items-stretch justify-center gap-3 sm:max-w-none sm:flex-row sm:items-center">
             <CtaLink to="/register" variant="white" arrow>
               Create your free account
             </CtaLink>

@@ -8,7 +8,7 @@ export function Logo({ className, inverted }: { className?: string; inverted?: b
         <path d="M8 19c3-6 6-6 8 0s5 6 8 0" stroke="#fff" strokeWidth="2.6" fill="none" strokeLinecap="round" />
       </svg>
       <span className={cn('text-[15px] font-semibold tracking-tight', inverted ? 'text-white' : 'text-foreground')}>
-        Signalcraft
+        Lead Orbit
       </span>
     </div>
   )

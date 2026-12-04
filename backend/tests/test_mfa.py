@@ -59,8 +59,8 @@ def test_totp_matches_rfc6238_vectors():
     assert totp.verify(RFC_SECRET, "287082", at=59 + 90) is None
     assert totp.verify(RFC_SECRET, "287082", at=59, last_step=1) is None  # replay refused
     assert totp.verify(RFC_SECRET, "28708", at=59) is None and totp.verify(RFC_SECRET, "abcdef", at=59) is None
-    uri = totp.provisioning_uri(RFC_SECRET, "a@b.com", "Signalcraft")
-    assert uri.startswith("otpauth://totp/Signalcraft:a@b.com?") and f"secret={RFC_SECRET}" in uri
+    uri = totp.provisioning_uri(RFC_SECRET, "a@b.com", "Lead Orbit")
+    assert uri.startswith("otpauth://totp/Lead%20Orbit:a@b.com?") and f"secret={RFC_SECRET}" in uri
     assert len(totp.new_secret()) == 32
 
 

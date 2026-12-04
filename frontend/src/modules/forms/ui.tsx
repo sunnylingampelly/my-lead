@@ -184,7 +184,7 @@ export function ChipsInput({
           } else if (e.key === 'Backspace' && !text && value.length) onChange(value.slice(0, -1))
         }}
         onBlur={add}
-        className="min-w-[8rem] flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+        className="min-w-[8rem] flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-0"
       />
     </div>
   )

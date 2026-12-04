@@ -153,7 +153,7 @@ export function Hero() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, delay: 0.6, ease: EASE }}
-          className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row"
+          className="mx-auto mt-10 flex w-full max-w-sm flex-col items-stretch justify-center gap-3 sm:max-w-none sm:flex-row sm:items-center"
         >
           <CtaLink to="/register" variant="white" arrow>
             Start free

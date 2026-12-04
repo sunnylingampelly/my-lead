@@ -77,7 +77,10 @@ test('US contact: phone normalised, written consent required for calls, profile 
   await page.getByRole('button', { name: 'Add contact' }).first().click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('First name').fill('Jordan')
-  await dialog.getByLabel('Phone country').selectOption('US')
+  // The country code is a separate flag + code picker beside the number.
+  await dialog.getByTestId('phone-country').click()
+  await page.getByTestId('phone-country-US').click()
+  await expect(dialog.getByTestId('phone-country')).toContainText('+1')
   await dialog.getByLabel('Phone', { exact: true }).fill('(512) 555-0147')
   await dialog.getByLabel('Country', { exact: true }).selectOption('US')
   await dialog.getByLabel('State').selectOption('TX')

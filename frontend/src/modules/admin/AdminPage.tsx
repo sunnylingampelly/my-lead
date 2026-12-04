@@ -768,10 +768,10 @@ function SettingsTab() {
 
 const TAB_DESCRIPTION: Record<string, string> = {
   organizations: 'Every customer organization: plans, wallets, suspension and support access.',
-  users: 'Everyone with an account on Signalcraft.',
+  users: 'Everyone with an account on Lead Orbit.',
   support: 'Read-only sessions staff opened into customer workspaces.',
   staff: 'Who can use this console, and with what role.',
-  numbers: 'The phone numbers Signalcraft owns and assigns to customers for calls.',
+  numbers: 'The phone numbers Lead Orbit owns and assigns to customers for calls.',
   webhooks: 'Provider and payment webhooks received by the platform.',
   settings: 'Platform-wide settings.',
 }
@@ -791,7 +791,7 @@ export function AdminPage() {
       <PageHeader
         breadcrumbs={tab === 'overview' ? [{ label: 'Platform admin' }] : [{ label: 'Platform admin', to: '/admin' }, { label: ADMIN_TAB_LABEL[tab] }]}
         title="Platform admin"
-        description={tab === 'overview' ? `${greeting()}, ${first}. Here's what's happening across Signalcraft. All changes are recorded in the audit log.` : TAB_DESCRIPTION[tab]}
+        description={tab === 'overview' ? `${greeting()}, ${first}. Here's what's happening across Lead Orbit. All changes are recorded in the audit log.` : TAB_DESCRIPTION[tab]}
       />
       {user.platform_role === 'support' && (
         <div className="mb-6 flex items-center gap-2 rounded-lg border border-warning-border bg-warning-soft px-4 py-2 text-sm text-warning-strong" data-testid="platform-role">

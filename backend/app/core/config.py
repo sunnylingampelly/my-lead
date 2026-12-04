@@ -8,11 +8,15 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 # ---------------------------------------------------------------- call pricing (Telnyx cost + markup)
 # Telnyx's actual per-minute cost in USD: Call Control fee ($0.002) + outbound termination, read from the
 # account's call detail records on 26 Nov 2026 (India 0.0351, US 0.005). UAE: no answered calls yet, so
-# 0.30 is a conservative placeholder (Twilio's UAE mobile rate); UAE calling is off at launch anyway.
+# 0.30 is a conservative placeholder until Telnyx's UAE rate is confirmed; UAE calling is off at launch anyway.
 # Re-check these whenever Telnyx changes its rates: everything below is derived from them.
 TELNYX_COST_PER_MINUTE_USD: dict = {"IN": 0.0371, "US": 0.007, "AE": 0.30, "default": 0.10}
-# AI calls add the speech layer (ConversationRelay, $0.05/min) and the model (fast model via OpenRouter, ~$0.001/min).
-TELNYX_AI_EXTRA_PER_MINUTE_USD: float = 0.051
+# Message calls add answering-machine detection ($0.002 a call) and text-to-speech (Amazon Polly neural via Telnyx,
+# $0.000024 a character: about $0.01 for a typical ~400-character message).
+TELNYX_MESSAGE_EXTRA_PER_MINUTE_USD: float = 0.012
+# AI calls add Telnyx Conversation Relay (speech in and out, $0.05/min), machine detection ($0.002 a call) and the
+# model (fast model via OpenRouter, ~$0.001/min).
+TELNYX_AI_EXTRA_PER_MINUTE_USD: float = 0.053
 CALL_MARKUP_PERCENT: float = 10.0
 _CALL_FX = {"INR": 83.0, "AED": 3.6725, "USD": 1.0}  # same rates as FX_RATES below
 _CALL_CURRENCY = {"IN": "INR", "US": "USD", "AE": "AED", "default": "USD"}
@@ -36,7 +40,7 @@ _INSECURE_DEFAULT = "change-me-in-production-please-use-a-long-random-value"
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    APP_NAME: str = "Signalcraft"
+    APP_NAME: str = "Lead Orbit"
     ENVIRONMENT: Literal["development", "test", "staging", "production"] = "development"
     API_V1_PREFIX: str = "/api/v1"
     FRONTEND_URL: str = "http://localhost:5173"
@@ -69,8 +73,8 @@ class Settings(BaseSettings):
     # Communication. "simulation" never contacts a real provider.
     COMMUNICATION_MODE: Literal["simulation", "live"] = "simulation"
     SYSTEM_EMAIL_PROVIDER: Literal["simulation", "ses", "brevo"] = "simulation"
-    SYSTEM_EMAIL_FROM_NAME: str = "Signalcraft"
-    SYSTEM_EMAIL_FROM_ADDRESS: str = "no-reply@signalcraft.local"
+    SYSTEM_EMAIL_FROM_NAME: str = "Lead Orbit"
+    SYSTEM_EMAIL_FROM_ADDRESS: str = "no-reply@leadorbit.local"
     BREVO_API_KEY: str | None = None
     # Shared secret Brevo appends to webhook URLs (?token=...). Webhooks are rejected when unset.
     BREVO_WEBHOOK_TOKEN: str | None = None
@@ -85,21 +89,23 @@ class Settings(BaseSettings):
     AWS_ACCOUNT_ID: str | None = None
     SNS_SMS_RECEIPTS_ENABLED: bool = True
     SMS_RATE_PER_SECOND: float = 10.0
-    # Voice providers (used only when COMMUNICATION_MODE=live).
-    TWILIO_ACCOUNT_SID: str | None = None
-    TWILIO_AUTH_TOKEN: str | None = None
-    EXOTEL_SID: str | None = None
-    EXOTEL_API_KEY: str | None = None
-    EXOTEL_API_TOKEN: str | None = None
-    EXOTEL_SUBDOMAIN: str = "api.in.exotel.com"
-    EXOTEL_APP_ID: str | None = None  # call flow with a Passthru/Greeting applet pointing at our script URL
-    EXOTEL_WEBHOOK_TOKEN: str | None = None
-    # Telnyx (TeXML). Account id is the Telnyx account UUID; the TeXML application holds the outbound voice profile.
+    # Voice: Telnyx is the only provider (Call Control, used only when COMMUNICATION_MODE=live). The Call Control
+    # application (TELNYX_CONNECTION_ID) holds the outbound voice profile; its webhook URL can stay unset because
+    # every call sets <BACKEND_PUBLIC_URL>/api/v1/webhooks/voice/telnyx itself.
     TELNYX_API_KEY: str | None = None
-    TELNYX_ACCOUNT_SID: str | None = None
-    TELNYX_TEXML_APP_ID: str | None = None
+    TELNYX_CONNECTION_ID: str | None = None
     TELNYX_PUBLIC_KEY: str | None = None  # base64 Ed25519 key from Keys & Credentials, for webhook signatures
+    # Countries live calls may go to. India needs 140/160-series caller IDs that Telnyx doesn't provide, and the UAE
+    # is off at launch, so only the US is on until a compliant route is confirmed. Simulation works everywhere.
+    VOICE_LIVE_COUNTRIES: list[str] = ["US"]
+    # Platform-wide pacing: Telnyx charges a surcharge above 5 new calls a second (from 2026-12-01).
     VOICE_CALLS_PER_SECOND: float = 2.0
+    # Voice-only override of COMMUNICATION_MODE ("" follows it). VOICE_MODE=live places real Telnyx calls while
+    # email and payments stay in simulation: for trying calls on a development machine.
+    VOICE_MODE: Literal["", "simulation", "live"] = ""
+    # Development only: let test calls to a country that isn't live (e.g. India) go out from a live pool number of
+    # another country (the US Telnyx number). Campaigns never do this. Ignored in production.
+    VOICE_TEST_CALLS_ANY_COUNTRY: bool = False
     # Billing. Email is priced per accepted email; SMS per part and voice per minute (see above).
     EMAIL_PRICING: dict = {
         "IN": {"currency": "INR", "per_email": 0.05},
@@ -135,7 +141,7 @@ class Settings(BaseSettings):
     # GST tax invoices for wallet top-ups (the platform is the seller). Prices exclude GST: an INR top-up of X
     # is charged X + GST_RATE% and credits X to the wallet. INR top-ups are refused until SELLER_GSTIN and
     # SELLER_STATE_CODE are set. USD (export) invoices are zero-rated under the LUT in SELLER_LUT_NUMBER.
-    SELLER_LEGAL_NAME: str = "Signalcraft"
+    SELLER_LEGAL_NAME: str = "Lead Orbit"
     SELLER_GSTIN: str | None = None
     SELLER_ADDRESS: str = ""
     SELLER_STATE_CODE: str | None = None  # two-digit GST state code, e.g. "29" (Karnataka)
@@ -148,7 +154,7 @@ class Settings(BaseSettings):
     # Sender domain authentication (DNS checks shown on the senders page and in campaign readiness).
     EMAIL_DNS_CHECKS_ENABLED: bool = True
     EMAIL_SPF_INCLUDE: str = "amazonses.com"  # e.g. amazonses.com (SES) or spf.brevo.com (Brevo)
-    EMAIL_DKIM_SELECTORS: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["signalcraft"])
+    EMAIL_DKIM_SELECTORS: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["leadorbit"])
     # When set, DKIM is a CNAME from {selector}._domainkey.{domain} to this target ({selector} and {domain}
     # are filled in). When unset, a TXT record with a DKIM key at the selector passes.
     EMAIL_DKIM_CNAME_TARGET: str | None = None
@@ -169,9 +175,9 @@ class Settings(BaseSettings):
     VOICE_MAX_CONCURRENT_CALLS: int = 10
     # Price per started minute of an answered call, by country: Telnyx cost + CALL_MARKUP_PERCENT (owner's
     # decision, 26 Nov 2026). Calls are excluded from plan discounts (NO_DISCOUNT_CHANNELS), so a discounted
-    # minute is never sold below Telnyx's cost. India ₹3.39, US $0.0077, AE AED 1.22.
-    VOICE_PRICING: dict = Field(default_factory=_call_prices)
-    # AI calling agents (replaces VOICE_PRICING for those calls): India ₹8.05, US $0.0638, AE AED 1.42.
+    # minute is never sold below Telnyx's cost. India ₹4.49, US $0.0209, AE AED 1.27 (incl. machine detection + TTS).
+    VOICE_PRICING: dict = Field(default_factory=lambda: _call_prices(TELNYX_MESSAGE_EXTRA_PER_MINUTE_USD))
+    # AI calling agents (replaces VOICE_PRICING for those calls): India ₹8.23, US $0.066, AE AED 1.43.
     # Estimates assume AI_CALL_EXPECTED_MINUTES per answer.
     VOICE_AI_PRICING: dict = Field(default_factory=lambda: _call_prices(TELNYX_AI_EXTRA_PER_MINUTE_USD))
     # Usage channels priced at provider cost + a thin markup: no plan discount applies to them.
@@ -195,6 +201,13 @@ class Settings(BaseSettings):
     # retrieved per question with MariaDB FULLTEXT search.
     CHAT_KNOWLEDGE_INLINE_CHARS: int = 150_000
     CHAT_KNOWLEDGE_MAX_CHARS: int = 2_000_000  # per bot, all sources
+    # Meaning search (RAG): knowledge chunks are embedded through OpenRouter and searched by meaning as well as
+    # by keywords (hybrid). bge-m3 is multilingual (English, Hindi, Arabic, Tamil, Telugu...) and very cheap.
+    # Leave EMBEDDING_MODEL empty to use keyword search only.
+    EMBEDDING_MODEL: str = "baai/bge-m3"
+    # Voice agents linked to a chatbot's training: up to this many characters go whole into the call prompt;
+    # larger training is searched on every turn of the call (calls need short prompts for fast replies).
+    VOICE_KNOWLEDGE_INLINE_CHARS: int = 20_000
     CHAT_FETCH_MAX_BYTES: int = 3_000_000
     CHAT_CRAWL_MAX_PAGES: int = 25
     CHAT_UPLOAD_MAX_BYTES: int = 10_000_000
@@ -309,6 +322,11 @@ class Settings(BaseSettings):
             if not self.COOKIE_SECURE:
                 raise ValueError("COOKIE_SECURE must be true in production")
         return self
+
+    @property
+    def voice_live(self) -> bool:
+        """Real phone calls (Telnyx) rather than simulated ones."""
+        return (self.VOICE_MODE or self.COMMUNICATION_MODE) == "live"
 
     @property
     def dev_mailbox_active(self) -> bool:

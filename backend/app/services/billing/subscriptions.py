@@ -10,7 +10,7 @@
   every run. After plans.GRACE_DAYS past due the organization moves to Starter.
 * charge_recurring() is a generic monthly-fee helper (ledger type "recurring", idempotent on its key,
   returns False instead of raising when the balance is short). Nothing uses it today: phone numbers are
-  managed by Signalcraft and never rented to customers.
+  managed by Lead Orbit and never rented to customers.
 """
 import calendar
 from datetime import datetime, timedelta

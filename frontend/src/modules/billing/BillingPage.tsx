@@ -594,7 +594,7 @@ export function BillingPage() {
               <div className="min-w-0 flex-1">
                 {uaeWallet ? (
                   <>
-                    <strong>Add your UAE TRN before your first top-up.</strong> Signalcraft currently sells to VAT-registered UAE businesses. Invoices show your TRN and charge no UAE VAT (reverse charge).
+                    <strong>Add your UAE TRN before your first top-up.</strong> Lead Orbit currently sells to VAT-registered UAE businesses. Invoices show your TRN and charge no UAE VAT (reverse charge).
                   </>
                 ) : (
                   <>
@@ -720,8 +720,7 @@ export function BillingPage() {
                 <TR>
                   <TH>Recipients / app in</TH>
                   <TH className="text-right">Email</TH>
-                  <TH className="text-right">Voice (per started minute)</TH>
-                  <TH className="text-right">AI voice agent (per minute)</TH>
+                  <TH className="text-right">AI call (per started minute)</TH>
                   <TH className="text-right">Chatbot (per AI reply)</TH>
                 </TR>
               </THead>
@@ -734,7 +733,6 @@ export function BillingPage() {
                       </span>
                     </TD>
                     <TD className="text-right tabular-nums">{formatMoney(p.email, cur)}</TD>
-                    <TD className="text-right tabular-nums">{formatMoney(p.voice_minute, cur)}</TD>
                     <TD className="text-right tabular-nums">{p.voice_ai_minute != null ? formatMoney(p.voice_ai_minute, cur) : '—'}</TD>
                     <TD className="text-right tabular-nums">{p.chat_reply != null ? formatMoney(p.chat_reply, cur) : '—'}</TD>
                   </TR>

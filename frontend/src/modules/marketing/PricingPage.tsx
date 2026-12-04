@@ -21,7 +21,7 @@ import { MARKET_LABEL, channelSoon, findPlan, guessCurrency, money, percent, use
 import { usePageMeta } from './usePageMeta'
 
 // TODO(sales-email): replace the placeholder with the real sales inbox before launch.
-const SALES_EMAIL = 'sales@signalcraft.example'
+const SALES_EMAIL = 'sales@leadorbit.example'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
@@ -66,7 +66,7 @@ const BILLING_FAQ = [
 
 export function PricingPage() {
   usePageMeta(
-    'Pricing · Signalcraft',
+    'Pricing · Lead Orbit',
     'Simple, usage-based pricing: a prepaid wallet with no monthly fee on Starter, or Pro for lower rates on every channel. See every rate and estimate your monthly cost.',
   )
   const [currency, setCurrency] = useState<Currency>(guessCurrency)
@@ -184,8 +184,8 @@ export function PricingPage() {
             <h2 id="talk-title" className="text-2xl font-semibold tracking-tight">Sending at high volume, or need something special?</h2>
             <p className="mt-2 max-w-xl text-muted-foreground">Tell us about your volumes and channels and we’ll help you set up the right plan.</p>
           </div>
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <CtaLink to={`mailto:${SALES_EMAIL}?subject=Signalcraft%20pricing`} variant="outline" className="gap-2">
+          <div className="flex w-full flex-col gap-3 sm:flex-row md:w-auto md:shrink-0">
+            <CtaLink to={`mailto:${SALES_EMAIL}?subject=Lead Orbit%20pricing`} variant="outline" className="gap-2">
               <Mail className="size-4" aria-hidden /> Talk to us
             </CtaLink>
             <CtaLink to="/register" arrow>

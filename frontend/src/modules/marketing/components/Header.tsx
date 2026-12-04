@@ -194,7 +194,7 @@ function MobileSheet({ onClose, signedIn }: { onClose: () => void; signedIn: boo
       className="mk-ink pointer-events-auto fixed inset-0 z-[70] flex flex-col overflow-y-auto"
     >
       <div className="flex h-16 shrink-0 items-center justify-between px-4">
-        <Link to="/" onClick={onClose} aria-label="Signalcraft home">
+        <Link to="/" onClick={onClose} aria-label="Lead Orbit home">
           <Logo inverted />
         </Link>
         <button ref={closeBtn} type="button" onClick={onClose} aria-label="Close menu" className="flex size-10 items-center justify-center rounded-full text-white hover:bg-white/10">
@@ -280,7 +280,7 @@ export function Header() {
       >
         {/* A thin highlight along the top edge, like light catching glass. */}
         <span aria-hidden className="pointer-events-none absolute inset-x-10 -top-px h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
-        <Link to="/" aria-label="Signalcraft home" className="mr-4 rounded-md">
+        <Link to="/" aria-label="Lead Orbit home" className="mr-4 rounded-md">
           <Logo inverted />
         </Link>
         <div className="hidden items-center gap-1 md:flex">

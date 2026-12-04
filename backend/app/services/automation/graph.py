@@ -21,7 +21,7 @@ TRIGGER_NAMES = {
     "form_submitted": "Form is submitted",
 }
 # Display names for step types (run history, issues and dry runs).
-STEP_NAMES = {"trigger": "Trigger", "send_email": "Send email", "send_sms": "Send SMS", "voice_call": "Voice call",
+STEP_NAMES = {"trigger": "Trigger", "send_email": "Send email", "send_sms": "Send SMS", "voice_call": "AI call",
               "wait": "Wait", "condition": "Condition", "split": "A/B split", "update_contact": "Update contact",
               "crm_action": "CRM action", "ai_step": "AI step", "slack_message": "Send to Slack", "end": "End"}
 NODE_TYPES = ("trigger", "send_email", "send_sms", "voice_call", "wait", "condition", "split", "update_contact",

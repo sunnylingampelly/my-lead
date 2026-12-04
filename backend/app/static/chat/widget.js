@@ -1,4 +1,4 @@
-/*! Signalcraft chat widget (runs inside the iframe served by /embed/chat/{key}). Vanilla JS, no frameworks.
+/*! Lead Orbit chat widget (runs inside the iframe served by /embed/chat/{key}). Vanilla JS, no frameworks.
  *  Security: all text is inserted as text nodes (never innerHTML); links are limited to http(s); the visitor token
  *  is HMAC-signed by the server and kept in this iframe's localStorage. */
 (function () {
@@ -364,7 +364,7 @@
     els.human = h("button", { type: "button", class: "sc-human", onclick: talkToHuman }, [icon("person"), "Talk to a human"]);
     els.composer = h("div", { class: "sc-composer" }, [els.input, els.send]);
     els.footer = h("footer", { class: "sc-footer" }, [els.human, els.composer,
-      a.show_branding !== false ? h("a", { class: "sc-brand", href: /^https?:\/\//.test(cfg.brand_url || "") ? cfg.brand_url : null, target: "_blank", rel: "noopener noreferrer", text: "Powered by Signalcraft" }) : null]);
+      a.show_branding !== false ? h("a", { class: "sc-brand", href: /^https?:\/\//.test(cfg.brand_url || "") ? cfg.brand_url : null, target: "_blank", rel: "noopener noreferrer", text: "Powered by Lead Orbit" }) : null]);
     var panel = h("section", { class: "sc-panel", role: embedded ? "dialog" : "region", "aria-label": (cfg.name || "Chat") + " chat" }, [header, els.list, els.live, els.footer]);
     app.appendChild(panel);
     els.panel = panel;

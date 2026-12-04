@@ -11,20 +11,16 @@ from app.core.errors import Conflict, NotFound, ValidationFailed
 from app.core.permissions import Perm
 from app.models import ApplicationSettings, Contact, SuppressionEntry
 from app.models.voice import VoiceAgent, VoiceAudio, VoiceCall, VoiceCampaign
-from app.providers.voice.base import OutboundCall
-from app.providers.voice.factory import provider_for
 from app.schemas.common import Page, PageParams
 from app.schemas.email import Estimate, ReadinessCheck, ScheduleRequest
 from app.schemas.voice import CallOut, CampaignCreate, CampaignListItem, CampaignOut, CampaignUpdate, Stats, TestCall
 from app.services import audit_service, uae
 from app.services.audience.query import base_query, count, eligibility_condition
 from app.services.email import readiness as rd
-from app.services.email import render
-from app.services.email.campaigns import audience_condition, capped_ids, custom_keys, initial_audience
+from app.services.email.campaigns import audience_condition, capped_ids, initial_audience
 from app.services.sms.registration import dlt_row
 from app.services.tenancy import AppContext
 from app.services.voice import rules, script
-from app.utils.contact_normalize import parse_phone
 from app.utils.time import utcnow
 
 EDITABLE = ("draft",)
@@ -42,12 +38,17 @@ UAE_RULES = (
     "Unanswered calls are retried at most once a day and twice a week",
     "Numbers on the UAE Do Not Call Registry (DNCR) are never called",
 )
+# Voice campaigns are AI-agent calls only. Recorded and text-to-speech campaigns made before this still load
+# and report, but new ones cannot be created and old drafts cannot be launched until an agent is chosen.
+MESSAGE_CALLS_GONE = ("Recorded and text-to-speech calls are no longer offered. Choose an AI agent to hold the "
+                      "conversation instead.")
 
 
 
 def _visible(ctx) -> tuple:
     """Campaigns shown in lists and overviews: this application's, without hidden automation steps."""
-    return (VoiceCampaign.application_id == ctx.application_id, VoiceCampaign.status != "automation")
+    # Workflow-owned campaigns and the hidden "test" campaigns behind test calls never show in campaign lists.
+    return (VoiceCampaign.application_id == ctx.application_id, VoiceCampaign.status.not_in(("automation", "test")))
 
 def _get(db: Session, ctx, campaign_id: str, lock: bool = False) -> VoiceCampaign:
     q = select(VoiceCampaign).where(VoiceCampaign.id == campaign_id, VoiceCampaign.application_id == ctx.application_id)
@@ -61,7 +62,7 @@ def _get(db: Session, ctx, campaign_id: str, lock: bool = False) -> VoiceCampaig
 
 def campaign_country(db: Session, c: VoiceCampaign) -> str | None:
     """Calls go to the application's market (India or the United States). The caller number is picked
-    by Signalcraft for every call; campaigns no longer choose one (caller_ref is ignored)."""
+    by Lead Orbit for every call; campaigns no longer choose one (caller_ref is ignored)."""
     from app.models import Application
 
     app = db.get(Application, c.application_id)
@@ -92,12 +93,13 @@ def agent_of(db: Session, c: VoiceCampaign) -> VoiceAgent | None:
     return a if a is not None and a.application_id == c.application_id else None
 
 
-def message_type_of(db: Session, c: VoiceCampaign) -> str | None:
-    """audio | tts | ai_agent. Older campaigns have no type; it follows their recording or script."""
+def message_type_of(db: Session, c: VoiceCampaign) -> str:
+    """ai_agent for every new campaign. Older rows may be audio | tts (or have no type and follow their
+    recording or script); they still load and report but cannot be launched."""
     if c.message_type:
         return c.message_type
     audio = audio_of(db, c)
-    return ("tts" if audio.kind == "tts" else "audio") if audio else None
+    return ("tts" if audio.kind == "tts" else "audio") if audio else "ai_agent"
 
 
 def is_ai(db: Session, c: VoiceCampaign) -> bool:
@@ -227,7 +229,7 @@ def readiness(db: Session, ctx, c: VoiceCampaign) -> tuple[list[ReadinessCheck],
     checks: list[ReadinessCheck] = []
     _, country = country_of(db, ctx, c)
     ai_call = is_ai(db, c)
-    from app.services.voice.numbers import availability
+    from app.services.voice.numbers import availability, india_dlt_required
 
     what = {"promotional": "promotional", "transactional": "transactional", "service": "service"}[c.category]
     blocked = uae.voice_blocked(country)
@@ -237,17 +239,16 @@ def readiness(db: Session, ctx, c: VoiceCampaign) -> tuple[list[ReadinessCheck],
                              meta={"rules": list(UAE_RULES)}))
     else:
         problem = availability(db, country, c.category, ai=ai_call)
-        checks.append(_check("calling", f"Signalcraft can place {what} calls to {COUNTRY_NAME.get(country, 'this market')}",
+        checks.append(_check("calling", f"Lead Orbit can place {what} calls to {COUNTRY_NAME.get(country, 'this market')}",
                              problem is None, problem, step="setup",
-                             meta={"note": "Calls come from a Signalcraft-managed number"}))
-    if country == "IN":
+                             meta={"note": "Calls come from a Lead Orbit-managed number"}))
+    if country == "IN" and india_dlt_required():
         reg = dlt_row(db, c.application_id)
         checks.append(_check("registration", "TRAI DLT entity registration",
                              bool(reg and reg.principal_entity_id and reg.attested_at),
                              "Indian calls need your business registered on a DLT portal. Add and confirm your "
                              "Principal Entity (PE) ID.",
                              action_url=rd.app_url(ctx, "/voice/registration"), action_label="DLT registration"))
-    audio = None if ai_call else audio_of(db, c)
     if ai_call:
         agent = agent_of(db, c)
         if agent is None:
@@ -259,19 +260,10 @@ def readiness(db: Session, ctx, c: VoiceCampaign) -> tuple[list[ReadinessCheck],
                                  f"Activate “{agent.name}” before calling with it", step="message",
                                  action_url=rd.app_url(ctx, f"/voice/agents/{agent.id}"), action_label="Open agent"))
     else:
-        checks.append(_check("message", "Message", audio is not None, "Choose a recording or a text-to-speech script",
-                             step="message"))
-    if audio is not None and audio.kind == "tts":
-        issues = render.check([audio.tts_text, c.intro_text], custom_keys(db, c.application_id))
-        checks.append(_check("personalisation", "Personalisation fields", issues.ok,
-                             "Unknown fields: " + ", ".join(issues.unknown + issues.malformed), step="message"))
-    if c.category == "promotional" and country == "US" and not ai_call:
-        checks.append(_check("identification", "Business identified at the start", bool((c.intro_text or "").strip()),
-                             "US prerecorded marketing calls must say who is calling at the start (TCPA)",
-                             step="message"))
-        checks.append(_check("opt_out", "Press-9 opt-out", c.opt_out_keypress,
-                             "US prerecorded marketing calls must offer an automated opt-out (TCPA)", step="message"))
-    if ai_call and settings.COMMUNICATION_MODE == "live" and not settings.OPENROUTER_API_KEY:
+        # An older recorded / text-to-speech campaign: it still loads and reports, but cannot be launched.
+        checks.append(_check("message", "AI agent", False, MESSAGE_CALLS_GONE, step="message",
+                             action_url=rd.app_url(ctx, "/voice/agents"), action_label="AI agents"))
+    if ai_call and settings.voice_live and not settings.OPENROUTER_API_KEY:
         checks.append(_check("ai_service", "AI service connected", False,
                              "The platform's AI service isn't configured yet (OPENROUTER_API_KEY).", step="message"))
     if country:
@@ -333,17 +325,13 @@ def create_campaign(db: Session, ctx: AppContext, data: CampaignCreate) -> Voice
     c = VoiceCampaign(organization_id=ctx.organization_id, application_id=ctx.application_id, name=data.name.strip(),
                       description=data.description, category=data.category, created_by_id=ctx.user.id,
                       audience=initial_audience(db, ctx, data.audience), opt_out_keypress=True,
-                      intro_text=f"Hello, this is a call from {business_name(db, ctx)}.", max_attempts=2,
-                      retry_delay_minutes=60, snapshot={}, excluded={})
+                      message_type="ai_agent", max_attempts=2, retry_delay_minutes=60, snapshot={}, excluded={})
     if data.audio_id:
-        from app.services.voice.library import audio_row
-
-        audio = audio_row(db, ctx, data.audio_id)
-        c.audio_id, c.message_type = audio.id, "tts" if audio.kind == "tts" else "audio"
+        _reject_message_call()
     if data.agent_id:
         from app.services.voice.agents import agent_row
 
-        c.agent_id, c.message_type = agent_row(db, ctx, data.agent_id).id, "ai_agent"
+        c.agent_id = agent_row(db, ctx, data.agent_id).id
     db.add(c)
     db.flush()
     _audit(db, ctx, "created", c)
@@ -361,21 +349,15 @@ def update_campaign(db: Session, ctx: AppContext, campaign_id: str, data: Campai
     if c.status not in EDITABLE:
         raise Conflict("Only draft campaigns can be edited. Unschedule it first.", code="NOT_EDITABLE")
     changes = data.model_dump(exclude_unset=True)
-    if changes.get("audio_id"):
-        from app.services.voice.library import audio_row
-
-        audio = audio_row(db, ctx, changes["audio_id"])
-        if "message_type" not in changes:
-            changes["message_type"] = "tts" if audio.kind == "tts" else "audio"
+    if changes.get("audio_id") or changes.get("message_type") not in (None, "ai_agent"):
+        _reject_message_call()
+    changes.pop("intro_text", None)  # only recorded / text-to-speech calls had an introduction
     if changes.get("agent_id"):
         from app.services.voice.agents import agent_row
 
         agent_row(db, ctx, changes["agent_id"])
-        changes.setdefault("message_type", "ai_agent")
-    if "intro_text" in changes and changes["intro_text"]:
-        issues = render.check([changes["intro_text"]], custom_keys(db, ctx.application_id))
-        if not issues.ok:
-            raise ValidationFailed("Fix the personalisation fields in the introduction", code="INVALID_VARIABLES")
+        # Choosing an agent turns an older recorded / text-to-speech draft into an AI-agent campaign.
+        changes.update(message_type="ai_agent", audio_id=None)
     if changes.get("audience") is not None:
         audience_condition(db, ctx, changes["audience"])
     for k, v in changes.items():
@@ -384,6 +366,10 @@ def update_campaign(db: Session, ctx: AppContext, campaign_id: str, data: Campai
             continue
         setattr(c, k, v)
     return c
+
+
+def _reject_message_call() -> None:
+    raise ValidationFailed(MESSAGE_CALLS_GONE, code="MESSAGE_CALLS_UNAVAILABLE")
 
 
 def delete_campaign(db: Session, ctx: AppContext, campaign_id: str) -> None:
@@ -400,8 +386,8 @@ def duplicate_campaign(db: Session, ctx: AppContext, campaign_id: str) -> VoiceC
     s = _get(db, ctx, campaign_id)
     c = VoiceCampaign(organization_id=ctx.organization_id, application_id=ctx.application_id,
                       name=f"{s.name} (copy)"[:160], description=s.description, category=s.category,
-                      audio_id=s.audio_id, intro_text=s.intro_text,
-                      message_type=message_type_of(db, s), agent_id=s.agent_id,
+                      # A copy is always an AI-agent campaign (an older recorded / TTS one copies without a message).
+                      message_type="ai_agent", agent_id=s.agent_id if is_ai(db, s) else None,
                       opt_out_keypress=s.opt_out_keypress, max_attempts=s.max_attempts,
                       retry_delay_minutes=s.retry_delay_minutes, audience=dict(s.audience or {}),
                       created_by_id=ctx.user.id, snapshot={}, excluded={})
@@ -438,43 +424,129 @@ def preview(db: Session, ctx: AppContext, campaign_id: str, contact_id: str | No
             "contact_label": (contact.full_name or contact.phone or "Contact") if contact else "Sample contact (Asha Rao)"}
 
 
+TEST_CALLS_PER_HOUR = 5
+
+
 def test_call(db: Session, ctx: AppContext, campaign_id: str, data: TestCall) -> dict:
+    """Ring your own phone with this campaign's AI agent before launching. The call runs in a hidden "test"
+    campaign holding a copy of this campaign's settings, so the normal call flow, billing (the AI per-minute rate
+    from the wallet) and the AI summary all apply, and nothing shows in this campaign's report."""
+    from datetime import timedelta as _td
+
+    from app.providers.voice.base import OutboundCall, TransientVoiceError
+    from app.providers.voice.factory import provider_for
+    from app.services.billing import wallet as wl
+    from app.services.voice import engine, events
+    from app.services.voice.numbers import availability, live_country, pick_caller
+    from app.utils.contact_normalize import InvalidValue, parse_phone
+
     ctx.require(Perm.CAMPAIGNS_WRITE)
     c = _get(db, ctx, campaign_id)
-    country = campaign_country(db, c)
-    snap = draft_snapshot(db, c)
-    if snap is None:
-        raise ValidationFailed("Choose a message before placing a test call", code="INCOMPLETE")
-    if snap.get("message_type") == "ai_agent":
-        raise ValidationFailed("Try AI agents with “Test & train” on the agent's page. Live AI calls are "
-                               "placed from a running campaign.", code="AI_TEST_CALL_UNSUPPORTED")
-    from app.services.voice.numbers import availability, pick_caller
-
-    problem = availability(db, country, c.category)
-    if problem:
-        raise ValidationFailed(problem, code="CALLING_UNAVAILABLE")
-    pname = "simulation"
-    results = []
+    if not is_ai(db, c):
+        _reject_message_call()
+    agent = agent_of(db, c)
+    if agent is None:
+        raise ValidationFailed("Choose an AI agent for this campaign first", code="AGENT_REQUIRED")
+    if agent.status != "active":
+        raise ValidationFailed(f"Activate “{agent.name}” before a test call", code="AGENT_NOT_ACTIVE")
+    market = campaign_country(db, c)
+    phones = []
     for raw in data.phones:
-        parsed = parse_phone(raw, country)
+        try:
+            parsed = parse_phone(raw, market)
+        except InvalidValue:
+            parsed = None
         if parsed is None:
-            results.append({"phone": raw, "accepted": False, "error": "Not a valid phone number"})
-            continue
-        if parsed.country != country:
-            results.append({"phone": parsed.e164, "accepted": False,
-                            "error": f"This campaign calls numbers in {COUNTRY_NAME.get(country, country)}"})
-            continue
-        pn = pick_caller(db, country=country, kind=caller_kinds(country, c.category), contact_id=parsed.e164)
+            raise ValidationFailed(f"“{raw}” isn't a valid phone number. Use the international format, e.g. "
+                                   "+14155550123.", code="INVALID_PHONE")
+        phones.append(parsed)
+    since = utcnow() - _td(hours=1)
+    recent = db.scalar(select(func.count()).select_from(VoiceCall).join(
+        VoiceCampaign, VoiceCampaign.id == VoiceCall.campaign_id).where(
+        VoiceCampaign.application_id == ctx.application_id, VoiceCampaign.status == "test",
+        VoiceCall.created_at >= since)) or 0
+    if recent + len(phones) > TEST_CALLS_PER_HOUR:
+        raise ValidationFailed(f"Up to {TEST_CALLS_PER_HOUR} test calls an hour. Try again a little later.",
+                               code="TEST_CALL_LIMIT")
+    snap = draft_snapshot(db, c)
+    if not snap:
+        raise ValidationFailed("This campaign's AI agent couldn't be prepared", code="AGENT_REQUIRED")
+    max_minutes = int(agent.max_call_minutes or 5)
+    w = wl.get_wallet(db, ctx.organization_id)
+    out = []
+    for ph in phones:
+        country = (ph.country or market or "").upper()
+        # Development: a test call to a country that isn't live yet goes out from a live US number instead.
+        via = "US" if (settings.VOICE_TEST_CALLS_ANY_COUNTRY and settings.ENVIRONMENT != "production"
+                       and settings.voice_live and not live_country(country)) else country
+        problem = availability(db, via, c.category, ai=True)
+        if problem:
+            raise ValidationFailed(problem, code="CALLING_UNAVAILABLE")
+        unit, cur = rules.price_per_minute(country, ai=True)
+        worst = wl.convert(unit * max_minutes, cur, w.currency)
+        if wl.available(db, w) < worst:
+            raise ValidationFailed("Your wallet doesn't have enough credit for a test call. Add credit and try "
+                                   "again.", code="INSUFFICIENT_BALANCE")
+        tc = VoiceCampaign(organization_id=ctx.organization_id, application_id=ctx.application_id,
+                           name=f"Test call: {c.name}"[:160], status="test", category=c.category,
+                           message_type="ai_agent", agent_id=agent.id, snapshot=snap, currency=cur,
+                           launched_at=utcnow(), created_by_id=ctx.user.id, recipient_count=1)
+        db.add(tc)
+        db.flush()
+        call = VoiceCall(organization_id=ctx.organization_id, application_id=ctx.application_id, campaign_id=tc.id,
+                         contact_id=None, to_phone=ph.e164, country=country, status="placing", agent_id=agent.id)
+        db.add(call)
+        db.flush()
+        pn = pick_caller(db, country=via, kind=caller_kinds(via, c.category), contact_id=None)
         if pn is None:
-            results.append({"phone": parsed.e164, "accepted": False, "error": "No Signalcraft number is available"})
-            continue
+            raise ValidationFailed(f"Calling to {COUNTRY_NAME.get(country, country)} isn't available yet",
+                                   code="CALLING_UNAVAILABLE")
         provider, pname = provider_for(pn.provider)
-        res = provider.place(OutboundCall(to=parsed.e164, caller_id=pn.number,
-                                          script=script.build(snap, None, None, sample=True)))
-        results.append({"phone": parsed.e164, "accepted": res.accepted, "error": res.error_message,
-                        "from_number": pn.number})
-    _audit(db, ctx, "test_call", c, {"count": len(data.phones)})
-    return {"provider": pname, "results": results}
+        call.attempts, call.provider, call.from_number = 1, pname, pn.number
+        try:
+            res = provider.place(OutboundCall(
+                to=ph.e164, caller_id=pn.number, script=script.build(snap, None, call.id),
+                status_callback=script.status_callback(pname, call.id, 1), idempotency_key=f"{call.id}:1",
+                meta={"state": {"c": call.id, "a": 1}, "time_limit_secs": max_minutes * 60 + 60},
+                machine_detection=False))
+        except TransientVoiceError as exc:
+            raise ValidationFailed("The phone network is busy right now. Try the test call again in a minute.",
+                                   code="PROVIDER_UNAVAILABLE") from exc
+        if not res.accepted:
+            events.apply(db, call, "failed", provider=pname, provider_event_id=f"{call.id}:1:failed",
+                         error_code=res.error_code, error_message=res.error_message)
+            raise ValidationFailed(f"The call couldn't be placed: {res.error_message or res.error_code}",
+                                   code="CALL_REJECTED")
+        call.provider_call_id = res.provider_call_id
+        events.apply(db, call, "placed", provider=pname, provider_event_id=f"{call.id}:1:placed")
+        if pname == "simulation":
+            engine._simulate_ai(db, call, snap, None)
+            db.flush()
+            from app.services.voice import ai_results
+
+            ai_results.process_call(db, call)  # the summary a live call gets from the post-call job
+        out.append(call)
+    _audit(db, ctx, "test_call", c, {"calls": len(out)})
+    db.flush()
+    return {"calls": [test_call_out(db, x) for x in out]}
+
+
+def test_call_out(db: Session, call: VoiceCall) -> dict:
+    return {"id": call.id, "to": call.to_phone, "from": call.from_number, "status": call.status,
+            "simulated": call.provider == "simulation", "answered_by": call.answered_by,
+            "duration_seconds": call.duration_seconds, "cost": float(call.cost) if call.cost is not None else None,
+            "transcript": call.transcript or [], "summary": call.ai_summary, "interest": call.ai_interest,
+            "summary_done": call.ai_processed_at is not None, "error": call.error_message}
+
+
+def get_test_call(db: Session, ctx: AppContext, campaign_id: str, call_id: str) -> dict:
+    ctx.require(Perm.CAMPAIGNS_READ)
+    _get(db, ctx, campaign_id)
+    call = db.get(VoiceCall, call_id)
+    camp = db.get(VoiceCampaign, call.campaign_id) if call else None
+    if call is None or camp is None or camp.status != "test" or camp.application_id != ctx.application_id:
+        raise NotFound("Test call not found")
+    return test_call_out(db, call)
 
 
 # ------------------------------------------------------------------ lifecycle
@@ -735,12 +807,15 @@ def overview(db: Session, ctx: AppContext) -> dict:
 
 
 def _setup_facts(db: Session, ctx) -> dict:
+    from app.services.voice.numbers import india_dlt_required
+
     reg = dlt_row(db, ctx.application_id)
     country = rd.effective_country(ctx, None)
     consented = count(db, base_query(ctx).where(eligibility_condition("voice"),
                                                 *([Contact.phone_country == country] if country else [])))
     blocked = uae.voice_blocked(country)
     return {"default_country": country, "dlt_registered": bool(reg and reg.principal_entity_id and reg.attested_at),
+            "dlt_required": country in ("IN", None) and india_dlt_required(),
             "consented": consented,
             # UAE: "coming soon" while VOICE_UAE_ENABLED is off, with the rules that will apply.
             "coming_soon": blocked, "market_rules": list(UAE_RULES) if country == "AE" else []}

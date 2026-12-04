@@ -25,7 +25,7 @@ class Appearance(BaseModel):
     show_on_mobile: bool = True
     mobile_fullscreen: bool = True
     sound: bool = True
-    show_branding: bool = True  # "Powered by Signalcraft"; always hidden on Pro
+    show_branding: bool = True  # "Powered by Lead Orbit"; always hidden on Pro
 
     @field_validator("color")
     @classmethod
