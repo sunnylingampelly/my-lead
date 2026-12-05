@@ -93,6 +93,9 @@ def create_pipeline(db: Session, ctx, data: PipelineCreate) -> dict:
                                            func.lower(Pipeline.name) == data.name.strip().lower())):
         raise Conflict("A pipeline with this name already exists", code="DUPLICATE_NAME")
     n = db.scalar(select(func.count()).select_from(Pipeline).where(Pipeline.application_id == ctx.application_id)) or 0
+    from app.services.billing import plans
+
+    plans.check_limit(db, ctx.organization_id, "pipelines", n)  # per application
     p = Pipeline(organization_id=ctx.organization_id, application_id=ctx.application_id, name=data.name.strip(),
                  currency=data.currency or currency_for(ctx), is_default=False, position=n)
     db.add(p)

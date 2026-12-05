@@ -985,7 +985,7 @@ def test_new_prices_in_public_pricing_and_minimum_top_up(owner, monkeypatch):
     assert inr["chat_reply"] == 4.0
     assert (inr["ai_assistant_message_from"], inr["ai_assistant_message_typical"], inr["ai_agent_run_typical"]) == \
         (1.0, 3.0, 10.0)
-    assert "AI Assistant and agents (pay per use from your wallet)" in PLANS["starter"]["features"]
+    assert "AI Assistant, pay per use" in PLANS["starter"]["features"]
     assert "20% off usage incl. AI (calls excluded)" in PLANS["pro"]["features"]
 
     b = f"/organizations/{owner.org['id']}/billing"

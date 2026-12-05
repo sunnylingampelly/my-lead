@@ -278,6 +278,9 @@ def top_workflows(db: Session, app_id: str, lo: datetime, hi: datetime) -> list[
 
 
 def export_csv(db: Session, ctx: AppContext, start: date | None, end: date | None) -> str:
+    from app.services.billing import plans
+
+    plans.require_feature(db, ctx.organization_id, "analytics_export")
     data = series(db, ctx, start, end)
     out = io.StringIO()
     w = csv.writer(out)

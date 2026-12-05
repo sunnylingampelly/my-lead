@@ -94,7 +94,7 @@ export function tidy(v: number) {
 
 /**
  * Whole amounts without decimals, fractional ones exactly.
- * @example money(2999, 'INR') // "₹2,999"
+ * @example money(4999, 'INR') // "₹4,999"
  * @example money(1.5, 'INR')  // "₹1.50"
  * @example money(0.05, 'INR') // "₹0.05"
  * @example money(0.001, 'USD') // "$0.001"
@@ -189,8 +189,8 @@ export function callUsage(v: Volumes, rates: Record<RateKey, number>) {
 
 /**
  * What a plan costs for a month: its fee plus usage after its discount; calls are never discounted.
- * @example planMonthlyCost({ price: 2999, usage_discount: 0.2 }, 20000) // 2999 + 16000 = 18999
- * @example planMonthlyCost({ price: 2999, usage_discount: 0.2 }, 20000, 5000) // 2999 + 12000 + 5000
+ * @example planMonthlyCost({ price: 4999, usage_discount: 0.2 }, 20000) // 4999 + 16000 = 20999
+ * @example planMonthlyCost({ price: 4999, usage_discount: 0.2 }, 20000, 5000) // 4999 + 12000 + 5000
  */
 export function planMonthlyCost(plan: Pick<PublicPlan, 'price' | 'usage_discount'>, listUsage: number, undiscounted = 0) {
   return tidy(plan.price + (listUsage - undiscounted) * (1 - plan.usage_discount) + undiscounted)
@@ -198,7 +198,7 @@ export function planMonthlyCost(plan: Pick<PublicPlan, 'price' | 'usage_discount
 
 /**
  * Usage (at list rates) where two plans cost the same; null when the pricier plan never catches up.
- * @example breakEvenUsage({ price: 0, usage_discount: 0 }, { price: 2999, usage_discount: 0.2 }) // 14995
+ * @example breakEvenUsage({ price: 0, usage_discount: 0 }, { price: 4999, usage_discount: 0.2 }) // 24995
  * @example breakEvenUsage({ price: 0, usage_discount: 0 }, { price: 49, usage_discount: 0.2 })   // 245
  */
 export function breakEvenUsage(a: Pick<PublicPlan, 'price' | 'usage_discount'>, b: Pick<PublicPlan, 'price' | 'usage_discount'>) {

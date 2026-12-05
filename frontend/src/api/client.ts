@@ -121,7 +121,7 @@ http.interceptors.response.use(
     }
     const body = error.response?.data?.error
     if (body?.code === 'INSUFFICIENT_BALANCE') showInsufficientBalance(body.message)
-    if (body?.code === 'PLAN_LIMIT') showPlanLimit(body.message)
+    if (body?.code === 'PLAN_LIMIT' || body?.code === 'PLAN_FEATURE') showPlanLimit(body.code, body.message, body.details as Record<string, unknown> | undefined)
     if (body) throw new ApiError(status, body.code, body.message, body.details)
     if (!error.response) throw new ApiError(0, 'NETWORK_ERROR', 'Unable to reach the server. Check your connection.')
     throw new ApiError(status, 'HTTP_ERROR', error.message)
@@ -153,7 +153,10 @@ function balanceToastOptions() {
   }
 }
 toast.error = ((message: Parameters<typeof toast.error>[0], data?: Parameters<typeof toast.error>[1]) =>
-  balanceMessage !== null && message === balanceMessage
+  // The upgrade dialog already explains a plan error; the page's own error toast would repeat it.
+  planPromptListener && planMessage !== null && message === planMessage
+    ? PLAN_TOAST_ID
+    : balanceMessage !== null && message === balanceMessage
     ? baseToastError(message, { ...data, ...balanceToastOptions() })
     : planMessage !== null && message === planMessage
       ? baseToastError(message, { ...data, ...planToastOptions() })
@@ -175,7 +178,7 @@ export function setUpgradeHandler(fn: (() => void) | null) {
 const PLAN_TOAST_ID = 'plan-limit'
 let planMessage: string | null = null
 
-/** Plan-limit errors (PLAN_LIMIT) get an "Upgrade" action, the same way out-of-credit errors get "Add credit". */
+/** Plan errors (PLAN_LIMIT, PLAN_FEATURE) shown as a toast get an "Upgrade" action, the same way out-of-credit errors get "Add credit". */
 function planToastOptions() {
   return {
     id: PLAN_TOAST_ID,
@@ -184,8 +187,33 @@ function planToastOptions() {
   }
 }
 
-function showPlanLimit(message: string) {
+/** What the upgrade dialog shows: a Pro-only feature (PLAN_FEATURE) or a Starter limit reached (PLAN_LIMIT). */
+export interface PlanPrompt {
+  code: 'PLAN_LIMIT' | 'PLAN_FEATURE'
+  message: string
+  /** The feature or limit, e.g. "Lead scoring" or "Automation workflows". */
+  label?: string
+  /** PLAN_LIMIT only: the current plan's cap. */
+  cap?: number
+}
+
+let planPromptListener: ((p: PlanPrompt) => void) | null = null
+/** Set by the app shell, which renders the upgrade dialog. Without one, plan errors fall back to a toast. */
+export function setPlanPromptListener(fn: ((p: PlanPrompt) => void) | null) {
+  planPromptListener = fn
+}
+
+function showPlanLimit(code: PlanPrompt['code'], message: string, details?: Record<string, unknown>) {
   planMessage = message
+  if (planPromptListener) {
+    planPromptListener({
+      code,
+      message,
+      label: typeof details?.label === 'string' ? details.label : undefined,
+      cap: typeof details?.cap === 'number' ? details.cap : undefined,
+    })
+    return
+  }
   toast.error(message)
 }
 

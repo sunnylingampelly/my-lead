@@ -352,7 +352,9 @@
     var menuBtn = h("button", { type: "button", class: "sc-icon-btn", "aria-label": "Chat options", "aria-haspopup": "menu", onclick: function () { els.menu.hidden = !els.menu.hidden; if (!els.menu.hidden) els.menu.querySelector("button").focus(); } }, [icon("more")]);
     els.menuBtn = menuBtn;
     var closeBtn = embedded ? h("button", { type: "button", class: "sc-icon-btn", "aria-label": "Minimise chat", onclick: function () { tellParent({ type: "close" }); } }, [icon("close", true)]) : null;
-    var header = h("header", { class: "sc-header" }, [avatar, h("div", { class: "sc-title" }, [h("strong", { text: a.title || cfg.name }), els.status]), menuBtn, closeBtn, els.menu]);
+    // The assistant is always there to answer, so the header shows it as online.
+    var avatarWrap = h("span", { class: "sc-avatar-wrap" }, [avatar, h("span", { class: "sc-dot", "aria-hidden": "true" })]);
+    var header = h("header", { class: "sc-header" }, [avatarWrap, h("div", { class: "sc-title" }, [h("strong", { text: a.title || cfg.name }), els.status]), menuBtn, closeBtn, els.menu]);
     els.list = h("div", { class: "sc-list", role: "log", "aria-live": "polite", "aria-relevant": "additions", tabindex: "0", "aria-label": "Chat messages" });
     els.live = h("div", { class: "sc-sr", "aria-live": "assertive" });
     els.input = h("textarea", { class: "sc-input", rows: "1", maxlength: "2000", placeholder: "Type your message…", "aria-label": "Message", dir: "auto" });
@@ -402,8 +404,10 @@
     var who = m.role === "agent" ? (m.author || "Team") : m.role === "bot" ? (cfg.name || "Assistant") : "You";
     // dir="auto": Arabic and other right-to-left messages render right to left.
     var bubble = h("div", { class: "sc-bubble" + (mine ? " sc-mine" : "") + (m.id.indexOf("tmp-") === 0 ? " sc-pending" : ""), dir: "auto" }, [rich(m.body)]);
+    // Replies from the bot or the team carry a small avatar beside the bubble.
+    var line = mine ? bubble : h("div", { class: "sc-line" }, [miniAvatar(m), bubble]);
     var row = h("div", { class: "sc-row" + (mine ? " sc-row-mine" : ""), "data-id": m.id }, [
-      h("span", { class: "sc-sr", text: who + " said:" }), bubble]);
+      h("span", { class: "sc-sr", text: who + " said:" }), line]);
     if (!mine) {
       var tags = [];
       if (m.role === "agent") tags.push(h("span", { class: "sc-meta", text: who }));
@@ -411,6 +415,12 @@
       if (tags.length) row.appendChild(h("div", { class: "sc-meta-row" }, tags));
     }
     return row;
+  }
+
+  function miniAvatar(m) {
+    if (m.role === "bot" && cfg.avatar_url) return h("img", { class: "sc-mini", src: cfg.avatar_url, alt: "" });
+    var name = m.role === "agent" ? (m.author || "Team") : (cfg.name || "?");
+    return h("span", { class: "sc-mini sc-mini-initial" + (m.role === "agent" ? " sc-mini-agent" : ""), "aria-hidden": "true", text: name.charAt(0).toUpperCase() });
   }
 
   function lastIs(fn) { var r = S.messages.filter(function (m) { return m.role !== "note"; }); return r.length && fn(r[r.length - 1]); }
@@ -504,10 +514,10 @@
     var node = els.list.querySelector(".sc-streaming");
     if (!node) {
       var t = els.list.querySelector(".sc-typing"); if (t) t.remove();
-      node = h("div", { class: "sc-row sc-streaming" }, [h("div", { class: "sc-bubble", dir: "auto" })]);
+      node = h("div", { class: "sc-row sc-streaming" }, [h("div", { class: "sc-line" }, [miniAvatar({ role: "bot" }), h("div", { class: "sc-bubble", dir: "auto" })])]);
       els.list.appendChild(node);
     }
-    node.firstChild.replaceChildren(rich(S.streaming || ""));
+    node.querySelector(".sc-bubble").replaceChildren(rich(S.streaming || ""));
     els.list.scrollTop = els.list.scrollHeight;
   }
 
@@ -548,8 +558,8 @@
         frag.appendChild(chips);
       }
     }
-    if (S.typing) frag.appendChild(h("div", { class: "sc-row sc-typing", "aria-label": "Typing" }, [h("div", { class: "sc-bubble" }, [h("span"), h("span"), h("span")])]));
-    if (S.streaming) frag.appendChild(h("div", { class: "sc-row sc-streaming" }, [h("div", { class: "sc-bubble", dir: "auto" }, [rich(S.streaming)])]));
+    if (S.typing) frag.appendChild(h("div", { class: "sc-row sc-typing", "aria-label": "Typing" }, [h("div", { class: "sc-line" }, [miniAvatar({ role: "bot" }), h("div", { class: "sc-bubble" }, [h("span"), h("span"), h("span")])])]));
+    if (S.streaming) frag.appendChild(h("div", { class: "sc-row sc-streaming" }, [h("div", { class: "sc-line" }, [miniAvatar({ role: "bot" }), h("div", { class: "sc-bubble", dir: "auto" }, [rich(S.streaming)])])]));
     var closed = S.conv && S.conv.closed;
     if (closed) {
       frag.appendChild(ratingCard());

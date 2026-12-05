@@ -83,6 +83,25 @@ def _sms_enabled(monkeypatch):
     monkeypatch.setattr(settings, "SMS_ENABLED", True)
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "real_plans: keep Starter's production limits and Pro-only features")
+
+
+@pytest.fixture(autouse=True)
+def _starter_unlocked(monkeypatch, request):
+    """Starter's Pro-only features and the newer Starter limits (workflows, pipelines, knowledge sources, contact
+    fields) are lifted for the suite, so feature tests can use free organizations. Tests of the gates themselves
+    use the `real_plans` marker to keep Starter as it is in production."""
+    if request.node.get_closest_marker("real_plans"):
+        return
+    from app.services.billing import plans
+
+    starter = plans.PLANS[plans.STARTER]
+    monkeypatch.setitem(starter, "includes", frozenset(plans.FEATURES))
+    monkeypatch.setitem(starter, "limits", {**starter["limits"], "workflows": None, "pipelines": None,
+                                            "knowledge_sources": None, "contact_fields": None})
+
+
 @pytest.fixture(autouse=True)
 def _clean_state():
     yield

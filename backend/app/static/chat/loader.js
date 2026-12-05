@@ -82,21 +82,23 @@
     var side = a.position === "left" ? "left" : "right";
     var x = (a.offset_x | 0) + "px", y = (a.offset_y | 0) + "px";
     return ":host{all:initial}" +
-      "*{box-sizing:border-box;font-family:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif}" +
+      "*{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif}" +
       ".wrap{position:fixed;z-index:2147483000;" + side + ":" + x + ";bottom:" + y + ";display:flex;flex-direction:column;align-items:" + (side === "left" ? "flex-start" : "flex-end") + ";gap:12px;pointer-events:none}" +
       ".wrap>*{pointer-events:auto}" +
-      ".btn{display:flex;align-items:center;gap:8px;height:56px;min-width:56px;padding:0 15px;border:0;border-radius:28px;background:var(--c);color:#fff;cursor:pointer;box-shadow:0 6px 20px rgba(15,23,42,.24);transition:transform .15s ease,box-shadow .15s ease;font-size:15px;font-weight:600;position:relative}" +
-      ".btn:hover{transform:translateY(-1px);box-shadow:0 10px 26px rgba(15,23,42,.28)}" +
+      ".btn{display:flex;align-items:center;justify-content:center;gap:8px;height:58px;min-width:58px;padding:0 16px;border:0;border-radius:29px;background:var(--c);background-image:linear-gradient(135deg,var(--c) 0%,color-mix(in srgb,var(--c) 72%,#1e1b4b) 100%);color:#fff;cursor:pointer;box-shadow:0 10px 28px -6px color-mix(in srgb,var(--c) 60%,transparent),0 4px 12px rgba(15,23,42,.18),inset 0 1px 0 rgba(255,255,255,.18);transition:transform .2s ease,box-shadow .2s ease;font-size:15px;font-weight:600;letter-spacing:-.01em;position:relative}" +
+      ".btn:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 14px 34px -6px color-mix(in srgb,var(--c) 65%,transparent),0 6px 16px rgba(15,23,42,.2),inset 0 1px 0 rgba(255,255,255,.18)}" +
+      ".btn:active{transform:scale(.97)}" +
       ".btn:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px var(--c)}" +
       ".badge{position:absolute;top:-4px;" + (side === "left" ? "right" : "left") + ":-4px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#ef4444;color:#fff;font-size:12px;font-weight:700;line-height:20px;text-align:center;border:2px solid #fff}" +
       ".badge[hidden],.bubble[hidden],.frame[hidden]{display:none}" +
-      ".frame{width:380px;height:min(640px,calc(100vh - 110px));border:0;border-radius:16px;box-shadow:0 16px 48px rgba(15,23,42,.28);background:#fff;color-scheme:normal}" +
-      ".bubble{max-width:280px;background:#fff;color:#0f172a;border-radius:14px;padding:12px 34px 12px 14px;box-shadow:0 8px 28px rgba(15,23,42,.2);font-size:14px;line-height:1.45;position:relative;cursor:pointer;animation:pop .25s ease}" +
+      ".frame{width:390px;height:min(660px,calc(100vh - 110px));border:0;border-radius:22px;box-shadow:0 24px 64px -12px rgba(15,23,42,.35),0 0 0 1px rgba(15,23,42,.06);background:#fff;color-scheme:normal;animation:open .22s cubic-bezier(.2,.9,.3,1.2);transform-origin:bottom " + side + "}" +
+      "@keyframes open{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}" +
+      ".bubble{max-width:290px;background:#fff;color:#0f172a;border-radius:18px;padding:14px 36px 14px 16px;box-shadow:0 16px 40px -10px rgba(15,23,42,.3),0 0 0 1px rgba(15,23,42,.05);font-size:14px;line-height:1.45;position:relative;cursor:pointer;animation:pop .25s ease}" +
       ".bubble .x{position:absolute;top:6px;right:6px;width:22px;height:22px;border:0;border-radius:11px;background:#f1f5f9;color:#334155;cursor:pointer;font-size:14px;line-height:22px;padding:0}" +
       "@keyframes pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}" +
       "@media (max-width:640px){.frame{width:calc(100vw - 24px);height:calc(100vh - 100px)}" +
       (a.mobile_fullscreen ? ".wrap.open{inset:0;left:0;right:0;bottom:0;gap:0}.wrap.open .frame{width:100vw;height:100%;height:100dvh;border-radius:0}.wrap.open .btn{display:none}" : "") + "}" +
-      "@media (prefers-reduced-motion:reduce){.btn,.bubble{transition:none;animation:none}}";
+      "@media (prefers-reduced-motion:reduce){.btn,.bubble,.frame{transition:none;animation:none}}";
   }
 
   function build(c) {

@@ -13,6 +13,7 @@ import { Sidebar } from './Sidebar'
 import { AdminSidebar } from './AdminSidebar'
 import { SupportBanner } from './SupportBanner'
 import { MfaBanner } from './MfaBanner'
+import { UpgradeDialog } from './UpgradeDialog'
 import { Topbar } from './Topbar'
 import { AssistantPanel } from '@/modules/ai/AssistantPanel'
 
@@ -122,6 +123,7 @@ function Shell() {
       <CommandPalette open={palette} onOpenChange={setPalette} onShortcuts={() => setHelp(true)} />
       {!adminArea && <AssistantPanel />}
       <ShortcutsDialog open={help} onOpenChange={setHelp} />
+      <UpgradeDialog onUpgrade={org ? () => navigate(`/orgs/${org.id}/billing#plan`) : null} />
     </div>
   )
 }

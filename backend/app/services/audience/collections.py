@@ -236,6 +236,10 @@ def _attr(db, ctx, attr_id) -> ContactAttributeDefinition:
 
 def create_attribute(db: Session, ctx: AppContext, data: AttributeCreate) -> ContactAttributeDefinition:
     ctx.require(Perm.AUDIENCE_WRITE)
+    from app.services.billing import plans
+
+    plans.check_limit(db, ctx.organization_id, "contact_fields",
+                      plans.count_usage(db, ctx.organization_id, "contact_fields"))
     if data.key in RESERVED_KEYS:
         raise ValidationFailed(f"'{data.key}' is a built-in field", code="RESERVED_KEY")
     if data.data_type == "select" and not data.options:

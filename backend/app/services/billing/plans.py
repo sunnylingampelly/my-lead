@@ -13,6 +13,7 @@ from anywhere else:
     current_plan(db, org_id) -> dict           # one of PLANS, plus "status"
     limit(db, org_id, key) -> int | None       # None = unlimited
     check_limit(db, org_id, key, used) -> None # raises ValidationFailed(code="PLAN_LIMIT")
+    require_feature(db, org_id, key) -> None   # Pro-only capability; raises ValidationFailed(code="PLAN_FEATURE")
     usage_multiplier(db, org_id) -> Decimal    # applied to usage charges (Pro discount)
     plan_price(plan_key, currency) -> Decimal
     register_usage_counter(key, fn) / count_usage(db, org_id, key) / usage(db, org_id)
@@ -30,41 +31,66 @@ from app.core.errors import ValidationFailed
 
 STARTER, PRO = "starter", "pro"
 
+# Pro-only capabilities. Starter shows them everywhere (so people see what Pro adds); using one asks to upgrade.
+# Usage that earns from the wallet (sending email, AI calls, AI Assistant) stays open on Starter.
+FEATURES: dict[str, str] = {
+    "lead_scoring": "Lead scoring",
+    "assignment_rules": "Automatic lead assignment",
+    "prospects": "Prospect finder",
+    "ai_agents": "AI agents",
+    "slack": "Slack integration",
+    "form_logic": "Multi-step forms and conditional logic",
+    "remove_branding": "Removing Lead Orbit branding",
+    "audit_log": "Audit log",
+    "analytics_export": "Analytics export",
+    "bot_improve": "AI suggestions for your chatbot",
+}
+
 PLANS: dict[str, dict] = {
     STARTER: {
         "key": STARTER,
         "name": "Starter",
-        "tagline": "Pay only for what you send. No monthly fee.",
+        "tagline": "Everything you need to start. Pay only for what you send.",
         "price": {"INR": Decimal("0"), "AED": Decimal("0"), "USD": Decimal("0")},
         "usage_discount": Decimal("0"),
         "limits": {"applications": 2, "members": 3, "voice_agents": 1, "contacts": 10_000,
-                   "lead_forms": 3, "chatbots": 1, "chat_seats": 2,
+                   "lead_forms": 3, "chatbots": 1, "chat_seats": 2, "workflows": 2, "pipelines": 1,
+                   "knowledge_sources": 3, "contact_fields": 5,
                    "ai_assistant_messages_per_day": 200, "ai_agent_runs_per_day": 300},
-        "features": ["Email campaigns and AI calls", "CRM and automation", "1 AI calling agent",
-                     "3 lead forms", "1 website chatbot, 2 live-chat agents", "Up to 3 team members",
-                     "AI Assistant and agents (pay per use from your wallet)"],
+        "includes": frozenset(),
+        "features": ["Email campaigns and AI calls, pay as you go", "CRM with contacts, companies and 1 deal pipeline",
+                     "3 lead forms", "1 AI website chatbot with 3 knowledge sources", "2 live-chat agents",
+                     "1 AI calling agent", "2 automation workflows", "Up to 3 team members and 10,000 contacts",
+                     "AI Assistant, pay per use", "Lead Orbit branding on forms and chat"],
         # Lead forms carry Lead Orbit branding on Starter.
         "form_branding": True,
     },
     PRO: {
         "key": PRO,
         "name": "Pro",
-        "tagline": "Lower rates and room to grow.",
-        "price": {"INR": Decimal("2999"), "AED": Decimal("179"), "USD": Decimal("49")},
+        "tagline": "Automate, score and scale your pipeline.",
+        "price": {"INR": Decimal("4999"), "AED": Decimal("179"), "USD": Decimal("49")},
         "usage_discount": Decimal("0.20"),
         "limits": {"applications": 10, "members": 25, "voice_agents": 20, "contacts": None,
-                   "lead_forms": None, "chatbots": 10, "chat_seats": 25,
+                   "lead_forms": None, "chatbots": 10, "chat_seats": 25, "workflows": None, "pipelines": 20,
+                   "knowledge_sources": None, "contact_fields": None,
                    "ai_assistant_messages_per_day": 2000, "ai_agent_runs_per_day": 5000},
-        "features": ["Everything in Starter", "20% off usage incl. AI (calls excluded)", "Up to 20 AI calling agents",
-                     "Up to 25 team members", "Unlimited contacts", "Unlimited lead forms, no Lead Orbit branding",
-                     "10 website chatbots, 25 live-chat agents"],
+        "includes": frozenset(FEATURES),
+        "features": ["Everything in Starter", "20% off usage incl. AI (calls excluded)", "Unlimited automation workflows",
+                     "Lead scoring and automatic lead assignment", "Up to 20 deal pipelines",
+                     "Prospect finder for cold outbound", "AI agents and Slack integration",
+                     "Multi-step forms with conditional logic", "Unlimited chatbot knowledge, plus AI suggestions",
+                     "No Lead Orbit branding on forms and chat", "Up to 20 AI calling agents and 10 chatbots",
+                     "Up to 25 team members, unlimited contacts", "Audit log and analytics export"],
         "form_branding": False,
     },
 }
 
 LIMIT_LABELS = {"applications": "applications", "members": "team members", "voice_agents": "AI agents",
                 "contacts": "contacts", "lead_forms": "lead forms", "chatbots": "chatbots",
-                "chat_seats": "live-chat agents", "ai_assistant_messages_per_day": "AI Assistant messages a day",
+                "chat_seats": "live-chat agents", "workflows": "automation workflows", "pipelines": "deal pipelines",
+                "knowledge_sources": "chatbot knowledge sources", "contact_fields": "custom contact fields",
+                "ai_assistant_messages_per_day": "AI Assistant messages a day",
                 "ai_agent_runs_per_day": "AI agent runs a day"}
 
 # Grace period after a failed Pro renewal before the organization moves to Starter.
@@ -92,7 +118,21 @@ def check_limit(db: Session, organization_id: str, key: str, used: int) -> None:
     if cap is not None and used >= cap:
         what = LIMIT_LABELS.get(key, key)
         hint = " Upgrade to Pro for more." if plan["key"] == STARTER else ""
-        raise ValidationFailed(f"Your {plan['name']} plan allows {cap} {what}.{hint}", code="PLAN_LIMIT")
+        raise ValidationFailed(f"Your {plan['name']} plan allows {cap} {what}.{hint}", code="PLAN_LIMIT",
+                               details={"limit": key, "label": what, "cap": cap, "plan": plan["key"]})
+
+
+def has_feature(db: Session, organization_id: str, key: str) -> bool:
+    return key in current_plan(db, organization_id).get("includes", ())
+
+
+def require_feature(db: Session, organization_id: str, key: str) -> None:
+    """Call before using a Pro-only capability (see FEATURES). Raises PLAN_FEATURE, which the app shows as an
+    upgrade prompt."""
+    if not has_feature(db, organization_id, key):
+        label = FEATURES.get(key, key)
+        raise ValidationFailed(f"{label} is part of Pro. Upgrade to Pro to use it.", code="PLAN_FEATURE",
+                               details={"feature": key, "label": label, "plan_required": PRO})
 
 
 def usage_multiplier(db: Session, organization_id: str) -> Decimal:
@@ -155,3 +195,17 @@ def _count_contacts(db: Session, organization_id: str) -> int:
 register_usage_counter("applications", _count_applications)
 register_usage_counter("members", _count_members)
 register_usage_counter("contacts", _count_contacts)
+
+
+def _count_rows(model_name: str) -> UsageCounter:
+    def count(db: Session, organization_id: str) -> int:
+        import app.models as m
+
+        model = getattr(m, model_name)
+        return db.scalar(select(func.count(model.id)).where(model.organization_id == organization_id)) or 0
+    return count
+
+
+register_usage_counter("workflows", _count_rows("Workflow"))
+register_usage_counter("knowledge_sources", _count_rows("ChatKnowledgeSource"))
+register_usage_counter("contact_fields", _count_rows("ContactAttributeDefinition"))

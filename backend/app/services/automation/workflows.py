@@ -282,6 +282,9 @@ def _refuse_new_sms_steps(graph: dict | None, before: dict | None) -> None:
 
 def create_workflow(db: Session, ctx: AppContext, name: str, description: str | None, graph: dict | None) -> Workflow:
     ctx.require(Perm.AUTOMATION_WRITE)
+    from app.services.billing import plans
+
+    plans.check_limit(db, ctx.organization_id, "workflows", plans.count_usage(db, ctx.organization_id, "workflows"))
     _refuse_new_sms_steps(graph, None)
     w = Workflow(organization_id=ctx.organization_id, application_id=ctx.application_id, name=name.strip(),
                  description=description, status="draft", created_by_id=ctx.user.id, node_campaigns={},
