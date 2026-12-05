@@ -235,6 +235,8 @@ def publish(db: Session, ctx, form_id: str) -> LeadForm:
     f = get_form(db, ctx, form_id)
     d = clean_definition(f.draft)
     check_references(db, ctx, d)
+    if len(d.get("steps") or []) > 1 or any(x.get("condition") for x in d.get("fields") or []):
+        plans.require_feature(db, ctx.organization_id, "form_logic")
     if f.published != d or f.published_version is None:
         n = (db.scalar(select(func.max(LeadFormVersion.version)).where(LeadFormVersion.form_id == f.id)) or 0) + 1
         db.add(LeadFormVersion(form_id=f.id, application_id=f.application_id, version=n, definition=d,

@@ -115,7 +115,7 @@ def business_name(db: Session, bot: ChatBot) -> str:
 
 
 def branding_hidden(db: Session, organization_id: str) -> bool:
-    return plans.current_plan(db, organization_id)["key"] == plans.PRO
+    return plans.has_feature(db, organization_id, "remove_branding")
 
 
 def bot_out(db: Session, b: ChatBot, with_counts: bool = True) -> dict:
@@ -192,6 +192,9 @@ def update_bot(db: Session, ctx, bot_id: str, data: BotUpdate) -> ChatBot:
     ctx.require(Perm.CHAT_WRITE)
     b = knowledge.bot_row(db, ctx, bot_id)
     changes = data.model_dump(exclude_unset=True)
+    turning_off = (changes.get("appearance") or {}).get("show_branding") is False
+    if turning_off and (b.appearance or {}).get("show_branding", True) is not False:
+        plans.require_feature(db, ctx.organization_id, "remove_branding")  # Starter shows "Powered by"
     for k, v in changes.items():
         if v is None and k not in ("avatar_url",):
             continue

@@ -101,8 +101,8 @@ def public_config(db, bot: ChatBot) -> dict:
     out = bots.bot_out(db, bot, with_counts=False)
     lead = out["lead_capture"]
     appearance = out["appearance"]
-    if out["branding_hidden"]:
-        appearance["show_branding"] = False
+    # Pro never shows "Powered by Lead Orbit"; Starter always does, whatever the saved setting says.
+    appearance["show_branding"] = not out["branding_hidden"]
     return {"key": bot.public_key, "name": bot.name, "status": bot.status, "avatar_url": bot.avatar_url,
             "welcome_message": bot.welcome_message, "quick_replies": bot.quick_replies or [],
             "appearance": appearance, "proactive": out["proactive"],

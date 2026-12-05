@@ -308,6 +308,9 @@ def _audit(db: Session, ctx, action: str, a: AiAgent, meta: dict | None = None) 
 
 def create_agent(db: Session, ctx, cfg: dict) -> AiAgent:
     ctx.require(Perm.AI_MANAGE)
+    from app.services.billing import plans
+
+    plans.require_feature(db, ctx.organization_id, "ai_agents")
     n = db.scalar(select(func.count()).select_from(AiAgent).where(AiAgent.application_id == ctx.application_id)) or 0
     if n >= MAX_AGENTS:
         raise ValidationFailed(f"An application can have up to {MAX_AGENTS} agents", code="TOO_MANY_AGENTS")
@@ -347,6 +350,9 @@ def set_enabled(db: Session, ctx, agent_id: str, enabled: bool) -> AiAgent:
     ctx.require(Perm.AI_MANAGE)
     a = get(db, ctx, agent_id)
     if enabled and not a.enabled:
+        from app.services.billing import plans
+
+        plans.require_feature(db, ctx.organization_id, "ai_agents")
         clean_config(db, ctx, {"name": a.name, "instructions": a.instructions, "trigger": a.trigger,
                                "allowed_tools": a.allowed_tools, "mode": a.mode,
                                "destinations": {**(a.destinations or {}), "slack_channels": channels_of(db, a.id)}})

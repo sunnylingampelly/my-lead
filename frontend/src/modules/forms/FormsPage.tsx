@@ -264,7 +264,8 @@ function NewFormDialog({ open, onOpenChange, atLimit, limit }: { open: boolean; 
       onOpenChange(false)
       navigate(`/apps/${appId}/forms/${form.id}`)
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'PLAN_LIMIT') setLimitMsg(e.message)
+      // The app's upgrade dialog explains the limit; close this one so they don't stack.
+      if (e instanceof ApiError && e.code === 'PLAN_LIMIT') onOpenChange(false)
       else toast.error(errorMessage(e))
     } finally {
       setBusy(false)

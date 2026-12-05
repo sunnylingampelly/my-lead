@@ -240,6 +240,9 @@ def list_assignment_rules(db: Session, ctx) -> list[AssignmentRule]:
 
 def save_assignment_rule(db: Session, ctx, data: AssignmentRuleIn, rule_id: str | None = None) -> AssignmentRule:
     ctx.require(Perm.CRM_MANAGE)
+    from app.services.billing import plans
+
+    plans.require_feature(db, ctx.organization_id, "assignment_rules")
     members = team(db, ctx.organization_id, ctx.application_id)
     bad = [u for u in data.user_ids if u not in members]
     if bad:
@@ -283,6 +286,9 @@ def list_scoring_rules(db: Session, ctx) -> list[ScoringRule]:
 
 def save_scoring_rule(db: Session, ctx, data: ScoringRuleIn, rule_id: str | None = None) -> ScoringRule:
     ctx.require(Perm.CRM_MANAGE)
+    from app.services.billing import plans
+
+    plans.require_feature(db, ctx.organization_id, "lead_scoring")
     if data.kind == "fit":
         if not data.field or (data.field not in FIT_FIELDS and not data.field.startswith("attr:")):
             raise ValidationFailed("Choose a contact field", code="INVALID_FIELD")
@@ -467,6 +473,9 @@ def rescore_application(db: Session, s: CrmSettings, full: bool = False) -> int:
 
 def rescore_now(db: Session, ctx) -> int:
     ctx.require(Perm.CRM_MANAGE)
+    from app.services.billing import plans
+
+    plans.require_feature(db, ctx.organization_id, "lead_scoring")
     return rescore_application(db, settings_for(db, ctx.organization_id, ctx.application_id), full=True)
 
 

@@ -290,7 +290,10 @@ def slack_status(ctx: AppCtx, db: DB):
 
 
 @router.post("/integrations/slack/install")
-def slack_install(ctx: AppCtx):
+def slack_install(ctx: AppCtx, db: DB):
+    from app.services.billing import plans
+
+    plans.require_feature(db, ctx.organization_id, "slack")
     return {"url": slack.install_url(ctx)}
 
 

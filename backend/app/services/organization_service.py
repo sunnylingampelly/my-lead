@@ -295,6 +295,9 @@ def list_roles(ctx: OrgContext) -> list[RoleOut]:
 def list_audit_logs(db: Session, ctx: OrgContext, params: PageParams, application_id: str | None = None
                     ) -> Page[AuditLogOut]:
     ctx.require(Perm.AUDIT_READ)
+    from app.services.billing import plans
+
+    plans.require_feature(db, ctx.organization_id, "audit_log")
     base = select(AuditLog, User.full_name).outerjoin(User, User.id == AuditLog.actor_user_id).where(
         AuditLog.organization_id == ctx.organization_id)
     if application_id:

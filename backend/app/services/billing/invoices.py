@@ -58,7 +58,8 @@ def get_profile(db: Session, ctx) -> dict:
     w = wl.get_wallet(db, ctx.organization_id)
     db.commit()
     return {"profile": profile_out(get_profile_row(db, ctx.organization_id)), "currency": w.currency,
-            "required": w.currency == "AED" or (w.currency == "INR" and gst.registered()), "can_manage": ctx.has(Perm.BILLING_MANAGE),
+            "required": w.currency == "AED" or (w.currency == "INR" and gst.registered()),
+            "can_manage": ctx.has(Perm.BILLING_MANAGE),
             "states": [{"code": c, "name": n} for c, n in gst.STATES.items()],
             # UAE: VAT-registered businesses only (TRN), reverse charge.
             "trn_required": w.currency == "AED", "emirates": list(uae.EMIRATES)}

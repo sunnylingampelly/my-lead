@@ -84,6 +84,9 @@ def list_searches(db: Session, ctx: AppContext) -> list[dict]:
 
 def create_search(db: Session, ctx: AppContext, body: SearchCreate) -> ProspectSearch:
     ctx.require(Perm.CRM_WRITE)
+    from app.services.billing import plans
+
+    plans.require_feature(db, ctx.organization_id, "prospects")
     if body.source == "dataforseo" and not (settings.DATAFORSEO_LOGIN and settings.DATAFORSEO_PASSWORD) \
             and engine.live():
         raise ValidationFailed("DataForSEO isn't connected on this platform yet; use Automatic",
@@ -122,6 +125,9 @@ def delete_search(db: Session, ctx: AppContext, search_id: str) -> None:
 
 def start_run(db: Session, ctx: AppContext, search_id: str) -> ProspectSearch:
     ctx.require(Perm.CRM_WRITE)
+    from app.services.billing import plans
+
+    plans.require_feature(db, ctx.organization_id, "prospects")
     s = _search(db, ctx, search_id)
     running = db.scalar(select(func.count()).select_from(ProspectRun).where(
         ProspectRun.search_id == s.id, ProspectRun.status == "running"))

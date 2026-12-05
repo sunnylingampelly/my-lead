@@ -167,7 +167,15 @@ def _check_room(db: Session, bot: ChatBot, adding: int, replacing: int = 0) -> N
 # ------------------------------------------------------------------ sources
 
 
+def _check_source_limit(db: Session, bot: ChatBot) -> None:
+    from app.services.billing import plans
+
+    plans.check_limit(db, bot.organization_id, "knowledge_sources",
+                      plans.count_usage(db, bot.organization_id, "knowledge_sources"))
+
+
 def add_source(db: Session, ctx, bot: ChatBot, data: SourceCreate) -> ChatKnowledgeSource:
+    _check_source_limit(db, bot)
     s = ChatKnowledgeSource(organization_id=bot.organization_id, application_id=bot.application_id, bot_id=bot.id,
                             kind=data.kind, meta={}, created_by_id=ctx.user.id if ctx.user else None)
     if data.kind == "text":
@@ -205,6 +213,7 @@ def add_source(db: Session, ctx, bot: ChatBot, data: SourceCreate) -> ChatKnowle
 
 
 def add_file(db: Session, ctx, bot: ChatBot, filename: str, data: bytes) -> ChatKnowledgeSource:
+    _check_source_limit(db, bot)
     if len(data) > settings.CHAT_UPLOAD_MAX_BYTES:
         raise ValidationFailed(f"Files can be up to {settings.CHAT_UPLOAD_MAX_BYTES // 1_000_000} MB",
                                code="FILE_TOO_LARGE")
@@ -312,6 +321,9 @@ def sync_source_job(source_id: str) -> str:
 
 
 def improve(db: Session, ctx, bot: ChatBot, data: ImproveAnswer) -> ChatKnowledgeSource:
+    from app.services.billing import plans
+
+    plans.require_feature(db, bot.organization_id, "bot_improve")
     """Save a corrected answer as a FAQ (Q = what the visitor asked) and mark the unanswered question resolved."""
     q = data.question.strip()
     existing = db.scalar(select(ChatKnowledgeSource).where(ChatKnowledgeSource.bot_id == bot.id,
