@@ -31,7 +31,7 @@ def public_pricing(response: Response, currency: Literal["INR", "AED", "USD"] = 
     return {
         "currency": currency,
         "market": home,
-        "gst_rate": float(settings.GST_RATE) if currency == "INR" else None,
+        "gst_rate": float(settings.GST_RATE) if currency == "INR" and settings.GST_REGISTERED else None,
         # UAE: sold to VAT-registered businesses only, reverse charge (no UAE VAT on our invoice).
         "reverse_charge": uae,
         # Channels open in this market (UAE calls are "coming soon" behind a settings flag). SMS is not offered.

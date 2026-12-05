@@ -242,6 +242,9 @@ STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
 
 # ---------- your company on tax invoices (India GST) ----------
+# No GST registration yet? Set GST_REGISTERED=false: top-ups are charged exactly the amount, customers get a
+# payment receipt instead of a tax invoice, and SELLER_GSTIN / SELLER_STATE_CODE can stay empty.
+GST_REGISTERED=true
 SELLER_LEGAL_NAME=
 SELLER_GSTIN=
 SELLER_ADDRESS=

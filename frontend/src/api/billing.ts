@@ -19,6 +19,8 @@ export interface BillingSummary {
   /** Real top-ups (Razorpay / Cashfree): smallest and largest amount per payment. */
   topup?: { provider: string | null; min: number; max: number }
   test_mode: boolean
+  /** False while the platform is not GST-registered: top-ups carry no GST and get receipts, not tax invoices. */
+  gst?: boolean
   can_manage: boolean
   plan?: PlanBrief
 }
@@ -135,7 +137,9 @@ export interface CheckoutQuote {
   credit: number
   tax: number
   total: number
-  treatment: 'intra_state' | 'inter_state' | 'export_lut'
+  treatment: 'intra_state' | 'inter_state' | 'export_lut' | 'no_gst'
+  /** Whether GST is charged at all (false: no GST, receipt instead of tax invoice). */
+  gst?: boolean
   rate: number
   cgst: number
   sgst: number

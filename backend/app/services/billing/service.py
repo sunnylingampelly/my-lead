@@ -68,6 +68,7 @@ def summary(db: Session, ctx, application_id: str | None = None) -> dict:
         "topup": _topup(w.currency),
         "plan": subscriptions.brief(db, ctx.organization_id),
         "test_mode": not settings.payments_live,
+        "gst": bool(settings.GST_REGISTERED),  # False: top-ups carry no GST and get receipts, not tax invoices
         "can_manage": ctx.has(Perm.BILLING_MANAGE),
     }
 

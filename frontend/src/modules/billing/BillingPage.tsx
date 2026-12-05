@@ -65,7 +65,7 @@ function UsageMeter({ label, used, limit }: { label: string; used: number; limit
   )
 }
 
-function PlanSection({ orgId, onAddCredit }: { orgId: string; onAddCredit: (() => void) | null }) {
+function PlanSection({ orgId, onAddCredit, gst = true }: { orgId: string; onAddCredit: (() => void) | null; gst?: boolean }) {
   const qc = useQueryClient()
   const scope: BillingScope = { kind: 'org', id: orgId }
   const q = usePlan(orgId)
@@ -170,9 +170,9 @@ function PlanSection({ orgId, onAddCredit }: { orgId: string; onAddCredit: (() =
                     <div className="shrink-0 text-right">
                       <div className="text-xl font-semibold tabular-nums" data-testid={`plan-price-${c.key}`}>
                         {c.price ? formatMoney(c.price, cur) : 'Free'}
-                        {c.price > 0 && <span className="text-sm font-normal text-muted-foreground">/month{cur === 'INR' ? ' + GST' : ''}</span>}
+                        {c.price > 0 && <span className="text-sm font-normal text-muted-foreground">/month{cur === 'INR' && gst ? ' + GST' : ''}</span>}
                       </div>
-                      {c.price > 0 && cur === 'INR' && <div className="text-xs text-muted-foreground">GST is charged when you add credit</div>}
+                      {c.price > 0 && cur === 'INR' && gst && <div className="text-xs text-muted-foreground">GST is charged when you add credit</div>}
                       {c.price > 0 && cur === 'AED' && <div className="text-xs text-muted-foreground">No UAE VAT charged (reverse charge)</div>}
                     </div>
                   </div>
@@ -605,7 +605,7 @@ function PaymentStatus({ scope, id, currency, onClose }: { scope: BillingScope; 
               You paid {gross}
               {p.tax_amount ? ` (including ${formatMoney(p.tax_amount, currency)} GST)` : ''}
               {p.method_label ? ` with ${p.method_label}${p.method_detail ? ` · ${p.method_detail}` : ''}` : ''}.
-              {p.invoice_number ? ` Invoice ${p.invoice_number} is on its way to your billing email.` : ''}
+              {p.invoice_number ? ` ${p.tax_amount ? 'Invoice' : 'Receipt'} ${p.invoice_number} is on its way to your billing email.` : ''}
             </div>
             {p.provider_payment_id && <div className="text-xs text-muted-foreground">{PROVIDER_NAME[p.provider] ?? p.provider} payment ID: {p.provider_payment_id}</div>}
           </div>
@@ -826,7 +826,7 @@ export function BillingPage() {
               </Button>
             </div>
           )}
-          <PlanSection orgId={orgKey} onAddCredit={!s.can_manage ? null : s.test_mode ? () => setTopUp(true) : options.data?.provider ? () => setPay(true) : null} />
+          <PlanSection orgId={orgKey} gst={s.gst !== false} onAddCredit={!s.can_manage ? null : s.test_mode ? () => setTopUp(true) : options.data?.provider ? () => setPay(true) : null} />
           {wantsTopUp && !s.can_manage && (
             <p className="rounded-lg border border-warning-border bg-warning-soft px-4 py-3 text-sm text-warning-strong">Only owners and admins can add credit. Ask one of them to top up the wallet.</p>
           )}

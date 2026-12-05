@@ -31,6 +31,7 @@ const TREATMENT: Record<string, string> = {
   intra_state: 'CGST + SGST (same state)',
   inter_state: 'IGST (other state)',
   export_lut: 'Export of services (zero-rated, LUT)',
+  no_gst: 'No GST (receipt, not registered)',
 }
 
 /** "₹1,18,000.00 + $20.00": one figure per currency, never added together. */
