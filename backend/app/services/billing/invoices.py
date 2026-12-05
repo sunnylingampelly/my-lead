@@ -58,7 +58,7 @@ def get_profile(db: Session, ctx) -> dict:
     w = wl.get_wallet(db, ctx.organization_id)
     db.commit()
     return {"profile": profile_out(get_profile_row(db, ctx.organization_id)), "currency": w.currency,
-            "required": w.currency in ("INR", "AED"), "can_manage": ctx.has(Perm.BILLING_MANAGE),
+            "required": w.currency == "AED" or (w.currency == "INR" and gst.registered()), "can_manage": ctx.has(Perm.BILLING_MANAGE),
             "states": [{"code": c, "name": n} for c, n in gst.STATES.items()],
             # UAE: VAT-registered businesses only (TRN), reverse charge.
             "trn_required": w.currency == "AED", "emirates": list(uae.EMIRATES)}
@@ -160,7 +160,8 @@ def quote(db: Session, ctx, amount: Decimal) -> dict:
     return {"currency": w.currency, "credit": float(t.taxable), "tax": float(t.tax), "total": float(t.total),
             "treatment": t.treatment, "rate": float(t.rate), "cgst": float(t.cgst), "sgst": float(t.sgst),
             "igst": float(t.igst), "sgst_label": t.sgst_label, "place_of_supply": t.place_of_supply,
-            "profile_ready": (trn_ok if aed else (p is not None or w.currency != "INR")),
+            "gst": gst.registered(),
+            "profile_ready": (trn_ok if aed else (p is not None or w.currency != "INR" or not gst.registered())),
             # UAE: no tax lines; the customer accounts for UAE VAT under the reverse charge.
             "reverse_charge": aed, "trn_required": aed and not trn_ok,
             "trn_message": uae.TRN_REQUIRED if aed and not trn_ok else None}
@@ -177,7 +178,7 @@ def checkout_tax(db: Session, organization_id: str, currency: str, amount: Decim
         if not gst.seller_ready():
             raise ValidationFailed("Online payment in INR is not available yet: the platform's GST details are not "
                                    "configured. Contact support to add credit.", code="TAX_NOT_CONFIGURED")
-        if p is None:
+        if p is None and gst.registered():
             raise ValidationFailed("Add your billing details first: GST invoices are made out to them.",
                                    code="BILLING_PROFILE_REQUIRED")
     t = gst.split(amount, currency, p.state_code if p else None)
@@ -186,8 +187,9 @@ def checkout_tax(db: Session, organization_id: str, currency: str, amount: Decim
 
 # ------------------------------------------------------------------ issuing
 
-def _new_doc(db: Session, organization_id: str | None, doc_type: str, at: datetime, **kw) -> Invoice:
-    number, fy, n = gst.allocate_number(db, doc_type, at)
+def _new_doc(db: Session, organization_id: str | None, doc_type: str, at: datetime, series: str | None = None,
+             **kw) -> Invoice:
+    number, fy, n = gst.allocate_number(db, series or doc_type, at)
     inv = Invoice(organization_id=organization_id, doc_type=doc_type, number=number, financial_year=fy, sequence=n,
                   issued_at=at.replace(microsecond=0), sac=settings.INVOICE_SAC_CODE, **kw)
     db.add(inv)
@@ -206,7 +208,8 @@ def issue_for_payment(db: Session, p: Payment) -> Invoice:
     buyer = (p.meta or {}).get("buyer") or buyer_snapshot(db, p.organization_id) or {}
     ref = (p.meta or {}).get("provider_payment_id") or p.provider_ref
     return _new_doc(
-        db, p.organization_id, "invoice", p.paid_at or utcnow(), payment_id=p.id, currency=p.currency,
+        db, p.organization_id, "invoice", p.paid_at or utcnow(), series="receipt" if t.treatment == "no_gst" else None,
+        payment_id=p.id, currency=p.currency,
         tax_treatment=t.treatment, place_of_supply=t.place_of_supply,
         description=f"Prepaid wallet credit for marketing and CRM services ({p.provider.capitalize()})",
         taxable_value=t.taxable, gst_rate=t.rate, cgst=t.cgst, sgst=t.sgst, igst=t.igst, total=t.total,
@@ -260,8 +263,14 @@ def get_invoice(db: Session, ctx, invoice_id: str) -> Invoice:
     return i
 
 
+def is_receipt(i: Invoice) -> bool:
+    """A payment receipt (no GST charged: the platform was not GST-registered), not a tax invoice."""
+    return i.tax_treatment == "no_gst"
+
+
 def pdf_filename(i: Invoice) -> str:
-    return f"{'credit-note' if i.doc_type == 'credit_note' else 'invoice'}-{i.number.replace('/', '-')}.pdf"
+    kind = "credit-note" if i.doc_type == "credit_note" else "receipt" if is_receipt(i) else "invoice"
+    return f"{kind}-{i.number.replace('/', '-')}.pdf"
 
 
 # ------------------------------------------------------------------ PDF
@@ -318,6 +327,8 @@ def render_pdf(i: Invoice) -> bytes:
     """Deterministic: the same stored invoice always gives the same bytes."""
     s, b, cur = i.seller or {}, i.buyer or {}, i.currency
     credit = i.doc_type == "credit_note"
+    if is_receipt(i) and not credit:
+        return _render_receipt(i)
     title = "CREDIT NOTE" if credit else ("TAX INVOICE" if i.tax_treatment != "export_lut" else
                                           "TAX INVOICE (EXPORT OF SERVICES)")
     pdf = _pdf()
@@ -429,6 +440,72 @@ def render_pdf(i: Invoice) -> bytes:
     return _finish(pdf, i.issued_at, f"{title} {i.number}")
 
 
+def _render_receipt(i: Invoice) -> bytes:
+    """A payment receipt for a top-up taken while the platform is not GST-registered: no GSTIN, no tax lines and
+    no place of supply (an unregistered supplier must not issue a tax invoice or collect GST)."""
+    s, b, cur = i.seller or {}, i.buyer or {}, i.currency
+    title = "PAYMENT RECEIPT"
+    pdf = _pdf()
+    w = pdf.epw
+    pdf.set_font("Helvetica", "B", 15)
+    pdf.cell(w, 9, title, align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "", 9)
+    issued = (i.issued_at + gst.IST).strftime("%d %b %Y") if cur == "INR" else i.issued_at.strftime("%d %b %Y")
+    pdf.cell(w, 5, _latin(f"Receipt no. {i.number}    Date: {issued}"), align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(4)
+
+    def party(label: str, d: dict, extra: list[str]) -> list[str]:
+        lines = [label, d.get("legal_name") or ""]
+        lines += [ln for ln in (d.get("address") or "").replace("\\n", "\n").splitlines() if ln.strip()]
+        place = ", ".join(x for x in (d.get("city"), d.get("state"), d.get("pin_code")) if x)
+        if place:
+            lines.append(place)
+        if d.get("country") and d.get("country") != "IN":
+            lines.append(f"Country: {COUNTRY_NAMES.get(d['country'], d['country'])}")
+        return lines + extra
+
+    seller_lines = party("Received by", s, [f"PAN: {s['pan']}"] if s.get("pan") else [])
+    buyer_lines = party("Received from", b, [f"Email: {b['email']}"] if b.get("email") else [])
+    top = pdf.get_y()
+    col = (w - 6) / 2
+    left_bottom = top
+    for idx, lines in enumerate((seller_lines, buyer_lines)):
+        pdf.set_xy(pdf.l_margin + idx * (col + 6), top)
+        for n, ln in enumerate(x for x in lines if x):
+            pdf.set_font("Helvetica", "B" if n < 2 else "", 8 if n == 0 else 9)
+            pdf.set_x(pdf.l_margin + idx * (col + 6))
+            pdf.multi_cell(col, 4.6, _latin(ln), new_x="LMARGIN", new_y="NEXT")
+        if idx == 0:
+            left_bottom = pdf.get_y()
+    pdf.set_y(max(left_bottom, pdf.get_y()) + 5)
+
+    widths = (w * 0.65, w * 0.35)
+    pdf.set_font("Helvetica", "B", 9)
+    pdf.set_fill_color(240, 240, 240)
+    pdf.cell(widths[0], 7, "Description", border=1, fill=True)
+    pdf.cell(widths[1], 7, "Amount", border=1, align="R", fill=True, new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "", 9)
+    pdf.cell(widths[0], 7, "Prepaid wallet credit for marketing and CRM services", border=1)
+    pdf.cell(widths[1], 7, fmt_amount(i.taxable_value, cur), border=1, align="R", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "B", 9)
+    pdf.cell(widths[0], 6.5, "Total received", border=1, align="R")
+    pdf.cell(widths[1], 6.5, fmt_amount(i.total, cur), border=1, align="R", new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(3)
+    pdf.set_font("Helvetica", "", 9)
+    for line in (f"Amount in words: {gst.amount_in_words(i.total, cur)}",
+                 f"Payment reference: {i.payment_reference}" if i.payment_reference else "",
+                 "No GST has been charged: the supplier is not registered under GST. This is a receipt for a "
+                 "payment, not a tax invoice.",
+                 "The amount received has been added to your prepaid wallet. Later debits from the wallet (plan fees "
+                 "and usage) are listed in your monthly usage statement."):
+        if line:
+            pdf.multi_cell(w, 5, _latin(line), new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(4)
+    pdf.set_font("Helvetica", "I", 8)
+    pdf.cell(w, 5, "This is a computer-generated receipt and does not require a signature.", align="C")
+    return _finish(pdf, i.issued_at, f"{title} {i.number}")
+
+
 # ------------------------------------------------------------------ email
 
 def _money(x, currency: str) -> str:
@@ -481,7 +558,10 @@ def invoice_email(db: Session, i: Invoice):
         w = wl.get_wallet(db, i.organization_id)
         balance = _money(w.balance, w.currency) if w.currency == cur else None
     when = _local_time(i.issued_at, cur)
-    details = [("Invoice number", i.number), ("Payment date", when), ("Paid with", method)]
+    receipt = is_receipt(i)
+    doc = "receipt" if receipt else "tax invoice"
+    details = [("Receipt number" if receipt else "Invoice number", i.number), ("Payment date", when),
+               ("Paid with", method)]
     if m.get("provider_payment_id"):
         details.append((f"{provider} payment ID", m["provider_payment_id"]))
     details.append(("Billed to", buyer.get("legal_name") or (org.name if org else "")))
@@ -498,19 +578,20 @@ def invoice_email(db: Session, i: Invoice):
         + line_items(charges, ("Total paid", total), heading="Summary")
         + section_title("Payment details")
         + details_table([(k, v) for k, v in details if v])
-        + note_box(f"<strong>Your tax invoice {escape(i.number)} is attached as a PDF.</strong> "
-                   + ("It carries both GSTINs, so you can claim input tax credit. " if buyer.get("gstin") else "")
+        + note_box(f"<strong>Your {doc} {escape(i.number)} is attached as a PDF.</strong> "
+                   + ("No GST was charged on this payment. " if receipt else
+                      "It carries both GSTINs, so you can claim input tax credit. " if buyer.get("gstin") else "")
                    + "You can download it again any time from Billing → Invoices.", "success"))
     plain = [f"Thank you! We received your payment of {total}. {credit} is now in your {settings.APP_NAME} wallet.",
              "\n".join([f"{k}: {v}" for k, v in charges] + [f"Total paid: {total}"]),
              "\n".join(f"{k}: {v}" for k, v in details if v),
-             f"Your tax invoice {i.number} is attached as a PDF. Download it any time: {url}"]
+             f"Your {doc} {i.number} is attached as a PDF. Download it any time: {url}"]
     from app.services.mail_templates import _text
 
     return RenderedEmail(
-        subject=f"Payment received: {total} · Invoice {i.number}",
+        subject=f"Payment received: {total} · {'Receipt' if receipt else 'Invoice'} {i.number}",
         html=render(title="Payment received", body_html=body, preheader=f"{credit} added to your wallet. "
-                    f"Tax invoice {i.number} attached.", cta=("View billing and invoices", url), show_link=False,
+                    f"{doc.capitalize()} {i.number} attached.", cta=("View billing and invoices", url), show_link=False,
                     footer="This receipt was sent to your organization's billing email and to the person who paid."),
         text=_text(*plain))
 
@@ -618,7 +699,8 @@ def statement_csv(db: Session, ctx, month: str) -> str:
     for g in st["summary"]:
         wr.writerow(["", "subtotal", g["category"], "", f"{g['amount']:.2f}"])
     wr.writerow(["", "total", "", "", f"{st['total']:.2f}"])
-    wr.writerow(["", "note", "Statement of wallet usage. Not a tax invoice: GST was invoiced on the top-ups.", "", ""])
+    wr.writerow(["", "note", "Statement of wallet usage. Not a tax invoice: GST was invoiced on the top-ups."
+                 if gst.registered() else "Statement of wallet usage. Not a tax invoice.", "", ""])
     return out.getvalue()
 
 
@@ -631,8 +713,9 @@ def statement_pdf(db: Session, ctx, month: str) -> bytes:
     pdf.cell(w, 8, "Monthly usage statement", new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 9)
     pdf.cell(w, 5, _latin(f"{st['organization']} - {month} - {cur} wallet"), new_x="LMARGIN", new_y="NEXT")
-    pdf.multi_cell(w, 5, "This is a statement of debits from your prepaid wallet, not a tax invoice. GST was "
-                         "charged and invoiced when the wallet was topped up.", new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(w, 5, "This is a statement of debits from your prepaid wallet, not a tax invoice."
+                   + (" GST was charged and invoiced when the wallet was topped up." if gst.registered() else ""),
+                   new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
     pdf.set_font("Helvetica", "B", 10)
     pdf.cell(w, 6, "Summary", new_x="LMARGIN", new_y="NEXT")

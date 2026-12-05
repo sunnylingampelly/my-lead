@@ -53,13 +53,21 @@ def seller() -> dict:
             "lut_number": settings.SELLER_LUT_NUMBER}
 
 
+def registered() -> bool:
+    """Whether the platform charges GST (GST_REGISTERED). When not, no tax is charged on any top-up and
+    payments are documented by receipts, not tax invoices."""
+    return bool(settings.GST_REGISTERED)
+
+
 def seller_ready() -> bool:
+    if not registered():
+        return True
     return bool(settings.SELLER_GSTIN and settings.SELLER_STATE_CODE in STATES)
 
 
 @dataclass(frozen=True)
 class TaxSplit:
-    treatment: str  # intra_state | inter_state | export_lut
+    treatment: str  # intra_state | inter_state | export_lut | no_gst (supplier not registered)
     taxable: Decimal
     rate: Decimal
     cgst: Decimal
@@ -98,6 +106,9 @@ def split(amount, currency: str, buyer_state: str | None, seller_state: str | No
     """
     taxable = money(amount)
     seller_state = seller_state if seller_state is not None else settings.SELLER_STATE_CODE
+    if not registered():
+        pos = (state_label(buyer_state) or "India") if currency == "INR" else "Outside India"
+        return TaxSplit("no_gst", taxable, Decimal("0"), Decimal("0.00"), Decimal("0.00"), Decimal("0.00"), pos)
     if currency != "INR":
         return TaxSplit("export_lut", taxable, Decimal("0"), Decimal("0.00"), Decimal("0.00"), Decimal("0.00"),
                         "Outside India (export of services)")
@@ -127,6 +138,8 @@ def format_number(series: str, fy: str, n: int) -> str:
     prefix = (settings.INVOICE_NUMBER_PREFIX or "SC").strip().upper()
     if series == "credit_note":
         prefix = f"{prefix[:1]}CN"  # SCN/26-27/000001
+    elif series == "receipt":
+        prefix = f"{prefix[:2]}R"  # SCR/26-27/000001: payment receipts while not GST-registered
     short = f"{fy[2:4]}-{fy[5:7]}"
     number = f"{prefix}/{short}/{n:06d}"
     if len(number) > 16:

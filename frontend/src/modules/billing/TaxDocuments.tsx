@@ -37,7 +37,7 @@ function gstinValid(v: string) {
 const trnValid =(v: string) => /^100\d{12}$/.test(v.replace(/[\s-]/g, ''))
 
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-const TREATMENT: Record<string, string> = { intra_state: 'CGST + SGST', inter_state: 'IGST', export_lut: 'Export (zero-rated)' }
+const TREATMENT: Record<string, string> = { intra_state: 'CGST + SGST', inter_state: 'IGST', export_lut: 'Export (zero-rated)', no_gst: 'Receipt (no GST)' }
 
 // ------------------------------------------------------------------ billing details
 
@@ -229,6 +229,13 @@ export function GstBreakdown({ orgId, amount, onNeedDetails }: { orgId: string; 
       </div>
     )
   const cur = d.currency
+  if (d.gst === false)
+    return (
+      <div className="space-y-1 rounded-md border bg-muted/30 px-3 py-2 text-sm" data-testid="no-gst-breakdown">
+        <div className="font-medium tabular-nums">{formatMoney(d.total, cur)}</div>
+        <div className="text-xs text-muted-foreground">No GST is charged. {formatMoney(d.credit, cur)} is added to your wallet and you get a payment receipt by email.</div>
+      </div>
+    )
   if (d.reverse_charge)
     return (
       <div className="space-y-1 rounded-md border bg-muted/30 px-3 py-2 text-sm" data-testid="reverse-charge-breakdown">
@@ -264,7 +271,7 @@ export function InvoicesCard({ orgId }: { orgId: string }) {
     <Card data-testid="invoices">
       <CardHeader>
         <CardTitle>Invoices</CardTitle>
-        <CardDescription>A tax invoice is issued for every top-up when the payment is confirmed, and emailed to your billing email. Test credit has no invoice.</CardDescription>
+        <CardDescription>A tax invoice (or a payment receipt when no GST is charged) is issued for every top-up when the payment is confirmed, and emailed to your billing email. Test credit has none.</CardDescription>
       </CardHeader>
       {q.isLoading ? (
         <LoadingRows />

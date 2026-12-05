@@ -169,6 +169,10 @@ class Settings(BaseSettings):
     # GST tax invoices for wallet top-ups (the platform is the seller). Prices exclude GST: an INR top-up of X
     # is charged X + GST_RATE% and credits X to the wallet. INR top-ups are refused until SELLER_GSTIN and
     # SELLER_STATE_CODE are set. USD (export) invoices are zero-rated under the LUT in SELLER_LUT_NUMBER.
+    # False while the business has no GST registration: top-ups are charged exactly the amount credited (no GST)
+    # and each payment gets a payment receipt (series PREFIX+R) instead of a tax invoice. SELLER_GSTIN and
+    # SELLER_STATE_CODE are then not needed. An unregistered supplier must not charge GST or issue tax invoices.
+    GST_REGISTERED: bool = True
     SELLER_LEGAL_NAME: str = "Lead Orbit"
     SELLER_GSTIN: str | None = None
     SELLER_ADDRESS: str = ""
