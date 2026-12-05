@@ -142,7 +142,7 @@ def test_every_template_escapes_and_has_text_and_preheader():
     for m in mails:
         assert "<script>" not in m.html and m.text.strip() and m.subject
         assert 'style="display:none;max-height:0' in m.html  # inbox preview line
-        assert "<!doctype html>" in m.html and "max-width:560px" in m.html
+        assert "<!doctype html>" in m.html and "max-width:580px" in m.html
     assert "&amp;b=1" in mails[0].html
     # Business-facing emails (form confirmations, chat transcripts) carry the business's name, not ours.
     html = mail_templates._layout("Confirm", "<p>Hi</p>", "Yes", "https://x.test", "Footer", brand="Chai Co")
