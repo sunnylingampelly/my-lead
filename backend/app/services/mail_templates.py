@@ -94,6 +94,42 @@ def note_box(html: str, tone: str = "info") -> str:
             f'font-family:{FONT};font-size:13px;line-height:20px;color:{color}">{html}</td></tr></table>')
 
 
+def amount_hero(label: str, amount: str, caption: str = "", badge: str = "") -> str:
+    """A receipt's headline: a big amount on a soft green card, with an optional 'Paid' badge and a caption."""
+    pill = (f'<div style="display:inline-block;margin-bottom:10px;padding:4px 12px;border-radius:999px;background:#dcfce7;'
+            f'color:#166534;font-family:{FONT};font-size:12px;font-weight:700;letter-spacing:.4px">&#10003;&nbsp;'
+            f'{escape(badge)}</div><br>' if badge else "")
+    cap = (f'<div style="margin-top:6px;font-family:{FONT};font-size:13px;color:{MUTED}">{escape(caption)}</div>'
+           if caption else "")
+    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px">'
+            f'<tr><td align="center" style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:14px;padding:26px 16px">'
+            f'{pill}<div style="font-family:{FONT};font-size:12px;font-weight:600;text-transform:uppercase;'
+            f'letter-spacing:1.2px;color:{MUTED}">{escape(label)}</div>'
+            f'<div style="margin-top:4px;font-family:{FONT};font-size:34px;line-height:42px;font-weight:800;color:{INK};'
+            f'letter-spacing:-.5px">{escape(amount)}</div>{cap}</td></tr></table>')
+
+
+def line_items(rows: list[tuple[str, str]], total: tuple[str, str], heading: str = "") -> str:
+    """A small bill: one line per charge, then a bold total row."""
+    head = (f'<tr><td colspan="2" style="padding:0 0 8px;font-family:{FONT};font-size:12px;font-weight:700;'
+            f'text-transform:uppercase;letter-spacing:1px;color:{MUTED}">{escape(heading)}</td></tr>' if heading else "")
+    body = "".join(
+        f'<tr><td style="padding:9px 0;font-family:{FONT};font-size:14px;color:{TEXT}">{escape(k)}</td>'
+        f'<td align="right" style="padding:9px 0;font-family:{FONT};font-size:14px;color:{INK};white-space:nowrap">'
+        f'{escape(v)}</td></tr>' for k, v in rows)
+    tot = (f'<tr><td style="padding:12px 0 2px;border-top:2px solid {INK};font-family:{FONT};font-size:15px;'
+           f'font-weight:700;color:{INK}">{escape(total[0])}</td><td align="right" style="padding:12px 0 2px;'
+           f'border-top:2px solid {INK};font-family:{FONT};font-size:15px;font-weight:800;color:{INK};'
+           f'white-space:nowrap">{escape(total[1])}</td></tr>')
+    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+            f'style="margin:20px 0 8px">{head}{body}{tot}</table>')
+
+
+def section_title(text: str) -> str:
+    return (f'<div style="margin:26px 0 0;font-family:{FONT};font-size:12px;font-weight:700;text-transform:uppercase;'
+            f'letter-spacing:1px;color:{MUTED}">{escape(text)}</div>')
+
+
 def steps_list(steps: list[tuple[str, str]]) -> str:
     rows = "".join(
         f'<tr><td width="34" valign="top" style="padding:10px 0"><div style="width:26px;height:26px;border-radius:13px;'

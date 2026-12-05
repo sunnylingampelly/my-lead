@@ -90,6 +90,10 @@ celery_app.conf.update(
             "task": "app.tasks.billing.settle_usage",
             "schedule": 60.0,
         },
+        "reconcile-payments": {
+            "task": "app.tasks.payments.reconcile_pending_payments",
+            "schedule": crontab(minute="*/5"),
+        },
         "renew-subscriptions": {
             "task": "app.tasks.billing.renew_subscriptions",
             "schedule": crontab(minute="*/10"),

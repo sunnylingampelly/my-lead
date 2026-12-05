@@ -1,21 +1,22 @@
 /** The platform admin console's sidebar: same look as the workspace sidebar, admin sections instead of app pages. */
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Building2, ChevronsLeft, ChevronsRight, LayoutDashboard, LifeBuoy, PhoneCall, Settings, ShieldCheck, Users, Webhook, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Building2, ChevronsLeft, ChevronsRight, LayoutDashboard, LifeBuoy, PhoneCall, Receipt, Settings, ShieldCheck, Users, Webhook, type LucideIcon } from 'lucide-react'
 import { useAdminOverview } from '@/api/admin'
 import { Logo } from '@/components/logo'
 import { Tooltip } from '@/components/ui/tooltip'
 import { useUser } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
 
-export type AdminTab = 'overview' | 'organizations' | 'users' | 'support' | 'staff' | 'numbers' | 'webhooks' | 'settings'
+export type AdminTab = 'overview' | 'organizations' | 'users' | 'transactions' | 'support' | 'staff' | 'numbers' | 'webhooks' | 'settings'
 
-export const ADMIN_SECTIONS: { title: string; items: { tab: AdminTab; label: string; icon: LucideIcon }[] }[] = [
+export const ADMIN_SECTIONS: { title: string; items: { tab: AdminTab; label: string; icon: LucideIcon; superOnly?: boolean }[] }[] = [
   {
     title: 'Platform',
     items: [
       { tab: 'overview', label: 'Overview', icon: LayoutDashboard },
       { tab: 'organizations', label: 'Organizations', icon: Building2 },
       { tab: 'users', label: 'Users', icon: Users },
+      { tab: 'transactions', label: 'Transactions', icon: Receipt, superOnly: true },
     ],
   },
   {
@@ -118,7 +119,7 @@ export function AdminSidebar({ collapsed = false, onToggle, onNavigate }: { coll
             ) : (
               <div className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">{s.title}</div>
             )}
-            {s.items.map(item)}
+            {s.items.filter((i) => !i.superOnly || user.platform_role === 'super_admin').map(item)}
           </div>
         ))}
         <div className="mt-4 space-y-0.5">

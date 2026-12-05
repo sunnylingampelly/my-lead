@@ -227,9 +227,17 @@ TELNYX_PUBLIC_KEY=CHANGE_ME
 VOICE_LIVE_COUNTRIES=["US"]
 
 # ---------- payments (add when you take money; leave empty until then) ----------
+# PAYMENTS_MODE=live takes real top-ups even while COMMUNICATION_MODE=simulation.
+PAYMENTS_MODE=
+# Who customers can pay with: Cashfree only for now (add "razorpay" to offer both).
+PAYMENT_PROVIDERS=["cashfree"]
 RAZORPAY_KEY_ID=
 RAZORPAY_KEY_SECRET=
 RAZORPAY_WEBHOOK_SECRET=
+CASHFREE_CLIENT_ID=
+CASHFREE_CLIENT_SECRET=
+CASHFREE_ENV=production
+# Stripe is "coming soon" in the app: leave these empty.
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
 
@@ -272,7 +280,7 @@ correct.
 Check the app answers on the server itself:
 
 ```bash
-curl -s http://127.0.0.1:8080/api/v1/health
+curl -s http://127.0.0.1:8090/api/v1/health
 ```
 
 It should print JSON starting with `{"status":"ok"`. If not, see step 15.
@@ -290,7 +298,7 @@ Replace everything in it with (your domain on the first line):
 ```caddy
 app.yourdomain.com {
     encode gzip zstd
-    reverse_proxy 127.0.0.1:8080 {
+    reverse_proxy 127.0.0.1:8090 {
         header_up X-Forwarded-Proto https
         flush_interval -1
     }
@@ -353,8 +361,10 @@ Change values in `.env.production`, then restart (step 14, "Change a setting").
 | --- | --- | --- |
 | Real campaigns, calls and wallet charges | `COMMUNICATION_MODE=live` | Only after step 11. Customers then need wallet credit. |
 | Real voice calls only | `VOICE_MODE=live` | Countries in `VOICE_LIVE_COUNTRIES`, e.g. `["US","IN"]`. Telnyx needs no webhook setup: each call carries its own callback to `https://app.yourdomain.com/api/v1/webhooks/voice/telnyx`. |
-| Razorpay (INR) | the three `RAZORPAY_*` | Razorpay dashboard → Webhooks → `https://app.yourdomain.com/api/v1/webhooks/payments/razorpay`, events `payment_link.paid`, `payment_link.expired`, `payment_link.cancelled`. |
-| Stripe (USD) | the two `STRIPE_*` | Stripe → Developers → Webhooks → `https://app.yourdomain.com/api/v1/webhooks/payments/stripe`, events `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`. |
+| Real wallet top-ups only | `PAYMENTS_MODE=live` | Plus Razorpay and/or Cashfree keys below, and the `SELLER_*` GST details (INR top-ups are refused without them). Free test credit turns off. |
+| Razorpay (INR; AED/USD as international payments) | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay dashboard → Account & Settings → API keys. Webhooks → `https://app.yourdomain.com/api/v1/webhooks/payments/razorpay`, events `payment_link.paid`, `payment_link.expired`, `payment_link.cancelled`, with a secret you choose (put it in `RAZORPAY_WEBHOOK_SECRET`). |
+| Cashfree (INR) — the provider customers see now | `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET`, `CASHFREE_ENV` | Cashfree dashboard → Developers → API keys (App ID → `CASHFREE_CLIENT_ID`, Secret key → `CASHFREE_CLIENT_SECRET`). Test keys need `CASHFREE_ENV=sandbox`, live keys `CASHFREE_ENV=production`. `BACKEND_PUBLIC_URL` must be your https address (each payment link then tells Cashfree where to send its webhook). Developers → Webhooks → add `https://app.yourdomain.com/api/v1/webhooks/payments/cashfree` with the **Payment Links** events (signed with the secret key; nothing else to copy). Developers → Whitelisting → add your domain, so the hosted page can send customers back. Webhooks are a speed-up: payments are also confirmed by asking Cashfree when the customer returns and every 5 minutes. |
+| Stripe | not used yet | Shown as "Coming soon" in the app. |
 | Slack for AI Team | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | See docs/DEPLOYMENT.md, "AI Team: Slack". |
 | Customer campaign email (Amazon SES or Brevo) | see docs/DEPLOYMENT.md section 3 | Platform emails keep using Gmail. |
 

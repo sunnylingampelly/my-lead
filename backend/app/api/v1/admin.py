@@ -228,11 +228,92 @@ def retire_phone_number(phone_number_id: str, me: Super, db: DB):
     return out
 
 
+# ------------------------------------------------------------------ transactions (super admins only: money)
+
+
+def _payment_filters(status: str | None = Query(None, max_length=20), currency: str | None = Query(None, max_length=3),
+                     search: str | None = Query(None, max_length=100),
+                     date_from: str | None = Query(None, alias="from", max_length=10),
+                     date_to: str | None = Query(None, alias="to", max_length=10),
+                     provider: str | None = Query(None, max_length=20)) -> dict:
+    return {"status": status, "currency": currency, "search": search, "date_from": date_from, "date_to": date_to,
+            "provider": provider}
+
+
+PaymentFilters = Annotated[dict, Depends(_payment_filters)]
+
+
+@router.get("/payments")
+def admin_payments(_: Super, db: DB, paging: Paging, filters: PaymentFilters):
+    from app.services.billing import payments_admin
+
+    return payments_admin.list_payments(db, paging, **filters)
+
+
+@router.get("/payments/summary")
+def admin_payments_summary(_: Super, db: DB, days: int = Query(30, ge=7, le=365)):
+    from app.services.billing import payments_admin
+
+    return payments_admin.summary(db, days)
+
+
+@router.get("/payments/export.csv")
+def admin_payments_csv(_: Super, db: DB, filters: PaymentFilters):
+    from fastapi.responses import Response
+
+    from app.services.billing import payments_admin
+
+    return Response(payments_admin.export_csv(db, **filters), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="lead-orbit-transactions.csv"'})
+
+
+@router.get("/payments/{payment_id}")
+def admin_payment(payment_id: str, _: Super, db: DB):
+    from app.services.billing import payments_admin
+
+    return payments_admin.detail(db, payment_id)
+
+
+@router.post("/payments/{payment_id}/sync")
+def admin_payment_sync(payment_id: str, me: Super, db: DB):
+    from app.services.billing import payments_admin
+
+    out = payments_admin.resync(db, me, payment_id)
+    db.commit()
+    payments.send_issued_invoices(db)
+    return {**out, "payment": payments_admin.detail(db, payment_id)}
+
+
+@router.post("/payments/{payment_id}/resend-invoice")
+def admin_resend_invoice(payment_id: str, me: Super, db: DB):
+    from app.services.billing import payments_admin
+    from app.tasks.payments import send_invoice_email
+    from app.workers.dispatch import dispatch
+
+    inv = payments_admin.resend_invoice(db, me, payment_id)
+    db.commit()
+    dispatch(send_invoice_email, inv.id)
+    return {"invoice_number": inv.number, "to": (inv.buyer or {}).get("email")}
+
+
+@router.get("/invoices/{invoice_id}.pdf")
+def admin_invoice_pdf(invoice_id: str, _: Super, db: DB):
+    from fastapi.responses import Response
+
+    from app.services.billing import invoices, payments_admin
+
+    i = payments_admin.invoice(db, invoice_id)
+    return Response(invoices.render_pdf(i), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{invoices.pdf_filename(i)}"'})
+
+
 # ------------------------------------------------------------------ payments
 
 
 class CheckoutBody(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    provider: str | None = Field(None, pattern="^(razorpay|cashfree|stripe)$")
+    phone: str | None = Field(None, max_length=20)  # Cashfree needs the payer's mobile
 
 
 @public.get("/organizations/{organization_id}/billing/payments")
@@ -251,7 +332,7 @@ def payment_options(ctx: OrgCtx, db: DB):
 
 @public.post("/organizations/{organization_id}/billing/checkout")
 def checkout(body: CheckoutBody, ctx: OrgCtx, db: DB):
-    p = payments.create_checkout(db, ctx, body.amount)
+    p = payments.create_checkout(db, ctx, body.amount, body.provider, body.phone)
     db.commit()
     return {**payments.out(p), "checkout_url": p.checkout_url}
 
@@ -259,6 +340,23 @@ def checkout(body: CheckoutBody, ctx: OrgCtx, db: DB):
 @public.get("/organizations/{organization_id}/billing/payments/{payment_id}")
 def payment(payment_id: str, ctx: OrgCtx, db: DB):
     return payments.get_payment(db, ctx, payment_id)
+
+
+class ConfirmBody(BaseModel):
+    """The query parameters Razorpay adds when it sends the customer back (all optional)."""
+    razorpay_payment_id: str | None = Field(None, max_length=64)
+    razorpay_payment_link_id: str | None = Field(None, max_length=64)
+    razorpay_payment_link_reference_id: str | None = Field(None, max_length=64)
+    razorpay_payment_link_status: str | None = Field(None, max_length=30)
+    razorpay_signature: str | None = Field(None, max_length=128)
+
+
+@public.post("/organizations/{organization_id}/billing/payments/{payment_id}/confirm")
+def confirm_payment(payment_id: str, ctx: OrgCtx, db: DB, body: ConfirmBody | None = None):
+    out = payments.confirm(db, ctx, payment_id, body.model_dump(exclude_none=True) if body else None)
+    db.commit()
+    payments.send_issued_invoices(db)
+    return out
 
 
 def _store(db, provider: str, event_id: str, event_type: str, payload: dict) -> None:
@@ -289,6 +387,33 @@ async def stripe_webhook(request: Request, db: DB):
     except ValueError:
         return JSONResponse({"error": "invalid json"}, status_code=400)
     _store(db, "stripe", str(evt.get("id", "")), str(evt.get("type", "")), evt)
+    return {"received": True}
+
+
+@public.post("/webhooks/payments/cashfree", include_in_schema=False)
+async def cashfree_webhook(request: Request, db: DB):
+    """Signed with the client secret: Base64(HMAC-SHA256(timestamp + raw body)). JSON or form data."""
+    from urllib.parse import parse_qs
+
+    from app.providers.payments import verify_cashfree
+
+    if not settings.CASHFREE_CLIENT_SECRET:
+        raise NotFound()
+    body = await request.body()
+    ts = request.headers.get("x-webhook-timestamp", "")
+    if not verify_cashfree(settings.CASHFREE_CLIENT_SECRET, ts, request.headers.get("x-webhook-signature", ""), body):
+        raise Unauthorized("Invalid signature", code="INVALID_SIGNATURE")
+    try:
+        evt = json.loads(body)
+    except ValueError:
+        form = {k: v[-1] for k, v in parse_qs(body.decode("utf-8", "replace")).items()}
+        evt = {"type": form.get("type") or "PAYMENT_LINK_EVENT", "data": form}
+    if not isinstance(evt, dict):
+        return JSONResponse({"error": "invalid payload"}, status_code=400)
+    data = evt.get("data") if isinstance(evt.get("data"), dict) else {}
+    ref = data.get("link_id") or (data.get("order") or {}).get("order_id")
+    event_id = request.headers.get("x-idempotency-key") or f"{evt.get('type')}:{ref}:{ts}"
+    _store(db, "cashfree", event_id, str(evt.get("type", "")), evt)
     return {"received": True}
 
 

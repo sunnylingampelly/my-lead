@@ -16,7 +16,7 @@ export interface BillingSummary {
   pricing: { country: string; email: number; voice_ai_minute?: number; chat_reply?: number }[]
   /** AI Team: metered (about ai_markup x the model cost) with a minimum per message / run, in the wallet currency. */
   ai_pricing?: { ai_assistant_message_from: number; ai_assistant_message_typical: number; ai_agent_run_from: number; ai_agent_run_typical: number; ai_markup: number }
-  /** Real top-ups (Stripe / Razorpay): smallest and largest amount per payment. */
+  /** Real top-ups (Razorpay / Cashfree): smallest and largest amount per payment. */
   topup?: { provider: string | null; min: number; max: number }
   test_mode: boolean
   can_manage: boolean
@@ -149,6 +149,25 @@ export interface CheckoutQuote {
   trn_message?: string | null
 }
 
+/** A wallet top-up through Razorpay or Cashfree. `amount` is the wallet credit; `gross_amount` what was charged (with GST). */
+export interface PaymentInfo {
+  id: string
+  provider: string
+  status: 'pending' | 'paid' | 'failed' | 'expired'
+  amount: number
+  tax_amount: number
+  gross_amount: number
+  currency: string
+  paid_at: string | null
+  failure_reason: string | null
+  invoice_id: string | null
+  invoice_number: string | null
+  method_label: string | null
+  method_detail: string | null
+  provider_payment_id: string | null
+  created_at: string
+}
+
 export interface InvoiceRow {
   id: string
   number: string
@@ -192,14 +211,14 @@ export const billingApi = {
   exportUrl: (s: BillingScope) => `${orgBase(s)}/transactions.csv${appFilter(s) ? `?application_id=${appFilter(s)}` : ''}`,
   testCredit: (s: BillingScope, amount: number) =>
     data(http.post<{ added: boolean; balance: number }>(`${orgBase(s)}/test-credit`, { amount: amount.toFixed(2), idempotency_key: crypto.randomUUID() })),
-  paymentOptions: (s: BillingScope) => data(http.get<{ currency: string; provider: 'stripe' | 'razorpay' | null; min: number; max: number }>(`${orgBase(s)}/payments/options`)),
-  checkout: (s: BillingScope, amount: number) => data(http.post<{ id: string; checkout_url: string }>(`${orgBase(s)}/checkout`, { amount: amount.toFixed(2) })),
-  payment: (s: BillingScope, id: string) =>
-    data(
-      http.get<{ id: string; status: 'pending' | 'paid' | 'failed' | 'expired'; amount: number; tax_amount?: number; gross_amount?: number; currency: string; failure_reason: string | null; invoice_id?: string | null }>(
-        `${orgBase(s)}/payments/${id}`,
-      ),
-    ),
+  paymentOptions: (s: BillingScope) =>
+    data(http.get<{ currency: string; provider: string | null; providers: string[]; coming_soon: string[]; phone_required: string[]; methods: string[]; min: number; max: number }>(`${orgBase(s)}/payments/options`)),
+  checkout: (s: BillingScope, amount: number, provider?: string, phone?: string) =>
+    data(http.post<{ id: string; checkout_url: string }>(`${orgBase(s)}/checkout`, { amount: amount.toFixed(2), provider, phone })),
+  payment: (s: BillingScope, id: string) => data(http.get<PaymentInfo>(`${orgBase(s)}/payments/${id}`)),
+  /** Back from the payment page: the server asks the provider and credits the wallet if the payment went through. */
+  confirmPayment: (s: BillingScope, id: string, callback: Record<string, string>) => data(http.post<PaymentInfo>(`${orgBase(s)}/payments/${id}/confirm`, callback)),
+  payments: (s: BillingScope, p: { page: number; page_size: number }) => data(http.get<Page<PaymentInfo>>(`${orgBase(s)}/payments`, { params: p })),
   threshold: (s: BillingScope, value: number) => data(http.put<BillingSummary>(`${orgBase(s)}/threshold`, { low_balance_threshold: value.toFixed(2) })),
   plan: (s: BillingScope) => data(http.get<PlanOverview>(`${orgBase(s)}/plan`)),
   changePlan: (s: BillingScope, plan: PlanKey) => data(http.post<PlanOverview>(`${orgBase(s)}/plan`, { plan })),

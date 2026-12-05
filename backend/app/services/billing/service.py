@@ -67,7 +67,7 @@ def summary(db: Session, ctx, application_id: str | None = None) -> dict:
         "ai_pricing": _ai_pricing(w.currency),
         "topup": _topup(w.currency),
         "plan": subscriptions.brief(db, ctx.organization_id),
-        "test_mode": settings.COMMUNICATION_MODE != "live",
+        "test_mode": not settings.payments_live,
         "can_manage": ctx.has(Perm.BILLING_MANAGE),
     }
 
@@ -140,7 +140,7 @@ def export_csv(db: Session, ctx, application_id: str | None) -> str:
 def add_test_credit(db: Session, ctx, amount: Decimal, idempotency_key: str) -> dict:
     """Simulation mode only: credit that is clearly marked as test money."""
     ctx.require(Perm.BILLING_MANAGE)
-    if settings.COMMUNICATION_MODE == "live":
+    if settings.payments_live:
         raise ValidationFailed("Test credit is only available in simulation mode", code="LIVE_MODE")
     w = wl.get_wallet(db, ctx.organization_id)
     cap = Decimal(str(settings.TEST_TOPUP_MAX.get(w.currency, 0)))

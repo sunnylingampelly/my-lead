@@ -416,23 +416,99 @@ function Transactions({ scope, currency, appName }: { scope: BillingScope; curre
   )
 }
 
-function PayDialog({ scope, currency, min, max, provider, open, onOpenChange, onNeedDetails }: { scope: BillingScope; currency: string; min: number; max: number; provider: string; open: boolean; onOpenChange: (o: boolean) => void; onNeedDetails: () => void }) {
+const PROVIDER_NAME: Record<string, string> = { razorpay: 'Razorpay', cashfree: 'Cashfree', stripe: 'Stripe' }
+
+const PROVIDER_BLURB: Record<string, (local: boolean) => string> = {
+  razorpay: (local) => (local ? 'UPI, cards, net banking and wallets' : 'International credit and debit cards'),
+  cashfree: () => 'UPI, cards, net banking and wallets',
+  stripe: () => 'Cards and Apple Pay / Google Pay',
+}
+
+/** Provider logos (official artwork in public/brands); providers without one show their name. */
+function ProviderMark({ provider }: { provider: string }) {
+  if (provider === 'cashfree') {
+    return (
+      <>
+        <img src="/brands/cashfree.svg" alt="Cashfree Payments" className="h-5 w-auto dark:hidden" />
+        <img src="/brands/cashfree-white.svg" alt="Cashfree Payments" className="hidden h-5 w-auto dark:block" />
+      </>
+    )
+  }
+  return <span className="text-sm font-semibold">{PROVIDER_NAME[provider] ?? provider}</span>
+}
+
+/** The payment providers the platform offers (from the server: Cashfree for now). */
+function PaymentMethods({ currency, providers, value, onChange }: { currency: string; providers: string[]; value: string; onChange: (p: string) => void }) {
+  const local = currency === 'INR'
+  return (
+    <div className="space-y-2">
+      <div className="text-sm font-medium" id="pay-with">
+        Pay with
+      </div>
+      <div className={cn('grid gap-2', providers.length > 1 && 'sm:grid-cols-2')} role="radiogroup" aria-labelledby="pay-with">
+        {providers.map((p) => {
+          const on = p === value
+          return (
+            <button
+              key={p}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={PROVIDER_NAME[p] ?? p}
+              onClick={() => onChange(p)}
+              className={cn('rounded-lg p-3 text-left transition-colors', on ? 'border-2 border-primary bg-primary/5' : 'border hover:border-primary/50 hover:bg-muted/40')}
+              data-testid={`method-${p}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <ProviderMark provider={p} />
+                <span className={cn('flex size-4 items-center justify-center rounded-full border', on ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40')}>
+                  {on && <Check className="size-3" />}
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs text-muted-foreground">{PROVIDER_BLURB[p]?.(local)}</p>
+            </button>
+          )
+        })}
+        {/* Other providers are switched off for now (server setting PAYMENT_PROVIDERS). Stripe, when it comes:
+        <div role="radio" aria-checked="false" aria-disabled="true" className="rounded-lg border border-dashed p-3 opacity-60" data-testid="method-stripe">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold">Stripe</span>
+            <Badge variant="outline">Coming soon</Badge>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">{PROVIDER_BLURB.stripe(local)}</p>
+        </div>
+        */}
+      </div>
+    </div>
+  )
+}
+
+const PHONE_KEY = 'lo.pay.phone'
+
+function PayDialog({ scope, currency, min, max, providers, open, onOpenChange, onNeedDetails }: { scope: BillingScope; currency: string; min: number; max: number; providers: string[]; open: boolean; onOpenChange: (o: boolean) => void; onNeedDetails: () => void }) {
   const presets = currency === 'INR' ? [1000, 5000, 20000] : currency === 'AED' ? [100, 500, 2000] : [25, 100, 500]
   const [amount, setAmount] = useState(String(presets[1]))
+  const [provider, setProvider] = useState(providers[0])
+  const [phone, setPhone] = useState(() => localStorage.getItem(PHONE_KEY) ?? '')
   const [busy, setBusy] = useState(false)
   const n = Number(amount)
   const orgId = scope.kind === 'org' ? scope.id : scope.orgId
   const profile = useBillingProfile(orgId, open)
   // AED: only VAT-registered UAE businesses can pay, so a TRN is required too.
   const needsDetails = !!profile.data?.required && (!profile.data.profile || (!!profile.data.trn_required && !profile.data.profile.trn))
+  const name = PROVIDER_NAME[provider] ?? provider
+  // Cashfree needs the payer's 10-digit Indian mobile (a +91 or 0 prefix is fine).
+  const needsPhone = provider === 'cashfree'
+  const digits = phone.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '')
+  const phoneOk = !needsPhone || /^[6-9]\d{9}$/.test(digits)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Add credit</DialogTitle>
-          <DialogDescription>You pay on the secure {provider === 'stripe' ? 'Stripe' : 'Razorpay'} page. Credit is added as soon as the payment is confirmed.</DialogDescription>
+          <DialogDescription>You pay on {name}'s secure page. Credit is added the moment the payment is confirmed, and we email you a receipt with your tax invoice.</DialogDescription>
         </DialogHeader>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {presets.map((p) => (
             <Button key={p} variant={n === p ? 'default' : 'outline'} size="sm" onClick={() => setAmount(String(p))}>
               {formatMoney(p, currency)}
@@ -452,17 +528,28 @@ function PayDialog({ scope, currency, min, max, provider, open, onOpenChange, on
             }}
           />
         )}
+        <PaymentMethods currency={currency} providers={providers} value={provider} onChange={setProvider} />
+        {needsPhone && (
+          <Field label="Mobile number" htmlFor="pay-phone" hint="Cashfree asks for the payer's mobile number. It is used for this payment only." error={phone && !phoneOk ? 'Enter a 10-digit Indian mobile number' : undefined}>
+            <Input id="pay-phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </Field>
+        )}
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Lock className="size-3" /> Card and bank details are entered on {name} only; Lead Orbit never sees them.
+        </p>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button
             loading={busy}
-            disabled={!(n >= min && n <= max) || needsDetails || profile.isLoading}
+            disabled={!(n >= min && n <= max) || needsDetails || profile.isLoading || !phoneOk}
+            data-testid="pay-continue"
             onClick={async () => {
               setBusy(true)
               try {
-                const r = await billingApi.checkout(scope, n)
+                if (needsPhone) localStorage.setItem(PHONE_KEY, digits)
+                const r = await billingApi.checkout(scope, n, provider, needsPhone ? digits : undefined)
                 window.location.assign(r.checkout_url)
               } catch (e) {
                 toast.error(errorMessage(e))
@@ -470,7 +557,7 @@ function PayDialog({ scope, currency, min, max, provider, open, onOpenChange, on
               }
             }}
           >
-            <CreditCard /> Continue to payment
+            <CreditCard /> Continue to {name}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -478,30 +565,155 @@ function PayDialog({ scope, currency, min, max, provider, open, onOpenChange, on
   )
 }
 
-/** After returning from the payment page: wait for the provider's confirmation (the webhook credits the wallet). */
-function PaymentStatus({ scope, id, currency }: { scope: BillingScope; id: string; currency: string }) {
+const RAZORPAY_PARAMS = ['razorpay_payment_id', 'razorpay_payment_link_id', 'razorpay_payment_link_reference_id', 'razorpay_payment_link_status', 'razorpay_signature']
+
+/**
+ * Back from the payment page: ask the server to check with Razorpay or Cashfree (it credits the wallet and emails the receipt), and keep
+ * checking for a couple of minutes while the bank confirms. The webhook and a background check credit it too.
+ */
+function PaymentStatus({ scope, id, currency, onClose }: { scope: BillingScope; id: string; currency: string; onClose: () => void }) {
   const qc = useQueryClient()
+  const [params] = useSearchParams()
+  const [started] = useState(() => Date.now())
+  const [callback] = useState(() => Object.fromEntries(RAZORPAY_PARAMS.map((k) => [k, params.get(k) ?? '']).filter(([, v]) => v)))
+  const orgId = scope.kind === 'org' ? scope.id : scope.orgId
   const q = useQuery({
     queryKey: ['billing', 'payment', id],
     queryFn: async () => {
-      const p = await billingApi.payment(scope, id)
+      const p = await billingApi.confirmPayment(scope, id, callback)
       if (p.status === 'paid') qc.invalidateQueries({ queryKey: bqk.all })
       return p
     },
-    refetchInterval: (query) => (query.state.data?.status === 'pending' ? 3000 : false),
+    refetchInterval: (query) => (query.state.data?.status === 'pending' && Date.now() - started < 3 * 60_000 ? 3000 : false),
+    retry: 1,
   })
   const p = q.data
-  if (!p) return null
-  const tone = p.status === 'paid' ? 'border-success-border bg-success-soft text-success-strong' : p.status === 'pending' ? 'bg-accent/40' : 'border-danger-border bg-danger-soft text-danger-strong'
+  if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
+  if (!p) return <Skeleton className="h-20 w-full" />
+  const gross = formatMoney(p.gross_amount ?? p.amount, currency)
+  const pname = PROVIDER_NAME[p.provider] ?? p.provider
+  if (p.status === 'paid') {
+    return (
+      <Card className="border-success-border bg-success-soft/40" data-testid="payment-status">
+        <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-success-soft text-success-strong">
+            <CheckCircle2 className="size-6" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="text-base font-semibold">Payment successful: {formatMoney(p.amount, currency)} added to your wallet</div>
+            <div className="text-sm text-muted-foreground">
+              You paid {gross}
+              {p.tax_amount ? ` (including ${formatMoney(p.tax_amount, currency)} GST)` : ''}
+              {p.method_label ? ` with ${p.method_label}${p.method_detail ? ` · ${p.method_detail}` : ''}` : ''}.
+              {p.invoice_number ? ` Invoice ${p.invoice_number} is on its way to your billing email.` : ''}
+            </div>
+            {p.provider_payment_id && <div className="text-xs text-muted-foreground">{PROVIDER_NAME[p.provider] ?? p.provider} payment ID: {p.provider_payment_id}</div>}
+          </div>
+          <div className="flex shrink-0 gap-2">
+            {p.invoice_id && (
+              <Button variant="outline" size="sm" onClick={() => downloadFile(billingApi.invoicePdfUrl(orgId, p.invoice_id!), `${p.invoice_number ?? 'invoice'}.pdf`)}>
+                <Download /> Invoice
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" onClick={onClose}>
+              Done
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+  const waiting = p.status === 'pending'
+  const gaveUp = waiting && Date.now() - started >= 3 * 60_000
   return (
-    <div className={cn('flex items-center gap-3 rounded-lg border px-4 py-3 text-sm', tone)} data-testid="payment-status">
-      {p.status === 'paid' ? <CheckCircle2 className="size-4" /> : p.status === 'pending' ? <Loader2 className="size-4 animate-spin" /> : <TriangleAlert className="size-4" />}
-      {p.status === 'paid'
-        ? `${formatMoney(p.amount, currency)} was added to your wallet.`
-        : p.status === 'pending'
-          ? `Waiting for the payment of ${formatMoney(p.gross_amount ?? p.amount, currency)} to be confirmed…`
-          : `The payment was not completed${p.failure_reason ? `: ${p.failure_reason}` : ''}. No credit was added.`}
+    <div className={cn('flex flex-col gap-3 rounded-lg border px-4 py-3 text-sm sm:flex-row sm:items-center', waiting ? 'bg-accent/40' : 'border-danger-border bg-danger-soft text-danger-strong')} data-testid="payment-status">
+      {waiting && !gaveUp ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <TriangleAlert className="size-4 shrink-0" />}
+      <div className="min-w-0 flex-1">
+        {waiting
+          ? gaveUp
+            ? `${pname} hasn't confirmed the payment of ${gross} yet. If money left your account, the credit is added automatically as soon as ${pname} confirms it (usually within minutes), and we email you the receipt.`
+            : `Confirming your payment of ${gross} with ${pname}…`
+          : `The payment was not completed${p.failure_reason ? ` (${p.failure_reason})` : ''}. No money was taken for this attempt and no credit was added.`}
+      </div>
+      <Button variant="ghost" size="sm" onClick={onClose}>
+        {waiting ? 'Hide' : 'Dismiss'}
+      </Button>
     </div>
+  )
+}
+
+const PAYMENT_STATUS: Record<string, { label: string; variant: 'success' | 'warning' | 'destructive' | 'outline' }> = {
+  paid: { label: 'Paid', variant: 'success' },
+  pending: { label: 'Pending', variant: 'warning' },
+  failed: { label: 'Failed', variant: 'destructive' },
+  expired: { label: 'Expired', variant: 'outline' },
+}
+
+/** Every online top-up attempt, newest first, with the receipt for paid ones. */
+function PaymentsCard({ scope, currency }: { scope: BillingScope; currency: string }) {
+  const [page, setPage] = useState(1)
+  const orgId = scope.kind === 'org' ? scope.id : scope.orgId
+  const q = useQuery({ queryKey: ['billing', 'org', orgId, 'payments', page], queryFn: () => billingApi.payments(scope, { page, page_size: 20 }) })
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Payments</CardTitle>
+        <CardDescription>Every online top-up (Razorpay or Cashfree). Paid ones have a tax invoice.</CardDescription>
+      </CardHeader>
+      <CardContent className="p-0">
+        {q.isLoading ? (
+          <LoadingRows />
+        ) : q.isError ? (
+          <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        ) : !q.data?.items.length ? (
+          <EmptyState icon={CreditCard} title="No payments yet" description="Top-ups you pay online appear here, with their receipts." />
+        ) : (
+          <>
+            <Table>
+              <THead>
+                <TR>
+                  <TH>Date</TH>
+                  <TH>Status</TH>
+                  <TH>Paid with</TH>
+                  <TH className="text-right">Credit</TH>
+                  <TH className="text-right">Total paid</TH>
+                  <TH>Invoice</TH>
+                </TR>
+              </THead>
+              <TBody>
+                {q.data.items.map((p) => {
+                  const st = PAYMENT_STATUS[p.status] ?? PAYMENT_STATUS.pending
+                  return (
+                    <TR key={p.id} data-testid="payment-row">
+                      <TD className="whitespace-nowrap">{formatDateTime(p.paid_at ?? p.created_at)}</TD>
+                      <TD>
+                        <Badge variant={st.variant}>{st.label}</Badge>
+                      </TD>
+                      <TD className="text-sm">
+                        {p.method_label ?? '—'}
+                        <div className="text-xs text-muted-foreground">{[p.method_detail, `via ${PROVIDER_NAME[p.provider] ?? p.provider}`].filter(Boolean).join(' · ')}</div>
+                      </TD>
+                      <TD className="text-right tabular-nums">{formatMoney(p.amount, currency)}</TD>
+                      <TD className="text-right font-medium tabular-nums">{formatMoney(p.gross_amount, currency)}</TD>
+                      <TD>
+                        {p.invoice_id ? (
+                          <Button variant="ghost" size="sm" onClick={() => downloadFile(billingApi.invoicePdfUrl(orgId, p.invoice_id!), `${p.invoice_number ?? 'invoice'}.pdf`)}>
+                            <Download /> {p.invoice_number}
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">{p.failure_reason ?? '—'}</span>
+                        )}
+                      </TD>
+                    </TR>
+                  )
+                })}
+              </TBody>
+            </Table>
+            <Pagination page={page} pageSize={20} total={q.data.total} onPage={setPage} />
+          </>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -533,11 +745,18 @@ export function BillingPage() {
   const s = q.data
   const cur = s?.currency ?? 'USD'
   // ?tab=invoices|statements|details opens a tab (the invoice email links to Invoices).
-  const tab = ['invoices', 'statements', 'details'].includes(params.get('tab') ?? '') ? params.get('tab')! : 'transactions'
+  const tab = ['payments', 'invoices', 'statements', 'details'].includes(params.get('tab') ?? '') ? params.get('tab')! : 'transactions'
   const setTab = (t: string) => {
     const next = new URLSearchParams(params)
     if (t === 'transactions') next.delete('tab')
     else next.set('tab', t)
+    setParams(next, { replace: true })
+  }
+  // Leave the 'back from the payment page' state: drop ?payment and the razorpay_* parameters from the address.
+  const closePayment = () => {
+    const next = new URLSearchParams(params)
+    next.delete('payment')
+    RAZORPAY_PARAMS.forEach((k) => next.delete(k))
     setParams(next, { replace: true })
   }
   const openDetails = () => {
@@ -587,7 +806,7 @@ export function BillingPage() {
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : (
         <div className="space-y-6">
-          {paymentId && <PaymentStatus scope={scope} id={paymentId} currency={cur} />}
+          {paymentId && <PaymentStatus scope={scope} id={paymentId} currency={cur} onClose={closePayment} />}
           {needsDetails && (
             <div className="flex flex-col gap-3 rounded-lg border border-warning-border bg-warning-soft px-4 py-3 text-sm text-warning-strong sm:flex-row sm:items-center" data-testid="billing-details-prompt">
               <TriangleAlert className="hidden size-4 shrink-0 sm:block" />
@@ -760,6 +979,7 @@ export function BillingPage() {
             <div className="-mx-1 overflow-x-auto px-1">
               <TabsList>
                 <TabsTrigger value="transactions">Transactions</TabsTrigger>
+                <TabsTrigger value="payments" data-testid="tab-payments">Payments</TabsTrigger>
                 <TabsTrigger value="invoices" data-testid="tab-invoices">Invoices</TabsTrigger>
                 <TabsTrigger value="statements" data-testid="tab-statements">Statements</TabsTrigger>
                 <TabsTrigger value="details" data-testid="tab-billing-details">Billing details</TabsTrigger>
@@ -767,6 +987,9 @@ export function BillingPage() {
             </div>
             <TabsContent value="transactions">
               <Transactions scope={view} currency={cur} appName={filteredApp?.name} />
+            </TabsContent>
+            <TabsContent value="payments">
+              <PaymentsCard scope={scope} currency={cur} />
             </TabsContent>
             <TabsContent value="invoices">
               <InvoicesCard orgId={orgKey} />
@@ -780,7 +1003,7 @@ export function BillingPage() {
           </Tabs>
           <TopUpDialog scope={scope} currency={cur} open={topUp} onOpenChange={setTopUp} />
           {options.data?.provider && (
-            <PayDialog scope={scope} currency={cur} min={options.data.min} max={options.data.max} provider={options.data.provider} open={pay} onOpenChange={setPay} onNeedDetails={openDetails} />
+            <PayDialog scope={scope} currency={cur} min={options.data.min} max={options.data.max} providers={options.data.providers} open={pay} onOpenChange={setPay} onNeedDetails={openDetails} />
           )}
           {threshold && <ThresholdDialog scope={scope} currency={cur} value={s.low_balance_threshold} open={threshold} onOpenChange={setThreshold} />}
         </div>

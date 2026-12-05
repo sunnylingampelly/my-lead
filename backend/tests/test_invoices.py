@@ -245,24 +245,26 @@ def test_confirmed_payment_issues_invoice_emails_it_and_only_the_org_downloads_i
 
 def test_usd_export_invoice_is_zero_rated(owner, monkeypatch, seller):
     monkeypatch.setattr(settings, "COMMUNICATION_MODE", "live")
-    monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "sk_test_x")
-    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "whsec_x")
+    for k, v in (("RAZORPAY_KEY_ID", "rzp_test"), ("RAZORPAY_KEY_SECRET", "secret"), ("RAZORPAY_WEBHOOK_SECRET", "hook")):
+        monkeypatch.setattr(settings, k, v)
     sent = {}
 
-    def fake_post(url, data=None, auth=None, timeout=None, headers=None, json=None):
-        sent.update(data=data)
-        return FakeResp(200, {"id": "cs_test_9", "url": "https://checkout.stripe.com/c/pay/cs_test_9"})
+    def fake_post(url, json=None, auth=None, timeout=None, **kw):
+        sent.update(json=json)
+        return FakeResp(200, {"id": "plink_usd", "short_url": "https://rzp.io/i/usd"})
 
     monkeypatch.setattr(pp.httpx, "post", fake_post)
     b = f"/organizations/{owner.org['id']}/billing"
     assert owner.get(f"{b}/quote?amount=20").json()["tax"] == 0
     pid = owner.post(f"{b}/checkout", json={"amount": "20"}).json()["id"]  # no billing details needed for USD
-    assert sent["data"]["line_items[0][price_data][unit_amount]"] == "2000"
-    body = json.dumps({"id": "evt_9", "type": "checkout.session.completed", "data": {"object": {
-        "id": "cs_test_9", "payment_status": "paid", "amount_total": 2000, "currency": "usd",
-        "client_reference_id": pid, "metadata": {"payment_id": pid}, "payment_intent": "pi_9"}}}).encode()
-    Api().client.post("/api/v1/webhooks/payments/stripe", content=body,
-                      headers={"stripe-signature": pp.stripe_signature("whsec_x", body)})
+    assert (sent["json"]["amount"], sent["json"]["currency"]) == (2000, "USD")
+    body = json.dumps({"event": "payment_link.paid", "created_at": 9, "payload": {
+        "payment_link": {"entity": {"id": "plink_usd", "amount_paid": 2000, "currency": "USD",
+                                    "notes": {"payment_id": pid}}},
+        "payment": {"entity": {"id": "pay_9", "amount": 2000, "currency": "USD", "method": "card",
+                               "international": True, "card": {"network": "Visa", "last4": "4242"}}}}}).encode()
+    Api().client.post("/api/v1/webhooks/payments/razorpay", content=body,
+                      headers={"x-razorpay-signature": pp.razorpay_signature("hook", body), "x-razorpay-event-id": "u9"})
     inv = owner.get(f"{b}/invoices").json()["items"][0]
     assert (inv["tax_treatment"], inv["tax"], inv["total"], inv["currency"]) == ("export_lut", 0, 20, "USD")
     import io

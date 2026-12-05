@@ -103,6 +103,181 @@ def razorpay_link(key_id: str, key_secret: str, *, amount: Decimal, payment_id: 
     return Checkout(provider_ref=body["id"], url=body["short_url"])
 
 
+def _razorpay_get(key_id: str, key_secret: str, path: str) -> dict:
+    try:
+        r = httpx.get(f"https://api.razorpay.com/v1/{path}", auth=(key_id, key_secret), timeout=15)
+    except httpx.HTTPError as exc:
+        raise PaymentError(f"Razorpay is unreachable ({type(exc).__name__})") from exc
+    try:
+        body = r.json()
+    except ValueError:
+        body = {}
+    if r.status_code >= 400:
+        raise PaymentError((body.get("error") or {}).get("description") or f"Razorpay returned {r.status_code}")
+    return body
+
+
+def razorpay_fetch_link(key_id: str, key_secret: str, link_id: str) -> dict:
+    """A payment link as Razorpay has it: status (created|partially_paid|paid|expired|cancelled), amount_paid
+    (minor units), currency and `payments` ([{payment_id, amount, status, method, ...}])."""
+    return _razorpay_get(key_id, key_secret, f"payment_links/{link_id}")
+
+
+def razorpay_fetch_payment(key_id: str, key_secret: str, payment_id: str) -> dict:
+    """One payment: method (upi|card|netbanking|wallet|emi), card/bank/vpa/wallet details, fee and tax (minor)."""
+    return _razorpay_get(key_id, key_secret, f"payments/{payment_id}")
+
+
+def razorpay_method_details(pay: dict) -> dict:
+    """What the customer paid with, for receipts and the admin console (no full card numbers ever exist here)."""
+    method = (pay.get("method") or "").lower()
+    card = pay.get("card") or {}
+    label = {"upi": "UPI", "card": "Card", "netbanking": "Net banking", "wallet": "Wallet", "emi": "EMI",
+             "bank_transfer": "Bank transfer", "paylater": "Pay later"}.get(method, method.replace("_", " ").title())
+    detail = None
+    if method == "upi":
+        detail = pay.get("vpa") or (pay.get("upi") or {}).get("vpa")
+    elif method in ("card", "emi") and card:
+        detail = " ".join(x for x in (card.get("network"), card.get("type"), f"•••• {card['last4']}"
+                                      if card.get("last4") else None) if x)
+    elif method == "netbanking":
+        detail = pay.get("bank")
+    elif method == "wallet":
+        detail = (pay.get("wallet") or "").title() or None
+    out = {"method": method or None, "method_label": label or None, "method_detail": detail,
+           "payer_email": pay.get("email"), "payer_contact": pay.get("contact"),
+           "international": bool(pay.get("international"))}
+    for k in ("fee", "tax"):  # Razorpay's own charges (minor units), known once captured
+        if pay.get(k) is not None:
+            out[f"provider_{k}_minor"] = int(pay[k])
+    return {k: v for k, v in out.items() if v not in (None, "")}
+
+
+def verify_razorpay_callback(key_secret: str, *, link_id: str, reference_id: str, status: str, payment_id: str,
+                             signature: str) -> bool:
+    """The signature Razorpay adds to a payment link's redirect back to us."""
+    msg = f"{link_id}|{reference_id}|{status}|{payment_id}".encode()
+    expected = hmac.new(key_secret.encode(), msg, hashlib.sha256).hexdigest()
+    return bool(signature) and hmac.compare_digest(expected, signature)
+
+
+# ------------------------------------------------------------------ Cashfree (payment links, API 2026-01-01)
+
+def cashfree_base(env: str) -> str:
+    return "https://sandbox.cashfree.com/pg" if env == "sandbox" else "https://api.cashfree.com/pg"
+
+
+def _cf_headers(client_id: str, secret: str, version: str) -> dict:
+    return {"x-client-id": client_id, "x-client-secret": secret, "x-api-version": version,
+            "Content-Type": "application/json"}
+
+
+def _cf_body(r) -> dict:
+    try:
+        b = r.json()
+    except ValueError:
+        b = {}
+    return b if isinstance(b, dict) else {"items": b}
+
+
+def cashfree_link(client_id: str, secret: str, *, env: str, version: str, amount: Decimal, payment_id: str,
+                  org_name: str, return_url: str, notify_url: str | None, email: str | None, phone: str,
+                  name: str | None, description: str, expires_at: str, currency: str = "INR") -> Checkout:
+    """A hosted Cashfree payment link. link_id is our payment id (a UUID: 36 chars, letters, digits and '-')."""
+    payload = {
+        "link_id": payment_id, "link_amount": float(amount), "link_currency": currency.upper(),
+        "link_purpose": f"{description} for {org_name}"[:500], "link_expiry_time": expires_at,
+        "customer_details": {k: v for k, v in (("customer_phone", phone), ("customer_email", email),
+                                                ("customer_name", (name or "")[:100] or None)) if v},
+        "link_meta": {k: v for k, v in (("return_url", return_url), ("notify_url", notify_url)) if v},
+        "link_notify": {"send_sms": False, "send_email": False},
+        "link_notes": {"payment_id": payment_id},
+    }
+    try:
+        r = httpx.post(f"{cashfree_base(env)}/links", json=payload, timeout=20,
+                       headers={**_cf_headers(client_id, secret, version), "x-idempotency-key": payment_id})
+    except httpx.HTTPError as exc:
+        raise PaymentError(f"Cashfree is unreachable ({type(exc).__name__})") from exc
+    body = _cf_body(r)
+    if r.status_code >= 400 or not body.get("link_url"):
+        raise PaymentError(body.get("message") or f"Cashfree returned {r.status_code}")
+    return Checkout(provider_ref=str(body.get("link_id") or payment_id), url=body["link_url"])
+
+
+def _cf_get(client_id: str, secret: str, env: str, version: str, path: str):
+    try:
+        r = httpx.get(f"{cashfree_base(env)}/{path}", headers=_cf_headers(client_id, secret, version), timeout=15)
+    except httpx.HTTPError as exc:
+        raise PaymentError(f"Cashfree is unreachable ({type(exc).__name__})") from exc
+    try:
+        body = r.json()
+    except ValueError:
+        body = {}
+    if r.status_code >= 400:
+        msg = body.get("message") if isinstance(body, dict) else None
+        raise PaymentError(msg or f"Cashfree returned {r.status_code}")
+    return body
+
+
+def cashfree_fetch_link(client_id: str, secret: str, env: str, version: str, link_id: str) -> dict:
+    """link_status: ACTIVE | PAID | PARTIALLY_PAID | EXPIRED | CANCELLED; link_amount_paid in rupees."""
+    return _cf_get(client_id, secret, env, version, f"links/{link_id}")
+
+
+def cashfree_paid_payment(client_id: str, secret: str, env: str, version: str, link_id: str) -> dict | None:
+    """The successful payment behind a link (orders of the link, then that order's payments), or None."""
+    orders = _cf_get(client_id, secret, env, version, f"links/{link_id}/orders?status=ALL")
+    for o in orders if isinstance(orders, list) else []:
+        if o.get("order_status") != "PAID" or not o.get("order_id"):
+            continue
+        pays = _cf_get(client_id, secret, env, version, f"orders/{o['order_id']}/payments")
+        for p in pays if isinstance(pays, list) else []:
+            if p.get("payment_status") == "SUCCESS":
+                return {**p, "order_id": o["order_id"]}
+    return None
+
+
+def cashfree_method_details(pay: dict) -> dict:
+    """What the customer paid with, from a Cashfree payment (masked card numbers only)."""
+    group = (pay.get("payment_group") or "").lower()
+    m = pay.get("payment_method") or {}
+    label, detail = None, None
+    if "upi" in m or group == "upi":
+        label, detail = "UPI", (m.get("upi") or {}).get("upi_id")
+    elif "card" in m or "card" in group:
+        c = m.get("card") or {}
+        label = "Card"
+        last4 = (c.get("card_number") or "")[-4:]
+        detail = " ".join(x for x in ((c.get("card_network") or "").title() or None,
+                                      (c.get("card_type") or "").replace("_card", "") or None,
+                                      f"•••• {last4}" if last4 else None) if x)
+    elif "netbanking" in m or "net_banking" in group:
+        label, detail = "Net banking", (m.get("netbanking") or {}).get("netbanking_bank_name")
+    elif "app" in m or "wallet" in group:
+        label, detail = "Wallet", ((m.get("app") or {}).get("provider") or "").title() or None
+    elif group:
+        label = group.replace("_", " ").capitalize()
+    out = {"method": group or None, "method_label": label, "method_detail": detail,
+           "payer_email": (pay.get("customer_details") or {}).get("customer_email")}
+    return {k: v for k, v in out.items() if v not in (None, "")}
+
+
+def verify_cashfree(secret: str, timestamp: str, signature: str, body: bytes) -> bool:
+    """x-webhook-signature = Base64(HMAC-SHA256(client secret, timestamp + raw body))."""
+    import base64
+
+    if not (timestamp and signature):
+        return False
+    expected = base64.b64encode(hmac.new(secret.encode(), timestamp.encode() + body, hashlib.sha256).digest()).decode()
+    return hmac.compare_digest(expected, signature)
+
+
+def cashfree_signature(secret: str, timestamp: str, body: bytes) -> str:
+    import base64
+
+    return base64.b64encode(hmac.new(secret.encode(), timestamp.encode() + body, hashlib.sha256).digest()).decode()
+
+
 def verify_razorpay(secret: str, header: str, body: bytes) -> bool:
     expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     return bool(header) and hmac.compare_digest(expected, header)

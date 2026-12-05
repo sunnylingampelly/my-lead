@@ -85,49 +85,33 @@ class FakeResp:
         return self._body
 
 
-def test_stripe_checkout_and_signed_webhook(owner, monkeypatch):
+def test_stripe_is_coming_soon_and_usd_pays_through_razorpay(owner, monkeypatch):
     b = f"/organizations/{owner.org['id']}/billing"
     owner.get(b)  # create the USD wallet (with simulation trial credit)
     r = owner.post(f"{b}/checkout", json={"amount": "20"})
     assert r.status_code == 422 and r.json()["error"]["code"] == "SIMULATION_MODE"
     monkeypatch.setattr(settings, "COMMUNICATION_MODE", "live")
-    r = owner.post(f"{b}/checkout", json={"amount": "20"})
-    assert r.json()["error"]["code"] == "PAYMENTS_NOT_CONFIGURED"
+    # Stripe keys alone do nothing: Stripe is not offered yet.
     monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "sk_test_x")
     monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "whsec_x")
-    assert owner.get(f"{b}/payments/options").json()["provider"] == "stripe"
+    opts = owner.get(f"{b}/payments/options").json()
+    assert opts["provider"] is None and opts["coming_soon"] == ["stripe"]
+    assert owner.post(f"{b}/checkout", json={"amount": "20"}).json()["error"]["code"] == "PAYMENTS_NOT_CONFIGURED"
+    monkeypatch.setattr(settings, "RAZORPAY_KEY_ID", "rzp_test")
+    monkeypatch.setattr(settings, "RAZORPAY_KEY_SECRET", "secret")
+    assert owner.get(f"{b}/payments/options").json()["provider"] == "razorpay"
     sent = {}
 
-    def fake_post(url, data=None, auth=None, timeout=None, headers=None, json=None):
-        sent.update(url=url, data=data)
-        return FakeResp(200, {"id": "cs_test_1", "url": "https://checkout.stripe.com/c/pay/cs_test_1"})
+    def fake_post(url, json=None, auth=None, timeout=None, **kw):
+        sent.update(url=url, json=json)
+        return FakeResp(200, {"id": "plink_usd", "short_url": "https://rzp.io/i/usd"})
 
     monkeypatch.setattr(pp.httpx, "post", fake_post)
     r = owner.post(f"{b}/checkout", json={"amount": "20"})
-    assert r.status_code == 200 and r.json()["checkout_url"].startswith("https://checkout.stripe.com/")
-    pid = r.json()["id"]
-    assert sent["data"]["line_items[0][price_data][unit_amount]"] == "2000" and sent["data"]["metadata[payment_id]"] == pid
+    assert r.status_code == 200 and r.json()["checkout_url"] == "https://rzp.io/i/usd"
+    assert sent["url"].endswith("/payment_links") and sent["json"]["currency"] == "USD"
+    assert sent["json"]["amount"] == 2000 and sent["json"]["notes"]["payment_id"] == r.json()["id"]
     assert owner.post(f"{b}/checkout", json={"amount": "1"}).json()["error"]["code"] == "INVALID_AMOUNT"
-
-    def event(eid: str, amount: int) -> bytes:
-        return json.dumps({"id": eid, "type": "checkout.session.completed", "data": {"object": {
-            "id": "cs_test_1", "payment_status": "paid", "amount_total": amount, "currency": "usd",
-            "client_reference_id": pid, "metadata": {"payment_id": pid}, "payment_intent": "pi_1"}}}).encode()
-
-    anon = Api()
-    body = event("evt_1", 2000)
-    assert anon.client.post("/api/v1/webhooks/payments/stripe", content=body,
-                            headers={"stripe-signature": "t=1,v1=forged"}).status_code == 401
-    ok = anon.client.post("/api/v1/webhooks/payments/stripe", content=body,
-                          headers={"stripe-signature": pp.stripe_signature("whsec_x", body)})
-    assert ok.status_code == 200
-    assert owner.get(f"{b}/payments/{pid}").json()["status"] == "paid"
-    assert owner.get(b).json()["balance"] == 45.0  # $25 trial + $20
-    # A replay with a new event id still credits only once.
-    body2 = event("evt_2", 2000)
-    anon.client.post("/api/v1/webhooks/payments/stripe", content=body2,
-                     headers={"stripe-signature": pp.stripe_signature("whsec_x", body2)})
-    assert owner.get(b).json()["balance"] == 45.0
 
 
 def test_razorpay_link_amount_mismatch_and_credit(api_factory, monkeypatch):

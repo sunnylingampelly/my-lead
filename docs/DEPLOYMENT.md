@@ -31,7 +31,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.production up -d --bui
 docker compose -f docker-compose.prod.yml exec backend python -m app.cli create-superadmin you@example.com "Your Name"
 ```
 
-The `frontend` service listens on `127.0.0.1:8080` only. Put TLS in front of it (Caddy, as in SERVER_SETUP.md,
+The `frontend` service listens on `127.0.0.1:8090` only. Put TLS in front of it (Caddy, as in SERVER_SETUP.md,
 or a load balancer / nginx with certificates).
 Set `COOKIE_SECURE=true` once the site is served over HTTPS.
 

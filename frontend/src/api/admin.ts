@@ -69,6 +69,64 @@ export interface AdminWebhook {
   processed_at: string | null
 }
 
+/** Money per currency (never added across currencies). */
+export interface MoneyTotals {
+  count: number
+  collected: number
+  credited: number
+  tax: number
+}
+
+export interface PaymentsSummary {
+  days: number
+  all_time: Record<string, MoneyTotals>
+  this_month: Record<string, MoneyTotals>
+  period: Record<string, MoneyTotals>
+  counts: { pending: number; paid: number; failed: number; expired: number }
+  success_rate: number | null
+  paying_organizations: number
+  daily: Record<string, { date: string; amount: number }[]>
+}
+
+export interface AdminPayment {
+  id: string
+  provider: string
+  status: 'pending' | 'paid' | 'failed' | 'expired'
+  amount: number
+  tax_amount: number
+  gross_amount: number
+  currency: string
+  paid_at: string | null
+  created_at: string
+  failure_reason: string | null
+  invoice_id: string | null
+  invoice_number: string | null
+  method_label: string | null
+  method_detail: string | null
+  provider_payment_id: string | null
+  provider_name: string
+  provider_ref: string | null
+  organization_id: string
+  organization: string
+  paid_by: { name: string | null; email: string | null }
+  razorpay_fee: number | null
+  international: boolean
+}
+
+export interface AdminPaymentDetail extends AdminPayment {
+  checkout_url: string | null
+  buyer: Record<string, string | null> | null
+  tax: { treatment: string | null; rate: number | string | null; cgst: number | string | null; sgst: number | string | null; igst: number | string | null; place_of_supply: string | null }
+  payer_contact: string | null
+  callback_verified: boolean | null
+  synced_at: string | null
+  invoice: { id: string; number: string; issued_at: string; total: number; tax: number; emailed_at: string | null } | null
+  wallet_credit: { id: string; amount: number; balance_after: number; created_at: string } | null
+  webhooks: { id: string; event_type: string | null; status: string; error: string | null; received_at: string }[]
+}
+
+export type PaymentFilters = { status?: string; currency?: string; search?: string; from?: string; to?: string; provider?: string }
+
 const data = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data)
 const params = (p: object) => ({ params: Object.fromEntries(Object.entries(p).filter(([, v]) => v)) })
 
@@ -84,6 +142,13 @@ export const adminApi = {
   setUserActive: (id: string, action: 'suspend' | 'reactivate', reason: string) => data(http.post(`/admin/users/${id}/${action}`, { reason })),
   webhooks: (p: { page: number; page_size: number; status?: string; provider?: string }) => data(http.get<Page<AdminWebhook>>('/admin/webhooks', params(p))),
   retryWebhook: (id: string) => data(http.post<{ status: string }>(`/admin/webhooks/${id}/retry`)),
+  paymentsSummary: (days: number) => data(http.get<PaymentsSummary>('/admin/payments/summary', { params: { days } })),
+  payments: (p: { page: number; page_size: number } & PaymentFilters) => data(http.get<Page<AdminPayment>>('/admin/payments', params(p))),
+  payment: (id: string) => data(http.get<AdminPaymentDetail>(`/admin/payments/${id}`)),
+  syncPayment: (id: string) => data(http.post<{ before: string; status: string; provider: string; payment: AdminPaymentDetail }>(`/admin/payments/${id}/sync`)),
+  resendInvoice: (id: string) => data(http.post<{ invoice_number: string; to: string | null }>(`/admin/payments/${id}/resend-invoice`)),
+  paymentsCsvUrl: (f: PaymentFilters) => `/admin/payments/export.csv?${new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][])}`,
+  invoicePdfUrl: (id: string) => `/admin/invoices/${id}.pdf`,
 }
 
 export interface StaffMember {
