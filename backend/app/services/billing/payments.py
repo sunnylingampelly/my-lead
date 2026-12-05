@@ -130,7 +130,7 @@ def create_checkout(db: Session, ctx, amount: Decimal, provider: str | None = No
              else f"Wallet credit {w.currency} {amount:,.2f}")
     try:
         if provider == "cashfree" and settings.CASHFREE_CHECKOUT == "orders":
-            expires = (utcnow() + timedelta(hours=24)).replace(microsecond=0).isoformat() + "+00:00"
+            expires = (utcnow() + timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")  # Cashfree wants exactly this shape
             session = pp.cashfree_order(
                 settings.CASHFREE_CLIENT_ID, settings.CASHFREE_CLIENT_SECRET, env=settings.CASHFREE_ENV,
                 version=settings.CASHFREE_API_VERSION, amount=tax.total, payment_id=p.id, customer_id=org.id,
