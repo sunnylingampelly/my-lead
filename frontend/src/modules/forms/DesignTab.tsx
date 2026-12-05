@@ -53,9 +53,9 @@ export function DesignTab({ def, patch, meta, write }: TabProps) {
             <Switch id="d-sitefont" label="Use my website’s font" hint="The form inherits the font of the page it is embedded on (inline and pop-up embeds)." checked={d.use_site_font} onChange={(v) => set({ use_site_font: v })} />
             <Field label="Font" htmlFor="d-font">
               <Select id="d-font" value={d.font} disabled={d.use_site_font || !write} onChange={(e) => set({ font: e.target.value })}>
-                {fonts.map((f) => (
+                {fonts.filter((f) => f !== 'Inter' || d.font === 'Inter').map((f) => (
                   <option key={f} value={f}>
-                    {f === 'system' ? 'System default' : f}
+                    {f === 'system' ? 'Inter (default)' : f}
                   </option>
                 ))}
               </Select>
