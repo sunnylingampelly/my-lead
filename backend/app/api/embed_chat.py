@@ -61,6 +61,15 @@ def loader(request: Request):
     return Response(body, media_type="application/javascript; charset=utf-8", headers=headers)
 
 
+@router.get("/fonts/inter-latin.woff2")
+def inter_font():
+    """Inter (SIL Open Font License), self-hosted for the chat widget and lead forms: no third-party font
+    requests from customers' websites, and allowed by their strict font-src 'self' policies."""
+    data = (STATIC.parent / "fonts" / "inter-latin.woff2").read_bytes()
+    return Response(data, media_type="font/woff2", headers={"Cache-Control": "public, max-age=31536000, immutable",
+                                                             "Access-Control-Allow-Origin": "*"})
+
+
 @router.get("/chat-assets/{name}")
 def asset(name: str, v: str | None = Query(None, max_length=40)):
     if name not in ASSETS:

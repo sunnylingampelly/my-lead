@@ -40,13 +40,13 @@ def json_for_script(data) -> str:
 
 def csp(domains: list[str] | None) -> str:
     return (f"{frame_ancestors(domains)}; default-src 'none'; script-src 'self' https://challenges.cloudflare.com; "
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; "
             "img-src 'self' data:; connect-src 'self'; frame-src https://challenges.cloudflare.com; "
             "form-action 'self'; base-uri 'none'")
 
 
 def _font_link(font: str) -> str:
-    if font not in FONTS or font == "system":
+    if font not in FONTS or font in ("system", "Inter"):  # Inter is self-hosted (form.css), "system" now means Inter
         return ""
     fam = quote(font).replace("%20", "+")
     return (f'<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
@@ -68,7 +68,7 @@ def _style(d: dict, site_font: str | None) -> str:
     bg = d["background_color"] if not (dark and d["background_color"].lower() == "#ffffff") else "#0f172a"
     text = d["text_color"] if not (dark and d["text_color"].lower() == "#0f172a") else "#f1f5f9"
     font = site_font if (d.get("use_site_font") and site_font) else (
-        "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" if d["font"] == "system"
+        "'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" if d["font"] in ("system", "Inter")
         else f"'{d['font']}', system-ui, sans-serif")
     return (f":root{{--sc-primary:{d['primary_color']};--sc-bg:{bg};--sc-text:{text};--sc-radius:{int(d['radius'])}px;"
             f"--sc-btn:{d['button_color']};--sc-btn-text:{d['button_text_color']};--sc-font:{font};"
@@ -242,7 +242,7 @@ def message_page(title: str, message: str, status_ok: bool = True) -> str:
             '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">'
             f'<title>{e(title)}</title><link rel="stylesheet" href="/embed/forms-assets/form.css?v={v}">'
             '<style>:root{--sc-primary:#4f46e5;--sc-bg:#ffffff;--sc-text:#0f172a;--sc-radius:12px;'
-            "--sc-font:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--sc-maxw:520px}</style></head>"
+            "--sc-font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--sc-maxw:520px}</style></head>"
             '<body class="sc-hosted sc-theme-light"><main class="sc-wrap"><div class="sc-form sc-message">'
             f'<div class="sc-message-icon" aria-hidden="true">{icon}</div><h1 class="sc-title">{e(title)}</h1>'
             f'<p class="sc-desc">{e(message)}</p></div></main></body></html>')
