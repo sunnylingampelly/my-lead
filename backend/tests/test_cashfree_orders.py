@@ -28,7 +28,9 @@ def test_order_checkout_page_and_confirmation(orders, india):  # noqa: F811
     assert sent["customer_details"]["customer_phone"] == "9876543210" and sent["customer_details"]["customer_id"]
     assert sent["order_meta"]["return_url"].endswith(f"/billing?payment={pid}")
     assert sent["order_meta"]["notify_url"] == "https://lead.example.com/api/v1/webhooks/payments/cashfree"
-    assert sent["order_expiry_time"].endswith("+00:00")
+    import re
+
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", sent["order_expiry_time"]), sent["order_expiry_time"]
     assert orders.created == []  # no payment link
     # The page runs Cashfree's script with the session; the session never appears in the customer's API.
     page = Api().client.get(f"/api/v1/public/pay/cashfree/{pid}")
