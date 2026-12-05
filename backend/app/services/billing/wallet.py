@@ -87,7 +87,7 @@ def get_wallet(db: Session, organization_id: str, lock: bool = False) -> Wallet:
     except IntegrityError:
         sp.rollback()
         return db.scalar(q)
-    trial = settings.TRIAL_CREDIT.get(cur) if settings.COMMUNICATION_MODE != "live" else None
+    trial = settings.TRIAL_CREDIT.get(cur) if not settings.payments_live else None
     if trial:
         post(db, w, "trial_credit", trial, description="Trial credit for simulation mode (not real money)",
              idempotency_key="trial")

@@ -27,6 +27,13 @@ os.environ["VOICE_TEST_CALLS_ANY_COUNTRY"] = "false"
 os.environ["SYSTEM_EMAIL_MODE"] = ""  # ...or platform emails to live (Gmail): tests must never send real email
 os.environ["SMTP_PASSWORD"] = ""
 os.environ["SYSTEM_EMAIL_PROVIDER"] = "simulation"
+# ...or real (sandbox) payments with a developer's own keys and company details: tests set what they need.
+os.environ["PAYMENTS_MODE"] = ""
+os.environ["PAYMENT_PROVIDERS"] = '["razorpay","cashfree"]'
+for _k in ("CASHFREE_CLIENT_ID", "CASHFREE_CLIENT_SECRET", "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET",
+           "RAZORPAY_WEBHOOK_SECRET", "SELLER_LEGAL_NAME", "SELLER_GSTIN", "SELLER_STATE_CODE", "SELLER_ADDRESS",
+           "SELLER_PAN"):
+    os.environ[_k] = ""
 os.environ["RATE_LIMIT_ENABLED"] = "true"
 os.environ["RATE_LIMIT_AUTH_PER_MINUTE"] = "1000"
 os.environ["LOG_LEVEL"] = "WARNING"

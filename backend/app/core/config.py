@@ -146,8 +146,21 @@ class Settings(BaseSettings):
     # Opt-out text appended to promotional UAE SMS (English, or Arabic when the message is Arabic).
     SMS_UAE_OPT_OUT_EN: str = "To opt out reply STOP"
     SMS_UAE_OPT_OUT_AR: str = "لإلغاء الاشتراك أرسل STOP"
-    # Live wallet top-ups: Stripe (USD wallets) and Razorpay (INR and AED wallets; AED uses Razorpay
-    # international payments, which must be activated on the Razorpay account). Hosted pages + signed webhooks.
+    # Live wallet top-ups go through Razorpay for every wallet currency (INR; AED and USD as Razorpay international
+    # payments, which must be activated on the Razorpay account): hosted payment links, confirmed by a signed
+    # webhook or by asking Razorpay when the customer comes back. Stripe is "coming soon": its keys are unused.
+    # Payments-only override of COMMUNICATION_MODE ("" follows it): PAYMENTS_MODE=live takes real payments (and
+    # turns off free test credit) while calls and campaigns stay simulated.
+    PAYMENTS_MODE: Literal["", "simulation", "live"] = ""
+    # Which providers customers may pay with (and that have keys). Cashfree only for now; add "razorpay" to offer
+    # Razorpay too, e.g. PAYMENT_PROVIDERS=["cashfree","razorpay"]. Stripe is never offered ("coming soon").
+    PAYMENT_PROVIDERS: list[Literal["cashfree", "razorpay"]] = ["cashfree"]
+    # Cashfree payment links (INR): a second choice next to Razorpay. Keys from Cashfree dashboard → Developers →
+    # API keys; CASHFREE_ENV=sandbox uses the test environment. Webhooks are signed with the client secret.
+    CASHFREE_CLIENT_ID: str | None = None
+    CASHFREE_CLIENT_SECRET: str | None = None
+    CASHFREE_ENV: Literal["sandbox", "production"] = "production"
+    CASHFREE_API_VERSION: str = "2026-01-01"
     STRIPE_SECRET_KEY: str | None = None
     STRIPE_WEBHOOK_SECRET: str | None = None
     RAZORPAY_KEY_ID: str | None = None
@@ -342,6 +355,11 @@ class Settings(BaseSettings):
     def system_email_live(self) -> bool:
         """Platform emails really leave (verification codes, resets, invitations, invoices)."""
         return (self.SYSTEM_EMAIL_MODE or self.COMMUNICATION_MODE) == "live" and self.SYSTEM_EMAIL_PROVIDER != "simulation"
+
+    @property
+    def payments_live(self) -> bool:
+        """Real money: wallet top-ups through Razorpay, and no free test or trial credit."""
+        return (self.PAYMENTS_MODE or self.COMMUNICATION_MODE) == "live"
 
     @property
     def voice_live(self) -> bool:

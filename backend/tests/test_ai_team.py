@@ -992,8 +992,8 @@ def test_new_prices_in_public_pricing_and_minimum_top_up(owner, monkeypatch):
     s = owner.get(b).json()
     assert s["ai_pricing"]["ai_assistant_message_typical"] == 0.04 and s["topup"]["min"] == 10
     monkeypatch.setattr(settings, "COMMUNICATION_MODE", "live")
-    monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "sk_test_x")
-    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "whsec_x")
+    monkeypatch.setattr(settings, "RAZORPAY_KEY_ID", "rzp_test")  # USD wallets pay through Razorpay too
+    monkeypatch.setattr(settings, "RAZORPAY_KEY_SECRET", "secret")
     assert owner.get(f"{b}/payments/options").json()["min"] == 10
     err = owner.post(f"{b}/checkout", json={"amount": "9.99"}).json()["error"]
     assert err["code"] == "INVALID_AMOUNT" and "minimum top-up is USD 10" in err["message"]

@@ -20,6 +20,7 @@ import { useUser } from '@/hooks/useAuth'
 import { cn, formatDate, formatDateTime, timeAgo } from '@/lib/utils'
 import { formatMoney } from '@/lib/money'
 import { PhoneNumberPool } from './PhoneNumberPool'
+import { Transactions } from './Transactions'
 import { ADMIN_TAB_LABEL, useAdminTab } from '@/layouts/AdminSidebar'
 
 const ROLE_LABEL = { super_admin: 'Super admin', support: 'Support (read-only)' } as const
@@ -769,6 +770,7 @@ function SettingsTab() {
 const TAB_DESCRIPTION: Record<string, string> = {
   organizations: 'Every customer organization: plans, wallets, suspension and support access.',
   users: 'Everyone with an account on Lead Orbit.',
+  transactions: 'Every wallet top-up paid through Razorpay: money collected, GST, invoices and payment details.',
   support: 'Read-only sessions staff opened into customer workspaces.',
   staff: 'Who can use this console, and with what role.',
   numbers: 'The phone numbers Lead Orbit owns and assigns to customers for calls.',
@@ -801,6 +803,7 @@ export function AdminPage() {
       {tab === 'overview' && <Overview />}
       {tab === 'organizations' && <Organizations />}
       {tab === 'users' && <UsersTab />}
+      {tab === 'transactions' && (user.platform_role === 'super_admin' ? <Transactions /> : <EmptyState icon={ShieldAlert} title='Super admins only' description='Transactions show money, so only super admins can see them.' />)}
       {tab === 'support' && <SupportTab />}
       {tab === 'staff' && <StaffTab />}
       {tab === 'numbers' && <PhoneNumberPool />}

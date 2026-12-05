@@ -16,6 +16,7 @@ import re
 import unicodedata
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from html import escape
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -430,47 +431,130 @@ def render_pdf(i: Invoice) -> bytes:
 
 # ------------------------------------------------------------------ email
 
-def invoice_email(db: Session, i: Invoice):
-    from app.services.mail_templates import RenderedEmail, _layout
+def _money(x, currency: str) -> str:
+    """For emails: the rupee sign with Indian grouping (₹1,18,000.00); other currencies by code."""
+    s = fmt_amount(x, currency)
+    return "₹" + s[4:] if currency == "INR" else s
 
+
+def _local_time(at: datetime, currency: str) -> str:
+    if currency == "INR":
+        return (at.replace(tzinfo=None) + gst.IST).strftime("%d %b %Y, %I:%M %p IST").lstrip("0")
+    return at.strftime("%d %b %Y, %H:%M UTC").lstrip("0")
+
+
+def invoice_email(db: Session, i: Invoice):
+    """The payment receipt: what was paid, how, what reached the wallet, the tax split and the invoice PDF."""
+    from app.services.mail_templates import (
+        RenderedEmail,
+        amount_hero,
+        details_table,
+        line_items,
+        note_box,
+        p,
+        render,
+        section_title,
+    )
+
+    pay = db.get(Payment, i.payment_id) if i.payment_id else None
+    m = (pay.meta if pay else None) or {}
+    org = db.get(Organization, i.organization_id) if i.organization_id else None
+    provider = {"cashfree": "Cashfree", "razorpay": "Razorpay"}.get(getattr(pay, "provider", None) or "", "Razorpay")
     url = f"{settings.FRONTEND_URL}/orgs/{i.organization_id}/billing?tab=invoices"
-    total = fmt_amount(i.total, i.currency)
+    cur = i.currency
+    total, credit = _money(i.total, cur), _money(i.taxable_value, cur)
+    buyer = i.buyer or {}
+    seller = i.seller or {}
+    rate = Decimal(str(i.gst_rate or 0))
+    charges = [("Wallet credit", credit)]
+    if i.igst:
+        charges.append((f"IGST @ {rate.normalize():f}%", _money(i.igst, cur)))
+    if i.cgst or i.sgst:
+        half = rate / 2
+        charges += [(f"CGST @ {half.normalize():f}%", _money(i.cgst, cur)),
+                    (f"{seller.get('sgst_label') or 'SGST'} @ {half.normalize():f}%", _money(i.sgst, cur))]
+    if i.tax_treatment == "export_lut":
+        charges.append(("GST (export of services, zero-rated)", _money(0, cur)))
+    method = " · ".join(x for x in (m.get("method_label"), m.get("method_detail")) if x) or provider
+    balance = None
+    if i.organization_id:
+        w = wl.get_wallet(db, i.organization_id)
+        balance = _money(w.balance, w.currency) if w.currency == cur else None
+    when = _local_time(i.issued_at, cur)
+    details = [("Invoice number", i.number), ("Payment date", when), ("Paid with", method)]
+    if m.get("provider_payment_id"):
+        details.append((f"{provider} payment ID", m["provider_payment_id"]))
+    details.append(("Billed to", buyer.get("legal_name") or (org.name if org else "")))
+    if buyer.get("gstin"):
+        details.append(("Your GSTIN", buyer["gstin"]))
+    if balance:
+        details.append(("Wallet balance now", balance))
+    first = (buyer.get("legal_name") or (org.name if org else "")).strip()
+    body = (
+        p(f"Thank you{(', ' + escape(first)) if first else ''}! We received your payment and "
+          f"<strong>{escape(credit)}</strong> is now in your {escape(settings.APP_NAME)} wallet, ready to use for "
+          "emails, calls, chatbots and AI.")
+        + amount_hero("Amount paid", total, f"Paid on {when}", badge="Payment successful")
+        + line_items(charges, ("Total paid", total), heading="Summary")
+        + section_title("Payment details")
+        + details_table([(k, v) for k, v in details if v])
+        + note_box(f"<strong>Your tax invoice {escape(i.number)} is attached as a PDF.</strong> "
+                   + ("It carries both GSTINs, so you can claim input tax credit. " if buyer.get("gstin") else "")
+                   + "You can download it again any time from Billing → Invoices.", "success"))
+    plain = [f"Thank you! We received your payment of {total}. {credit} is now in your {settings.APP_NAME} wallet.",
+             "\n".join([f"{k}: {v}" for k, v in charges] + [f"Total paid: {total}"]),
+             "\n".join(f"{k}: {v}" for k, v in details if v),
+             f"Your tax invoice {i.number} is attached as a PDF. Download it any time: {url}"]
+    from app.services.mail_templates import _text
+
     return RenderedEmail(
-        subject=f"Tax invoice {i.number} for your {settings.APP_NAME} wallet top-up",
-        html=_layout(f"Invoice {i.number}",
-                     f"<p>Thank you for your payment of <strong>{total}</strong>. "
-                     f"{fmt_amount(i.taxable_value, i.currency)} was added to your wallet.</p>"
-                     "<p>Your tax invoice is attached as a PDF. You can also download it from Billing → Invoices.</p>",
-                     "Open billing", url, "This email was sent to the billing email of your organization."),
-        text=f"Thank you for your payment of {total}. Your tax invoice {i.number} is attached. "
-             f"Download it any time from Billing → Invoices: {url}")
+        subject=f"Payment received: {total} · Invoice {i.number}",
+        html=render(title="Payment received", body_html=body, preheader=f"{credit} added to your wallet. "
+                    f"Tax invoice {i.number} attached.", cta=("View billing and invoices", url), show_link=False,
+                    footer="This receipt was sent to your organization's billing email and to the person who paid."),
+        text=_text(*plain))
+
+
+def invoice_recipients(db: Session, i: Invoice) -> list[tuple[str, str | None]]:
+    """The billing email, plus the person who made the payment when that is a different address."""
+    out: list[tuple[str, str | None]] = []
+    if (i.buyer or {}).get("email"):
+        out.append((i.buyer["email"].strip(), (i.buyer or {}).get("legal_name")))
+    if i.payment_id:
+        p = db.get(Payment, i.payment_id)
+        u = db.get(User, p.created_by_id) if p and p.created_by_id else None
+        if u and u.email and u.email.lower() not in {e.lower() for e, _ in out}:
+            out.append((u.email, u.full_name))
+    return out
 
 
 def send_invoice(db: Session, invoice_id: str) -> bool:
-    """Email the invoice PDF to the billing email. Called by a task after the payment transaction commits."""
+    """Email the receipt with the invoice PDF. Called by a task after the payment transaction commits."""
     from app.providers.email.base import OutboundEmail
     from app.providers.email.factory import get_system_email_provider
 
     i = db.get(Invoice, invoice_id)
     if i is None or i.emailed_at is not None:
         return False
-    to = (i.buyer or {}).get("email")
-    if not to and i.payment_id:
-        p = db.get(Payment, i.payment_id)
-        u = db.get(User, p.created_by_id) if p and p.created_by_id else None
-        to = u.email if u else None
+    to = invoice_recipients(db, i)
     if not to:
         return False
     mail = invoice_email(db, i)
-    result = get_system_email_provider().send(OutboundEmail(
-        to_email=to, to_name=(i.buyer or {}).get("legal_name"), subject=mail.subject, html=mail.html, text=mail.text,
-        from_email=settings.SYSTEM_EMAIL_FROM_ADDRESS, from_name=settings.SYSTEM_EMAIL_FROM_NAME,
-        reply_to=settings.SYSTEM_EMAIL_REPLY_TO,
-        tags=("system:invoice",), idempotency_key=f"invoice:{i.id}",
-        attachments=((pdf_filename(i), "application/pdf", render_pdf(i)),)))
-    if result.accepted:
+    pdf = render_pdf(i)
+    provider = get_system_email_provider()
+    sent = False
+    stamp = utcnow().strftime("%Y%m%d%H%M%S")
+    for email, name in to:
+        result = provider.send(OutboundEmail(
+            to_email=email, to_name=name, subject=mail.subject, html=mail.html, text=mail.text,
+            from_email=settings.SYSTEM_EMAIL_FROM_ADDRESS, from_name=settings.SYSTEM_EMAIL_FROM_NAME,
+            reply_to=settings.SYSTEM_EMAIL_REPLY_TO, tags=("system:invoice",),
+            idempotency_key=f"invoice:{i.id}:{email.lower()}:{stamp}",
+            attachments=((pdf_filename(i), "application/pdf", pdf),)))
+        sent = sent or result.accepted
+    if sent:
         i.emailed_at = utcnow()
-    return result.accepted
+    return sent
 
 
 # ------------------------------------------------------------------ monthly statement (not a tax invoice)
