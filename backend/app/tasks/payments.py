@@ -48,7 +48,8 @@ def process_payment_webhook(webhook_event_id: str) -> str:
             order = data.get("order") or {}
             tags = order.get("order_tags") or {}
             link_id = (data.get("link_id") or (data.get("link_notes") or {}).get("payment_id")
-                       or (tags.get("link_id") if isinstance(tags, dict) else None))
+                       or (tags.get("link_id") if isinstance(tags, dict) else None)
+                       or (tags.get("payment_id") if isinstance(tags, dict) else None) or order.get("order_id"))
             from app.models.payment import Payment
 
             pay = db.get(Payment, link_id) if link_id else None

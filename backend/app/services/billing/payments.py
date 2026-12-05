@@ -129,13 +129,22 @@ def create_checkout(db: Session, ctx, amount: Decimal, provider: str | None = No
     label = (f"Wallet credit {w.currency} {amount:,.2f} + GST {w.currency} {tax.tax:,.2f}" if tax.tax
              else f"Wallet credit {w.currency} {amount:,.2f}")
     try:
-        if provider == "cashfree":
+        if provider == "cashfree" and settings.CASHFREE_CHECKOUT == "orders":
+            expires = (utcnow() + timedelta(hours=24)).replace(microsecond=0).isoformat() + "+00:00"
+            session = pp.cashfree_order(
+                settings.CASHFREE_CLIENT_ID, settings.CASHFREE_CLIENT_SECRET, env=settings.CASHFREE_ENV,
+                version=settings.CASHFREE_API_VERSION, amount=tax.total, payment_id=p.id, customer_id=org.id,
+                return_url=back, notify_url=_cashfree_notify_url(), email=ctx.user.email, phone=mobile,
+                name=ctx.user.full_name, note=label, expires_at=expires, currency=w.currency)
+            # Orders open through Cashfree's checkout script: our small page /public/pay/cashfree/<id> runs it.
+            co = pp.Checkout(provider_ref=p.id, url=f"{_public_base()}/api/v1/public/pay/cashfree/{p.id}")
+            p.meta = {**p.meta, "payer_contact": f"+91{mobile}", "cf_mode": "order", "cf_session": session}
+        elif provider == "cashfree":
             expires = (utcnow() + timedelta(hours=24)).replace(microsecond=0).isoformat()
             co = pp.cashfree_link(settings.CASHFREE_CLIENT_ID, settings.CASHFREE_CLIENT_SECRET,
                                   env=settings.CASHFREE_ENV, version=settings.CASHFREE_API_VERSION, amount=tax.total,
                                   payment_id=p.id, org_name=org.name, return_url=back,
-                                  notify_url=f"{settings.BACKEND_PUBLIC_URL}/api/v1/webhooks/payments/cashfree"
-                                  if settings.BACKEND_PUBLIC_URL.startswith("https://") else None,
+                                  notify_url=_cashfree_notify_url(),
                                   email=ctx.user.email, phone=mobile, name=ctx.user.full_name, description=label,
                                   expires_at=expires, currency=w.currency)
             p.meta = {**p.meta, "payer_contact": f"+91{mobile}"}
@@ -152,6 +161,26 @@ def create_checkout(db: Session, ctx, amount: Decimal, provider: str | None = No
                          target_type="payment", target_id=p.id, meta={"amount": float(amount), "currency": w.currency,
                                                                        "tax": float(tax.tax), "provider": provider})
     return p
+
+
+def _public_base() -> str:
+    return (settings.BACKEND_PUBLIC_URL or settings.FRONTEND_URL).rstrip("/")
+
+
+def _cashfree_notify_url() -> str | None:
+    """Cashfree only calls https URLs (none in local development)."""
+    base = _public_base()
+    return f"{base}/api/v1/webhooks/payments/cashfree" if base.startswith("https://") else None
+
+
+def cashfree_checkout_page(db: Session, payment_id: str) -> dict | None:
+    """What the hosted-checkout page needs for a pending Cashfree order: the session id and the mode, else None."""
+    p = db.get(Payment, payment_id)
+    m = (p.meta or {}) if p else {}
+    if p is None or p.provider != "cashfree" or m.get("cf_mode") != "order" or not m.get("cf_session"):
+        return None
+    return {"status": p.status, "session": m["cf_session"], "mode": settings.CASHFREE_ENV,
+            "back": f"{settings.FRONTEND_URL}/orgs/{p.organization_id}/billing?payment={p.id}"}
 
 
 def gross(p: Payment) -> Decimal:
@@ -295,6 +324,8 @@ def _sync_razorpay(db: Session, p: Payment) -> str:
 def _sync_cashfree(db: Session, p: Payment) -> str:
     args = (settings.CASHFREE_CLIENT_ID, settings.CASHFREE_CLIENT_SECRET, settings.CASHFREE_ENV,
             settings.CASHFREE_API_VERSION)
+    if (p.meta or {}).get("cf_mode") == "order":
+        return _sync_cashfree_order(db, p, args)
     link = pp.cashfree_fetch_link(*args, p.provider_ref)
     status = (link.get("link_status") or "").upper()
     # Cashfree can report EXPIRED even after a successful payment, so look for the payment itself first.
@@ -310,6 +341,25 @@ def _sync_cashfree(db: Session, p: Payment) -> str:
                       {**pp.cashfree_method_details(pay), "provider_order_id": pay.get("order_id")})
             return p.status
     if status in ("EXPIRED", "CANCELLED") and p.status == "pending":
+        mark_failed(db, "cashfree", p.provider_ref, p.id, status.lower())
+    return p.status
+
+
+def _sync_cashfree_order(db: Session, p: Payment, args: tuple) -> str:
+    order = pp.cashfree_fetch_order(*args, p.provider_ref)
+    status = (order.get("order_status") or "").upper()
+    # Look for the successful payment itself (a late success after expiry still counts).
+    pay = pp.cashfree_order_paid_payment(*args, p.provider_ref) if status in ("PAID", "EXPIRED", "ACTIVE") else None
+    if pay is not None:
+        amt = pay.get("payment_amount", order.get("order_amount"))
+        if p.status != "pending":
+            p.status = "pending"
+        mark_paid(db, p.id, "cashfree", p.provider_ref,
+                  pp.minor_units(Decimal(str(amt))) if amt is not None else None,
+                  pay.get("payment_currency") or order.get("order_currency"), str(pay.get("cf_payment_id") or ""),
+                  {**pp.cashfree_method_details(pay), "provider_order_id": p.provider_ref})
+        return p.status
+    if status in ("EXPIRED", "TERMINATED") and p.status == "pending":
         mark_failed(db, "cashfree", p.provider_ref, p.id, status.lower())
     return p.status
 

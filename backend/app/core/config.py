@@ -161,6 +161,9 @@ class Settings(BaseSettings):
     CASHFREE_CLIENT_SECRET: str | None = None
     CASHFREE_ENV: Literal["sandbox", "production"] = "production"
     CASHFREE_API_VERSION: str = "2026-01-01"
+    # "orders": standard checkout (Orders API + Cashfree's checkout script), on for every activated account.
+    # "links": payment links, which Cashfree enables per account on request (link_creation_api).
+    CASHFREE_CHECKOUT: Literal["orders", "links"] = "orders"
     STRIPE_SECRET_KEY: str | None = None
     STRIPE_WEBHOOK_SECRET: str | None = None
     RAZORPAY_KEY_ID: str | None = None
