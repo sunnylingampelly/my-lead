@@ -204,6 +204,44 @@ def cashfree_link(client_id: str, secret: str, *, env: str, version: str, amount
     return Checkout(provider_ref=str(body.get("link_id") or payment_id), url=body["link_url"])
 
 
+def cashfree_order(client_id: str, secret: str, *, env: str, version: str, amount: Decimal, payment_id: str,
+                   customer_id: str, return_url: str, notify_url: str | None, email: str | None, phone: str,
+                   name: str | None, note: str, expires_at: str, currency: str = "INR") -> str:
+    """A Cashfree order (standard checkout). order_id is our payment id. Returns the payment_session_id, which
+    the browser hands to Cashfree's checkout script (orders have no plain redirect URL)."""
+    payload = {
+        "order_id": payment_id, "order_amount": float(amount), "order_currency": currency.upper(),
+        "customer_details": {k: v for k, v in (("customer_id", customer_id), ("customer_phone", phone),
+                                                ("customer_email", email),
+                                                ("customer_name", (name or "")[:100] or None)) if v},
+        "order_meta": {k: v for k, v in (("return_url", return_url), ("notify_url", notify_url)) if v},
+        "order_expiry_time": expires_at, "order_note": note[:200], "order_tags": {"payment_id": payment_id},
+    }
+    try:
+        r = httpx.post(f"{cashfree_base(env)}/orders", json=payload, timeout=20,
+                       headers={**_cf_headers(client_id, secret, version), "x-idempotency-key": payment_id})
+    except httpx.HTTPError as exc:
+        raise PaymentError(f"Cashfree is unreachable ({type(exc).__name__})") from exc
+    body = _cf_body(r)
+    if r.status_code >= 400 or not body.get("payment_session_id"):
+        raise PaymentError(body.get("message") or f"Cashfree returned {r.status_code}")
+    return body["payment_session_id"]
+
+
+def cashfree_fetch_order(client_id: str, secret: str, env: str, version: str, order_id: str) -> dict:
+    """order_status: ACTIVE | PAID | EXPIRED | TERMINATED | TERMINATION_REQUESTED; order_amount in rupees."""
+    return _cf_get(client_id, secret, env, version, f"orders/{order_id}")
+
+
+def cashfree_order_paid_payment(client_id: str, secret: str, env: str, version: str, order_id: str) -> dict | None:
+    """The successful payment of an order, or None."""
+    pays = _cf_get(client_id, secret, env, version, f"orders/{order_id}/payments")
+    for p in pays if isinstance(pays, list) else []:
+        if p.get("payment_status") == "SUCCESS":
+            return {**p, "order_id": order_id}
+    return None
+
+
 def _cf_get(client_id: str, secret: str, env: str, version: str, path: str):
     try:
         r = httpx.get(f"{cashfree_base(env)}/{path}", headers=_cf_headers(client_id, secret, version), timeout=15)

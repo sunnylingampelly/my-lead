@@ -390,6 +390,42 @@ async def stripe_webhook(request: Request, db: DB):
     return {"received": True}
 
 
+@public.get("/public/pay/cashfree/{payment_id}", include_in_schema=False)
+def cashfree_checkout(payment_id: str, db: DB):
+    """Opens Cashfree's standard checkout for a pending order: Cashfree's script takes the payment session id
+    (orders have no plain redirect URL). Paid or closed payments go straight back to Billing."""
+    import html
+    import secrets
+
+    from fastapi.responses import HTMLResponse, RedirectResponse
+
+    page = payments.cashfree_checkout_page(db, payment_id)
+    if page is None:
+        raise NotFound("Payment not found")
+    if page["status"] != "pending":
+        return RedirectResponse(page["back"], status_code=303)
+    nonce = secrets.token_urlsafe(16)
+    data = html.escape(json.dumps({"session": page["session"], "mode": page["mode"], "back": page["back"]}))
+    body = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Opening Cashfree checkout</title>
+<style>body{{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;color:#334155}}
+a{{color:#4f46e5}}</style></head><body><main id="m" data-pay="{data}"><p>Opening the secure Cashfree checkout&hellip;</p>
+<p><small>Nothing happening? <a id="back" href="#">Go back to Billing</a></small></p></main>
+<script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+<script nonce="{nonce}">
+var d = JSON.parse(document.getElementById("m").dataset.pay);
+document.getElementById("back").href = d.back;
+try {{ Cashfree({{mode: d.mode}}).checkout({{paymentSessionId: d.session, redirectTarget: "_self"}}); }}
+catch (e) {{ document.querySelector("p").textContent = "The Cashfree checkout could not be opened. Go back and try again."; }}
+</script></body></html>"""
+    csp = (f"default-src 'self' https://*.cashfree.com; script-src 'nonce-{nonce}' https://sdk.cashfree.com "
+           "https://*.cashfree.com; style-src 'unsafe-inline' https:; img-src https: data:; font-src https: data:; "
+           "connect-src https:; frame-src https:; form-action https:; base-uri 'none'")
+    return HTMLResponse(body, headers={"Content-Security-Policy": csp, "Cache-Control": "no-store",
+                                       "Referrer-Policy": "no-referrer"})
+
+
 @public.post("/webhooks/payments/cashfree", include_in_schema=False)
 async def cashfree_webhook(request: Request, db: DB):
     """Signed with the client secret: Base64(HMAC-SHA256(timestamp + raw body)). JSON or form data."""

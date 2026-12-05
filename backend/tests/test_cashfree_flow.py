@@ -19,10 +19,21 @@ class FakeCashfree:
         self.orders: dict[str, list] = {}
         self.payments: dict[str, list] = {}
         self.created: list[dict] = []
+        self.created_orders: list[dict] = []
+        self.order_rows: dict[str, dict] = {}
+        self.orders_error: str | None = None
 
     def post(self, url, json=None, headers=None, timeout=None, **kw):
         if "razorpay.com" in url:
             return FakeResp(200, {"id": "plink_r1", "short_url": "https://rzp.io/i/r1"})
+        if url.endswith("/pg/orders"):  # standard checkout (Orders API)
+            if self.orders_error:
+                return FakeResp(400, {"message": self.orders_error})
+            self.created_orders.append(json)
+            oid = json["order_id"]
+            self.order_rows[oid] = {"order_id": oid, "order_status": "ACTIVE", "order_amount": json["order_amount"],
+                                    "order_currency": json["order_currency"]}
+            return FakeResp(200, {**self.order_rows[oid], "payment_session_id": f"session_{oid[:8]}"})
         assert headers["x-api-version"] == "2026-01-01" and headers["x-client-secret"] == "cf_secret"
         self.created.append(json)
         lid = json["link_id"]
@@ -38,9 +49,19 @@ class FakeCashfree:
         if path.startswith("links/"):
             lid = path.split("/")[1]
             return FakeResp(200, self.links[lid]) if lid in self.links else FakeResp(404, {"message": "link not found"})
-        if path.startswith("orders/"):
+        if path.startswith("orders/") and path.endswith("/payments"):
             return FakeResp(200, self.payments.get(path.split("/")[1], []))
+        if path.startswith("orders/"):
+            oid = path.split("/")[1]
+            return FakeResp(200, self.order_rows[oid]) if oid in self.order_rows else FakeResp(404, {"message": "no"})
         return FakeResp(404, {"message": "?"})
+
+    def pay_order(self, oid: str, method: dict, group: str, status: str = "PAID", amount: float | None = None):
+        row = self.order_rows[oid]
+        amt = amount if amount is not None else row["order_amount"]
+        row["order_status"] = status
+        self.payments[oid] = [{"cf_payment_id": 7001, "payment_status": "SUCCESS", "payment_amount": amt,
+                               "payment_currency": "INR", "payment_group": group, "payment_method": method}]
 
     def pay(self, lid: str, method: dict, group: str, link_status: str = "PAID", amount: float | None = None):
         link = self.links[lid]
@@ -57,7 +78,7 @@ def cf(monkeypatch, seller_details):  # noqa: F811
     monkeypatch.setattr(settings, "PAYMENTS_MODE", "live")
     for k, v in (("CASHFREE_CLIENT_ID", "cf_app"), ("CASHFREE_CLIENT_SECRET", "cf_secret"), ("CASHFREE_ENV", "sandbox"),
                  ("RAZORPAY_KEY_ID", "rzp_test"), ("RAZORPAY_KEY_SECRET", "secret"),
-                 ("BACKEND_PUBLIC_URL", "https://lead.example.com")):
+                 ("BACKEND_PUBLIC_URL", "https://lead.example.com"), ("CASHFREE_CHECKOUT", "links")):
         monkeypatch.setattr(settings, k, v)
     fake = FakeCashfree()
     monkeypatch.setattr(pp.httpx, "post", fake.post)
