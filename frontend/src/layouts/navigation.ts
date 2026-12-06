@@ -148,7 +148,20 @@ export function appNav(app: Application | null): NavItem[] {
         ]
       : []),
     ...(can('analytics.read') ? [{ label: 'Analytics', icon: BarChart3, to: `${base}/analytics`, shortcut: 'G Y' }] : []),
-    ...(can('settings.read') ? [{ label: 'Settings', icon: Settings, to: `${base}/settings`, shortcut: 'G E' }] : []),
+    ...(can('settings.read')
+      ? [
+          {
+            label: 'Settings',
+            icon: Settings,
+            to: `${base}/settings`,
+            shortcut: 'G E',
+            children: [
+              { label: 'General', to: `${base}/settings` },
+              { label: 'API & webhooks', to: `${base}/developers` },
+            ],
+          },
+        ]
+      : []),
   ]
 }
 

@@ -35,6 +35,8 @@ class User(TimestampMixin, SoftDeleteMixin, Base):
     mfa_locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     # Email alerts per category ({"leads": false, ...}); a missing category means on. See app.services.email_alerts.
     email_alert_prefs: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Push alerts per category, same keys and default (on) as email_alert_prefs. See app.services.web_push.
+    push_alert_prefs: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     sessions: Mapped[list["UserSession"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 

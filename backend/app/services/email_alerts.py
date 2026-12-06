@@ -16,6 +16,9 @@ How it works
   EMAIL_ALERT_THROTTLE_MINUTES, and at most EMAIL_ALERT_MAX_PER_HOUR emails per user and alert type, whatever the
   targets (a bulk rescore that makes 500 leads hot sends a handful of emails; the bell still lists them all).
   The bookkeeping is the email_alert_sends table, claimed atomically so parallel workers can't both send.
+* Web push: the same alerts also go to the user's subscribed devices (app.services.web_push) when push is
+  configured, with separate per-category switches (users.push_alert_prefs, all on by default). Email and push share
+  the recipient rules and the throttle above (one claim covers both channels), but not the verified-email rule.
 """
 import hashlib
 from dataclasses import dataclass
@@ -31,6 +34,7 @@ from app.core.logging import get_logger
 from app.models import Application, Organization, OrganizationMember, User
 from app.models.notification import EmailAlertSend, Notification
 from app.services import mail_templates as mt
+from app.services import web_push
 from app.services.notifications import enqueue_system_email
 from app.utils.time import utcnow
 
@@ -42,7 +46,8 @@ CATEGORIES: dict[str, tuple[str, str]] = {
     "tasks": ("Tasks", "A task is assigned to you, is due soon or is overdue."),
     "chat": ("Live chat", "A website visitor asks for a person, a chat is assigned to you, or a visitor leaves a "
                           "message while nobody is online."),
-    "billing": ("Billing", "Your wallet runs low or empty, or a Pro renewal fails (owners and admins only)."),
+    "billing": ("Billing", "Your wallet runs low or empty, a chatbot reaches its monthly spend cap, or a Pro renewal "
+                         "fails (owners and admins only)."),
 }
 
 # notification type -> (category, button label)
@@ -57,6 +62,7 @@ ALERT_TYPES: dict[str, tuple[str, str]] = {
     "chat_offline_message": ("chat", "Open chat"),
     "low_balance": ("billing", "Add credit"),
     "chat_wallet_empty": ("billing", "Add credit"),
+    "chat_spend_cap": ("billing", "Review chatbot"),
     "ai_wallet_empty": ("billing", "Add credit"),
     "prospects_wallet_empty": ("billing", "Add credit"),
     "plan_past_due": ("billing", "Add credit"),
@@ -81,6 +87,17 @@ def set_preferences(user: User, changes: dict[str, bool]) -> dict[str, bool]:
     return merged
 
 
+def push_preferences(user: User) -> dict[str, bool]:
+    saved = user.push_alert_prefs or {}
+    return {k: bool(saved.get(k, True)) for k in CATEGORIES}
+
+
+def set_push_preferences(user: User, changes: dict[str, bool]) -> dict[str, bool]:
+    merged = {**push_preferences(user), **{k: bool(v) for k, v in changes.items() if k in CATEGORIES}}
+    user.push_alert_prefs = merged
+    return merged
+
+
 # ------------------------------------------------------------------ queueing (inside the request's transaction)
 
 
@@ -98,7 +115,7 @@ class _Alert:
 
 def queue(db: Session, n: Notification) -> None:
     """Remember an emailable notification; it is delivered after the session commits."""
-    if not settings.EMAIL_ALERTS_ENABLED or n.type not in ALERT_TYPES:
+    if n.type not in ALERT_TYPES or not (settings.EMAIL_ALERTS_ENABLED or web_push.configured()):
         return
     pending = db.info.get(_PENDING)
     if pending is None:
@@ -155,17 +172,22 @@ def _claim(s: Session, a: _Alert) -> bool:
 
 
 def deliver(bind, alerts: list[_Alert]) -> int:
-    """Email each alert to its user if they want it and it isn't throttled. Returns the number queued."""
+    """Email (and push) each alert to its user if they want it and it isn't throttled. Returns the number of emails
+    queued."""
     sent = 0
     with Session(bind=bind, expire_on_commit=False) as s:
-        users = {u.id: u for u in s.scalars(select(User).where(User.id.in_({a.user_id for a in alerts})))}
+        user_ids = {a.user_id for a in alerts}
+        users = {u.id: u for u in s.scalars(select(User).where(User.id.in_(user_ids)))}
+        push_users = web_push.users_with_subscriptions(s, user_ids) if web_push.configured() else set()
         for a in alerts:
             u = users.get(a.user_id)
-            if (u is None or not u.is_active or u.deleted_at is not None or u.email_verified_at is None
-                    or not u.email):
+            if u is None or not u.is_active or u.deleted_at is not None:
                 continue
             category, cta_label = ALERT_TYPES[a.type]
-            if not preferences(u).get(category, True):
+            want_email = (settings.EMAIL_ALERTS_ENABLED and u.email_verified_at is not None and bool(u.email)
+                          and preferences(u).get(category, True))
+            want_push = u.id in push_users and push_preferences(u).get(category, True)
+            if not (want_email or want_push):
                 continue
             org = s.get(Organization, a.organization_id) if a.organization_id else None
             if a.organization_id and (org is None or not s.scalar(select(OrganizationMember.id).where(
@@ -175,6 +197,12 @@ def deliver(bind, alerts: list[_Alert]) -> int:
             app = s.get(Application, a.application_id) if a.application_id else None
             if not _claim(s, a):
                 log.info("email_alert_throttled", type=a.type)
+                continue
+            if want_push:
+                body = a.body or (org.name if org else None)
+                web_push.enqueue(u.id, web_push.alert_payload(a.title, body, a.link, tag=_alert_key(a)[:32],
+                                                              type_=a.type))
+            if not want_email:
                 continue
             email = alert_email(u.full_name, a.title, a.body, category, cta_label, a.link,
                                 org_name=org.name if org else None, app_name=app.name if app else None)

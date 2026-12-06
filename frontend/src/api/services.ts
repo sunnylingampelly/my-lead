@@ -11,6 +11,8 @@ import type {
   DataRequest,
   EmailAlertCategoryKey,
   EmailAlertPrefs,
+  PushStatus,
+  PushSubscriptionBody,
   MfaChallenge,
   MfaSetup,
   MfaStatus,
@@ -63,6 +65,10 @@ export const userApi = {
   emailAlerts: () => data(http.get<EmailAlertPrefs>('/users/me/email-alerts')),
   updateEmailAlerts: (body: Partial<Record<EmailAlertCategoryKey, boolean>>) =>
     data(http.put<EmailAlertPrefs>('/users/me/email-alerts', body)),
+  push: () => data(http.get<PushStatus>('/users/me/push')),
+  updatePush: (body: Partial<Record<EmailAlertCategoryKey, boolean>>) => data(http.put<PushStatus>('/users/me/push', body)),
+  pushSubscribe: (body: PushSubscriptionBody) => data(http.post<{ message: string }>('/users/me/push/subscriptions', body)),
+  pushUnsubscribe: (endpoint: string) => data(http.post<{ message: string }>('/users/me/push/unsubscribe', { endpoint })),
 }
 
 export const privacyApi = {

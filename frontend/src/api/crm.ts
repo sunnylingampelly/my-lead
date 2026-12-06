@@ -2,8 +2,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { http } from './client'
 import type { Page } from '@/types/api'
+import type { Attribute } from '@/types/audience'
 import type {
   ActivityInput,
+  OneOffEmailOptions,
   AssignmentRule,
   AssignmentRuleInput,
   Board,
@@ -97,6 +99,15 @@ export const crmApi = (appId: string) => {
     createLostReason: (body: { name: string; active?: boolean }) => data(http.post<LostReason>(`${b}/lost-reasons`, body)),
     updateLostReason: (id: string, body: { name: string; active: boolean }) => data(http.patch<LostReason>(`${b}/lost-reasons/${id}`, body)),
 
+    dealFields: () => data(http.get<Attribute[]>(`${b}/deal-fields`)),
+    createDealField: (body: Pick<Attribute, 'key' | 'label' | 'data_type' | 'options'>) => data(http.post<Attribute>(`${b}/deal-fields`, body)),
+    updateDealField: (id: string, body: { label?: string; options?: string[] }) => data(http.patch<Attribute>(`${b}/deal-fields/${id}`, body)),
+    deleteDealField: (id: string) => data(http.delete(`${b}/deal-fields/${id}`)),
+
+    oneOffEmailOptions: (contactId: string) => data(http.get<OneOffEmailOptions>(`${b}/contacts/${contactId}/email`)),
+    sendOneOffEmail: (contactId: string, body: { sender_id: string; subject: string; body: string; deal_id?: string }) =>
+      data(http.post<{ message_id: string; status: string; activity_id: string }>(`${b}/contacts/${contactId}/email`, body)),
+
     board: (params: { pipeline_id?: string; owner_id?: string; search?: string }) => data(http.get<Board>(`${b}/board`, { params: clean(params) })),
     deals: (params: DealFilters & { page: number; page_size: number }) => data(http.get<Page<Deal>>(`${b}/deals`, { params: clean(params) })),
     deal: (id: string) => data(http.get<DealDetail>(`${b}/deals/${id}`)),
@@ -167,6 +178,7 @@ export const cqk = {
   companyContacts: (appId: string, id: string) => ['crm', appId, 'company', id, 'contacts'] as const,
   pipelines: (appId: string, archived = false) => ['crm', appId, 'pipelines', archived] as const,
   lostReasons: (appId: string) => ['crm', appId, 'lost-reasons'] as const,
+  dealFields: (appId: string) => ['crm', appId, 'deal-fields'] as const,
   board: (appId: string, p?: object) => ['crm', appId, 'board', ...(p ? [p] : [])] as const,
   deals: (appId: string, p?: object) => ['crm', appId, 'deals', ...(p ? [p] : [])] as const,
   deal: (appId: string, id: string) => ['crm', appId, 'deal', id] as const,
@@ -187,6 +199,7 @@ export const useCrmSettings = (appId: string) => useQuery({ queryKey: cqk.settin
 export const usePipelines = (appId: string, includeArchived = false) =>
   useQuery({ queryKey: cqk.pipelines(appId, includeArchived), queryFn: () => crmApi(appId).pipelines(includeArchived) })
 export const useLostReasons = (appId: string) => useQuery({ queryKey: cqk.lostReasons(appId), queryFn: () => crmApi(appId).lostReasons() })
+export const useDealFields = (appId: string) => useQuery({ queryKey: cqk.dealFields(appId), queryFn: () => crmApi(appId).dealFields(), staleTime: 60_000 })
 export const useCompanies = (appId: string, p: Parameters<ReturnType<typeof crmApi>['companies']>[0]) =>
   useQuery({ queryKey: cqk.companies(appId, p), queryFn: () => crmApi(appId).companies(p), placeholderData: keepPreviousData })
 export const useCompany = (appId: string, id: string) => useQuery({ queryKey: cqk.company(appId, id), queryFn: () => crmApi(appId).company(id) })

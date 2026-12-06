@@ -54,6 +54,18 @@ export interface EmailAlertPrefs {
   categories: EmailAlertCategory[]
 }
 
+/** Web push: available when the platform has VAPID keys; categories are the push switches (separate from email). */
+export interface PushStatus {
+  configured: boolean
+  public_key: string | null
+  categories: EmailAlertCategory[]
+}
+
+export interface PushSubscriptionBody {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+}
+
 export interface MfaSetup {
   secret: string
   otpauth_uri: string

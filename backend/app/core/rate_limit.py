@@ -74,6 +74,19 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def hit_key(key: str, limit: int, window_seconds: int = 60) -> int:
+    """Count one request against `key` in the current fixed window and return how many remain. Raises
+    RateLimited once the limit is exceeded. Used for limits that are not per IP (e.g. per API key)."""
+    if not settings.RATE_LIMIT_ENABLED:
+        return limit
+    bucket = int(time.time() // window_seconds)
+    used = _get_backend().hit(f"rl:{key}:{bucket}", window_seconds)
+    if used > limit:
+        raise RateLimited("Too many requests for this API key. Please slow down and retry shortly.",
+                          details={"limit": limit, "window_seconds": window_seconds})
+    return max(0, limit - used)
+
+
 def rate_limit(scope: str, limit: int | None = None, window_seconds: int = 60):
     """FastAPI dependency factory limiting requests per client IP within a scope."""
 

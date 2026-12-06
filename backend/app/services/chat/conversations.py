@@ -289,8 +289,13 @@ def reply_events(db: Session, bot: ChatBot, conv: ChatConversation) -> Iterator[
     lead_known = conv.lead_captured_at is not None or bool(visitor and visitor.contact_id)
     new_msgs: list[ChatMessage] = []
 
-    if ai.configured() and not billing.can_afford(db, bot):
-        billing.notify_paused(db, bot)
+    capped = ai.configured() and billing.cap_reached(db, bot)
+    if ai.configured() and (capped or not billing.can_afford(db, bot)):
+        # Out of credit or over this bot's monthly spend cap: same fallback (lead form / a human, no AI).
+        if capped:
+            billing.notify_cap_reached(db, bot)
+        else:
+            billing.notify_paused(db, bot)
         avail = agents_available(db, bot)
         meta = {"offer_human": True, "no_ai": True}
         if not lead_known:

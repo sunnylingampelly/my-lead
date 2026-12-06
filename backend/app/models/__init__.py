@@ -49,12 +49,14 @@ from app.models.crm import (
     CrmTask,
     Deal,
     DealContact,
+    DealFieldDefinition,
     DealStageHistory,
     LostReason,
     Pipeline,
     PipelineStage,
     ScoringRule,
 )
+from app.models.developers import ApiKey, WebhookDelivery, WebhookEndpoint
 from app.models.email import (
     EmailCampaign,
     EmailDomainCheck,
@@ -66,7 +68,7 @@ from app.models.email import (
 )
 from app.models.forms import LeadForm, LeadFormDailyStat, LeadFormSubmission, LeadFormVersion
 from app.models.lead_sources import LeadSource, LeadSourceDelivery
-from app.models.notification import EmailAlertSend, Notification
+from app.models.notification import EmailAlertSend, Notification, WebPushSubscription
 from app.models.organization import Invitation, Organization, OrganizationMember, Permission, Role, RolePermission
 from app.models.payment import BillingProfile, Invoice, InvoiceSequence, Payment
 from app.models.prospects import (
@@ -116,6 +118,9 @@ __all__ = [
     "ChatKnowledgeSource",
     "ChatMessage",
     "ChatVisitor",
+    "ApiKey",
+    "WebhookDelivery",
+    "WebhookEndpoint",
     "AssignmentRule",
     "Company",
     "CrmActivity",
@@ -125,6 +130,7 @@ __all__ = [
     "CrmTask",
     "Deal",
     "DealContact",
+    "DealFieldDefinition",
     "DealStageHistory",
     "LostReason",
     "Pipeline",
@@ -172,6 +178,7 @@ __all__ = [
     "LeadSourceDelivery",
     "Notification",
     "EmailAlertSend",
+    "WebPushSubscription",
     "ConsentRecord",
     "Contact",
     "ContactActivity",

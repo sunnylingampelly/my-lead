@@ -15,6 +15,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import type { Lifecycle, Priority, Ref, TaskType, UserRef } from '@/types/crm'
 import { useDebounced } from './hooks'
+import { DealFieldInputs, type FieldValues } from './dealFields'
 import { countdown, isoDate, LIFECYCLE_LABEL, PRIORITY_META, TASK_TYPE_META, toLocalInput } from './format'
 
 // ------------------------------------------------------------------ small display pieces
@@ -570,12 +571,14 @@ export function DealFormDialog({
   const [owner, setOwner] = useState('')
   const [contact, setContact] = useState<Ref | null>(null)
   const [company, setCompany] = useState<Ref | null>(null)
+  const [attrs, setAttrs] = useState<FieldValues>({})
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<Record<string, string>>({})
 
   useEffect(() => {
     if (!open) return
     setTitle('')
+    setAttrs({})
     setAmount('')
     setClose(isoDate(new Date(Date.now() + 30 * 864e5)))
     setOwner('')
@@ -603,13 +606,18 @@ export function DealFormDialog({
         owner_id: owner || undefined,
         contact_id: contact?.id,
         company_id: company?.id,
+        attributes: Object.fromEntries(Object.entries(attrs).filter(([, v]) => v !== null && v !== undefined && v !== '')),
       })
       await qc.invalidateQueries({ queryKey: cqk.all(appId) })
       toast.success('Deal created')
       onOpenChange(false)
       onCreated?.(d.id)
     } catch (e) {
-      if (e instanceof ApiError && e.status === 422) setErr(e.fieldErrors())
+      if (e instanceof ApiError && e.status === 422) {
+        const fe = e.fieldErrors()
+        const field = (e.details as { field?: string } | undefined)?.field
+        setErr(e.code === 'INVALID_FIELD_VALUE' && field ? { ...fe, [field]: e.message } : fe)
+      }
       toast.error(errorMessage(e))
     } finally {
       setBusy(false)
@@ -618,7 +626,7 @@ export function DealFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>New deal</DialogTitle>
           <DialogDescription>Track an opportunity through your pipeline.</DialogDescription>
@@ -673,6 +681,7 @@ export function DealFormDialog({
           <Field label="Owner" htmlFor="deal-owner" hint="Defaults to you.">
             <OwnerSelect appId={appId} id="deal-owner" value={owner} onChange={setOwner} noneLabel="Me" />
           </Field>
+          <DealFieldInputs appId={appId} values={attrs} onChange={setAttrs} errors={err} />
           <DialogFooter className="sm:col-span-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel

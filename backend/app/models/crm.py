@@ -93,6 +93,7 @@ class Deal(TenantMixin, TimestampMixin, Base):
         Index("ix_crm_deals_app_owner", "application_id", "owner_id"),
         Index("ix_crm_deals_contact", "contact_id"),
         Index("ix_crm_deals_company", "company_id"),
+        Index("ix_crm_deals_app_updated", "application_id", "updated_at"),
     )
 
     id: Mapped[str] = uuid_pk()
@@ -118,6 +119,21 @@ class Deal(TenantMixin, TimestampMixin, Base):
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)  # order within a stage
     attributes: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
+class DealFieldDefinition(TenantMixin, TimestampMixin, Base):
+    """Per-application custom field definitions for deals. Values live in crm_deals.attributes."""
+
+    __tablename__ = "crm_deal_fields"
+    __table_args__ = (UniqueConstraint("application_id", "key", name="uq_crm_deal_fields_app_key"),)
+
+    id: Mapped[str] = uuid_pk()
+    key: Mapped[str] = mapped_column(String(60), nullable=False)
+    label: Mapped[str] = mapped_column(String(100), nullable=False)
+    data_type: Mapped[str] = mapped_column(String(20), nullable=False)  # text|number|date|boolean|select
+    options: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    description: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 class DealContact(Base):

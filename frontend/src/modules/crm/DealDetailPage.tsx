@@ -19,6 +19,7 @@ import { DealStatusBadge } from './DealsPage'
 import { money, shortDate } from './format'
 import { RecordActivity } from './Timeline'
 import { QuickActions, ReachChips, WorkflowsCard } from './connect'
+import { DealFieldsCard } from './dealFields'
 
 /** Click-to-edit field that saves on blur or Enter. */
 function InlineField({ label, value, display, type = 'text', disabled, onSave, id, ...rest }: { label: string; value: string; display?: React.ReactNode; type?: string; disabled?: boolean; onSave: (v: string) => Promise<void>; id: string; min?: number; max?: number; placeholder?: string }) {
@@ -260,6 +261,18 @@ export function DealDetailPage() {
               </div>
             </CardContent>
           </Card>
+
+          <DealFieldsCard
+            appId={appId}
+            attributes={d.attributes ?? {}}
+            writable={writable}
+            save={(attrs) =>
+              after(api.updateDeal(d.id, { attributes: attrs }), 'Saved').then(
+                () => true,
+                () => false,
+              )
+            }
+          />
 
           <Card>
             <CardContent className="pt-5">

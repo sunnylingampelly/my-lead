@@ -44,6 +44,7 @@ FEATURES: dict[str, str] = {
     "audit_log": "Audit log",
     "analytics_export": "Analytics export",
     "bot_improve": "AI suggestions for your chatbot",
+    "api_access": "API and webhooks",
 }
 
 PLANS: dict[str, dict] = {
@@ -83,7 +84,8 @@ PLANS: dict[str, dict] = {
                      "Multi-step forms with conditional logic", "Unlimited lead sources",
                      "Unlimited chatbot knowledge, plus AI suggestions",
                      "No Lead Orbit branding on forms and chat", "Up to 20 AI calling agents and 10 chatbots",
-                     "Up to 25 team members, unlimited contacts", "Audit log and analytics export"],
+                     "Up to 25 team members, unlimited contacts", "Audit log and analytics export",
+                     "REST API and webhooks for developers"],
         "form_branding": False,
     },
 }

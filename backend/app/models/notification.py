@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, Index, String
+from sqlalchemy import ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, UTCDateTime, uuid_pk
@@ -42,3 +42,25 @@ class EmailAlertSend(Base):
     alert_key: Mapped[str] = mapped_column(String(64), primary_key=True)
     type: Mapped[str] = mapped_column(String(40), nullable=False)
     sent_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class WebPushSubscription(Base):
+    """One browser/device that receives a user's alerts as push notifications (see app.services.web_push). The
+    endpoint is the push service URL the browser gave us; p256dh and auth are its public encryption keys (not
+    secrets we own). Deleted when the push service says it is gone (404/410) or after repeated failures."""
+
+    __tablename__ = "web_push_subscriptions"
+    __table_args__ = (Index("ix_web_push_subscriptions_user", "user_id"),
+                      UniqueConstraint("endpoint_hash", name="uq_web_push_subscriptions_endpoint_hash"))
+
+    id: Mapped[str] = uuid_pk()
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    # Endpoints can be long; uniqueness is on their sha256 (an index on the full URL would exceed MySQL's limit).
+    endpoint_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    endpoint: Mapped[str] = mapped_column(String(1024), nullable=False)
+    p256dh: Mapped[str] = mapped_column(String(255), nullable=False)
+    auth: Mapped[str] = mapped_column(String(64), nullable=False)
+    user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    last_success_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    failure_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

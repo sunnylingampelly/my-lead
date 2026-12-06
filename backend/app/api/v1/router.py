@@ -11,6 +11,7 @@ from app.api.v1 import (
     billing,
     chat,
     crm,
+    developers,
     email,
     forms,
     health,
@@ -45,6 +46,7 @@ api_router.include_router(privacy.router)
 api_router.include_router(crm.router)
 api_router.include_router(forms.router)
 api_router.include_router(lead_sources.router)
+api_router.include_router(developers.router)
 api_router.include_router(prospects.router)
 api_router.include_router(public_forms.router)
 api_router.include_router(public_leads.router)
