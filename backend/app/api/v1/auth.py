@@ -62,7 +62,8 @@ def register(body: RegisterRequest, request: Request, response: Response, db: DB
     token = None
     if body.invitation_token:
         invitation_service.accept(db, user, body.invitation_token)
-    else:
+    if user.email_verified_at is None:
+        # No invitation, or one whose link the admin copied by hand (that doesn't prove the inbox).
         token, code = auth_service.create_email_verification(db, user)
     issued = auth_service.issue_session(db, user, family_id=None, user_agent=request.headers.get("user-agent"), ip=ip)
     db.commit()

@@ -40,7 +40,10 @@ def get_or_create(db: Session, organization_id: str, application_id: str) -> Pri
             db.add(s)
             db.flush()
     except IntegrityError:
-        s = db.get(PrivacySettings, application_id)
+        # Another request created it at the same moment (the Privacy tab loads settings and the readiness checklist
+        # together). A plain read can't see that row inside this transaction's snapshot; a locking read can.
+        s = db.scalar(select(PrivacySettings).where(PrivacySettings.application_id == application_id)
+                      .with_for_update(read=True).execution_options(populate_existing=True))
     return s
 
 

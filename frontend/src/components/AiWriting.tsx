@@ -61,9 +61,11 @@ function useAiWrite(appId: string) {
   return { busy, run }
 }
 
+const SIMULATED_TEXT = 'Simulated: AI isn’t switched on for this platform, so this is sample text and nothing was charged.'
+
 function SimulatedNote({ show }: { show: boolean }) {
   if (!show) return null
-  return <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">Simulated: AI isn’t switched on for this platform, so this is sample text and nothing was charged.</p>
+  return <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{SIMULATED_TEXT}</p>
 }
 
 const COST_NOTE = 'Charged from your wallet per request, like the AI Assistant.'
@@ -100,10 +102,6 @@ export function DraftWithAiDialog({
   const [brief, setBrief] = useState('')
   const [tone, setTone] = useState<AiTone>('friendly')
   const [language, setLanguage] = useState('en')
-  const [simulated, setSimulated] = useState(false)
-  useEffect(() => {
-    if (open) setSimulated(false)
-  }, [open])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -138,7 +136,6 @@ export function DraftWithAiDialog({
               </Select>
             </Field>
           </div>
-          <SimulatedNote show={simulated} />
           {replaces && <p className="text-xs text-warning-strong">The draft replaces the current content.</p>}
         </div>
         <DialogFooter>
@@ -152,7 +149,8 @@ export function DraftWithAiDialog({
             onClick={async () => {
               const r = await run({ purpose, action: 'draft', brief: brief.trim(), tone, language, format })
               if (!r) return
-              setSimulated(r.simulated)
+              // The dialog closes on success, so say it here when the draft is only sample text.
+              if (r.simulated) toast.info(SIMULATED_TEXT, { id: 'ai-write' })
               onDraft({ subject: r.subject ?? null, html: r.html ?? null, text: r.text ?? null })
               onOpenChange(false)
             }}

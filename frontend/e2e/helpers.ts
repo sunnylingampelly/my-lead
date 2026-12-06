@@ -1,6 +1,60 @@
+import { execFileSync } from 'node:child_process'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, type Page } from '@playwright/test'
 
 export const PASSWORD = 'E2eSecretPass1'
+
+const backend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../backend')
+const python = path.join(backend, process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python')
+
+/**
+ * Put every organization `email` belongs to on Pro for a month without charging the wallet (dev database only;
+ * the same thing backend/tests/conftest.py make_pro does). Reload the page afterwards to pick up the plan.
+ */
+export function makePro(email: string) {
+  const code = `
+import sys
+from datetime import timedelta
+from sqlalchemy import func, select
+from app.core.database import SessionLocal
+from app.models import User
+from app.models.organization import OrganizationMember
+from app.models.billing import Subscription
+from app.services.billing import subscriptions
+from app.utils.time import utcnow
+with SessionLocal() as db:
+    user = db.scalar(select(User).where(func.lower(User.email) == sys.argv[1].lower()))
+    for org_id in db.scalars(select(OrganizationMember.organization_id).where(OrganizationMember.user_id == user.id)):
+        sub = subscriptions.get(db, org_id) or Subscription(organization_id=org_id)
+        now = utcnow().replace(microsecond=0)
+        sub.plan, sub.status, sub.scheduled_plan, sub.cancel_at_period_end = "pro", "active", None, False
+        sub.current_period_start, sub.current_period_end = now, now + timedelta(days=30)
+        db.add(sub)
+    db.commit()
+`
+  execFileSync(python, ['-c', code, email], { cwd: backend })
+}
+
+/** Collect console errors and failed API requests on a page; call the returned function to read them. */
+export function watchErrors(page: Page, ignore: RegExp[] = []) {
+  const errors: string[] = []
+  const skip = (s: string) => ignore.some((r) => r.test(s))
+  page.on('console', (m) => {
+    // 4xx answers are expected (validation, plan prompts); the response listener below catches 5xx.
+    // Sandboxed email previews (srcdoc iframes without allow-scripts) make Chromium log a harmless notice.
+    const benign = m.text().startsWith('Failed to load resource') || m.text().startsWith("Blocked script execution in 'about:srcdoc'")
+    if (m.type() === 'error' && !benign && !skip(m.text())) errors.push(`console: ${m.text()}`)
+  })
+  page.on('pageerror', (e) => {
+    if (!skip(e.message)) errors.push(`pageerror: ${e.message}`)
+  })
+  page.on('response', (r) => {
+    const line = `${r.status()} ${r.request().method()} ${r.url()}`
+    if (r.status() >= 500 && !skip(line)) errors.push(line)
+  })
+  return () => errors
+}
 
 export function uniqueEmail(prefix: string) {
   return `${prefix}.${Date.now()}.${Math.floor(Math.random() * 1e6)}@example.com`
