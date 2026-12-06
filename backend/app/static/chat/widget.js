@@ -437,6 +437,7 @@
       form.appendChild(h("input", { id: id, name: f.key, type: type, required: f.required, value: pre || null, dir: "auto", autocomplete: f.key === "name" ? "name" : f.key === "email" ? "email" : f.key === "phone" ? "tel" : f.key === "company" ? "organization" : "off", maxlength: "300" }));
     });
     var consent = consentBox(lc.consent, form);
+    privacyNote(form);
     form.appendChild(h("p", { class: "sc-err", role: "alert" }));
     form.appendChild(h("button", { type: "submit", class: "sc-primary", text: "Send" }));
     form.addEventListener("submit", function (e) {
@@ -455,6 +456,14 @@
     form.appendChild(h("label", { class: "sc-consent", for: box.id }, [box, h("span", { text: c.text })]));
     return box;
   }
+  // The business's privacy notice (DPDP): a short text and a link to the full notice.
+  function privacyNote(form) {
+    var n = (cfg.lead_capture || {}).privacy;
+    if (!n || !(n.text || n.url)) return;
+    var safe = n.url && /^https?:\/\//i.test(n.url) ? n.url : null;
+    form.appendChild(h("p", { class: "sc-consent sc-privacy" }, [n.text ? n.text + " " : null,
+      safe ? h("a", { href: safe, target: "_blank", rel: "noopener noreferrer", text: "Privacy notice" }) : null]));
+  }
   function offlineForm() {
     var form = h("form", { class: "sc-card sc-form", novalidate: true, "aria-label": "Leave a message" });
     form.appendChild(h("p", { class: "sc-card-title", text: "We're offline right now. Leave a message and we'll get back to you." }));
@@ -467,6 +476,7 @@
         : h("input", { id: id, name: f[0], type: f[2], required: f[3], value: pre || null, maxlength: "320", autocomplete: f[0], dir: "auto" }));
     });
     var consent = consentBox((cfg.lead_capture || {}).consent, form);
+    privacyNote(form);
     form.appendChild(h("p", { class: "sc-err", role: "alert" }));
     form.appendChild(h("button", { type: "submit", class: "sc-primary", text: "Send message" }));
     form.addEventListener("submit", function (e) {

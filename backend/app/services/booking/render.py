@@ -95,11 +95,24 @@ def _questions(page: BookingPage) -> str:
         else:
             ctl = f'<input type="text" maxlength="500" {attrs(fid, req)}>'
         out.append(field(fid, c["label"], ctl, req))
+    mc = q.get("marketing_consent") or {}
+    if mc.get("enabled") and mc.get("text"):  # optional and never pre-ticked
+        out.append(f'<div class="sc-field" data-field="marketing_consent"><div class="sc-consent">'
+                   f'<input type="checkbox" id="f_marketing_consent" name="marketing_consent" value="true">'
+                   f'<label for="f_marketing_consent" dir="auto">{e(mc["text"])}</label></div></div>')
     return "".join(out)
 
 
+def _notice(privacy: dict | None) -> str:
+    if not privacy or not (privacy.get("text") or privacy.get("url")):
+        return ""
+    a = (f' <a href="{e(privacy["url"])}" target="_blank" rel="noopener noreferrer">Privacy notice</a>'
+         if privacy.get("url") else "")
+    return f'<p class="sc-consent-text sc-privacy" dir="auto">{e(privacy.get("text"))}{a}</p>'
+
+
 def page_html(page: BookingPage, *, business: str, host_names: list[str], branding: bool, hosted: bool,
-              render_token: str, default_country: str | None, iid: str = "") -> str:
+              render_token: str, default_country: str | None, iid: str = "", privacy: dict | None = None) -> str:
     url = f"{settings.BACKEND_PUBLIC_URL.rstrip('/')}/embed/book/{page.slug}"
     q = page.questions or {}
     config = {"mode": "book", "public_id": page.public_id, "api": f"{settings.API_V1_PREFIX}/public/booking",
@@ -128,7 +141,8 @@ def page_html(page: BookingPage, *, business: str, host_names: list[str], brandi
         + _questions(page)
         + '<div class="sc-hp" aria-hidden="true"><label for="bk_website">Leave this field empty</label>'
           '<input type="text" id="bk_website" name="bk_website" tabindex="-1" autocomplete="off"></div>'
-          '<div class="sc-actions"><button type="submit" class="sc-btn sc-submit" id="bk-submit">'
+        + _notice(privacy)
+        + '<div class="sc-actions"><button type="submit" class="sc-btn sc-submit" id="bk-submit">'
           'Confirm booking</button></div>'
           '<p class="sc-status" id="sc-status" role="status" aria-live="polite"></p></form>'
         # Step 3: done.

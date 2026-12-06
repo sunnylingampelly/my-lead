@@ -79,6 +79,9 @@ def node_issues(db: Session, ctx, g: Graph) -> list[Issue]:
             elif kind == "email_clicked" and d.get("campaign_id") and not _owned(db, EmailCampaign, d["campaign_id"],
                                                                                 app_id):
                 issues.append(Issue(nid, "Choose an email campaign, or any email"))
+            elif kind == "email_replied" and d.get("campaign_id") and not _owned(db, EmailCampaign, d["campaign_id"],
+                                                                                app_id):
+                issues.append(Issue(nid, "Choose an email campaign, or any email"))
             elif kind == "call_answered" and d.get("campaign_id") and not _owned(db, VoiceCampaign, d["campaign_id"],
                                                                                 app_id):
                 issues.append(Issue(nid, "Choose a call campaign, or any call"))
@@ -137,7 +140,7 @@ def node_issues(db: Session, ctx, g: Graph) -> list[Issue]:
                 src = g.nodes.get(d.get("node_id") or "")
                 if src is None or src.get("type") not in SEND_TYPES:
                     issues.append(Issue(nid, "Choose an earlier email, SMS or call step"))
-                elif d.get("event") not in {"send_email": ("delivered", "opened", "clicked"),
+                elif d.get("event") not in {"send_email": ("delivered", "opened", "clicked", "replied"),
                                             "send_sms": ("delivered",),
                                             "voice_call": ("answered", "delivered")}[src["type"]]:
                     issues.append(Issue(nid, "Choose what to check for"))
@@ -188,12 +191,13 @@ def channel_issues(db: Session, ctx, w: Workflow, g: Graph) -> list[Issue]:
             continue
         c = actions.upsert_campaign(db, w, n)
         mapping[nid] = c.id
-        w.node_campaigns = mapping
+        # A new dict each time: the JSON column only sees a change when the value isn't the same object.
+        w.node_campaigns = dict(mapping)
         checks, _ = {"send_email": email_ready, "send_sms": sms_ready, "voice_call": voice_ready}[n["type"]](db, ctx, c)
         for ch in checks:
             if not ch.ok and not ch.warning and ch.key not in ("audience", "sender", "caller", "message", "content"):
                 issues.append(Issue(nid, f"{ch.label}: {ch.detail}"))
-    w.node_campaigns = mapping
+    w.node_campaigns = dict(mapping)
     return issues
 
 
@@ -247,6 +251,7 @@ def summary(w: Workflow) -> dict:
     trig = Graph.load(w.published_graph or w.graph).trigger()
     return {"id": w.id, "name": w.name, "description": w.description, "status": w.status, "version": w.version,
             "has_unpublished_changes": w.has_unpublished_changes, "allow_reentry": w.allow_reentry,
+            "stop_on_reply": w.stop_on_reply,
             "trigger": data(trig).get("kind") if trig else None,
             "steps": max(len((w.graph or {}).get("nodes", [])) - 1, 0),
             "activated_at": w.activated_at.isoformat() if w.activated_at else None,
@@ -310,7 +315,7 @@ def update_workflow(db: Session, ctx: AppContext, workflow_id: str, changes: dic
         w.graph = g
         # Only a real difference from what is live counts as an unpublished change.
         w.has_unpublished_changes = w.version == 0 or g != (w.published_graph or {})
-    for k in ("name", "description", "allow_reentry"):
+    for k in ("name", "description", "allow_reentry", "stop_on_reply"):
         if changes.get(k) is not None:
             setattr(w, k, changes[k].strip() if isinstance(changes[k], str) else changes[k])
     return w

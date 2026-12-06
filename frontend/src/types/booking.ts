@@ -30,6 +30,8 @@ export interface BookingQuestions {
   email: 'required' | 'optional'
   phone: 'required' | 'optional' | 'hidden'
   custom: CustomQuestion[]
+  /** An optional, never pre-ticked checkbox asking for consent to marketing emails (recorded in the consent ledger). */
+  marketing_consent?: { enabled: boolean; text: string }
 }
 
 export interface BookingEmbed {

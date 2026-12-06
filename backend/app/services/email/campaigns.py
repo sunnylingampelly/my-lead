@@ -39,7 +39,7 @@ from app.schemas.email import (
 from app.services import audit_service
 from app.services.audience.query import base_query, count, eligibility_condition
 from app.services.audience.segments import compile_rules
-from app.services.email import render
+from app.services.email import ab_test, render
 from app.services.email.templates import _get as get_template_row
 from app.services.regions import profile_for
 from app.services.tenancy import AppContext
@@ -209,13 +209,25 @@ def readiness(db: Session, ctx, c: EmailCampaign) -> tuple[list[ReadinessCheck],
     checks.append(check("subject", "Subject line", bool((c.subject or "").strip()), "Add a subject", step="setup"))
     has_body = bool((c.html or "").strip() or (c.text or "").strip())
     checks.append(check("content", "Email content", has_body, "Design the email", step="content"))
-    issues = render.check([c.subject, c.preheader, c.html, c.text], custom_keys(db, c.application_id))
+    issues = render.check([c.subject, c.preheader, c.html, c.text, *ab_test.texts(c)],
+                          custom_keys(db, c.application_id))
     detail = None
     if issues.unknown:
         detail = "Unknown fields: " + ", ".join(issues.unknown)
     elif issues.malformed:
         detail = "Unsupported template syntax: " + ", ".join(issues.malformed[:3])
     checks.append(check("personalisation", "Personalisation fields", issues.ok, detail, step="content"))
+    if ab_test.configured(c):
+        from app.services.billing import plans
+
+        pro = plans.has_feature(db, c.organization_id, ab_test.FEATURE)
+        filled = all((v.get("subject") or "").strip() for v in (c.ab_test or {}).get("variants") or [])
+        checks.append(check(
+            "ab_test", "Subject A/B test", pro and filled,
+            "Email A/B testing is part of Pro. Upgrade to Pro, or turn the test off." if not pro else
+            None if filled else "Give every subject variant a subject line, or remove it",
+            step="setup", action_url=f"/orgs/{c.organization_id}/billing" if not pro else None,
+            action_label="Upgrade" if not pro else None))
     s = _settings(db, c.application_id)
     region = profile_for(ctx.application.default_country if ctx.application else None)
     need_addr = region.email_requires_postal_address
@@ -332,6 +344,10 @@ def update_campaign(db: Session, ctx: AppContext, campaign_id: str, data: Campai
             raise ValidationFailed(f"The email design is too large to save ({size // 1_000_000} MB; the limit is "
                                    f"{MAX_DESIGN_BYTES // 1_000_000} MB). Remove embedded images or large blocks.",
                                    code="DESIGN_TOO_LARGE")
+    if changes.get("ab_test") is not None and changes["ab_test"].get("enabled"):
+        from app.services.billing import plans
+
+        plans.require_feature(db, ctx.organization_id, ab_test.FEATURE)
     for k, v in changes.items():
         setattr(c, k, v)
     return c
@@ -356,7 +372,8 @@ def duplicate_campaign(db: Session, ctx: AppContext, campaign_id: str) -> EmailC
                       sender_id=src.sender_id, from_name=src.from_name, from_email=src.from_email,
                       reply_to=src.reply_to, subject=src.subject, preheader=src.preheader, editor=src.editor,
                       design=src.design, html=src.html, text=src.text, audience=dict(src.audience or {}),
-                      track_opens=src.track_opens, track_clicks=src.track_clicks, created_by_id=ctx.user.id)
+                      track_opens=src.track_opens, track_clicks=src.track_clicks, created_by_id=ctx.user.id,
+                      ab_test={k: v for k, v in src.ab_test.items() if k != "state"} if src.ab_test else None)
     db.add(c)
     db.flush()
     return c
@@ -514,7 +531,8 @@ def cancel(db: Session, ctx: AppContext, campaign_id: str) -> EmailCampaign:
     if c.status not in ACTIVE:
         raise Conflict("Only queued, sending or paused campaigns can be cancelled")
     c.status, c.completed_at = "cancelled", utcnow()
-    db.execute(update(EmailMessage).where(EmailMessage.campaign_id == c.id, EmailMessage.status == "queued")
+    db.execute(update(EmailMessage).where(EmailMessage.campaign_id == c.id,
+                                          EmailMessage.status.in_(("queued", "held")))
                .values(status="skipped", error_code="cancelled", error_message="Campaign was cancelled"))
     audit_service.record(db, "email_campaign.cancelled", actor_user_id=ctx.user.id,
                          organization_id=ctx.organization_id, application_id=ctx.application_id,
@@ -567,6 +585,7 @@ def report(db: Session, ctx: AppContext, campaign_id: str) -> dict:
         "timeline": {"granularity": "hour" if hourly else "day", "points": timeline},
         "top_links": [{"url": u, "clicks": n, "unique_clicks": un} for u, n, un in links],
         "simulated": c.provider == "simulation",
+        "ab_test": ab_test.report(db, c),
     }
 
 

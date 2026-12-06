@@ -49,7 +49,7 @@ export interface MfaStatus {
   recommended: boolean
 }
 
-export type EmailAlertCategoryKey = 'leads' | 'tasks' | 'chat' | 'billing'
+export type EmailAlertCategoryKey = 'leads' | 'tasks' | 'chat' | 'privacy' | 'billing'
 
 export interface EmailAlertCategory {
   key: EmailAlertCategoryKey

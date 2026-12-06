@@ -373,6 +373,20 @@ Change values in `.env.production`, then restart (step 14, "Change a setting").
 | Slack for AI Team | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | See docs/DEPLOYMENT.md, "AI Team: Slack". |
 | Customer campaign email (Amazon SES or Brevo) | see docs/DEPLOYMENT.md section 3 | Platform emails keep using Gmail. |
 | Push notifications (installable app on phones and desktops) | `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY`, `WEB_PUSH_SUBJECT` | See "Push notifications" below. |
+| Email replies in the inbox (reply detection, stop-on-reply) | `INBOUND_EMAIL_DOMAIN`, `INBOUND_EMAIL_WEBHOOK_SECRET`, optional `INBOUND_EMAIL_SNS_TOPIC_ARN` | See "Email replies (inbound domain)" below. |
+
+### Email replies (inbound domain)
+
+When a lead replies to an email Lead Orbit sent (campaign, workflow email, one-off email, form auto-reply), the reply shows up in **Chat > Inbox** (Email filter), on the contact's timeline, alerts the owner, and stops the follow-up emails of workflows with "Stop follow-up emails when the contact replies" on. For that, replies must come back to Lead Orbit:
+
+1. **Pick a subdomain used only for replies**, e.g. `reply.yourdomain.com` (never your main domain: its MX must keep pointing at your own mailboxes). Set `INBOUND_EMAIL_DOMAIN=reply.yourdomain.com` and a long random `INBOUND_EMAIL_WEBHOOK_SECRET` (`openssl rand -hex 32`). From then on every customer email carries `Reply-To: r+<signed token>@reply.yourdomain.com`. (The customer's own Reply-To is replaced; the reply itself is emailed to the contact's owner as a "Leads" alert, so nobody misses it.)
+2. **Receive mail for the subdomain with one of these** (only one):
+   - **Amazon SES (recommended when SES sends your email).** DNS: `MX reply.yourdomain.com → 10 inbound-smtp.<region>.amazonaws.com` (a region with SES receiving, e.g. `eu-west-1`, `us-east-1`; verify the domain in SES there). SES → Email receiving → create a rule set (make it active) with a rule for `reply.yourdomain.com`: action **SNS**, encoding UTF-8, a new topic (e.g. `leadorbit-inbound`); turn spam and virus scanning on. In SNS, subscribe the topic with protocol HTTPS to `https://app.yourdomain.com/api/v1/webhooks/email/inbound/ses` (the subscription is confirmed automatically; signatures are always checked). Put the topic ARN in `INBOUND_EMAIL_SNS_TOPIC_ARN`. SNS carries messages up to 150 KB: larger replies arrive without their body (use an S3 action plus your own forwarder to the generic endpoint if that matters).
+   - **Brevo inbound parsing.** DNS: `MX reply.yourdomain.com → 10 inbound1.sendinblue.com` and `20 inbound2.sendinblue.com`. Then create the inbound webhook (Brevo API `POST /v3/webhooks` with `"type": "inbound"`, `"domain": "reply.yourdomain.com"`, `"events": ["inboundEmailProcessed"]`) pointing at `https://app.yourdomain.com/api/v1/webhooks/email/inbound/brevo?token=<INBOUND_EMAIL_WEBHOOK_SECRET>`.
+   - **Anything else** (Cloudflare Email Routing + an Email Worker, Postfix with a pipe script, a forwarding service): POST JSON to `https://app.yourdomain.com/api/v1/webhooks/email/inbound` with the header `X-Inbound-Secret: <INBOUND_EMAIL_WEBHOOK_SECRET>` (or `X-Signature:` hex HMAC-SHA256 of the body with the secret). Body: `{"raw": "<the whole RFC 822 message>"}`, or parsed fields `{"from", "to", "cc", "subject", "text", "html", "headers", "message_id", "in_reply_to", "references"}`.
+3. Restart, send yourself a one-off email from a contact (with your own address), reply to it, and check it appears in the inbox within a few seconds. Out-of-office replies, bounces and spam are recorded but never shown as replies.
+
+Without `INBOUND_EMAIL_DOMAIN` nothing changes: replies go to each sender's own Reply-To as before.
 
 ### Push notifications
 

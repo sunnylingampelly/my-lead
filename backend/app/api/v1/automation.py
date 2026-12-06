@@ -24,6 +24,7 @@ class WorkflowUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=160)
     description: str | None = Field(default=None, max_length=500)
     allow_reentry: bool | None = None
+    stop_on_reply: bool | None = None
     graph: dict | None = None
 
 

@@ -342,10 +342,31 @@ def add_suppression(db: Session, ctx: AppContext, data: SuppressionCreate) -> Su
     if not suppress(db, ctx, data.channel, h, masked, data.reason, "manual", data.note, ctx.user.id):
         raise Conflict("This address is already suppressed on that channel", code="ALREADY_SUPPRESSED")
     db.flush()
+    _ledger_for_suppression(db, ctx, data.channel, h, data.reason)
     _audit(db, ctx, "suppression.added", "suppression", None, f"{data.channel}: {masked}")
     return db.scalar(select(SuppressionEntry).where(SuppressionEntry.application_id == ctx.application_id,
                                                     SuppressionEntry.channel == data.channel,
                                                     SuppressionEntry.value_hash == h))
+
+
+def _ledger_for_suppression(db: Session, ctx: AppContext, channel: str, value_hash: str, reason: str) -> None:
+    """Keep the matching contact's consent fields and the consent ledger in step with a manual suppression.
+    An unsubscribe, complaint or do-not-disturb request is a withdrawal; other reasons only block sending."""
+    from app.models import Contact
+    from app.services import consent_ledger as ledger
+    from app.services.audience import consent as consent_svc
+    from app.services.consent_ledger import Evidence
+
+    col = Contact.email_hash if channel == "email" else Contact.phone_hash
+    for c in db.scalars(select(Contact).where(Contact.application_id == ctx.application_id, col == value_hash)):
+        if reason in ("unsubscribed", "complaint", "dnd"):
+            consent_svc.revoke(db, ctx, c, channel, method="suppression", source=f"Suppression list ({reason})",
+                               actor_id=ctx.user.id)
+        else:
+            ledger.record_for(db, c, ledger.CHANNEL_PURPOSE[channel], "updated", "suppression",
+                              actor_user_id=ctx.user.id,
+                              evidence=Evidence(consent_text=f"Added to the suppression list ({reason}); "
+                                                             "no messages are sent on this channel"))
 
 
 def remove_suppression(db: Session, ctx: AppContext, entry_id: str) -> None:

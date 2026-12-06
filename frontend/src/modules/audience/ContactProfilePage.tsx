@@ -22,6 +22,7 @@ import { ContactCrmPanel } from '../crm/ContactCrmPanel'
 import { AddTagDialog, AddToListDialog, QuickActions, ReachChips, reachFromEligibility, WorkflowsCard } from '../crm/connect'
 import { KIND_META } from '../crm/format'
 import { ContactFormDialog } from './ContactFormDialog'
+import { ConsentLedgerPanel } from './ConsentLedgerPanel'
 import { ContactPrivacyActions } from './ContactPrivacyActions'
 import { MergeWithDialog } from './MergeContacts'
 
@@ -502,11 +503,12 @@ export function ContactProfilePage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="consent">
+        <TabsContent value="consent" className="space-y-4">
+          <ConsentLedgerPanel appId={appId} contactId={c.id} />
           <Card>
             <CardHeader>
-              <CardTitle>Consent history</CardTitle>
-              <CardDescription>Every grant and withdrawal, with its source and evidence. Records cannot be edited.</CardDescription>
+              <CardTitle>Channel consent records</CardTitle>
+              <CardDescription>Every email and call consent grant and withdrawal, with its source and evidence. Records cannot be edited.</CardDescription>
             </CardHeader>
             <CardContent>
               {consents.data?.length === 0 ? (

@@ -25,8 +25,9 @@ from app.providers.email.base import EmailProvider, OutboundEmail, TransientProv
 from app.providers.email.simulation import SimulationEmailProvider
 from app.services.audience.import_processor import TaskContext
 from app.services.audience.query import base_query, eligibility_condition
-from app.services.email import events, render
+from app.services.email import ab_test, events, render
 from app.services.email.campaigns import audience_condition, estimate, readiness
+from app.services.inbox.inbound import reply_to_for
 from app.services.notification_service import notify
 from app.utils.contact_normalize import identifier_hash
 from app.utils.time import utcnow
@@ -126,6 +127,7 @@ def launch(campaign_id: str, max_wait_seconds: float = 0) -> str:
             c.excluded = est.excluded
             sender = db.get(EmailSender, c.sender_id)
             c.from_name, c.from_email = sender.from_name, sender.from_email
+            ab_test.assign(db, c)  # subject A/B test: split the recipients (no-op without one)
             c.status, c.launched_at = "sending", utcnow()
             db.commit()
             log.info("email_campaign_launched", campaign_id=c.id, recipients=c.recipient_count, provider=pname)
@@ -176,6 +178,8 @@ def send(campaign_id: str, max_wait_seconds: float = 0) -> str:
                     EmailMessage.campaign_id == c.id, EmailMessage.status == "queued")
                     .order_by(EmailMessage.next_attempt_at).limit(1))
                 if pending is None:
+                    if ab_test.on_test_sent(db, c):
+                        return "ab_waiting"  # the rest go out once the A/B test has a winner
                     return _finish(db, c)
                 wait = max(1.0, (pending - utcnow()).total_seconds())
                 if wait <= max_wait_seconds:
@@ -227,7 +231,8 @@ def _send_batch(db: Session, c: EmailCampaign, batch: list[EmailMessage], provid
         m.attempts += 1
         m.provider = pname
         try:
-            r = render.render(subject=c.subject, preheader=c.preheader, html=c.html, text=c.text,
+            subject, preheader = ab_test.content_for(c, m.ab_variant)
+            r = render.render(subject=subject, preheader=preheader, html=c.html, text=c.text,
                               values=render.contact_values(contact), message_id=m.id, links=c.links,
                               business_name=business_name, business_address=business_address,
                               track_opens=c.track_opens, track_clicks=c.track_clicks)
@@ -238,7 +243,8 @@ def _send_batch(db: Session, c: EmailCampaign, batch: list[EmailMessage], provid
                 continue
             res = provider.send(OutboundEmail(
                 to_email=m.to_email, to_name=contact.full_name or None, subject=r.subject, html=r.html, text=r.text,
-                from_email=c.from_email, from_name=c.from_name, reply_to=c.reply_to, headers=r.headers,
+                from_email=c.from_email, from_name=c.from_name, reply_to=reply_to_for(m.id, c.reply_to),
+                headers=r.headers,
                 tags=(f"campaign:{c.id}",), idempotency_key=m.id))
         except TransientProviderError as exc:
             if m.attempts >= MAX_ATTEMPTS:

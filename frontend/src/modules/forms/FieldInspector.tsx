@@ -184,10 +184,20 @@ export function FieldInspector({
 
         {consent && (
           <>
-            <Field label="Privacy policy link" htmlFor="fi-privacy">
+            <Field label="Privacy notice link" htmlFor="fi-privacy" hint="Leave empty to use the privacy notice from Settings → Privacy.">
               <UrlInput id="fi-privacy" value={f.privacy_url} onChange={(v) => onChange({ privacy_url: v })} placeholder="https://example.com/privacy" />
             </Field>
-            <div className="space-y-1.5">
+            <Field label="Purpose" htmlFor="fi-purpose" hint="One checkbox per purpose: consent under the DPDP Act must be specific. Checkboxes are never pre-ticked.">
+              <Select id="fi-purpose" value={f.purpose ?? ''} data-testid="consent-purpose"
+                onChange={(e) => onChange({ purpose: (e.target.value || null) as FormField['purpose'] })}>
+                <option value="">Marketing, by channel (choose below)</option>
+                <option value="marketing_email">Marketing emails</option>
+                <option value="marketing_calls">Marketing calls</option>
+                <option value="whatsapp">WhatsApp messages (recorded only)</option>
+                <option value="processing_for_service">Using their details to provide the service (recorded only)</option>
+              </Select>
+            </Field>
+            {!f.purpose && <div className="space-y-1.5">
               <span className="block text-sm font-medium">Ticking this grants consent for</span>
               <div className="flex flex-wrap gap-4">
                 {(['email', 'voice'] as Channel[]).map((c) => (
@@ -200,7 +210,7 @@ export function FieldInspector({
                   </label>
                 ))}
               </div>
-            </div>
+            </div>}
           </>
         )}
 

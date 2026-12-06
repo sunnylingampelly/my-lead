@@ -159,6 +159,60 @@ export interface InboxPage {
   counts: InboxCounts
 }
 
+/** The unified inbox: chats and email threads in one list. */
+export type InboxChannel = 'all' | 'chat' | 'email'
+
+export interface EmailThreadItem {
+  id: string
+  channel: 'email'
+  status: 'open' | 'closed'
+  name: string
+  email: string | null
+  subject: string
+  assignee: { id: string; full_name: string } | null
+  preview: string | null
+  last_message_at: string | null
+  unread: number
+  tags: string[]
+  contact_id: string | null
+  updated_at: string
+}
+
+export type UnifiedInboxItem = (InboxItem & { channel: 'chat' }) | EmailThreadItem
+
+export interface UnifiedInboxPage {
+  items: UnifiedInboxItem[]
+  total: number
+  page: number
+  page_size: number
+  counts: InboxCounts
+  channel_counts: Record<'chat' | 'email', number>
+}
+
+export interface EmailThreadMessage {
+  id: string
+  direction: 'in' | 'out'
+  from_email: string | null
+  from_name: string | null
+  to_email: string | null
+  subject: string | null
+  /** The new text (quoted history and signature removed). */
+  body: string
+  /** The whole message, when it differs from `body`. */
+  body_full: string | null
+  created_at: string
+  author: { id: string; full_name: string } | null
+}
+
+export interface EmailThreadDetail extends EmailThreadItem {
+  messages: EmailThreadMessage[]
+  contact: { id: string; name: string | null; email: string | null; phone: string | null; company: string | null; lifecycle_stage: string; lead_score: number; owner: { id: string; full_name: string } | null } | null
+  senders: { id: string; from_name: string; from_email: string }[]
+  default_sender_id: string | null
+  blocked: { code: string; message: string } | null
+  can_reply: boolean
+}
+
 export interface InboxMessage {
   id: string
   role: 'visitor' | 'bot' | 'agent' | 'system' | 'note'

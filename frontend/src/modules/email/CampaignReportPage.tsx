@@ -16,6 +16,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { Tooltip } from '@/components/ui/tooltip'
 import { Pagination } from '@/components/audience'
 import { useWorkspace } from '@/hooks/useWorkspace'
+import type { AbTestReport } from '@/types/email'
 import { formatCount } from '@/lib/regions'
 import { cn, formatDateTime, timeAgo } from '@/lib/utils'
 import { RecipientActions } from './recipientActions'
@@ -143,6 +144,64 @@ function Recipients({ campaignId, campaignName }: { campaignId: string; campaign
           <Pagination page={page} pageSize={25} total={q.data.total} onPage={setPage} />
         </>
       )}
+    </Card>
+  )
+}
+
+/** Per-variant results of a subject A/B test, and where the test is (testing, waiting, winner sent). */
+function AbTestResults({ ab }: { ab: AbTestReport }) {
+  const f = formatCount
+  const best = ab.winner ?? ab.leader
+  const status =
+    ab.phase === 'testing'
+      ? `Sending the test to ${f(ab.test_size ?? 0)} people. The winner goes to the other ${f(ab.held ?? 0)}.`
+      : ab.phase === 'waiting'
+        ? `Waiting for results. The winner by ${ab.metric} is picked ${ab.decide_at ? `at ${formatDateTime(ab.decide_at)}` : 'soon'} and sent to the other ${f(ab.held ?? 0)}.`
+        : ab.phase === 'winner_sent'
+          ? `Subject ${ab.variants[ab.winner ?? 0]?.label} won on ${ab.metric}${ab.decided_at ? ` (${formatDateTime(ab.decided_at)})` : ''} and went to the rest of the audience.`
+          : ab.phase === 'all'
+            ? 'The audience was under 200, so every subject went to an equal share of everyone. No winner was sent.'
+            : 'The test starts when the campaign is sent.'
+  return (
+    <Card data-testid="ab-results">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <FlaskConical className="size-4 text-primary" /> Subject A/B test
+        </CardTitle>
+        <CardDescription>{status}</CardDescription>
+      </CardHeader>
+      <Table>
+        <THead>
+          <TR>
+            <TH>Subject</TH>
+            <TH className="text-right">Sent</TH>
+            <TH className="text-right">Opens</TH>
+            <TH className="text-right">Clicks</TH>
+          </TR>
+        </THead>
+        <TBody>
+          {ab.variants.map((v) => (
+            <TR key={v.index}>
+              <TD className="max-w-[28rem]">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold">{v.label}</span>
+                  <span className="truncate">{v.subject}</span>
+                  {best === v.index && v.sent > 0 && <Badge variant={ab.winner === v.index ? 'success' : 'default'}>{ab.winner === v.index ? 'Winner' : 'Leading'}</Badge>}
+                </div>
+                {v.preheader && <div className="truncate text-xs text-muted-foreground">{v.preheader}</div>}
+              </TD>
+              <TD className="text-right tabular-nums">{f(v.sent)}</TD>
+              <TD className="text-right tabular-nums">
+                {f(v.unique_opens)} <span className="text-xs text-muted-foreground">({pct(v.open_rate)})</span>
+              </TD>
+              <TD className="text-right tabular-nums">
+                {f(v.unique_clicks)} <span className="text-xs text-muted-foreground">({pct(v.click_rate)})</span>
+              </TD>
+            </TR>
+          ))}
+        </TBody>
+      </Table>
+      <CardContent className="pt-3 text-xs text-muted-foreground">Rates are unique opens or clicks per email sent with that subject. The winner's numbers include the rest of the audience once it is sent.</CardContent>
     </Card>
   )
 }
@@ -314,6 +373,8 @@ export function CampaignReportPage() {
               <Kpi label="Unsubscribed" value={pct(rates?.unsubscribe_rate)} sub={`${f(st.unsubscribed)} · ${f(st.complained)} complaints`} help="Unsubscribes ÷ delivered. Complaints are spam reports; keep them under 0.1%." />
             </div>
           )}
+
+          {rep.data?.ab_test && <AbTestResults ab={rep.data.ab_test} />}
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <Card className="lg:col-span-2">

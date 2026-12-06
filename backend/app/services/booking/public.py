@@ -193,7 +193,7 @@ def _validate(page: BookingPage, body: PublicBookIn, default_country: str | None
     return {"name": name, "email": email, "phone": phone, "phone_country": phone_country}, answers
 
 
-def book(db: Session, page: BookingPage, body: PublicBookIn, *, ip: str) -> BookOutcome:
+def book(db: Session, page: BookingPage, body: PublicBookIn, *, ip: str, user_agent: str | None = None) -> BookOutcome:
     limit("book_ip", f"{ip}:{page.id}")
     limit("book_page", page.id)
     if body.hp.strip():
@@ -222,11 +222,36 @@ def book(db: Session, page: BookingPage, body: PublicBookIn, *, ip: str) -> Book
     contact = _upsert_contact(db, ctx, page, who)
     if contact is not None:
         b.contact_id = contact.id
+        _record_consent(db, ctx, page, contact, body, ip, user_agent)
     _after_booking(db, ctx, page, b, contact)
     out = BookOutcome(b)
     if b.email:
         out.emails.append((b.id, "confirmed"))
     return out
+
+
+def _record_consent(db: Session, ctx, page: BookingPage, contact: Contact, body: PublicBookIn, ip: str,
+                    user_agent: str | None) -> None:
+    """Consent ledger: booking uses the person's details to provide the appointment they asked for (shown with the
+    application's privacy notice); the optional marketing checkbox grants email consent with its exact wording."""
+    from app.services import consent_ledger as ledger
+    from app.services.consent_ledger import Evidence
+    from app.services.dpdp.settings import public_notice
+
+    notice = public_notice(db, page.application_id)
+    label = f"Booking page: {page.name}"[:255]
+    ledger.record_for(db, contact, "processing_for_service", "given", "booking", evidence=Evidence(
+        consent_text=(f"Booked “{page.name}”. " + ((notice or {}).get("text") or "")).strip(), source_ref=page.id,
+        source_label=label, ip=ip, user_agent=user_agent))
+    mc = (page.questions or {}).get("marketing_consent") or {}
+    if body.marketing_consent and mc.get("enabled") and contact.email:
+        try:
+            consent_svc.grant(db, ctx, contact, "email", method="booking", source=label,
+                              evidence=f"Ticked “{mc.get('text')}” on booking page {page.name}", ip=ip[:64],
+                              info=Evidence(consent_text=mc.get("text"), source_ref=page.id, source_label=label,
+                                            user_agent=user_agent))
+        except ValidationFailed:
+            log.info("booking_consent_not_granted", page_id=page.id)
 
 
 def _clean_url(u: str | None) -> str | None:

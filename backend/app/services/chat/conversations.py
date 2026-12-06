@@ -309,7 +309,7 @@ def reply_events(db: Session, bot: ChatBot, conv: ChatConversation) -> Iterator[
         return
 
     knowledge_text, need_retrieval = knowledge.inline_knowledge(db, bot)
-    retrieved = knowledge.retrieve(db, bot, question) if need_retrieval and question else None
+    retrieved = knowledge.retrieve_any_language(db, bot, question) if need_retrieval and question else None
     kb = knowledge.simulated_kb(db, bot, question) if not ai.configured() else None
     f = ai.MarkerFilter()
     parts: list[str] = []
@@ -474,6 +474,7 @@ def upsert_contact(db: Session, bot: ChatBot, conv: ChatConversation, visitor: C
     from app.services.audience import contacts as csvc
     from app.services.audience.normalize import check_identity, identity_keys, normalize_contact
     from app.services.billing import plans
+    from app.services.consent_ledger import Evidence
     from app.services.crm import leads as crm_leads
     from app.services.crm.common import record_event, settings_for, system_activity, system_ctx
     from app.utils.contact_normalize import InvalidValue
@@ -524,7 +525,10 @@ def upsert_contact(db: Session, bot: ChatBot, conv: ChatConversation, visitor: C
         for ch in policy.consent.channels:
             try:
                 consent_svc.grant(db, ctx, c, ch, method="chat", source=source, evidence=evidence, ip=ip,
-                                  consent_reference=conv.id)
+                                  consent_reference=conv.id,
+                                  info=Evidence(consent_text=policy.consent.text, source_ref=bot.id,
+                                                source_label=f"Chat: {bot.name}"[:255],
+                                                user_agent=visitor.user_agent))
             except ValidationFailed:
                 log.warning("chat_consent_not_recorded", channel=ch)
     if c.lifecycle_stage == "subscriber":

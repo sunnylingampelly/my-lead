@@ -1,10 +1,11 @@
-/** The live-chat inbox: conversation list (filters, search), the transcript with reply / internal note / canned
- *  responses, and the visitor & contact panel. Real time by short polling (every ~2.5 s). */
+/** The unified inbox: website chats and email replies in one list (channel and status filters, search), the chat
+ *  transcript with reply / internal note / canned responses and the visitor & contact panel, or the email thread
+ *  with a reply by email. Real time by short polling (chats every ~2.5 s, the list every 15 s). */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowLeft, Bot, CheckCircle2, ExternalLink, Lock, MessageSquareText, RotateCcw, Search, Send, Settings2, Trash2, UserPlus, Wand2 } from 'lucide-react'
+import { ArrowLeft, Bot, CheckCircle2, ExternalLink, Lock, Mail, MessageSquareText, RotateCcw, Search, Send, Settings2, Trash2, UserPlus, Wand2 } from 'lucide-react'
 import { chatApi, cqk } from '@/api/chat'
 import { errorMessage } from '@/api/client'
 import { EmptyState, ErrorState, LoadingRows, PageHeader } from '@/components/page'
@@ -17,10 +18,12 @@ import { useAuth } from '@/hooks/useAuth'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn, timeAgo } from '@/lib/utils'
 import { ImproveDialog } from './BotsPages'
-import type { CannedResponse, ConversationDetail, InboxItem, InboxMessage } from '@/types/chat'
+import { EmailConversation } from './EmailConversation'
+import type { CannedResponse, ConversationDetail, InboxChannel, InboxMessage, UnifiedInboxItem } from '@/types/chat'
 
 const FILTERS: [string, string][] = [['open', 'Open'], ['mine', 'Mine'], ['unassigned', 'Unassigned'], ['bot', 'Bot'], ['closed', 'Closed']]
 const STATUS_LABEL: Record<string, string> = { bot: 'Bot', waiting: 'Waiting', open: 'Open', closed: 'Closed' }
+const CHANNELS: [InboxChannel, string][] = [['all', 'All'], ['chat', 'Chat'], ['email', 'Email']]
 
 function beep() {
   try {
@@ -54,13 +57,19 @@ export function ChatInboxPage() {
   const qc = useQueryClient()
   const [params, setParams] = useSearchParams()
   const selected = params.get('c')
+  const selectedEmail = params.get('e')
+  const [channel, setChannel] = useState<InboxChannel>('all')
   const [filter, setFilter] = useState('open')
   const [q, setQ] = useState('')
   const [presence, setPresence] = useState<'online' | 'away' | 'offline'>('offline')
   const [settings, setSettings] = useState(false)
   const since = useRef<string | null>(null)
 
-  const list = useQuery({ queryKey: [...cqk.inbox(appId), filter, q], queryFn: () => api.inbox({ filter, q: q.trim() || undefined }) })
+  const list = useQuery({
+    queryKey: [...cqk.inbox(appId), channel, filter, q],
+    queryFn: () => api.items({ channel, filter, q: q.trim() || undefined }),
+    refetchInterval: 15_000,
+  })
   const agents = useQuery({ queryKey: cqk.agents(appId), queryFn: () => api.agents() })
   useEffect(() => {
     if (agents.data?.me) setPresence(agents.data.me.status)
@@ -124,7 +133,8 @@ export function ChatInboxPage() {
   return (
     <div>
       <PageHeader
-        title="Live chat"
+        title="Inbox"
+        description="Website chats and email replies from your leads in one place."
         breadcrumbs={[{ label: org?.name ?? '' }, { label: app!.name, to: `/apps/${appId}` }, { label: 'Chat', to: `/apps/${appId}/chat` }, { label: 'Inbox' }]}
         actions={
           <>
@@ -142,10 +152,24 @@ export function ChatInboxPage() {
         }
       />
       <Card className="grid h-[calc(100vh-190px)] min-h-[520px] overflow-hidden md:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_300px]">
-        <aside className={cn('flex min-h-0 min-w-0 flex-col border-r', selected && 'hidden md:flex')}>
+        <aside className={cn('flex min-h-0 min-w-0 flex-col border-r', (selected || selectedEmail) && 'hidden md:flex')}>
           <div className="space-y-2 border-b p-3">
+            <div className="grid grid-cols-3 gap-1 rounded-md bg-muted p-0.5" role="tablist" aria-label="Channel" data-testid="channel-filter">
+              {CHANNELS.map(([k, label]) => (
+                <button
+                  key={k}
+                  role="tab"
+                  aria-selected={channel === k}
+                  onClick={() => setChannel(k)}
+                  className={cn('rounded px-2 py-1 text-xs font-medium', channel === k ? 'bg-card shadow-sm' : 'text-muted-foreground hover:text-foreground')}
+                >
+                  {label}
+                  {k !== 'all' && list.data?.channel_counts?.[k] ? ` ${list.data.channel_counts[k]}` : ''}
+                </button>
+              ))}
+            </div>
             <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Filter">
-              {FILTERS.map(([k, label]) => (
+              {FILTERS.filter(([k]) => !(channel === 'email' && k === 'bot')).map(([k, label]) => (
                 <button
                   key={k}
                   role="tab"
@@ -169,21 +193,28 @@ export function ChatInboxPage() {
             ) : list.isError ? (
               <ErrorState error={list.error} onRetry={() => list.refetch()} />
             ) : !list.data?.items.length ? (
-              <EmptyState icon={MessageSquareText} title="No conversations" description={filter === 'open' ? 'Chats that need a person show up here.' : 'Nothing here right now.'} />
+              <EmptyState icon={MessageSquareText} title="No conversations" description={filter === 'open' ? 'Chats that need a person and email replies from leads show up here.' : 'Nothing here right now.'} />
             ) : (
               <ul>
                 {list.data.items.map((c) => (
-                  <ConversationRow key={c.id} c={c} active={c.id === selected} onClick={() => setParams({ c: c.id })} />
+                  <ConversationRow
+                    key={`${c.channel}:${c.id}`}
+                    c={c}
+                    active={c.channel === 'email' ? c.id === selectedEmail : c.id === selected}
+                    onClick={() => setParams(c.channel === 'email' ? { e: c.id } : { c: c.id })}
+                  />
                 ))}
               </ul>
             )}
           </div>
         </aside>
-        {selected ? (
+        {selectedEmail ? (
+          <EmailConversation key={selectedEmail} id={selectedEmail} onBack={() => setParams({})} />
+        ) : selected ? (
           <Conversation key={selected} id={selected} onBack={() => setParams({})} />
         ) : (
           <div className="hidden items-center justify-center md:flex xl:col-span-2">
-            <EmptyState icon={MessageSquareText} title="Pick a conversation" description="Go online to receive chats. Visitors who ask for a person appear under Open and Unassigned." />
+            <EmptyState icon={MessageSquareText} title="Pick a conversation" description="Go online to receive chats. Visitors who ask for a person and leads who reply to your emails appear under Open." />
           </div>
         )}
       </Card>
@@ -192,19 +223,21 @@ export function ChatInboxPage() {
   )
 }
 
-function ConversationRow({ c, active, onClick }: { c: InboxItem; active: boolean; onClick: () => void }) {
+function ConversationRow({ c, active, onClick }: { c: UnifiedInboxItem; active: boolean; onClick: () => void }) {
   return (
     <li>
       <button type="button" onClick={onClick} data-testid="conversation-row" className={cn('flex w-full flex-col gap-0.5 border-b px-3 py-2.5 text-left hover:bg-muted/50', active && 'bg-accent/60')}>
         <div className="flex items-center gap-2">
+          {c.channel === 'email' ? <Mail className="size-3.5 shrink-0 text-muted-foreground" aria-label="Email" /> : <MessageSquareText className="size-3.5 shrink-0 text-muted-foreground" aria-label="Chat" />}
           <span className={cn('min-w-0 flex-1 truncate text-sm', c.unread ? 'font-semibold' : 'font-medium')}>{c.name}</span>
           {c.last_message_at && <span className="shrink-0 text-[11px] text-muted-foreground">{timeAgo(c.last_message_at)}</span>}
         </div>
+        {c.channel === 'email' && <p className="truncate text-xs font-medium">{c.subject}</p>}
         <p className="truncate text-xs text-muted-foreground">{c.preview}</p>
         <div className="flex flex-wrap items-center gap-1">
           <Badge variant={c.status === 'waiting' ? 'warning' : c.status === 'open' ? 'success' : 'secondary'}>{STATUS_LABEL[c.status]}</Badge>
-          {c.offline && <Badge variant="outline">Offline message</Badge>}
-          {c.lead && <Badge variant="outline">Lead</Badge>}
+          {c.channel === 'chat' && c.offline && <Badge variant="outline">Offline message</Badge>}
+          {c.channel === 'chat' && c.lead && <Badge variant="outline">Lead</Badge>}
           {c.assignee && <span className="truncate text-[11px] text-muted-foreground">→ {c.assignee.full_name}</span>}
           {c.unread > 0 && <span className="ml-auto rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">{c.unread}</span>}
         </div>

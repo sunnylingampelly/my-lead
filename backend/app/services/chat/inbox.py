@@ -252,13 +252,13 @@ def _items(db: Session, rows: list[ChatConversation]) -> list[dict]:
     return [_list_item(r, vis.get(r.visitor_id), cons.get(r.contact_id), users, bots) for r in rows]
 
 
-def list_conversations(db: Session, ctx, params: PageParams, f: str = "open", q: str | None = None,
-                       bot_id: str | None = None) -> dict:
-    ctx.require(Perm.CHAT_READ)
+def conversation_query(ctx, f: str = "open", q: str | None = None, bot_id: str | None = None, *, columns=None):
+    """The conversations matching a filter and search that this context may see (also used by the unified inbox)."""
     if f not in FILTERS:
         raise ValidationFailed("Unknown filter")
-    stmt = _filter(scoped(select(ChatConversation).where(ChatConversation.application_id == ctx.application_id),
-                          ctx, ChatConversation), ctx, f)
+    base = select(*columns) if columns is not None else select(ChatConversation)
+    stmt = _filter(scoped(base.where(ChatConversation.application_id == ctx.application_id), ctx, ChatConversation),
+                   ctx, f)
     if bot_id:
         stmt = stmt.where(ChatConversation.bot_id == bot_id)
     if q and q.strip():
@@ -270,6 +270,13 @@ def list_conversations(db: Session, ctx, params: PageParams, f: str = "open", q:
                                                          ChatMessage.body.ilike(term))
         stmt = stmt.where(or_(ChatConversation.visitor_id.in_(vids), ChatConversation.id.in_(mids),
                               ChatConversation.last_message_preview.ilike(term)))
+    return stmt
+
+
+def list_conversations(db: Session, ctx, params: PageParams, f: str = "open", q: str | None = None,
+                       bot_id: str | None = None) -> dict:
+    ctx.require(Perm.CHAT_READ)
+    stmt = conversation_query(ctx, f, q, bot_id)
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     order = [ChatConversation.handoff_requested_at.desc()] if f == "unassigned" else []
     rows = list(db.scalars(stmt.order_by(*order, ChatConversation.last_message_at.desc(), ChatConversation.id)

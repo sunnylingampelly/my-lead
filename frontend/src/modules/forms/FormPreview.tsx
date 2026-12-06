@@ -244,7 +244,7 @@ function PreviewField({
               <>
                 {' '}
                 <a href={f.privacy_url} target="_blank" rel="noopener noreferrer" className="underline" style={{ color: primary }}>
-                  Privacy policy
+                  Privacy notice
                 </a>
               </>
             )}

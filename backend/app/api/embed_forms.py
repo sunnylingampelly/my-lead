@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, Response
 
 from app.api.deps import DB
 from app.core.errors import NotFound
+from app.services.dpdp.settings import public_notice
 from app.services.forms import autoreply, render, service
 from app.services.forms import submit as svc
 from app.services.forms.security import read_confirm_token
@@ -54,7 +55,8 @@ def _page(db, public_id: str, request: Request, hosted: bool) -> HTMLResponse:
     mode = q.get("mode") if q.get("mode") in ("inline", "popup", "slide_in") else "inline"
     html = render.form_html(f, hosted=hosted, branding=service.branding(db, f.organization_id),
                             countries=service.countries(), default_country=_default_country(db, f),
-                            site_font=q.get("font"), iid=(q.get("iid") or "")[:20], mode=mode)
+                            site_font=q.get("font"), iid=(q.get("iid") or "")[:20], mode=mode,
+                            privacy=public_notice(db, f.application_id))
     return HTMLResponse(html, headers={
         "Content-Security-Policy": render.csp(f.published["settings"].get("allowed_domains")),
         "Cache-Control": "no-store", "Referrer-Policy": "strict-origin-when-cross-origin"})

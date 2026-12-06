@@ -64,7 +64,7 @@ def slots(public_id: str, request: Request, db: DB, start: date | None = None, d
 @router.post("/{public_id}/book")
 def book(public_id: str, body: PublicBookIn, request: Request, db: DB):
     page = public.page_by_public_id(db, public_id)
-    out = public.book(db, page, body, ip=client_ip(request))
+    out = public.book(db, page, body, ip=client_ip(request), user_agent=request.headers.get("user-agent"))
     db.commit()
     if out.booking is None:  # honeypot: looks like success
         return {"ok": True, "booking": None, "message": page.confirmation_message}

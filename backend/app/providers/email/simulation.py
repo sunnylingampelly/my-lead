@@ -24,6 +24,8 @@ class SimulationEmailProvider(EmailProvider):
             "to_name": message.to_name,
             "from": f"{message.from_name} <{message.from_email}>",
             "subject": message.subject,
+            "reply_to": message.reply_to,
+            "headers": dict(message.headers),
             "text": message.text,
             "html": message.html,
             "tags": list(message.tags),

@@ -38,7 +38,26 @@ import { cn, timeAgo } from '@/lib/utils'
 import type { Appearance, BotTemplate, BusinessHours, ChatBot, KnowledgeSource, LeadCapture, Proactive, TestReply } from '@/types/chat'
 
 const DAYS: [string, string][] = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']]
-const LANGS: [string, string][] = [['auto', "Visitor's language (automatic)"], ['en', 'English'], ['hi', 'Hindi'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['pt', 'Portuguese'], ['ar', 'Arabic'], ['ta', 'Tamil'], ['te', 'Telugu'], ['mr', 'Marathi'], ['bn', 'Bengali']]
+/** Reply language: the AI's replies only. Widget texts (welcome message, buttons) stay as written. */
+const LANGS: [string, string][] = [
+  ['auto', "Auto: the visitor's language"],
+  ['en', 'English'],
+  ['hi', 'Hindi'],
+  ['hinglish', 'Hinglish (Hindi in English letters)'],
+  ['ta', 'Tamil'],
+  ['te', 'Telugu'],
+  ['kn', 'Kannada'],
+  ['ml', 'Malayalam'],
+  ['mr', 'Marathi'],
+  ['bn', 'Bengali'],
+  ['gu', 'Gujarati'],
+  ['pa', 'Punjabi'],
+  ['es', 'Spanish'],
+  ['fr', 'French'],
+  ['de', 'German'],
+  ['pt', 'Portuguese'],
+  ['ar', 'Arabic'],
+]
 const LEAD_FIELDS: [string, string][] = [['name', 'Name'], ['email', 'Email'], ['phone', 'Phone'], ['company', 'Company']]
 
 function useCrumbs(label?: string) {
@@ -663,7 +682,7 @@ function BehaviourTab({ bot, editable, save }: { bot: ChatBot; editable: boolean
           <Textarea id="b-instr" rows={10} maxLength={20000} value={f.instructions} disabled={!editable} onChange={(e) => up({ instructions: e.target.value })} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Language" htmlFor="b-lang">
+          <Field label="Reply language" htmlFor="b-lang" hint="The language of AI replies. Widget texts stay as you wrote them.">
             <Select id="b-lang" value={f.language} disabled={!editable} onChange={(e) => up({ language: e.target.value })}>
               {LANGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </Select>

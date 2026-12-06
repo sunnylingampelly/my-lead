@@ -43,10 +43,12 @@ log = get_logger(__name__)
 # key -> (label, description), in the order the settings page shows them.
 CATEGORIES: dict[str, tuple[str, str]] = {
     "leads": ("Leads", "A lead is assigned to you, becomes hot, is waiting too long for a first response, or books, "
-                       "cancels or reschedules an appointment with you."),
+                       "cancels or reschedules an appointment with you, or replies to an email."),
     "tasks": ("Tasks", "A task is assigned to you, is due soon or is overdue."),
     "chat": ("Live chat", "A website visitor asks for a person, a chat is assigned to you, or a visitor leaves a "
                           "message while nobody is online."),
+    "privacy": ("Privacy requests", "Someone asks to see, correct or erase their data, withdraws consent or raises a "
+                                    "grievance from your Manage my data page (people who handle privacy requests)."),
     "billing": ("Billing", "Your wallet runs low or empty, a chatbot reaches its monthly spend cap, or a Pro renewal "
                          "fails (owners and admins only)."),
 }
@@ -57,6 +59,7 @@ ALERT_TYPES: dict[str, tuple[str, str]] = {
     "crm_hot_lead": ("leads", "View lead"),
     "crm_sla_breached": ("leads", "Respond now"),
     "lead_source_pull_paused": ("leads", "Fix lead source"),
+    "email_reply": ("leads", "Open reply"),
     "booking_created": ("leads", "View booking"),
     "booking_cancelled": ("leads", "View booking"),
     "booking_rescheduled": ("leads", "View booking"),
@@ -65,6 +68,7 @@ ALERT_TYPES: dict[str, tuple[str, str]] = {
     "chat_handoff": ("chat", "Open chat"),
     "chat_assigned": ("chat", "Open chat"),
     "chat_offline_message": ("chat", "Open chat"),
+    "privacy_request": ("privacy", "Open request"),
     "low_balance": ("billing", "Add credit"),
     "chat_wallet_empty": ("billing", "Add credit"),
     "chat_spend_cap": ("billing", "Review chatbot"),

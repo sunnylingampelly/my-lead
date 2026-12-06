@@ -111,7 +111,7 @@ def test_bot(bot_id: str, body: BotTest, ctx: AppCtx, db: DB):
     history = [{"role": "visitor" if m.role == "user" else "bot", "body": m.content} for m in body.messages]
     question = next((m["body"] for m in reversed(history) if m["role"] == "visitor"), "")
     text, need = knowledge.inline_knowledge(db, b)
-    retrieved = knowledge.retrieve(db, b, question) if need and question else None
+    retrieved = knowledge.retrieve_any_language(db, b, question) if need and question else None
     kb = knowledge.simulated_kb(db, b, question) if not ai.configured() else None
     context = {"lead_captured": False, "agents_online": conversations.agents_available(db, b)}
     parts, outcome = [], ("error", "empty")

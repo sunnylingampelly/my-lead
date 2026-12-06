@@ -23,6 +23,9 @@ FONTS = ("system", "Inter", "Roboto", "Open Sans", "Lato", "Poppins", "Montserra
 HEX = r"^#[0-9a-fA-F]{6}$"
 ID = r"^[a-z0-9_]{1,40}$"
 Channel = Literal["email", "sms", "voice"]
+# What a consent checkbox asks agreement for (DPDP: consent must be specific to a purpose). Marketing purposes also
+# switch the contact's channel consent on; the others are recorded in the consent ledger only.
+ConsentPurpose = Literal["marketing_email", "marketing_calls", "whatsapp", "processing_for_service"]
 
 
 def http_url(v: str | None, what: str = "URL") -> str | None:
@@ -88,6 +91,7 @@ class FormField(Strict):
     # consent
     privacy_url: str | None = Field(None, max_length=500)
     consent_channels: list[Channel] = Field(default_factory=lambda: ["email"], max_length=3)
+    purpose: ConsentPurpose | None = None  # when set, replaces consent_channels
     # phone
     default_country: str | None = Field(None, pattern=r"^[A-Z]{2}$")
     # number / text

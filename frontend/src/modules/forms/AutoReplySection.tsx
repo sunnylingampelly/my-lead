@@ -1,8 +1,9 @@
 /** Settings → Auto-reply: a thank-you email to the person who submitted the form, sent from the
  * application's own verified sender and charged like any other email, with a live preview. */
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Mail } from 'lucide-react'
+import { AiButton, DraftWithAiDialog } from '@/components/AiWriting'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
 import { formatMoney } from '@/lib/money'
 import { formsApi } from '@/api/forms'
@@ -25,6 +26,7 @@ export function AutoReplySection({ appId, form, settings, set, meta }: { appId: 
   const subjectRef = useRef<HTMLInputElement>(null)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
   const lastFocus = useRef<'subject' | 'body'>('body')
+  const [drafting, setDrafting] = useState(false)
   const noSender = !!meta && meta.senders.length === 0
   const price = meta?.email_price
 
@@ -95,7 +97,12 @@ export function AutoReplySection({ appId, form, settings, set, meta }: { appId: 
             <Field label="Subject" htmlFor="s-ar-subject">
               <Input id="s-ar-subject" ref={subjectRef} value={ar.subject} maxLength={200} onFocus={() => (lastFocus.current = 'subject')} onChange={(e) => setAr({ subject: e.target.value })} />
             </Field>
-            <Field label="Message" htmlFor="s-ar-body" hint="Plain text. Leave a blank line between paragraphs.">
+            <Field
+              label="Message"
+              htmlFor="s-ar-body"
+              hint="Plain text. Leave a blank line between paragraphs."
+              action={<AiButton label="Draft with AI" onClick={() => setDrafting(true)} testId="ar-ai-draft" />}
+            >
               <Textarea id="s-ar-body" ref={bodyRef} value={ar.body} maxLength={5000} rows={8} onFocus={() => (lastFocus.current = 'body')} onChange={(e) => setAr({ body: e.target.value })} />
             </Field>
             <div className="space-y-1.5">
@@ -146,6 +153,17 @@ export function AutoReplySection({ appId, form, settings, set, meta }: { appId: 
           </div>
         </div>
       )}
+      <DraftWithAiDialog
+        appId={appId}
+        purpose="form_autoreply"
+        format="text"
+        open={drafting}
+        onOpenChange={setDrafting}
+        replaces={!!ar.body.trim()}
+        onDraft={(d) => {
+          if (d.text) setAr({ body: d.text.slice(0, 5000), ...(d.subject ? { subject: d.subject.slice(0, 200) } : {}) })
+        }}
+      />
     </Section>
   )
 }

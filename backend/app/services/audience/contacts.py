@@ -35,10 +35,12 @@ from app.schemas.audience import (
 )
 from app.schemas.common import Page, PageParams
 from app.services import audit_service, visibility
+from app.services import consent_ledger as ledger
 from app.services.audience import consent as consent_svc
 from app.services.audience.normalize import NormalizedContact, check_identity, identity_keys, normalize_contact
 from app.services.audience.query import apply_filters, apply_sort, base_query, count
 from app.services.billing import plans
+from app.services.consent_ledger import Evidence
 from app.services.regions import SUPPORTED_REGIONS, profile_for
 from app.services.tenancy import AppContext
 from app.utils.contact_normalize import InvalidValue, format_phone, identifier_hash
@@ -337,9 +339,16 @@ def update_contact(db: Session, ctx: AppContext, contact_id: str, data: ContactU
         if data.lifecycle_stage:
             crm_leads.bulk_set_lifecycle(db, ctx, [c], data.lifecycle_stage)
     # A changed identifier is a different address; consent for the old one does not carry over.
+    changed_note = Evidence(consent_text="The address changed; consent given for the old address does not carry over")
     if c.email != old_email and c.email_consent:
         c.email_consent = False
+        ledger.record_for(db, c, "marketing_email", "updated", "identifier_changed", actor_user_id=ctx.user.id,
+                          evidence=changed_note)
     if c.phone != old_phone:
+        for ch in ("sms", "voice"):
+            if getattr(c, f"{ch}_consent"):
+                ledger.record_for(db, c, ledger.CHANNEL_PURPOSE[ch], "updated", "identifier_changed",
+                                  actor_user_id=ctx.user.id, evidence=changed_note)
         c.sms_consent = c.voice_consent = False
     if data.status is not None and data.status != c.status:
         consent_svc.record_activity(db, ctx, c.id, "status_changed", f"Status changed to {data.status}",

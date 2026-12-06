@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Editor } from 'grapesjs'
 import { toast } from 'sonner'
 import {
   AlertTriangle,
@@ -9,6 +10,7 @@ import {
   CalendarClock,
   Eye,
   FileCode2,
+  FlaskConical,
   LayoutTemplate,
   Loader2,
   Mail,
@@ -16,6 +18,8 @@ import {
   RotateCw,
   Save,
   Send,
+  Sparkles,
+  Trash2,
   Type,
   Users,
 } from 'lucide-react'
@@ -23,6 +27,7 @@ import { emailApi, eqk, useCampaign, useSenders, useTemplates } from '@/api/emai
 import { audienceApi } from '@/api/audience'
 import { errorMessage } from '@/api/client'
 import { ErrorState, FullPageSpinner } from '@/components/page'
+import { AiButton, DraftWithAiDialog, RewriteDialog, SubjectIdeasDialog } from '@/components/AiWriting'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -34,7 +39,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { formatCount } from '@/lib/regions'
 import { TIMEZONES } from '@/lib/timezones'
 import { cn } from '@/lib/utils'
-import type { Campaign, CampaignAudience, EditorKind } from '@/types/email'
+import type { AbTestConfig, Campaign, CampaignAudience, EditorKind } from '@/types/email'
 import { AudiencePicker, money, ReadinessList, SaveIndicator, StepNav, useCampaignAutosave, WalletLine } from './campaignKit'
 import { CampaignStatusBadge, DeviceToggle, EmailFrame, HtmlEditor, VariablePicker } from './components'
 import { AddSenderDialog } from './senderDialog'
@@ -133,6 +138,7 @@ function SetupStep({ draft, update }: { draft: Draft; update: (p: Draft) => void
     update({ subject: v.slice(0, s) + token + v.slice(el?.selectionEnd ?? s) })
   }
   const sender = senders.data?.find((s) => s.id === draft.sender_id)
+  const [ideas, setIdeas] = useState(false)
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <div className="space-y-6">
@@ -207,7 +213,12 @@ function SetupStep({ draft, update }: { draft: Draft; update: (p: Draft) => void
               label="Subject line"
               htmlFor="c-subject"
               hint={`${(draft.subject ?? '').length} characters. Aim for under 60 so it fits on phones.`}
-              action={<VariablePicker appId={app!.id} onInsert={insertSubject} label="Insert field" />}
+              action={
+                <span className="flex items-center gap-2">
+                  <AiButton label="Suggest with AI" onClick={() => setIdeas(true)} testId="ai-subjects" />
+                  <VariablePicker appId={app!.id} onInsert={insertSubject} label="Insert field" />
+                </span>
+              }
             >
               <Input id="c-subject" ref={subjectRef} value={draft.subject ?? ''} onChange={(e) => update({ subject: e.target.value })} placeholder="e.g. {{first_name}}, your festive offer is here" />
             </Field>
@@ -216,6 +227,8 @@ function SetupStep({ draft, update }: { draft: Draft; update: (p: Draft) => void
             </Field>
           </CardContent>
         </Card>
+
+        <AbTestCard draft={draft} update={update} />
       </div>
 
       <div className="space-y-4">
@@ -261,7 +274,135 @@ function SetupStep({ draft, update }: { draft: Draft; update: (p: Draft) => void
         </Card>
       </div>
       <AddSenderDialog open={adding} onOpenChange={setAdding} onCreated={(s) => update({ sender_id: s.id, from_name: s.from_name, from_email: s.from_email })} />
+      <SubjectIdeasDialog
+        appId={app!.id}
+        purpose="campaign"
+        open={ideas}
+        onOpenChange={setIdeas}
+        context={[draft.subject ? `Current subject: ${draft.subject}` : '', htmlToText(draft.html) || draft.text || ''].filter(Boolean).join('\n\n')}
+        onPick={(subject) => update({ subject })}
+      />
     </div>
+  )
+}
+
+/** Plain text of an email's HTML (for AI context). */
+function htmlToText(html: string | null | undefined): string {
+  if (!html) return ''
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  return (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
+
+/** AI-drafted content as an email document the visual and HTML editors can import. */
+function emailDocument(inner: string): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0"><table style="width:100%;max-width:600px;margin:0 auto" role="presentation"><tr><td style="padding:24px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#1f2937">${inner}</td></tr></table></body></html>`
+}
+
+const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+const AB_DEFAULT: AbTestConfig = { enabled: false, variants: [], test_percent: 20, metric: 'opens', wait_hours: 4 }
+const WAIT_HOURS = [1, 2, 4, 6, 12, 24, 48]
+
+/** Subject A/B test (Pro): up to three subjects; a share of the audience gets them evenly, the winner goes to the rest. */
+function AbTestCard({ draft, update }: { draft: Draft; update: (p: Draft) => void }) {
+  const { app } = useWorkspace()
+  const [busy, setBusy] = useState(false)
+  const { state: _state, ...saved } = { ...AB_DEFAULT, ...(draft.ab_test ?? {}) }
+  void _state
+  const cfg: AbTestConfig = saved
+  const set = (p: Partial<AbTestConfig>) => update({ ab_test: { ...cfg, ...p } })
+  const setVariant = (i: number, p: Partial<AbTestConfig['variants'][number]>) => set({ variants: cfg.variants.map((v, j) => (j === i ? { ...v, ...p } : v)) })
+  const turnOn = async () => {
+    // Saved straight away (not via autosave) so a Starter plan gets the upgrade dialog without blocking other edits.
+    const next: AbTestConfig = { ...cfg, enabled: true, variants: cfg.variants.length ? cfg.variants : [{ subject: '', preheader: null }] }
+    setBusy(true)
+    try {
+      await emailApi(app!.id).updateCampaign(draft.id!, { ab_test: next })
+      update({ ab_test: next })
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <FlaskConical className="size-4 text-primary" /> Subject A/B test
+          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">Pro</span>
+        </CardTitle>
+        <CardDescription>Try up to three subject lines on part of your audience, then send the best one to everyone else automatically.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {!cfg.enabled ? (
+          <Button variant="outline" loading={busy} onClick={turnOn} data-testid="ab-enable">
+            <FlaskConical /> Set up an A/B test
+          </Button>
+        ) : (
+          <>
+            <div className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+              <span className="font-medium">A:</span> {draft.subject || <span className="text-muted-foreground">the subject line above</span>}
+            </div>
+            {cfg.variants.map((v, i) => (
+              <div key={i} className="grid gap-3 rounded-md border p-3 sm:grid-cols-2">
+                <Field
+                  label={`Subject ${'BC'[i]}`}
+                  htmlFor={`ab-sub-${i}`}
+                  action={
+                    <button type="button" className="text-muted-foreground hover:text-destructive" aria-label={`Remove variant ${'BC'[i]}`} onClick={() => (cfg.variants.length > 1 ? set({ variants: cfg.variants.filter((_, j) => j !== i) }) : set({ enabled: false, variants: [] }))}>
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  }
+                >
+                  <Input id={`ab-sub-${i}`} maxLength={255} value={v.subject} onChange={(e) => setVariant(i, { subject: e.target.value })} placeholder="Another subject line to try" />
+                </Field>
+                <Field label="Preview text (optional)" htmlFor={`ab-pre-${i}`}>
+                  <Input id={`ab-pre-${i}`} maxLength={255} value={v.preheader ?? ''} onChange={(e) => setVariant(i, { preheader: e.target.value || null })} placeholder={draft.preheader || 'Same as above'} />
+                </Field>
+              </div>
+            ))}
+            {cfg.variants.length < 2 && (
+              <Button variant="ghost" size="sm" onClick={() => set({ variants: [...cfg.variants, { subject: '', preheader: null }] })}>
+                <Plus /> Add subject C
+              </Button>
+            )}
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Test group" htmlFor="ab-size" hint="Split evenly between the subjects.">
+                <Select id="ab-size" value={cfg.test_percent} onChange={(e) => set({ test_percent: Number(e.target.value) })}>
+                  {[10, 20, 30, 40, 50].map((p) => (
+                    <option key={p} value={p}>
+                      {p}% of the audience
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Winner has the most" htmlFor="ab-metric">
+                <Select id="ab-metric" value={cfg.metric} onChange={(e) => set({ metric: e.target.value as AbTestConfig['metric'] })}>
+                  <option value="opens">Opens</option>
+                  <option value="clicks">Clicks</option>
+                </Select>
+              </Field>
+              <Field label="Then wait" htmlFor="ab-wait">
+                <Select id="ab-wait" value={cfg.wait_hours} onChange={(e) => set({ wait_hours: Number(e.target.value) })}>
+                  {WAIT_HOURS.map((h) => (
+                    <option key={h} value={h}>
+                      {h} {h === 1 ? 'hour' : 'hours'}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              With fewer than 200 reachable contacts there is no test group: everyone gets one of the subjects, split evenly, and the report shows which did best. Opens are approximate (some mail apps pre-load images), so clicks are the safer measure for small tests.
+            </p>
+            <Button variant="ghost" size="sm" onClick={() => set({ enabled: false })}>
+              Turn off the A/B test
+            </Button>
+          </>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -399,8 +540,59 @@ function ContentStep({ draft, update, flush }: { draft: Draft; update: (p: Draft
   const [preview, setPreview] = useState(false)
   const [switchTo, setSwitchTo] = useState<EditorKind | null>(null)
   const [editorKey, setEditorKey] = useState(0)
+  const [drafting, setDrafting] = useState(false)
+  const [rewrite, setRewrite] = useState<{ text: string; whole: boolean } | null>(null)
+  const gjs = useRef<Editor | null>(null)
+  const textRef = useRef<HTMLTextAreaElement>(null)
+  const textSel = useRef<[number, number] | null>(null)
   const editor = draft.editor ?? 'visual'
   const empty = !draft.html && !draft.text && !draft.design
+
+  const applyDraft = (d: { subject: string | null; html: string | null; text: string | null }, kind: EditorKind) => {
+    const subject = d.subject && !draft.subject ? { subject: d.subject } : {}
+    if (kind === 'text') update({ editor: 'text', text: d.text ?? '', html: null, design: null, ...subject })
+    else update({ editor: kind, html: emailDocument(d.html ?? ''), design: null, ...subject })
+    setEditorKey((k) => k + 1)
+  }
+
+  /** The selected text (or block) to rewrite: the visual editor's selection, or the plain-text selection. */
+  const openRewrite = () => {
+    if (editor === 'visual') {
+      const ed = gjs.current
+      const picked = ed?.Canvas.getWindow()?.getSelection()?.toString().trim() ?? ''
+      const block = ((ed?.getSelected()?.getEl() as HTMLElement | undefined)?.innerText ?? '').trim()
+      setRewrite({ text: picked || block, whole: !picked || picked === block })
+    } else if (editor === 'text') {
+      const el = textRef.current
+      const v = draft.text ?? ''
+      const [a, b] = el && el.selectionEnd > el.selectionStart ? [el.selectionStart, el.selectionEnd] : [0, v.length]
+      textSel.current = [a, b]
+      setRewrite({ text: v.slice(a, b), whole: a === 0 && b === v.length })
+    } else setRewrite({ text: '', whole: false })
+  }
+  const applyRewrite = (text: string) => {
+    if (editor === 'text') {
+      const v = draft.text ?? ''
+      const [a, b] = textSel.current ?? [0, v.length]
+      update({ text: v.slice(0, a) + text + v.slice(b) })
+      return
+    }
+    const sel = gjs.current?.getSelected()
+    const html = escapeHtml(text).replace(/\n/g, '<br>')
+    if (!sel) {
+      void navigator.clipboard.writeText(text)
+      toast.info('Copied. Select a text block in the editor, then paste.')
+    } else if (rewrite?.whole) sel.components(html)
+    else {
+      const inner = sel.getInnerHTML()
+      const src = escapeHtml(rewrite?.text ?? '')
+      if (src && inner.includes(src)) sel.components(inner.replace(src, html))
+      else {
+        void navigator.clipboard.writeText(text)
+        toast.info('Copied. Paste it over the selected text.')
+      }
+    }
+  }
 
   if (empty)
     return (
@@ -410,6 +602,13 @@ function ContentStep({ draft, update, flush }: { draft: Draft; update: (p: Draft
           <CardDescription>Pick a starting point. You can change everything afterwards.</CardDescription>
         </CardHeader>
         <CardContent>
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-dashed p-3 text-sm">
+            <Sparkles className="size-4 text-primary" />
+            <span className="flex-1">Describe the email and let AI write the first draft.</span>
+            <Button size="sm" onClick={() => setDrafting(true)} data-testid="ai-draft-empty">
+              Draft with AI
+            </Button>
+          </div>
           <StarterPicker
             onPick={(p) => {
               update({
@@ -423,6 +622,7 @@ function ContentStep({ draft, update, flush }: { draft: Draft; update: (p: Draft
               setEditorKey((k) => k + 1)
             }}
           />
+          <DraftWithAiDialog appId={app!.id} purpose="campaign" format="html" open={drafting} onOpenChange={setDrafting} onDraft={(d) => applyDraft(d, 'visual')} />
         </CardContent>
       </Card>
     )
@@ -447,7 +647,13 @@ function ContentStep({ draft, update, flush }: { draft: Draft; update: (p: Draft
             </button>
           ))}
         </div>
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setDrafting(true)} data-testid="ai-draft">
+            <Sparkles /> Write with AI
+          </Button>
+          <Button variant="outline" onClick={openRewrite} data-testid="ai-rewrite">
+            <Sparkles /> Rewrite selection
+          </Button>
           {editor === 'visual' && <VariablePicker appId={app!.id} label="Copy field" />}
           <Button
             variant="outline"
@@ -480,7 +686,13 @@ function ContentStep({ draft, update, flush }: { draft: Draft; update: (p: Draft
       {editor === 'visual' && (
         <div className="h-[calc(100vh-15rem)] min-h-[640px]">
           <Suspense fallback={<Skeleton className="h-full w-full" />}>
-            <VisualEditor key={editorKey} initialDesign={draft.design ?? null} initialHtml={draft.html ?? null} onChange={(v) => update({ design: v.design, html: v.html })} />
+            <VisualEditor
+              key={editorKey}
+              initialDesign={draft.design ?? null}
+              initialHtml={draft.html ?? null}
+              onChange={(v) => update({ design: v.design, html: v.html })}
+              onReady={(ed) => (gjs.current = ed)}
+            />
           </Suspense>
         </div>
       )}
@@ -497,6 +709,7 @@ function ContentStep({ draft, update, flush }: { draft: Draft; update: (p: Draft
           </CardHeader>
           <CardContent>
             <Textarea
+              ref={textRef}
               rows={editor === 'text' ? 16 : 5}
               value={draft.text ?? ''}
               onChange={(e) => update({ text: e.target.value || null })}
@@ -528,6 +741,30 @@ function ContentStep({ draft, update, flush }: { draft: Draft; update: (p: Draft
         }}
       />
       <PreviewDialog open={preview} onOpenChange={setPreview} draft={draft} />
+      <DraftWithAiDialog
+        appId={app!.id}
+        purpose="campaign"
+        format={editor === 'text' ? 'text' : 'html'}
+        open={drafting}
+        onOpenChange={setDrafting}
+        replaces
+        onDraft={(d) => applyDraft(d, editor)}
+      />
+      <RewriteDialog
+        appId={app!.id}
+        purpose="campaign"
+        open={!!rewrite}
+        onOpenChange={(o) => !o && setRewrite(null)}
+        initialText={rewrite?.text ?? ''}
+        onApply={editor === 'html' ? undefined : applyRewrite}
+        hint={
+          editor === 'html'
+            ? 'Paste the text to rewrite, then copy the result into your HTML.'
+            : editor === 'visual'
+              ? 'The selected text or block in the editor. The result replaces it.'
+              : 'The selected text (or the whole email). The result replaces it.'
+        }
+      />
     </div>
   )
 }
@@ -678,6 +915,9 @@ function ReviewStep({ draft, goTo, flush }: { draft: Draft; goTo: (s: StepKey) =
                 ['From', draft.from_name ? `${draft.from_name} <${draft.from_email}>` : '—', 'setup'],
                 ['Subject', draft.subject || '—', 'setup'],
                 ['Preview text', draft.preheader || '—', 'setup'],
+                ...(draft.ab_test?.enabled
+                  ? [['A/B test', `${(draft.ab_test.variants?.length ?? 0) + 1} subjects · ${draft.ab_test.test_percent}% test · winner by ${draft.ab_test.metric} after ${draft.ab_test.wait_hours}h`, 'setup']]
+                  : []),
                 ['Recipients', ready.data?.estimate ? `${f(eligible)} reachable contacts` : '—', 'audience'],
                 ['Estimated cost', ready.data?.cost ? `${money(ready.data.cost.total, ready.data.cost.currency)} (${money(ready.data.cost.unit_price, ready.data.cost.currency)} per email)` : '—', 'audience'],
                 ['Tracking', `${draft.track_opens ? 'Opens' : 'No opens'} · ${draft.track_clicks ? 'clicks' : 'no clicks'}`, 'setup'],
