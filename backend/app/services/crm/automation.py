@@ -38,6 +38,8 @@ def candidates(db: Session, application_id: str, trig: dict, since, once: bool, 
             continue
         if trig.get("form_id") and d.get("form_id") != trig["form_id"]:  # form_submitted
             continue
+        if trig.get("lead_source_id") and d.get("lead_source_id") != trig["lead_source_id"]:  # lead_received
+            continue
         out.append((e.contact_id, kind if once else f"{kind}:{e.id}"))
     return out
 
@@ -65,6 +67,12 @@ def trigger_issue(db: Session, application_id: str, d: dict) -> str | None:
         f = db.get(LeadForm, d["form_id"])
         if f is None or f.application_id != application_id:
             return "Choose a form, or any form"
+    if d.get("kind") == "lead_received" and d.get("lead_source_id"):
+        from app.models.lead_sources import LeadSource
+
+        s = db.get(LeadSource, d["lead_source_id"])
+        if s is None or s.application_id != application_id:
+            return "Choose a lead source, or any"
     if d.get("kind") in ("chat_lead_captured", "chat_conversation_closed") and d.get("bot_id"):
         from app.models.chat import ChatBot
 

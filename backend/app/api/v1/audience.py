@@ -20,6 +20,7 @@ from app.schemas.audience import (
     ContactFilters,
     ContactIds,
     ContactListItem,
+    ContactMergeRequest,
     ContactUpdate,
     ImportMappingRequest,
     ImportOut,
@@ -42,7 +43,7 @@ from app.schemas.audience import (
 )
 from app.schemas.common import Page, PageParams
 from app.services import audit_service
-from app.services.audience import collections, contacts, imports, overview, segments
+from app.services.audience import collections, contacts, imports, merge, overview, segments
 from app.services.audience.import_files import MAX_FILE_BYTES
 
 router = APIRouter(prefix="/apps/{app_id}", tags=["Audience"])
@@ -96,6 +97,19 @@ def bulk_contacts(body: BulkAction, ctx: AppCtx, db: DB):
     result = contacts.bulk(db, ctx, body)
     db.commit()
     return result
+
+
+@router.get("/contacts/duplicates")
+def contact_duplicates(ctx: AppCtx, db: DB, contact_id: str | None = Query(None, max_length=36)):
+    """Groups of likely duplicates (same email, same phone, or same name at the same company)."""
+    return merge.find_duplicates(db, ctx, contact_id)
+
+
+@router.post("/contacts/merge", response_model=ContactDetail)
+def merge_contacts(body: ContactMergeRequest, ctx: AppCtx, db: DB):
+    out = merge.merge_contacts(db, ctx, body.primary_id, body.duplicate_ids, body.fields)
+    db.commit()
+    return contacts.detail(db, ctx, out["id"])
 
 
 @router.get("/contacts/{contact_id}", response_model=ContactDetail)

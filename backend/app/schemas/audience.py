@@ -98,6 +98,16 @@ class ContactIds(BaseModel):
     contact_ids: list[str] = Field(min_length=1, max_length=5000)
 
 
+class ContactMergeRequest(BaseModel):
+    """Fold duplicate_ids into primary_id. `fields` picks, per field ("email", "phone", "first_name", ...,
+    or "attributes.<key>"), which contact's value to keep; unlisted fields keep the primary's non-empty value,
+    else a duplicate's."""
+
+    primary_id: str = Field(max_length=36)
+    duplicate_ids: list[str] = Field(min_length=1, max_length=10)
+    fields: dict[str, str] = Field(default_factory=dict, max_length=200)
+
+
 # ------------------------------------------------------------------ contacts
 
 class ConsentInput(BaseModel):

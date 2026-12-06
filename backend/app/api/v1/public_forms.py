@@ -43,4 +43,9 @@ def submit_form(public_id: str, body: SubmitIn, request: Request, db: DB):
         enqueue_system_email(kind, to, name, email)
     if out.confirm:
         svc.send_confirmation(db, out.confirm[0])
+    if out.autoreply:
+        from app.tasks.email import send_form_autoreply
+        from app.workers.dispatch import dispatch
+
+        dispatch(send_form_autoreply, out.autoreply)
     return out.response

@@ -4,6 +4,7 @@ A form definition is one JSON document (stored as the draft, and snapshotted on 
     {title, description, fields[], steps[], design{}, success{}, display{}, settings{}}
 Every value is bounded here, so a definition that passes validation is safe to store and render.
 """
+import re
 from datetime import date, datetime
 from typing import Literal
 from urllib.parse import urlparse
@@ -152,6 +153,31 @@ class FormDisplay(Strict):
     button_label: str = Field("Contact us", min_length=1, max_length=40)
 
 
+AUTOREPLY_FIELDS = ("first_name", "last_name", "full_name", "email", "phone", "company", "form_name")
+AUTOREPLY_VAR = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:\|\s*default\s*:\s*(\"[^\"]*\"|'[^']*'))?\s*\}\}")
+
+
+class FormAutoReply(Strict):
+    """An acknowledgement emailed to the person who submitted the form, from the application's own verified
+    sender (charged like any other email). Plain text with merge fields such as {{first_name}} and {{form_name}}."""
+    enabled: bool = False
+    sender_id: str | None = Field(None, max_length=36)  # a verified sender; the default verified sender when empty
+    subject: str = Field("Thanks for getting in touch, {{first_name | default: \"there\"}}", max_length=200)
+    body: str = Field("Hi {{first_name | default: \"there\"}},\n\nThanks for contacting us through {{form_name}}. "
+                      "We've received your details and will get back to you soon.\n\nBest regards", max_length=5000)
+
+
+def autoreply_issues(*parts: str | None) -> list[str]:
+    """Problems with auto-reply merge fields (checked on publish; drafts save as typed)."""
+    out = []
+    for p in parts:
+        bad = sorted({m.group(1) for m in AUTOREPLY_VAR.finditer(p or "")} - set(AUTOREPLY_FIELDS))
+        out += [f"Unknown merge field {{{{{b}}}}}" for b in bad]
+        if re.search(r"\{\{|\}\}|\{%", AUTOREPLY_VAR.sub("", p or "")):
+            out.append("Write merge fields like {{first_name}}")
+    return list(dict.fromkeys(out))
+
+
 class FormSettings(Strict):
     list_ids: list[str] = Field(default_factory=list, max_length=20)
     tag_ids: list[str] = Field(default_factory=list, max_length=20)
@@ -174,6 +200,7 @@ class FormSettings(Strict):
     deal_title: str = Field("{name} – {form}", max_length=200)
     duplicate: Literal["update", "create"] = "update"
     turnstile: bool = False
+    autoreply: FormAutoReply = Field(default_factory=FormAutoReply)
 
     @field_validator("allowed_domains")
     @classmethod
@@ -298,6 +325,12 @@ class SpamUpdate(BaseModel):
 class DeveloperEmail(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     note: str = Field("", max_length=1000)
+
+
+class AutoReplyPreviewIn(BaseModel):
+    subject: str = Field("", max_length=200)
+    body: str = Field("", max_length=5000)
+    sender_id: str | None = Field(None, max_length=36)
 
 
 class CountRow(BaseModel):

@@ -261,15 +261,19 @@ def _send_batch(db: Session, c: EmailCampaign, batch: list[EmailMessage], provid
         m.error_code = m.error_message = None
         events.apply(db, m, "accepted", provider=pname, provider_event_id=f"{m.id}:accepted")
         if pname == "simulation":
-            # Simulated delivery receipts, applied through the same path as real webhooks.
-            if outcome == "delivered":
-                events.apply(db, m, "delivered", provider=pname, provider_event_id=f"sim:{m.id}:delivered")
-            elif outcome in ("bounce", "softbounce"):
-                events.apply(db, m, "bounced", provider=pname, provider_event_id=f"sim:{m.id}:bounced",
-                             bounce_type="soft" if outcome == "softbounce" else "hard")
-            elif outcome == "complaint":
-                events.apply(db, m, "delivered", provider=pname, provider_event_id=f"sim:{m.id}:delivered")
-                events.apply(db, m, "complained", provider=pname, provider_event_id=f"sim:{m.id}:complained")
+            apply_simulated(db, m, pname, outcome)
+
+
+def apply_simulated(db: Session, m: EmailMessage, pname: str, outcome: str | None) -> None:
+    """Simulated delivery receipts, applied through the same path as real webhooks."""
+    if outcome == "delivered":
+        events.apply(db, m, "delivered", provider=pname, provider_event_id=f"sim:{m.id}:delivered")
+    elif outcome in ("bounce", "softbounce"):
+        events.apply(db, m, "bounced", provider=pname, provider_event_id=f"sim:{m.id}:bounced",
+                     bounce_type="soft" if outcome == "softbounce" else "hard")
+    elif outcome == "complaint":
+        events.apply(db, m, "delivered", provider=pname, provider_event_id=f"sim:{m.id}:delivered")
+        events.apply(db, m, "complained", provider=pname, provider_event_id=f"sim:{m.id}:complained")
 
 
 def _finish(db: Session, c: EmailCampaign) -> str:

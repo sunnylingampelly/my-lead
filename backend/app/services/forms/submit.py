@@ -232,6 +232,7 @@ class Outcome:
     response: dict
     emails: list = field(default_factory=list)  # (kind, to, name, RenderedEmail) system emails
     confirm: tuple | None = None  # (submission_id) needing a double opt-in email
+    autoreply: str | None = None  # submission id to send the auto-reply for (after commit)
 
 
 def _clean_url(u: str | None) -> str | None:
@@ -326,6 +327,8 @@ def submit(db: Session, form: LeadForm, body, *, ip: str, origin: str | None, us
     contact = _apply_to_contact(db, ctx, form, defn, sub, values, phone_countries, defs, ip, out)
     out.response = success_response(form, defn, values, sub.status)
     _notify_team(db, form, defn, sub, contact, out)
+    if (st.get("autoreply") or {}).get("enabled") and sub.status == "new":
+        out.autoreply = sub.id  # double opt-in submissions get theirs when they confirm
     return out
 
 

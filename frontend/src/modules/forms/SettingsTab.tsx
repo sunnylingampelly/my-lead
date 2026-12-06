@@ -6,6 +6,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
 import { Checkbox } from '@/components/audience'
 import type { Channel, FormDisplay, FormSettings, FormSuccess } from '@/types/forms'
+import { AutoReplySection } from './AutoReplySection'
 import { CHANNEL_LABEL, type TabProps } from './meta'
 import { RichText } from './RichText'
 import { CheckList, ChipsInput, RequiredText, Section, Segmented, Switch, UrlInput } from './ui'
@@ -237,6 +238,8 @@ export function SettingsTab({ appId, form, def, patch, meta, write }: TabProps) 
             onChange={(turnstile) => set({ turnstile })}
           />
         </Section>
+
+        <AutoReplySection appId={appId} form={form} settings={s} set={set} meta={meta} />
 
         <Section title="Display behaviour" description="How pop-up, slide-in and floating embeds appear. Inline embeds always show." className="xl:col-span-2">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

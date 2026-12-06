@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 CRM_TRIGGERS = ("deal_created", "deal_stage_changed", "deal_won", "deal_lost", "deal_rotting", "score_reached",
                 "sla_breached", "owner_assigned", "ai_call_completed", "chat_lead_captured",
-                "chat_conversation_closed", "form_submitted")
+                "chat_conversation_closed", "form_submitted", "lead_received")
 # Engagement triggers read the channel records: replies, clicks, answered calls and opt-outs.
 ENGAGEMENT_TRIGGERS = ("sms_replied", "email_clicked", "call_answered", "unsubscribed")
 TRIGGERS = ("contact_created", "added_to_list", "tag_added", "segment_entered", *ENGAGEMENT_TRIGGERS, *CRM_TRIGGERS)
@@ -18,7 +18,7 @@ TRIGGER_NAMES = {
     "sla_breached": "First-response SLA is missed", "owner_assigned": "Owner is assigned",
     "ai_call_completed": "AI call completed",
     "chat_lead_captured": "Chatbot captures a lead", "chat_conversation_closed": "Chat conversation ends",
-    "form_submitted": "Form is submitted",
+    "form_submitted": "Form is submitted", "lead_received": "Lead arrives from a lead source",
 }
 # Display names for step types (run history, issues and dry runs).
 STEP_NAMES = {"trigger": "Trigger", "send_email": "Send email", "send_sms": "Send SMS", "voice_call": "AI call",

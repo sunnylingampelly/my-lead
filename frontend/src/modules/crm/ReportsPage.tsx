@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts'
 import { CalendarCheck, Clock3, Percent, Scale, Snowflake, Trophy, Wallet } from 'lucide-react'
@@ -8,11 +9,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Select } from '@/components/ui/form-controls'
 import { Avatar, Skeleton } from '@/components/ui/misc'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { StatCard } from '@/components/audience'
 import { useTheme } from '@/hooks/useTheme'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { channelColors } from '../billing/colors'
 import { money, moneyCompact, num } from './format'
+import { LeadSourcesReport } from './LeadSourcesReport'
 
 const tooltipStyle = { borderRadius: 8, fontSize: 12, background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))' }
 
@@ -31,8 +34,10 @@ export function ReportsPage() {
   const series = { weighted: palette.email!, best_case: palette.voice!, commit: palette.automation!, won: palette.sms! }
   const pipelines = usePipelines(appId)
   const [picked, setPicked] = useState('')
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') === 'sources' ? 'sources' : 'pipeline'
   const pipelineId = picked || pipelines.data?.find((p) => p.is_default)?.id || pipelines.data?.[0]?.id
-  const enabled = !!pipelineId
+  const enabled = !!pipelineId && tab === 'pipeline'
   const k = (n: string) => cqk.report(appId, n, { pipelineId })
   const overview = useQuery({ queryKey: k('overview'), queryFn: () => api.overview(pipelineId), enabled })
   const forecast = useQuery({ queryKey: k('forecast'), queryFn: () => api.forecast(pipelineId, 6), enabled })
@@ -52,8 +57,9 @@ export function ReportsPage() {
     <>
       <PageHeader
         title="CRM reports"
-        description="Pipeline health, forecast and team performance."
+        description="Pipeline health, forecast, team performance and where your leads come from."
         actions={
+          tab === 'pipeline' && (
           <Select aria-label="Pipeline" value={pipelineId ?? ''} onChange={(e) => setPicked(e.target.value)} className="w-full sm:w-56">
             {pipelines.data?.map((p) => (
               <option key={p.id} value={p.id}>
@@ -61,8 +67,28 @@ export function ReportsPage() {
               </option>
             ))}
           </Select>
+          )
         }
       />
+      <Tabs
+        value={tab}
+        onValueChange={(v) => {
+          const next = new URLSearchParams(params)
+          if (v === 'sources') next.set('tab', 'sources')
+          else next.delete('tab')
+          setParams(next, { replace: true })
+        }}
+      >
+        <TabsList className="mb-2">
+          <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
+          <TabsTrigger value="sources" data-testid="tab-lead-sources">
+            Lead sources
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="sources">
+          <LeadSourcesReport appId={appId} />
+        </TabsContent>
+        <TabsContent value="pipeline">
       {overview.isError ? (
         <ErrorState error={overview.error} onRetry={() => overview.refetch()} />
       ) : (
@@ -259,6 +285,8 @@ export function ReportsPage() {
           )}
         </Card>
       </div>
+        </TabsContent>
+      </Tabs>
     </>
   )
 }

@@ -9,6 +9,8 @@ import type {
   ChecklistItem,
   DashboardData,
   DataRequest,
+  EmailAlertCategoryKey,
+  EmailAlertPrefs,
   MfaChallenge,
   MfaSetup,
   MfaStatus,
@@ -58,6 +60,9 @@ export const userApi = {
     data(http.post<{ recovery_codes: string[] }>('/users/me/mfa/recovery-codes', { password })),
   mfaDisable: (body: { password: string; code: string }) =>
     data(http.post<{ message: string }>('/users/me/mfa/disable', body)),
+  emailAlerts: () => data(http.get<EmailAlertPrefs>('/users/me/email-alerts')),
+  updateEmailAlerts: (body: Partial<Record<EmailAlertCategoryKey, boolean>>) =>
+    data(http.put<EmailAlertPrefs>('/users/me/email-alerts', body)),
 }
 
 export const privacyApi = {
@@ -93,6 +98,8 @@ export const orgApi = {
     data(http.post<Invitation>(`/organizations/${id}/invitations`, body)),
   resendInvite: (id: string, invId: string) =>
     data(http.post<Invitation>(`/organizations/${id}/invitations/${invId}/resend`)),
+  inviteLink: (id: string, invId: string) =>
+    data(http.post<{ url: string; expires_at: string }>(`/organizations/${id}/invitations/${invId}/link`)),
   revokeInvite: (id: string, invId: string) => data(http.delete(`/organizations/${id}/invitations/${invId}`)),
   auditLogs: (id: string, params: { page?: number; page_size?: number; application_id?: string }) =>
     data(http.get<Page<AuditLog>>(`/organizations/${id}/audit-logs`, { params })),

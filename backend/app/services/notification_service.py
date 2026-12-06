@@ -3,19 +3,29 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound
+from app.core.logging import get_logger
 from app.models import OrganizationMember
 from app.models.notification import Notification
 from app.schemas.common import Page, PageParams
+from app.services import email_alerts
 from app.utils.time import utcnow
+
+log = get_logger(__name__)
 
 
 def notify(db: Session, user_id: str | None, *, type_: str, title: str, body: str | None = None,
            link: str | None = None, level: str = "info", organization_id: str | None = None,
            application_id: str | None = None) -> None:
+    """Add an in-app notification. Important types are also emailed after the commit (see email_alerts)."""
     if not user_id:
         return
-    db.add(Notification(user_id=user_id, type=type_, title=title[:160], body=(body or "")[:500] or None,
-                        link=link, level=level, organization_id=organization_id, application_id=application_id))
+    n = Notification(user_id=user_id, type=type_, title=title[:160], body=(body or "")[:500] or None,
+                     link=link, level=level, organization_id=organization_id, application_id=application_id)
+    db.add(n)
+    try:
+        email_alerts.queue(db, n)
+    except Exception:  # noqa: BLE001 - the email is a bonus; the notification must still be saved
+        log.exception("email_alert_queue_failed", type=type_)
 
 
 def _visible(user_id: str):

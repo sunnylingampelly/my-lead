@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { CheckCircle2, Clock, Globe2, Mail, MapPin, Pencil, Phone, Plus, Send, ShieldAlert, Trash2, XCircle } from 'lucide-react'
+import { CheckCircle2, Clock, GitMerge, Globe2, Mail, MapPin, Pencil, Phone, Plus, Send, ShieldAlert, Trash2, XCircle } from 'lucide-react'
 import { audienceApi, aqk, useAttributes, useContact } from '@/api/audience'
 import { ApiError, errorMessage } from '@/api/client'
 import { crmApi } from '@/api/crm'
@@ -23,6 +23,7 @@ import { AddTagDialog, AddToListDialog, QuickActions, ReachChips, reachFromEligi
 import { KIND_META } from '../crm/format'
 import { ContactFormDialog } from './ContactFormDialog'
 import { ContactPrivacyActions } from './ContactPrivacyActions'
+import { MergeWithDialog } from './MergeContacts'
 
 /** Email and call history from campaigns, newest first. */
 function CampaignHistory({ appId, contactId }: { appId: string; contactId: string }) {
@@ -162,6 +163,7 @@ export function ContactProfilePage() {
   const [busy, setBusy] = useState(false)
   const [tagOpen, setTagOpen] = useState(false)
   const [listOpen, setListOpen] = useState(false)
+  const [mergeOpen, setMergeOpen] = useState(false)
   const showCrm = can('crm.read')
   // With CRM access the activity lives in one merged timeline on the "CRM & activity" tab.
   const activity = useQuery({ queryKey: [...aqk.contact(appId, contactId!), 'activity'], queryFn: () => api.activity(contactId!), enabled: !showCrm })
@@ -210,6 +212,9 @@ export function ContactProfilePage() {
                 <>
                   <Button variant="outline" onClick={() => setEdit(true)}>
                     <Pencil /> Edit
+                  </Button>
+                  <Button variant="outline" onClick={() => setMergeOpen(true)}>
+                    <GitMerge /> Merge with…
                   </Button>
                   <Button variant="outline" className="text-destructive" onClick={() => setDel(true)}>
                     <Trash2 /> Delete
@@ -533,6 +538,15 @@ export function ContactProfilePage() {
       </Tabs>
 
       <ContactFormDialog open={edit} onOpenChange={setEdit} contact={c} />
+      {write && (
+        <MergeWithDialog
+          appId={appId}
+          contact={c}
+          open={mergeOpen}
+          onOpenChange={setMergeOpen}
+          onMerged={(id) => id !== c.id && navigate(`${base}/contacts/${id}`, { replace: true })}
+        />
+      )}
       <AddTagDialog appId={appId} open={tagOpen} onOpenChange={setTagOpen} contactIds={[c.id]} who={name} />
       <AddToListDialog appId={appId} open={listOpen} onOpenChange={setListOpen} contactIds={[c.id]} who={name} />
       <ConsentDialog contact={c} channel={consentFor} onClose={() => setConsentFor(null)} />

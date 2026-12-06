@@ -12,8 +12,9 @@ from fastapi.responses import HTMLResponse, Response
 
 from app.api.deps import DB
 from app.core.errors import NotFound
-from app.services.forms import render, service
+from app.services.forms import autoreply, render, service
 from app.services.forms import submit as svc
+from app.services.forms.security import read_confirm_token
 
 router = APIRouter(prefix="/embed", tags=["Lead forms (embed)"], include_in_schema=False)
 TYPES = {"form.js": "application/javascript; charset=utf-8", "form.css": "text/css; charset=utf-8"}
@@ -80,6 +81,12 @@ def hosted_page(public_id: str, request: Request, db: DB):
 def confirm(db: DB, token: str = Query("", max_length=300)):
     result, form = svc.confirm(db, token)
     db.commit()
+    if result == "confirmed" and form is not None and autoreply.settings_of(form.published).get("enabled"):
+        # Double opt-in: the auto-reply goes out once the address is confirmed.
+        from app.tasks.email import send_form_autoreply
+        from app.workers.dispatch import dispatch
+
+        dispatch(send_form_autoreply, read_confirm_token(token)[0])
     titles = {"confirmed": ("You're confirmed", "Thanks! Your subscription is confirmed.", True),
               "already": ("Already confirmed", "Your subscription was already confirmed. Nothing else to do.", True),
               "expired": ("Link expired", "This confirmation link has expired. Please fill in the form again.", False),

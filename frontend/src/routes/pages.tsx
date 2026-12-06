@@ -103,6 +103,8 @@ export const CrmSettingsPage = named(() => import('@/modules/crm/SettingsPage'),
 export const FormsPage = named(() => import('@/modules/forms/FormsPage'), 'FormsPage')
 export const ProspectsPage = named(() => import('@/modules/prospects/ProspectsPage'), 'ProspectsPage')
 export const FormDetailPage = named(() => import('@/modules/forms/FormDetailPage'), 'FormDetailPage')
+export const LeadSourcesPage = named(() => import('@/modules/leadSources/LeadSourcesPage'), 'LeadSourcesPage')
+export const LeadSourceDetailPage = named(() => import('@/modules/leadSources/LeadSourceDetailPage'), 'LeadSourceDetailPage')
 export const ChatAnalyticsPage = named(() => import('@/modules/chat/AnalyticsPage'), 'ChatAnalyticsPage')
 export const ChatBotEditorPage = named(bots, 'ChatBotEditorPage')
 export const ChatBotsPage = named(bots, 'ChatBotsPage')

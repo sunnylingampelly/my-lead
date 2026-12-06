@@ -22,6 +22,7 @@ from app.models import (
 from app.models.email import EmailSender
 from app.models.forms import LeadForm, LeadFormDailyStat, LeadFormVersion
 from app.schemas.forms import (
+    AUTOREPLY_FIELDS,
     FONTS,
     STANDARD_FIELDS,
     EmbedInfo,
@@ -29,6 +30,7 @@ from app.schemas.forms import (
     FormListItem,
     FormOut,
     VersionOut,
+    autoreply_issues,
 )
 from app.services import audit_service
 from app.services.billing import plans
@@ -217,6 +219,18 @@ def check_references(db: Session, ctx, d: dict) -> None:
     if s["double_opt_in"] and confirm_sender(db, app_id, s.get("confirm_sender_id")) is None:
         raise ValidationFailed("Double opt-in needs a verified email sender. Verify one under Email → Senders.",
                                code="SENDER_NOT_VERIFIED")
+    ar = s.get("autoreply") or {}
+    if ar.get("enabled"):
+        if not (ar.get("subject") or "").strip() or not (ar.get("body") or "").strip():
+            raise ValidationFailed("Add a subject and a message for the auto-reply email", code="AUTOREPLY_INCOMPLETE")
+        issues = autoreply_issues(ar.get("subject"), ar.get("body"))
+        if issues:
+            raise ValidationFailed(f"Auto-reply email: {issues[0]}. Available: "
+                                   + ", ".join(f"{{{{{f}}}}}" for f in AUTOREPLY_FIELDS), code="AUTOREPLY_MERGE_FIELD")
+        if ar.get("sender_id") and db.scalar(select(EmailSender.id).where(
+                EmailSender.id == ar["sender_id"], EmailSender.application_id == app_id)) is None:
+            raise ValidationFailed("The auto-reply sender no longer exists. Choose another one.",
+                                   code="INVALID_REFERENCE")
     if s["turnstile"] and not turnstile_available():
         raise ValidationFailed("Cloudflare Turnstile is not configured on this platform", code="TURNSTILE_UNAVAILABLE")
 
@@ -354,11 +368,36 @@ def meta(db: Session, ctx) -> dict:
                                                                   EmailSender.status == "verified"))],
         "fonts": list(FONTS),
         "turnstile_available": turnstile_available(),
+        "email_price": _email_price(ctx),
         "branding": branding(db, ctx.organization_id),
         "usage": {"used": _count_forms(db, ctx.organization_id), "limit": cap},
         "countries": countries(),
         "default_country": ctx.application.default_country,
     }
+
+
+def autoreply_preview(db: Session, ctx, form_id: str, body) -> dict:
+    from app.models import ApplicationSettings
+    from app.services.forms import autoreply
+
+    f = get_form(db, ctx, form_id)
+    s = db.scalar(select(ApplicationSettings).where(ApplicationSettings.application_id == ctx.application_id))
+    business = s.business_name if s and s.business_name else ctx.organization.name
+    title = ((f.draft or {}).get("title") or "").strip() or f.name
+    out = autoreply.preview(title, {"subject": body.subject, "body": body.body}, business,
+                            s.business_address if s else None)
+    sender = confirm_sender(db, ctx.application_id, body.sender_id)
+    out["sender"] = {"from_name": sender.from_name, "from_email": sender.from_email} if sender else None
+    out["issues"] = autoreply_issues(body.subject, body.body)
+    return out
+
+
+def _email_price(ctx) -> dict:
+    """What one auto-reply costs (the application's email price, before any plan discount)."""
+    from app.services.billing import wallet
+
+    price, cur = wallet.email_price(ctx.application.default_country if ctx.application else None)
+    return {"amount": float(price), "currency": cur}
 
 
 def developer_email(f: LeadForm, sender_name: str, note: str):

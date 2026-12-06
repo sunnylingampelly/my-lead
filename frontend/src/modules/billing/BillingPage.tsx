@@ -3,7 +3,7 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts'
-import { CalendarClock, Check, CheckCircle2, CreditCard, Download, FlaskConical, Loader2, Lock, Plus, Sparkles, TrendingDown, TriangleAlert, Undo2, Wallet } from 'lucide-react'
+import { CalendarClock, Check, CheckCircle2, CreditCard, Download, FlaskConical, Gift, Loader2, Lock, Plus, Sparkles, TrendingDown, TriangleAlert, Undo2, Wallet } from 'lucide-react'
 import { billingApi, type BillingScope, bqk, type PlanKey, useBilling, useBillingProfile, usePlan, useTransactions } from '@/api/billing'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BillingDetailsCard, GstBreakdown, InvoicesCard, StatementsCard } from './TaxDocuments'
@@ -40,6 +40,7 @@ const LIMIT_LABEL: Record<string, string> = {
   contacts: 'Contacts',
   voice_agents: 'AI calling agents',
   lead_forms: 'Lead forms',
+  lead_sources: 'Lead sources',
   chatbots: 'Website chatbots',
   chat_seats: 'Live-chat agents',
   ai_assistant_messages_per_day: 'AI Assistant messages today',
@@ -835,6 +836,14 @@ export function BillingPage() {
               <FlaskConical className="mt-0.5 size-4 shrink-0" />
               <div>
                 <strong>Simulation mode.</strong> Trial and test credit are not real money, and usage is charged at platform prices so you can see what campaigns would cost.
+              </div>
+            </div>
+          )}
+          {!s.test_mode && s.welcome_credit && (
+            <div className="flex items-start gap-3 rounded-lg border bg-muted/30 px-4 py-3 text-sm" data-testid="welcome-credit">
+              <Gift className="mt-0.5 size-4 shrink-0 text-primary" />
+              <div>
+                <strong>Welcome credit.</strong> We added {formatMoney(s.welcome_credit.amount, s.welcome_credit.currency)} on {formatDateTime(s.welcome_credit.granted_at)} so you can try Lead Orbit. It is non-refundable and can’t be withdrawn.
               </div>
             </div>
           )}

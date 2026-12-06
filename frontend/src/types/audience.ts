@@ -54,6 +54,39 @@ export interface ContactDetail extends ContactListItem {
   updated_at: string
 }
 
+export interface DuplicateContact {
+  id: string
+  full_name: string
+  email: string | null
+  phone: string | null
+  phone_display: string | null
+  company: string | null
+  status: ContactStatus
+  lifecycle_stage: string
+  lead_score: number
+  source: string | null
+  created_at: string
+  last_activity_at: string | null
+}
+
+export interface DuplicateGroup {
+  key: string
+  reasons: ('email' | 'phone' | 'name_company')[]
+  contacts: DuplicateContact[]
+}
+
+export interface DuplicateGroups {
+  total_groups: number
+  groups: DuplicateGroup[]
+}
+
+export interface ContactMergeInput {
+  primary_id: string
+  duplicate_ids: string[]
+  /** Field (or "attributes.<key>") to the id of the contact whose value is kept. */
+  fields: Record<string, string>
+}
+
 export interface ContactFilters {
   search?: string
   status?: ContactStatus | ''

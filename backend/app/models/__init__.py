@@ -65,7 +65,8 @@ from app.models.email import (
     WebhookEvent,
 )
 from app.models.forms import LeadForm, LeadFormDailyStat, LeadFormSubmission, LeadFormVersion
-from app.models.notification import Notification
+from app.models.lead_sources import LeadSource, LeadSourceDelivery
+from app.models.notification import EmailAlertSend, Notification
 from app.models.organization import Invitation, Organization, OrganizationMember, Permission, Role, RolePermission
 from app.models.payment import BillingProfile, Invoice, InvoiceSequence, Payment
 from app.models.prospects import (
@@ -167,7 +168,10 @@ __all__ = [
     "LeadFormDailyStat",
     "LeadFormSubmission",
     "LeadFormVersion",
+    "LeadSource",
+    "LeadSourceDelivery",
     "Notification",
+    "EmailAlertSend",
     "ConsentRecord",
     "Contact",
     "ContactActivity",

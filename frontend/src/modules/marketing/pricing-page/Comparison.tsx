@@ -8,6 +8,7 @@ const LIMITS: { key: LimitKey; label: string }[] = [
   { key: 'members', label: 'Team members' },
   { key: 'contacts', label: 'Contacts' },
   { key: 'lead_forms', label: 'Lead forms' },
+  { key: 'lead_sources', label: 'Lead sources (JustDial, IndiaMART, Google Ads…)' },
   { key: 'chatbots', label: 'Website chatbots' },
   { key: 'chat_seats', label: 'Live-chat agents' },
   { key: 'voice_agents', label: 'AI calling agents' },

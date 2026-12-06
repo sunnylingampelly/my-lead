@@ -27,3 +27,18 @@ class Notification(Base):
     link: Mapped[str | None] = mapped_column(String(255), nullable=True)
     read_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class EmailAlertSend(Base):
+    """When the last alert email went to a user for one alert key (sha256 of type + link). Used only to throttle
+    alert emails; see app.services.email_alerts. No foreign key on purpose: the row is written from its own session
+    after another transaction committed, and must never wait on a lock some other open transaction holds on the
+    user row (rows of deleted users are harmless hashes and timestamps)."""
+
+    __tablename__ = "email_alert_sends"
+    __table_args__ = (Index("ix_email_alert_sends_user_type_sent", "user_id", "type", "sent_at"),)
+
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    alert_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    type: Mapped[str] = mapped_column(String(40), nullable=False)
+    sent_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)

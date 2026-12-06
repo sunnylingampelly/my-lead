@@ -15,6 +15,7 @@ from app.api.v1 import (
     forms,
     health,
     invitations,
+    lead_sources,
     notifications,
     organizations,
     privacy,
@@ -22,6 +23,7 @@ from app.api.v1 import (
     public_chat,
     public_email,
     public_forms,
+    public_leads,
     public_pricing,
     public_sms,
     public_voice,
@@ -42,8 +44,10 @@ api_router.include_router(audience.router)
 api_router.include_router(privacy.router)
 api_router.include_router(crm.router)
 api_router.include_router(forms.router)
+api_router.include_router(lead_sources.router)
 api_router.include_router(prospects.router)
 api_router.include_router(public_forms.router)
+api_router.include_router(public_leads.router)
 api_router.include_router(public_pricing.router)
 api_router.include_router(notifications.router)
 api_router.include_router(email.router)
