@@ -34,6 +34,7 @@ from app.services import audit_service
 from app.services.audience.normalize import parse_date
 from app.services.audience.query import base_query, count, eligibility_condition, escape_like
 from app.services.tenancy import AppContext
+from app.services.visibility import own_records_only, require_all_records
 from app.utils.contact_normalize import InvalidValue
 from app.utils.time import utcnow
 
@@ -435,6 +436,10 @@ def preview(db: Session, ctx: AppContext, rules: SegmentGroup, sample: int = 10)
 
 def refresh_count(db: Session, ctx: AppContext, seg: Segment) -> int:
     n = count(db, base_query(ctx).where(compile_rules(db, ctx, seg.rules)))
+    if own_records_only(ctx):
+        # A sales rep's count covers only their own contacts: show it to them, never save it for the team.
+        if seg in db:
+            db.expunge(seg)
     seg.last_count, seg.last_counted_at = n, utcnow()
     return n
 
@@ -459,6 +464,7 @@ def get_segment(db: Session, ctx: AppContext, segment_id: str) -> Segment:
 
 def create_segment(db: Session, ctx: AppContext, data: SegmentCreate) -> Segment:
     ctx.require(Perm.AUDIENCE_WRITE)
+    require_all_records(ctx, "create segments")
     name = data.name.strip()
     _unique_name(db, ctx, name)
     rules = _rules_dict(data.rules)
@@ -475,6 +481,7 @@ def create_segment(db: Session, ctx: AppContext, data: SegmentCreate) -> Segment
 
 def update_segment(db: Session, ctx: AppContext, segment_id: str, data: SegmentUpdate) -> Segment:
     ctx.require(Perm.AUDIENCE_WRITE)
+    require_all_records(ctx, "edit segments")
     seg = _get(db, ctx, segment_id)
     if data.name is not None:
         _unique_name(db, ctx, data.name.strip(), exclude=seg.id)
@@ -493,6 +500,7 @@ def update_segment(db: Session, ctx: AppContext, segment_id: str, data: SegmentU
 
 def delete_segment(db: Session, ctx: AppContext, segment_id: str) -> None:
     ctx.require(Perm.AUDIENCE_WRITE)
+    require_all_records(ctx, "delete segments")
     seg = _get(db, ctx, segment_id)
     db.delete(seg)
     audit_service.record(db, "segment.deleted", actor_user_id=ctx.user.id, organization_id=ctx.organization_id,

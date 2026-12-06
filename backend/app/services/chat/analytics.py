@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.permissions import Perm
 from app.models.billing import WalletTransaction
 from app.models.chat import ChatBot, ChatConversation, ChatMessage
+from app.services.visibility import require_all_records
 from app.utils.time import utcnow
 
 
@@ -19,6 +20,7 @@ def _norm(q: str) -> str:
 
 def overview(db: Session, ctx, days: int = 30, bot_id: str | None = None) -> dict:
     ctx.require(Perm.CHAT_READ)
+    require_all_records(ctx, "see chat analytics for the whole team")
     days = max(1, min(days, 365))
     since = (utcnow() - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
     conds = [ChatConversation.application_id == ctx.application_id, ChatConversation.created_at >= since,
@@ -90,6 +92,7 @@ def overview(db: Session, ctx, days: int = 30, bot_id: str | None = None) -> dic
 def unanswered(db: Session, ctx, since=None, bot_id: str | None = None, limit: int = 30) -> list[dict]:
     """Questions the bot couldn't answer, grouped, most frequent first: the training to-do list."""
     ctx.require(Perm.CHAT_READ)
+    require_all_records(ctx, "see every visitor's questions")
     q = select(ChatMessage.id, ChatMessage.question, ChatMessage.created_at, ChatConversation.bot_id,
                ChatMessage.conversation_id).join(
         ChatConversation, ChatConversation.id == ChatMessage.conversation_id).where(

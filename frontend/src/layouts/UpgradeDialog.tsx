@@ -13,6 +13,7 @@ const PRO_HIGHLIGHTS = [
   'Multi-step forms and unlimited chatbot knowledge',
   'No Lead Orbit branding on forms and chat',
   'REST API and webhooks',
+  'Sales rep role: reps see only their own leads',
   '20% off usage, including AI',
 ]
 

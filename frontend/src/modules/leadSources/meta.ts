@@ -25,6 +25,7 @@ export const KIND_META: Record<LeadSourceKind, KindMeta> = {
       'Copy the webhook URL below.',
       'In your IndiaMART seller account, open the CRM integration (Push API) settings and paste the URL, or send it to your IndiaMART account manager.',
       'IndiaMART’s format is read automatically: sender name, mobile, email, company, city and the enquiry message.',
+      'Can’t set up push? Use “Pull from IndiaMART” below with your Lead Manager CRM key instead.',
     ],
   },
   '99acres': { name: '99acres', blurb: 'Property enquiries from 99acres', icon: Building, steps: portal('99acres') },

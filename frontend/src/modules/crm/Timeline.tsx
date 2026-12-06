@@ -38,6 +38,12 @@ const PROFILE_LABEL: Record<string, string> = {
   email_unsubscribed: 'Unsubscribe',
   form_submitted: 'Form',
   lead_received: 'Lead source',
+  booking_created: 'Booking',
+  booking_rescheduled: 'Booking',
+  booking_cancelled: 'Booking',
+  booking_no_show: 'Booking',
+  booking_completed: 'Booking',
+  booking_confirmed: 'Booking',
 }
 
 // ------------------------------------------------------------------ feed

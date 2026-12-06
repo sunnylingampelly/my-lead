@@ -5,17 +5,27 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.errors import NotFound, ValidationFailed
+from app.core.crypto import encrypt_str
+from app.core.errors import NotFound, RateLimited, ValidationFailed
 from app.core.permissions import Perm
 from app.models import Contact, ContactAttributeDefinition, Tag
 from app.models.lead_sources import LEAD_SOURCE_KINDS, LeadSource, LeadSourceDelivery
-from app.schemas.lead_sources import MAPPING_TARGETS, DeliveryOut, LeadSourceCreate, LeadSourceOut, LeadSourceUpdate
+from app.schemas.lead_sources import (
+    MAPPING_TARGETS,
+    DeliveryOut,
+    LeadSourceCreate,
+    LeadSourceOut,
+    LeadSourceUpdate,
+    PullOut,
+    PullRunOut,
+    PullSettingsIn,
+)
 from app.services import audit_service
 from app.services.billing import plans
 from app.services.crm.common import contact_name, team
 from app.services.forms.service import members_with
-from app.services.lead_sources import intake
-from app.utils.time import utcnow
+from app.services.lead_sources import indiamart, intake
+from app.utils.time import as_utc, utcnow
 
 
 def _count_sources(db: Session, organization_id: str) -> int:
@@ -61,7 +71,20 @@ def to_out(ctx, s: LeadSource) -> LeadSourceOut:
                          tag_ids=list(s.tag_ids or []), owner_id=s.owner_id,
                          notify_user_ids=list(s.notify_user_ids or []), last_received_at=s.last_received_at,
                          received_count=s.received_count or 0, error_count=s.error_count or 0,
-                         created_at=s.created_at, updated_at=s.updated_at)
+                         created_at=s.created_at, updated_at=s.updated_at, pull=pull_out(ctx, s))
+
+
+def pull_out(ctx, s: LeadSource) -> PullOut | None:
+    if s.kind != "indiamart":
+        return None
+    has_key = bool(s.pull_key_encrypted)
+    return PullOut(has_key=has_key,
+                   key_hint=f"••••{s.pull_key_hint}" if has_key and s.pull_key_hint and ctx.has(Perm.FORMS_WRITE)
+                   else None,
+                   enabled=bool(s.pull_enabled), status=s.pull_status, error=s.pull_error,
+                   last_pulled_at=s.last_pulled_at, pulled_until=s.pull_cursor,
+                   next_pull_at=s.next_pull_at if s.pull_enabled else None,
+                   interval_minutes=indiamart.interval_minutes())
 
 
 def list_sources(db: Session, ctx) -> list[LeadSourceOut]:
@@ -158,6 +181,71 @@ def rotate_url(db: Session, ctx, source_id: str) -> LeadSource:
     s.updated_at = utcnow()
     _audit(db, ctx, "lead_source.url_rotated", s, f"Changed the webhook URL of lead source {s.name}")
     return s
+
+
+# ------------------------------------------------------------------ IndiaMART pull (CRM key)
+
+def _indiamart(db: Session, ctx, source_id: str) -> LeadSource:
+    ctx.require(Perm.FORMS_WRITE)
+    s = get_source(db, ctx, source_id)
+    if s.kind != "indiamart":
+        raise ValidationFailed("Only IndiaMART lead sources can pull leads", code="NOT_INDIAMART")
+    return s
+
+
+def save_pull_settings(db: Session, ctx, source_id: str, body: PullSettingsIn) -> LeadSource:
+    """Save (or remove) the CRM key and turn automatic pulling on or off. The key is encrypted at rest and never
+    returned; a new key clears earlier errors and is pulled at the next tick."""
+    s = _indiamart(db, ctx, source_id)
+    if body.clear_key:
+        s.pull_key_encrypted = s.pull_key_hint = None
+        s.pull_enabled = False
+        s.pull_status = s.pull_error = s.next_pull_at = None
+        s.pull_auth_failures = 0
+        _audit(db, ctx, "lead_source.pull_key_removed", s, f"Removed the IndiaMART CRM key of {s.name}")
+    elif body.key:
+        s.pull_key_encrypted = encrypt_str(body.key)
+        s.pull_key_hint = body.key[-4:]
+        s.pull_status = s.pull_error = s.next_pull_at = None
+        s.pull_auth_failures = 0
+        _audit(db, ctx, "lead_source.pull_key_saved", s, f"Saved an IndiaMART CRM key for {s.name}")
+    if body.enabled is not None and not body.clear_key:
+        if body.enabled and not s.pull_key_encrypted:
+            raise ValidationFailed("Save your IndiaMART CRM key first", code="PULL_KEY_MISSING")
+        if body.enabled != s.pull_enabled or (body.enabled and s.pull_status == "paused"):
+            s.pull_enabled = body.enabled
+            s.next_pull_at = None
+            if body.enabled and s.pull_status == "paused":  # turned back on by hand: try the key again
+                s.pull_status = s.pull_error = None
+                s.pull_auth_failures = 0
+            _audit(db, ctx, "lead_source.pull_enabled" if body.enabled else "lead_source.pull_disabled", s,
+                   f"{'Turned on' if body.enabled else 'Turned off'} IndiaMART pulling for {s.name}")
+    s.updated_at = utcnow()
+    return s
+
+
+def pull_now(db: Session, ctx, source_id: str, backfill: bool = False) -> PullRunOut:
+    """Pull from IndiaMART right away ("Pull now"), or the last 7 days (backfill). Commits."""
+    s = _indiamart(db, ctx, source_id)
+    if not s.pull_key_encrypted:
+        raise ValidationFailed("Save your IndiaMART CRM key first", code="PULL_KEY_MISSING")
+    if not s.enabled:
+        raise ValidationFailed("This lead source is turned off. Turn it on to pull leads.", code="SOURCE_DISABLED")
+    r = indiamart.pull_source(db, s, backfill=backfill)
+    if r.status == "skipped":
+        last = s.last_pulled_at
+        wait = indiamart.MIN_INTERVAL_MINUTES
+        if last is not None:
+            left = indiamart.MIN_INTERVAL_MINUTES * 60 - (utcnow() - as_utc(last)).total_seconds()
+            wait = max(1, -(-int(left) // 60))
+        raise RateLimited(f"IndiaMART allows one pull every {indiamart.MIN_INTERVAL_MINUTES} minutes. "
+                          f"Try again in {wait} minute{'s' if wait != 1 else ''}.", code="PULL_TOO_SOON")
+    _audit(db, ctx, "lead_source.pulled", s,
+           f"{'Fetched the last 7 days' if backfill else 'Pulled leads'} from IndiaMART for {s.name}")
+    db.commit()
+    db.refresh(s)
+    return PullRunOut(status=r.status, message=r.message, created=r.created, updated=r.updated,
+                      duplicates=r.duplicates, failed=r.failed, source=to_out(ctx, s))
 
 
 def delete_source(db: Session, ctx, source_id: str) -> None:

@@ -191,6 +191,13 @@ def add_app_member(db: Session, ctx: AppContext, data: AppMemberAdd) -> None:
         if ROLE_RANK[role] > ROLE_RANK[ctx.role]:
             raise Forbidden("You cannot grant a role above your own", code="ROLE_HIERARCHY")
         role_key = role.value
+    if role_key == Role.SALES_REP.value:
+        current = db.scalar(select(ApplicationMember.role_key).where(
+            ApplicationMember.application_id == ctx.application_id, ApplicationMember.user_id == data.user_id))
+        if current != role_key:  # keeping an existing sales rep is fine after a downgrade; making a new one is Pro
+            from app.services.billing import plans
+
+            plans.require_feature(db, ctx.organization_id, "sales_rep_role")
     am = db.scalar(select(ApplicationMember).where(
         ApplicationMember.application_id == ctx.application_id, ApplicationMember.user_id == data.user_id))
     if am is None:

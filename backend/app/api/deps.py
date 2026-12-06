@@ -66,5 +66,12 @@ OrgCtx = Annotated[OrgContext, Depends(get_org_context)]
 AppCtx = Annotated[AppContext, Depends(get_app_context)]
 
 
+def not_own_records_role(ctx: AppCtx) -> None:
+    """Router dependency for app-wide modules that sales reps (own-records roles) don't use, e.g. prospecting."""
+    from app.services.visibility import require_all_records
+
+    require_all_records(ctx, "use this module")
+
+
 def ip_of(request: Request) -> str:
     return client_ip(request)

@@ -42,6 +42,7 @@ from app.services.crm.common import (
     users_by_id,
 )
 from app.services.notification_service import notify
+from app.services.visibility import scoped
 from app.utils.time import utcnow
 
 log = get_logger(__name__)
@@ -74,10 +75,10 @@ def contact_crm(db: Session, ctx, contact_id: str) -> dict:
             "grade": grade(c.fit_score, c.engagement_score, s.hot_score_threshold),
             "hot": c.lead_score >= s.hot_score_threshold, "sla_due_at": c.sla_due_at,
             "first_response_at": c.first_response_at, "sla_breached_at": c.sla_breached_at,
-            "open_deals": db.scalar(select(func.count()).select_from(Deal).where(
-                Deal.contact_id == c.id, Deal.status == "open")) or 0,
-            "open_tasks": db.scalar(select(func.count()).select_from(CrmTask).where(
-                CrmTask.contact_id == c.id, CrmTask.status == "open")) or 0}
+            "open_deals": db.scalar(scoped(select(func.count()).select_from(Deal).where(
+                Deal.contact_id == c.id, Deal.status == "open"), ctx, Deal)) or 0,
+            "open_tasks": db.scalar(scoped(select(func.count()).select_from(CrmTask).where(
+                CrmTask.contact_id == c.id, CrmTask.status == "open"), ctx, CrmTask)) or 0}
 
 
 def update_contact_crm(db: Session, ctx, contact_id: str, data: ContactCrmUpdate) -> dict:
@@ -123,7 +124,7 @@ def list_leads(db: Session, ctx, params: PageParams, *, owner_id: str | None = N
                list_id: str | None = None, segment_id: str | None = None) -> Page:
     ctx.require(Perm.CRM_READ)
     s = settings_for(db, ctx.organization_id, ctx.application_id)
-    q = select(Contact).where(Contact.application_id == ctx.application_id)
+    q = scoped(select(Contact).where(Contact.application_id == ctx.application_id), ctx, Contact)
     q = audience_filter(db, ctx, q, tag_id=tag_id, list_id=list_id, segment_id=segment_id)
     if owner_id:
         q = q.where(Contact.owner_id == (ctx.user.id if owner_id == "me" else owner_id))

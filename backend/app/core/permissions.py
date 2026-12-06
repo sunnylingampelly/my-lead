@@ -15,6 +15,8 @@ class Role(StrEnum):
     CAMPAIGN_MANAGER = "campaign_manager"
     ANALYST = "analyst"
     VIEWER = "viewer"
+    # Works only the leads, deals, tasks and chats they own or are assigned (record-level visibility).
+    SALES_REP = "sales_rep"
     # Internal: platform staff with a time-limited, read-only support session. Never assignable to members.
     PLATFORM_SUPPORT = "platform_support"
 
@@ -26,6 +28,7 @@ ROLE_LABELS = {
     Role.CAMPAIGN_MANAGER: "Campaign Manager",
     Role.ANALYST: "Analyst",
     Role.VIEWER: "Viewer",
+    Role.SALES_REP: "Sales rep",
     Role.PLATFORM_SUPPORT: "Platform support (read-only)",
 }
 
@@ -36,6 +39,8 @@ ROLE_DESCRIPTIONS = {
     Role.CAMPAIGN_MANAGER: "Manages audiences and runs campaigns in assigned applications.",
     Role.ANALYST: "Read-only access to audiences, campaigns and analytics.",
     Role.VIEWER: "Read-only access to assigned applications.",
+    Role.SALES_REP: "Works only the contacts, deals, tasks and chats they own or are assigned. "
+                    "No exports, imports, campaigns or settings.",
     Role.PLATFORM_SUPPORT: "Temporary read-only access for platform support staff.",
 }
 
@@ -44,6 +49,7 @@ ROLE_RANK = {
     Role.PLATFORM_SUPPORT: 0,
     Role.VIEWER: 10,
     Role.ANALYST: 20,
+    Role.SALES_REP: 25,
     Role.CAMPAIGN_MANAGER: 30,
     Role.APPLICATION_MANAGER: 40,
     Role.ADMIN: 50,
@@ -51,6 +57,8 @@ ROLE_RANK = {
 }
 
 ORG_WIDE_ROLES = frozenset({Role.OWNER, Role.ADMIN, Role.PLATFORM_SUPPORT})
+# Roles that only see the CRM records they own or are assigned (enforced by app.services.visibility).
+OWN_RECORDS_ROLES = frozenset({Role.SALES_REP})
 ASSIGNABLE_ROLES = tuple(r for r in Role if r != Role.PLATFORM_SUPPORT)
 # Platform-level roles, separate from organization roles.
 PLATFORM_ROLES = ("super_admin", "support")
@@ -172,6 +180,13 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Perm]] = {
     Role.VIEWER: frozenset(
         {Perm.ORG_READ, Perm.APP_READ, Perm.AUDIENCE_READ, Perm.CAMPAIGNS_READ, Perm.AUTOMATION_READ,
          Perm.ANALYTICS_READ, Perm.CRM_READ, Perm.CHAT_READ, Perm.FORMS_READ, Perm.AI_USE}
+    ),
+    # Sales reps (telecallers, field reps) work their own leads: contacts, deals, tasks, notes and assigned chats.
+    # Record-level visibility narrows every CRM query to what they own (app.services.visibility). Deliberately
+    # without export, CRM settings, campaigns, automation, forms, analytics, billing, members or settings.
+    Role.SALES_REP: frozenset(
+        {Perm.ORG_READ, Perm.APP_READ, Perm.AUDIENCE_READ, Perm.AUDIENCE_WRITE, Perm.CRM_READ, Perm.CRM_WRITE,
+         Perm.CHAT_READ, Perm.CHAT_REPLY, Perm.AI_USE}
     ),
     Role.PLATFORM_SUPPORT: frozenset(
         {Perm.ORG_READ, Perm.MEMBERS_READ, Perm.APP_READ, Perm.AUDIENCE_READ, Perm.CAMPAIGNS_READ,

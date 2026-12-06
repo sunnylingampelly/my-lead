@@ -10,6 +10,7 @@ import { useCampaigns, useSenders, useTemplates } from '@/api/email'
 import { useAgents, useVoiceCampaigns } from '@/api/voice'
 import { useForms } from '@/api/forms'
 import { useLeadSources } from '@/api/leadSources'
+import { useBookingPages } from '@/api/booking'
 import { useBots } from '@/api/chat'
 import { useAssignmentRules, useCrmSettings, useCrmTeam, usePipelines, useScoringRules } from '@/api/crm'
 import { Button } from '@/components/ui/button'
@@ -342,6 +343,7 @@ function TriggerForm({ set, str, appId, base }: FormProps) {
       )}
       {(kind === 'score_reached' || kind === 'sla_breached') && <CrmTriggerPrereq kind={kind} appId={appId} base={base} />}
       {kind === 'form_submitted' && <FormTriggerPicker appId={appId} base={base} value={str('form_id')} onChange={(v) => set({ form_id: v || null })} />}
+      {kind === 'booking_created' && <BookingPagePicker appId={appId} base={base} value={str('booking_page_id')} onChange={(v) => set({ booking_page_id: v || null })} />}
       {kind === 'lead_received' && <LeadSourcePicker appId={appId} base={base} value={str('lead_source_id')} onChange={(v) => set({ lead_source_id: v || null })} />}
       {(kind === 'chat_lead_captured' || kind === 'chat_conversation_closed') && <ChatBotPicker appId={appId} value={str('bot_id')} onChange={(v) => set({ bot_id: v || null })} />}
       {kind === 'chat_conversation_closed' && (
@@ -378,6 +380,8 @@ function TriggerForm({ set, str, appId, base }: FormProps) {
                   ? 'Starts for each submission after activation, for the contact the submission creates or updates.'
                   : kind === 'lead_received'
                     ? 'Starts for each lead after activation (JustDial, IndiaMART, Google Ads, Zapier…), for the contact the lead creates or updates.'
+                  : kind === 'booking_created'
+                    ? 'Starts for each new booking after activation, for the contact who booked. Rescheduling doesn’t start it again.'
                   : 'Only events after activation start the journey. Imports and bulk actions count too. You can also enroll people manually once it is active.'}
       </p>
     </>
@@ -432,6 +436,26 @@ function LeadSourcePicker({ appId, base, value, onChange }: { appId: string; bas
         </Select>
       </Field>
       {sources.data?.length === 0 && <CreateElsewhere what="lead sources" to={`${base}/lead-sources`} onRefresh={() => sources.refetch()} refreshing={sources.isFetching} />}
+    </>
+  )
+}
+
+function BookingPagePicker({ appId, base, value, onChange }: { appId: string; base: string; value: string; onChange: (v: string) => void }) {
+  const { can } = useWorkspace()
+  const pages = useBookingPages(appId, can('forms.read'))
+  return (
+    <>
+      <Field label="Which booking page" htmlFor="t-booking-page" hint="Leave as “Any booking page” to start on every booking in this application.">
+        <Select id="t-booking-page" value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Any booking page</option>
+          {pages.data?.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {pages.data?.length === 0 && <CreateElsewhere what="booking pages" to={`${base}/bookings?tab=pages`} onRefresh={() => pages.refetch()} refreshing={pages.isFetching} />}
     </>
   )
 }

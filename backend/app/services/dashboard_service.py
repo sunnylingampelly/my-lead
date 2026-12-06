@@ -27,11 +27,23 @@ from app.models.voice import VoiceCall
 from app.services.audience import overview as audience_overview
 from app.services.email import campaigns as email_campaigns
 from app.services.tenancy import AppContext
+from app.services.visibility import own_records_only, own_records_user, ownership_scope, visible_ids
 from app.utils.time import utcnow
 
 
 def _count(db: Session, model, *where) -> int:
     return db.scalar(select(func.count()).select_from(model).where(*where)) or 0
+
+
+def _mine(ctx, model) -> list:
+    """Extra conditions so a sales rep's dashboard counts only their own records."""
+    clause = ownership_scope(ctx, model)
+    return [] if clause is None else [clause]
+
+
+def _to_mine(ctx, contact_col) -> list:
+    ids = visible_ids(ctx, Contact)
+    return [] if ids is None else [contact_col.in_(ids)]
 
 
 def sms_setup(db: Session, application_id: str, country: str | None) -> dict:
@@ -148,7 +160,7 @@ def _facts(db: Session, ctx: AppContext) -> dict:
         "org_members": _count(db, OrganizationMember, OrganizationMember.organization_id == org_id),
         "pending_invites": _count(db, Invitation, Invitation.organization_id == org_id,
                                   Invitation.status == "pending", Invitation.expires_at > utcnow()),
-        "contacts": _count(db, Contact, Contact.application_id == app_id),
+        "contacts": _count(db, Contact, Contact.application_id == app_id, *_mine(ctx, Contact)),
         "segments": _count(db, Segment, Segment.application_id == app_id),
         "verified_senders": _count(db, EmailSender, EmailSender.application_id == app_id,
                                    EmailSender.status == "verified"),
@@ -157,7 +169,7 @@ def _facts(db: Session, ctx: AppContext) -> dict:
         "sms": sms_setup(db, app_id, country),
         "voice_ready": voice_ready(db, app_id, country),
         "workflows": _count(db, Workflow, Workflow.application_id == app_id),
-        "deals": _count(db, Deal, Deal.application_id == app_id),
+        "deals": _count(db, Deal, Deal.application_id == app_id, *_mine(ctx, Deal)),
         "live_forms": _count(db, LeadForm, LeadForm.application_id == app_id, LeadForm.published_version.is_not(None)),
         "live_chatbots": _live_chatbots(db, app_id),
     }
@@ -172,8 +184,9 @@ def checklist(db: Session, ctx: AppContext, facts: dict | None = None) -> list[d
     sms = f["sms"]
 
     def item(key, label, done, href, cta, perm, optional=False, detail=None):
+        available = ctx.has(perm) and not (own_records_only(ctx) and key in ("import_contacts", "create_segment"))
         return {"key": key, "label": label, "done": bool(done), "href": href, "cta": cta,
-                "available": ctx.has(perm), "optional": optional, "detail": detail}
+                "available": available, "optional": optional, "detail": detail}
 
     items = [
         item("invite_team", "Invite a teammate", f["org_members"] > 1 or f["pending_invites"] > 0,
@@ -208,6 +221,7 @@ def overview(db: Session, ctx: AppContext) -> dict:
     org_id, app_id = ctx.organization_id, ctx.application_id
     a = f"/apps/{app_id}"
     since = utcnow() - timedelta(days=30)
+    mine = own_records_user(ctx)
 
     org_wide = db.scalar(select(func.count(OrganizationMember.id)).where(
         OrganizationMember.organization_id == org_id,
@@ -218,7 +232,8 @@ def overview(db: Session, ctx: AppContext) -> dict:
     activity_rows = db.execute(
         select(AuditLog, User.full_name).outerjoin(User, User.id == AuditLog.actor_user_id)
         .where(AuditLog.organization_id == org_id,
-               (AuditLog.application_id == app_id) | (AuditLog.application_id.is_(None)))
+               (AuditLog.application_id == app_id) | (AuditLog.application_id.is_(None)),
+               *([AuditLog.actor_user_id == mine] if mine else []))  # sales reps: only their own actions
         .order_by(AuditLog.created_at.desc()).limit(10)
     ).all()
 
@@ -229,18 +244,19 @@ def overview(db: Session, ctx: AppContext) -> dict:
     sms = facts["sms"]
 
     channels = {
-        "audience": {"count_30d": _count(db, Contact, Contact.application_id == app_id, Contact.created_at >= since),
+        "audience": {"count_30d": _count(db, Contact, Contact.application_id == app_id, Contact.created_at >= since,
+                                         *_mine(ctx, Contact)),
                      "ready": facts["contacts"] > 0, "setup_href": f"{a}/audience/import"},
         "email": {"count_30d": _count(db, EmailMessage, EmailMessage.application_id == app_id,
-                                      EmailMessage.created_at >= since),
+                                      EmailMessage.created_at >= since, *_to_mine(ctx, EmailMessage.contact_id)),
                   "ready": facts["verified_senders"] > 0, "setup_href": f"{a}/email/senders"},
         "voice": {"count_30d": _count(db, VoiceCall, VoiceCall.application_id == app_id,
-                                      VoiceCall.created_at >= since),
+                                      VoiceCall.created_at >= since, *_to_mine(ctx, VoiceCall.contact_id)),
                   "ready": facts["voice_ready"], "setup_href": f"{a}/voice"},
     }
     if settings.SMS_ENABLED:  # SMS is not offered while SMS_ENABLED is off: no SMS channel card
         channels["sms"] = {"count_30d": _count(db, SmsMessage, SmsMessage.application_id == app_id,
-                                               SmsMessage.created_at >= since),
+                                               SmsMessage.created_at >= since, *_to_mine(ctx, SmsMessage.contact_id)),
                            "ready": sms["done"], "setup_href": sms["href"]}
 
     return {

@@ -173,6 +173,9 @@ def create_app() -> FastAPI:
     from app.api.embed_forms import router as embed_forms_router
 
     app.include_router(embed_forms_router)  # /embed/forms.js, lead form iframe and hosted pages
+    from app.api.embed_booking import router as embed_booking_router
+
+    app.include_router(embed_booking_router)  # /embed/booking.js, booking pages and their manage links
     return app
 
 

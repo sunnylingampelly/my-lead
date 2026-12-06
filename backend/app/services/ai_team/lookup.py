@@ -1,5 +1,5 @@
 """Finding the records a tool call refers to: by id, or by a name the person typed ("Priya", "the Acme deal").
-Every lookup is scoped to the caller's application."""
+Every lookup is scoped to the caller's application and to the records the caller may see (sales reps: their own)."""
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Contact, Deal, PipelineStage, User
 from app.services.ai_team.registry import ToolError
+from app.services.visibility import is_visible, scoped
 
 
 def contact_name(c: Contact) -> str:
@@ -17,11 +18,11 @@ def contact_name(c: Contact) -> str:
 def find_contacts(db: Session, ctx, query: str, limit: int = 5) -> list[Contact]:
     term = f"%{query.strip().lower()}%"
     name = func.lower(func.concat(func.coalesce(Contact.first_name, ""), " ", func.coalesce(Contact.last_name, "")))
-    return list(db.scalars(select(Contact).where(
+    return list(db.scalars(scoped(select(Contact).where(
         Contact.application_id == ctx.application_id,
         or_(name.like(term), func.lower(func.coalesce(Contact.email, "")).like(term),
-            func.coalesce(Contact.phone, "").like(term), func.lower(func.coalesce(Contact.company, "")).like(term)))
-        .order_by(Contact.last_activity_at.desc()).limit(limit)))
+            func.coalesce(Contact.phone, "").like(term), func.lower(func.coalesce(Contact.company, "")).like(term))),
+        ctx, Contact).order_by(Contact.last_activity_at.desc()).limit(limit)))
 
 
 def contact(db: Session, ctx, contact_id: str | None = None, query: str | None = None,
@@ -29,7 +30,7 @@ def contact(db: Session, ctx, contact_id: str | None = None, query: str | None =
     """One contact by id or by an unambiguous name/email. Several matches → ask the person to be specific."""
     if contact_id:
         c = db.get(Contact, contact_id)
-        if c is None or c.application_id != ctx.application_id:
+        if c is None or c.application_id != ctx.application_id or not is_visible(db, ctx, c):
             raise ToolError("Contact not found", "NOT_FOUND")
         return c
     if query and query.strip():
@@ -51,12 +52,12 @@ def contact(db: Session, ctx, contact_id: str | None = None, query: str | None =
 def deal(db: Session, ctx, deal_id: str | None = None, query: str | None = None) -> Deal:
     if deal_id:
         d = db.get(Deal, deal_id)
-        if d is None or d.application_id != ctx.application_id:
+        if d is None or d.application_id != ctx.application_id or not is_visible(db, ctx, d):
             raise ToolError("Deal not found", "NOT_FOUND")
         return d
     if query and query.strip():
-        found = list(db.scalars(select(Deal).where(Deal.application_id == ctx.application_id,
-                                                   Deal.title.ilike(f"%{query.strip()}%"))
+        found = list(db.scalars(scoped(select(Deal).where(Deal.application_id == ctx.application_id,
+                                                          Deal.title.ilike(f"%{query.strip()}%")), ctx, Deal)
                                 .order_by(Deal.status == "open", Deal.updated_at.desc()).limit(5)))
         found.sort(key=lambda d: d.status != "open")
         if len(found) == 1 or (found and found[0].title.lower() == query.strip().lower()):

@@ -29,6 +29,7 @@ from app.models.audit import AuditLog, DataRequest
 from app.models.automation import Workflow, WorkflowRun, WorkflowStep
 from app.models.base import Base
 from app.models.billing import Subscription, UsageSettlement, Wallet, WalletHold, WalletTransaction
+from app.models.booking import Booking, BookingPage
 from app.models.chat import (
     ChatAgent,
     ChatBot,
@@ -67,7 +68,7 @@ from app.models.email import (
     WebhookEvent,
 )
 from app.models.forms import LeadForm, LeadFormDailyStat, LeadFormSubmission, LeadFormVersion
-from app.models.lead_sources import LeadSource, LeadSourceDelivery
+from app.models.lead_sources import LeadSource, LeadSourceDelivery, LeadSourceExternalId
 from app.models.notification import EmailAlertSend, Notification, WebPushSubscription
 from app.models.organization import Invitation, Organization, OrganizationMember, Permission, Role, RolePermission
 from app.models.payment import BillingProfile, Invoice, InvoiceSequence, Payment
@@ -94,6 +95,8 @@ from app.models.voice import (
 )
 
 __all__ = [
+    "Booking",
+    "BookingPage",
     "ProspectCompany",
     "ProspectEmailDomain",
     "ProspectExclusion",
@@ -176,6 +179,7 @@ __all__ = [
     "LeadFormVersion",
     "LeadSource",
     "LeadSourceDelivery",
+    "LeadSourceExternalId",
     "Notification",
     "EmailAlertSend",
     "WebPushSubscription",

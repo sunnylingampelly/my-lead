@@ -34,7 +34,7 @@ from app.schemas.audience import (
     TagOut,
 )
 from app.schemas.common import Page, PageParams
-from app.services import audit_service
+from app.services import audit_service, visibility
 from app.services.audience import consent as consent_svc
 from app.services.audience.normalize import NormalizedContact, check_identity, identity_keys, normalize_contact
 from app.services.audience.query import apply_filters, apply_sort, base_query, count
@@ -85,10 +85,11 @@ def _owners(db: Session, ids) -> dict:
 
 
 def get_contact(db: Session, ctx: AppContext, contact_id: str) -> Contact:
+    """A contact of this application that this context may see; others are 404 (sales reps: only their own)."""
     c = db.scalar(select(Contact).where(Contact.id == contact_id, Contact.application_id == ctx.application_id))
     if c is None:
         raise NotFound("Contact not found")
-    return c
+    return visibility.ensure_visible(db, ctx, c, "Contact")
 
 
 def detail(db: Session, ctx: AppContext, contact_id: str) -> ContactDetail:
@@ -233,10 +234,11 @@ def create_contact(db: Session, ctx: AppContext, data: ContactCreate, ip: str | 
     dup = _find_conflict(db, ctx, email_key, phone_key)
     if dup:
         raise Conflict("A contact with this email or phone already exists", code="DUPLICATE_CONTACT",
-                       details={"contact_id": dup.id})
+                       details=_dup_details(db, ctx, dup))
     tag_ids = _validate_ids(db, ctx, Tag, data.tag_ids, "tags")
     list_ids = _validate_ids(db, ctx, ContactList, data.list_ids, "lists")
-    owner_id = _crm_owner(db, ctx, data.owner_id)
+    # A sales rep's new contact is theirs unless they choose another owner.
+    owner_id = _crm_owner(db, ctx, data.owner_id or visibility.default_owner(ctx))
     c = Contact(organization_id=ctx.organization_id, application_id=ctx.application_id, created_by_id=ctx.user.id,
                 source=n.source or "manual", attributes={})
     apply_normalized(c, n, rule, only_provided=False)
@@ -267,6 +269,11 @@ def create_contact(db: Session, ctx: AppContext, data: ContactCreate, ip: str | 
         crm_leads._assigned(db, c, by_user=ctx.user.id)
     crm_leads.assign_contact_now(db, c)  # assignment rules + first-response SLA, right away
     return c
+
+
+def _dup_details(db: Session, ctx: AppContext, dup: Contact) -> dict:
+    """Link to the existing contact, unless this person may not see it (sales reps)."""
+    return {"contact_id": dup.id} if visibility.is_visible(db, ctx, dup) else {}
 
 
 def _require_crm(ctx: AppContext) -> None:
@@ -315,7 +322,7 @@ def update_contact(db: Session, ctx: AppContext, contact_id: str, data: ContactU
     dup = _find_conflict(db, ctx, ek, pk, exclude_id=c.id)
     if dup:
         raise Conflict("Another contact already uses this email or phone", code="DUPLICATE_CONTACT",
-                       details={"contact_id": dup.id})
+                       details=_dup_details(db, ctx, dup))
     old_email, old_phone, old_company = c.email, c.phone, c.company
     owner_id = _crm_owner(db, ctx, data.owner_id) if data.owner_id and data.owner_id != c.owner_id else None
     apply_normalized(c, n, rule, only_provided=True)
@@ -354,7 +361,8 @@ def delete_contacts(db: Session, ctx: AppContext, ids: list[str]) -> int:
     ctx.require(Perm.AUDIENCE_WRITE)
     if not ids:
         return 0
-    n = db.execute(delete(Contact).where(Contact.application_id == ctx.application_id, Contact.id.in_(ids))).rowcount
+    n = db.execute(visibility.scoped(delete(Contact).where(Contact.application_id == ctx.application_id,
+                                                           Contact.id.in_(ids)), ctx, Contact)).rowcount
     audit_service.record(db, "contacts.deleted", actor_user_id=ctx.user.id, organization_id=ctx.organization_id,
                          application_id=ctx.application_id, target_type="contact",
                          target_id=ids[0] if len(ids) == 1 else None, summary=f"Deleted {n} contact(s)",
@@ -378,8 +386,8 @@ def change_consent(db: Session, ctx: AppContext, contact_id: str, body: ConsentC
 
 def _target_ids(db: Session, ctx: AppContext, body: BulkAction) -> list[str]:
     if body.contact_ids:
-        return list(db.scalars(select(Contact.id).where(Contact.application_id == ctx.application_id,
-                                                        Contact.id.in_(body.contact_ids))))
+        return list(db.scalars(base_query(ctx).with_only_columns(Contact.id).where(
+            Contact.id.in_(body.contact_ids))))
     if body.filters is not None:
         stmt = apply_filters(db, ctx, base_query(ctx), body.filters).with_only_columns(Contact.id).limit(MAX_BULK + 1)
         ids = list(db.scalars(stmt))
@@ -391,6 +399,9 @@ def _target_ids(db: Session, ctx: AppContext, body: BulkAction) -> list[str]:
 
 def bulk(db: Session, ctx: AppContext, body: BulkAction) -> dict:
     ctx.require(Perm.AUDIENCE_WRITE)
+    if body.action == "delete" or body.filters is not None:
+        # Sales reps may tag or hand over contacts they picked, but never delete in bulk or act on a filter.
+        visibility.require_all_records(ctx, "delete contacts in bulk or act on every contact matching a filter")
     ids = _target_ids(db, ctx, body)
     affected = 0
     if body.action == "delete":

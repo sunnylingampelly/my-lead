@@ -42,7 +42,8 @@ log = get_logger(__name__)
 
 # key -> (label, description), in the order the settings page shows them.
 CATEGORIES: dict[str, tuple[str, str]] = {
-    "leads": ("Leads", "A lead is assigned to you, becomes hot, or is waiting too long for a first response."),
+    "leads": ("Leads", "A lead is assigned to you, becomes hot, is waiting too long for a first response, or books, "
+                       "cancels or reschedules an appointment with you."),
     "tasks": ("Tasks", "A task is assigned to you, is due soon or is overdue."),
     "chat": ("Live chat", "A website visitor asks for a person, a chat is assigned to you, or a visitor leaves a "
                           "message while nobody is online."),
@@ -55,6 +56,10 @@ ALERT_TYPES: dict[str, tuple[str, str]] = {
     "crm_lead_assigned": ("leads", "View lead"),
     "crm_hot_lead": ("leads", "View lead"),
     "crm_sla_breached": ("leads", "Respond now"),
+    "lead_source_pull_paused": ("leads", "Fix lead source"),
+    "booking_created": ("leads", "View booking"),
+    "booking_cancelled": ("leads", "View booking"),
+    "booking_rescheduled": ("leads", "View booking"),
     "crm_task_assigned": ("tasks", "Open task"),
     "crm_task_due": ("tasks", "Open task"),
     "chat_handoff": ("chat", "Open chat"),

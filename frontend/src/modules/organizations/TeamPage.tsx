@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Link2, MailPlus, MoreHorizontal, RotateCw, Search, Shield, UserMinus, UserPlus, Users, X } from 'lucide-react'
+import { Link2, MailPlus, MoreHorizontal, RotateCw, Search, Shield, Sparkles, UserMinus, UserPlus, Users, X } from 'lucide-react'
 import { useApplications, useInvitations, useMembers, useRoles } from '@/api/queries'
 import { orgApi } from '@/api/services'
 import { errorMessage } from '@/api/client'
@@ -53,6 +53,12 @@ function AppPicker({ value, onChange }: { value: string[]; onChange: (ids: strin
   )
 }
 
+/** Roles that are part of Pro: Starter organizations can't give them to anyone new (the API answers PLAN_FEATURE,
+ * which opens the upgrade dialog). People who already have one keep it after a downgrade. */
+const PRO_ROLES: RoleKey[] = ['sales_rep']
+
+const roleName = (r: RoleInfo) => (PRO_ROLES.includes(r.key) ? `${r.name} (Pro)` : r.name)
+
 function RoleSelect({ roles, ...props }: { roles: RoleInfo[] } & React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <Select {...props}>
@@ -60,10 +66,26 @@ function RoleSelect({ roles, ...props }: { roles: RoleInfo[] } & React.SelectHTM
         .filter((r) => r.assignable)
         .map((r) => (
           <option key={r.key} value={r.key}>
-            {r.name}
+            {roleName(r)}
           </option>
         ))}
     </Select>
+  )
+}
+
+/** Explains the sales rep role (own records only) under the role picker. */
+function SalesRepNote({ role }: { role: RoleKey }) {
+  if (role !== 'sales_rep') return null
+  return (
+    <div className="flex items-start gap-2 rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-900 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-200">
+      <Badge className="shrink-0">
+        <Sparkles className="size-3" /> Pro
+      </Badge>
+      <span>
+        Sales reps work only their own leads: contacts and deals they own, tasks and chats assigned to them. They can't
+        export, import, delete in bulk, run campaigns or change settings. Good for telecallers and field reps.
+      </span>
+    </div>
   )
 }
 
@@ -122,6 +144,7 @@ function InviteDialog({ open, onOpenChange, roles }: { open: boolean; onOpenChan
           <Field label="Role" htmlFor="invite-role" hint={roleInfo?.description}>
             <RoleSelect id="invite-role" roles={roles} {...register('role')} />
           </Field>
+          <SalesRepNote role={role} />
           {needsApps && (
             <div className="space-y-1.5">
               <span className="text-sm font-medium">Application access</span>
@@ -172,11 +195,12 @@ function EditMemberDialog({ member, roles, onClose }: { member: Member | null; r
             <Select id="edit-role" value={role} onChange={(e) => setRole(e.target.value as RoleKey)}>
               {options.map((r) => (
                 <option key={r.key} value={r.key}>
-                  {r.name}
+                  {roleName(r)}
                 </option>
               ))}
             </Select>
           </Field>
+          <SalesRepNote role={role} />
           {!ORG_WIDE.includes(role) && (
             <div className="space-y-1.5">
               <span className="text-sm font-medium">Application access</span>

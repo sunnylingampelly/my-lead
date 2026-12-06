@@ -41,6 +41,7 @@ const LIMIT_LABEL: Record<string, string> = {
   voice_agents: 'AI calling agents',
   lead_forms: 'Lead forms',
   lead_sources: 'Lead sources',
+  booking_pages: 'Booking pages',
   chatbots: 'Website chatbots',
   chat_seats: 'Live-chat agents',
   ai_assistant_messages_per_day: 'AI Assistant messages today',

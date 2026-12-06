@@ -14,7 +14,7 @@ celery_app = Celery(
     include=["app.tasks.system_email", "app.tasks.maintenance", "app.tasks.imports", "app.tasks.email", "app.tasks.sms",
              "app.tasks.voice", "app.tasks.automation", "app.tasks.billing", "app.tasks.payments", "app.tasks.crm",
              "app.tasks.chat", "app.tasks.ai_team", "app.tasks.prospects", "app.tasks.webhooks",
-             "app.tasks.web_push"],
+             "app.tasks.web_push", "app.tasks.lead_sources", "app.tasks.booking"],
 )
 
 celery_app.conf.update(
@@ -43,6 +43,8 @@ celery_app.conf.update(
         "app.tasks.crm.*": {"queue": "default"},
         "app.tasks.chat.*": {"queue": "default"},
         "app.tasks.web_push.*": {"queue": "default"},
+        "app.tasks.lead_sources.*": {"queue": "default"},
+        "app.tasks.booking.*": {"queue": "default"},
         "app.tasks.ai_team.*": {"queue": "default"},
         "app.tasks.billing.*": {"queue": "default"},
         "app.tasks.payments.*": {"queue": "webhooks"},
@@ -76,6 +78,15 @@ celery_app.conf.update(
         "retry-webhook-deliveries": {
             "task": "app.tasks.webhooks.retry_webhook_deliveries",
             "schedule": 60.0,
+        },
+        # Each IndiaMART source is pulled every INDIAMART_PULL_INTERVAL_MINUTES; the tick only finds the due ones.
+        "indiamart-pull-tick": {
+            "task": "app.tasks.lead_sources.indiamart_pull_tick",
+            "schedule": 60.0,
+        },
+        "booking-reminders": {
+            "task": "app.tasks.booking.booking_reminders",
+            "schedule": crontab(minute="*/5"),
         },
         "crm-tick": {
             "task": "app.tasks.crm.crm_tick",

@@ -38,6 +38,7 @@ from app.services import audit_service
 from app.services.audience import consent as consent_svc
 from app.services.audience.normalize import check_identity, identity_keys
 from app.services.tenancy import AppContext
+from app.services.visibility import require_all_records
 from app.utils.contact_normalize import InvalidValue, format_phone
 
 MAX_DUPLICATES = 10
@@ -122,6 +123,7 @@ def find_duplicates(db: Session, ctx: AppContext, contact_id: str | None = None)
     """Groups of contacts that look like the same person: same email (any case), same phone number,
     or the same full name at the same company. With contact_id, only the group of that contact."""
     ctx.require(Perm.AUDIENCE_READ)
+    require_all_records(ctx, "find or merge duplicate contacts")
     app_id = ctx.application_id
     base = Contact.application_id == app_id
     target = None
@@ -208,6 +210,7 @@ def _empty(v) -> bool:
 def merge_contacts(db: Session, ctx: AppContext, primary_id: str, duplicate_ids: list[str],
                    fields: dict[str, str] | None = None) -> dict:
     ctx.require(Perm.AUDIENCE_WRITE)
+    require_all_records(ctx, "find or merge duplicate contacts")
     dup_ids = list(dict.fromkeys(i for i in duplicate_ids if i))
     if not dup_ids:
         raise ValidationFailed("Choose at least one contact to merge", code="MERGE_NOTHING")

@@ -51,6 +51,8 @@ def create_invitation(db: Session, ctx: OrgContext, data: InvitationCreate) -> I
     ctx.require(Perm.MEMBERS_INVITE)
     if not can_assign(ctx.role, data.role):
         raise Forbidden("You cannot invite someone with a role higher than your own", code="ROLE_HIERARCHY")
+    if data.role == Role.SALES_REP:
+        plans.require_feature(db, ctx.organization_id, "sales_rep_role")
     existing_member = db.scalar(
         select(OrganizationMember.id).join(User, User.id == OrganizationMember.user_id).where(
             OrganizationMember.organization_id == ctx.organization_id, User.email == data.email))

@@ -16,7 +16,8 @@ from app.core.config import settings
 API = settings.API_V1_PREFIX
 # Everything under these prefixes is reachable from third-party websites.
 # Lead source webhooks are mostly called server to server, but a website may post a lead from the browser.
-EMBED_PREFIXES: tuple[str, ...] = ("/embed/", f"{API}/public/forms", f"{API}/public/chat", f"{API}/public/leads")
+EMBED_PREFIXES: tuple[str, ...] = ("/embed/", f"{API}/public/forms", f"{API}/public/chat", f"{API}/public/leads",
+                                 f"{API}/public/booking")
 ALLOWED_HEADERS = "Content-Type, X-Visitor-Token, X-Request-ID"
 ALLOWED_METHODS = "GET, POST, OPTIONS"
 

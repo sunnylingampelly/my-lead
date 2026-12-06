@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ChevronDown, MoreHorizontal, Plus, RefreshCw, Send, Trash2, Webhook, X } from 'lucide-react'
+import { ChevronDown, Download, History, KeyRound, MoreHorizontal, Plus, RefreshCw, Send, Trash2, Webhook, X } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import { leadSourcesApi, lsk, useLeadDeliveries, useLeadSource, useLeadSourcesMeta } from '@/api/leadSources'
 import { EmptyState, ErrorState, LoadingRows, PageHeader } from '@/components/page'
@@ -16,7 +16,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { formatCount } from '@/lib/regions'
 import { cn, formatDateTime, timeAgo } from '@/lib/utils'
 import { CheckList, CopyButton, Section, Switch } from '@/modules/forms/ui'
-import type { LeadDelivery, LeadSource, LeadSourcesMeta, LeadSourceUpdate } from '@/types/leadSources'
+import type { LeadDelivery, LeadSource, LeadSourcePull, LeadSourcesMeta, LeadSourceUpdate } from '@/types/leadSources'
 import { SourceStatus } from './LeadSourcesPage'
 import { KIND_META, normKey, payloadKeys, TARGET_LABEL } from './meta'
 
@@ -147,6 +147,8 @@ export function LeadSourceDetailPage() {
             </ol>
           </Section>
 
+          {s.kind === 'indiamart' && s.pull && <IndiaMartPull appId={appId} source={s} pull={s.pull} write={write} />}
+
           {/* Keyed on updated_at: the editors start again from what was saved. */}
           <MappingEditor key={`map-${s.updated_at}`} source={s} meta={meta.data} write={write} onSave={(m) => save({ field_mapping: m }, 'Field mapping saved')} />
 
@@ -204,6 +206,169 @@ export function LeadSourceDetailPage() {
         }}
       />
     </>
+  )
+}
+
+// ------------------------------------------------------------------ IndiaMART pull (CRM key)
+
+const PULL_BADGE: Record<NonNullable<LeadSourcePull['status']>, { label: string; variant: 'success' | 'destructive' | 'warning' }> = {
+  ok: { label: 'Working', variant: 'success' },
+  error: { label: 'Error', variant: 'destructive' },
+  rate_limited: { label: 'Rate limited', variant: 'warning' },
+  paused: { label: 'Paused', variant: 'warning' },
+}
+
+function IndiaMartPull({ appId, source, pull, write }: { appId: string; source: LeadSource; pull: LeadSourcePull; write: boolean }) {
+  const qc = useQueryClient()
+  const api = leadSourcesApi(appId)
+  const [key, setKey] = useState('')
+  const [editing, setEditing] = useState(!pull.has_key)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const badge = pull.status ? PULL_BADGE[pull.status] : null
+
+  const apply = async (s: LeadSource) => {
+    qc.setQueryData(lsk.source(appId, source.id), s)
+    await qc.invalidateQueries({ queryKey: lsk.all(appId) })
+  }
+  const saveSettings = async (body: Parameters<typeof api.savePull>[1], done: string, what: string) => {
+    setBusy(what)
+    try {
+      const s = await api.savePull(source.id, body)
+      await apply(s)
+      toast.success(done)
+      if (body.key) {
+        setKey('')
+        setEditing(false)
+      }
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+  const run = async (backfill: boolean) => {
+    setBusy(backfill ? 'backfill' : 'pull')
+    try {
+      const r = await api.pullNow(source.id, backfill)
+      await apply(r.source)
+      if (r.status === 'ok') toast.success(r.duplicates ? `${r.message} (${r.duplicates} already received)` : r.message)
+      else toast.error(r.message)
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <Section
+      title="Pull from IndiaMART"
+      description="Can’t set up IndiaMART’s push? Save your Lead Manager CRM key and Lead Orbit fetches new IndiaMART leads for you. Leads that also arrive through the webhook URL are added only once."
+    >
+      <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="indiamart-pull-status">
+        {badge ? <Badge variant={badge.variant}>{badge.label}</Badge> : <Badge variant="outline">{pull.has_key ? (pull.enabled ? 'Waiting for the first pull' : 'Not pulling') : 'No key saved'}</Badge>}
+        {pull.last_pulled_at && (
+          <span className="text-muted-foreground" title={formatDateTime(pull.last_pulled_at)}>
+            Last pulled {timeAgo(pull.last_pulled_at)}
+          </span>
+        )}
+        {pull.pulled_until && <span className="text-muted-foreground">· leads up to {formatDateTime(pull.pulled_until)}</span>}
+      </div>
+      {pull.error && (
+        <p role="alert" className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger-strong">
+          {pull.error}
+        </p>
+      )}
+
+      {write ? (
+        <>
+          <Field label="CRM key" htmlFor="im-key" hint={pull.has_key && !editing ? 'Saved and encrypted. It is never shown again.' : 'Paste the key from IndiaMART Lead Manager. It is stored encrypted.'}>
+            {pull.has_key && !editing ? (
+              <div className="flex flex-wrap gap-2">
+                <Input id="im-key" readOnly value={pull.key_hint ?? '••••'} className="max-w-48 font-mono text-xs" />
+                <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                  <KeyRound /> Change key
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setConfirmRemove(true)}>
+                  Remove
+                </Button>
+              </div>
+            ) : (
+              <form
+                className="flex flex-wrap gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (key.trim()) void saveSettings({ key: key.trim(), ...(pull.has_key ? {} : { enabled: true }) }, 'CRM key saved', 'key')
+                }}
+              >
+                <Input id="im-key" type="password" autoComplete="off" spellCheck={false} placeholder="Your IndiaMART CRM key" value={key} maxLength={200} onChange={(e) => setKey(e.target.value)} className="min-w-0 flex-1 font-mono text-xs" data-testid="indiamart-key" />
+                <Button type="submit" size="sm" loading={busy === 'key'} disabled={!key.trim()}>
+                  Save key
+                </Button>
+                {pull.has_key && (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => (setEditing(false), setKey(''))}>
+                    Cancel
+                  </Button>
+                )}
+              </form>
+            )}
+          </Field>
+          <Switch
+            id="im-pull-enabled"
+            checked={pull.enabled}
+            disabled={!pull.has_key || busy === 'toggle'}
+            onChange={(v) => void saveSettings({ enabled: v }, v ? 'Automatic pulling turned on' : 'Automatic pulling turned off', 'toggle')}
+            label="Pull leads automatically"
+            hint={
+              !pull.has_key
+                ? 'Save a CRM key first.'
+                : pull.enabled
+                  ? `Checked every ${pull.interval_minutes} minutes${pull.next_pull_at ? `, next ${formatDateTime(pull.next_pull_at)}` : ''}.`
+                  : pull.status === 'paused'
+                    ? 'Paused because IndiaMART refused the key. Save a new key, or turn this on to try again.'
+                    : 'Off: IndiaMART leads are fetched only when you click Pull now.'
+            }
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={() => void run(false)} loading={busy === 'pull'} disabled={!pull.has_key || !source.enabled || busy !== null} data-testid="indiamart-pull-now">
+              <Download /> Pull now
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => void run(true)} loading={busy === 'backfill'} disabled={!pull.has_key || !source.enabled || busy !== null} data-testid="indiamart-backfill">
+              <History /> Fetch the last 7 days
+            </Button>
+          </div>
+          {!source.enabled && <p className="text-xs text-muted-foreground">This lead source is turned off, so nothing is pulled.</p>}
+          <p className="text-xs text-muted-foreground">IndiaMART allows one pull every 5 minutes.</p>
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">Only people who can manage lead sources can change the CRM key.</p>
+      )}
+
+      <div>
+        <p className="mb-1 text-sm font-medium">Where to find the CRM key</p>
+        <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
+          <li>Sign in to the IndiaMART Seller Panel (seller.indiamart.com) and open Lead Manager.</li>
+          <li>Open the CRM integration (Pull API) page at seller.indiamart.com/leadmanager/crmapi and generate a key (API version 2).</li>
+          <li>Copy the key and save it above. Generating a new key in IndiaMART stops the old one, and IndiaMART expires a key that isn’t used for 7 days: keep automatic pulling on, or save the new key here.</li>
+        </ol>
+      </div>
+
+      <ConfirmDialog
+        open={confirmRemove}
+        onOpenChange={(o) => !o && setConfirmRemove(false)}
+        title="Remove the CRM key?"
+        description="Lead Orbit stops pulling leads from IndiaMART. Leads already received stay in your audience, and the webhook URL keeps working."
+        confirmLabel="Remove key"
+        destructive
+        loading={busy === 'remove'}
+        onConfirm={async () => {
+          await saveSettings({ clear_key: true }, 'CRM key removed', 'remove')
+          setConfirmRemove(false)
+          setEditing(true)
+        }}
+      />
+    </Section>
   )
 }
 
@@ -375,6 +540,7 @@ function Deliveries({ appId, source }: { appId: string; source: LeadSource }) {
                     <span className="flex flex-wrap items-center gap-1.5">
                       <Badge variant={b.variant}>{b.label}</Badge>
                       {d.is_test && <Badge variant="outline">Test</Badge>}
+                      {d.outcome === 'duplicate' && <Badge variant="outline">Duplicate</Badge>}
                       <span className="truncate text-sm font-medium">{d.contact_name ?? d.message ?? '—'}</span>
                     </span>
                     <span className="mt-0.5 block text-xs text-muted-foreground" title={formatDateTime(d.created_at)}>

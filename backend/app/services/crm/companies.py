@@ -11,6 +11,7 @@ from app.models import Company, Contact, Deal
 from app.schemas.common import Page, PageParams
 from app.schemas.crm import CompanyCreate, CompanyUpdate
 from app.services.crm.common import audit, check_owner, currency_for, get_in_app, reach, user_ref, users_by_id
+from app.services.visibility import require_all_records, scoped
 from app.utils.contact_normalize import parse_phone
 
 GSTIN_RE = re.compile(r"^[0-3][0-9][A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
@@ -89,7 +90,7 @@ def find_duplicates(db: Session, ctx, *, name: str | None = None, domain: str | 
         conds.append(("name", func.lower(Company.name) == name.strip().lower()))
     out, seen = [], set()
     for label, cond in conds:
-        q = select(Company).where(Company.application_id == ctx.application_id, cond)
+        q = scoped(select(Company).where(Company.application_id == ctx.application_id, cond), ctx, Company)
         if exclude_id:
             q = q.where(Company.id != exclude_id)
         for c in db.scalars(q.limit(5)):
@@ -99,18 +100,20 @@ def find_duplicates(db: Session, ctx, *, name: str | None = None, domain: str | 
     return out
 
 
-def _stats(db: Session, ids: list[str]) -> tuple[dict, dict]:
+def _stats(db: Session, ids: list[str], ctx=None) -> tuple[dict, dict]:
+    """Contact and open-deal counts per company (for a sales rep: only their own contacts and deals)."""
     if not ids:
         return {}, {}
-    contacts = dict(db.execute(select(Contact.company_id, func.count()).where(
-        Contact.company_id.in_(ids)).group_by(Contact.company_id)).all())
-    deals = {r[0]: (r[1], r[2]) for r in db.execute(select(Deal.company_id, func.count(), func.coalesce(
-        func.sum(Deal.amount), 0)).where(Deal.company_id.in_(ids), Deal.status == "open").group_by(Deal.company_id))}
+    contacts = dict(db.execute(scoped(select(Contact.company_id, func.count()).where(
+        Contact.company_id.in_(ids)), ctx, Contact).group_by(Contact.company_id)).all())
+    deals = {r[0]: (r[1], r[2]) for r in db.execute(scoped(select(Deal.company_id, func.count(), func.coalesce(
+        func.sum(Deal.amount), 0)).where(Deal.company_id.in_(ids), Deal.status == "open"), ctx, Deal)
+        .group_by(Deal.company_id))}
     return contacts, deals
 
 
-def out(db: Session, companies: list[Company]) -> list[dict]:
-    contacts, deals = _stats(db, [c.id for c in companies])
+def out(db: Session, companies: list[Company], ctx=None) -> list[dict]:
+    contacts, deals = _stats(db, [c.id for c in companies], ctx)
     users = users_by_id(db, [c.owner_id for c in companies])
     rows = []
     for c in companies:
@@ -127,7 +130,7 @@ def out(db: Session, companies: list[Company]) -> list[dict]:
 def list_companies(db: Session, ctx, params: PageParams, search: str | None, owner_id: str | None,
                    industry: str | None, sort: str = "name") -> Page:
     ctx.require(Perm.CRM_READ)
-    q = select(Company).where(Company.application_id == ctx.application_id)
+    q = scoped(select(Company).where(Company.application_id == ctx.application_id), ctx, Company)
     if search:
         like = f"%{search.strip()}%"
         q = q.where(or_(Company.name.ilike(like), Company.domain.ilike(like), Company.gstin.ilike(like),
@@ -141,12 +144,12 @@ def list_companies(db: Session, ctx, params: PageParams, search: str | None, own
              "-annual_revenue": Company.annual_revenue.desc(), "-name": Company.name.desc(),
              "-updated_at": Company.updated_at.desc(), "updated_at": Company.updated_at}.get(sort, Company.name)
     items = list(db.scalars(q.order_by(order).offset(params.offset).limit(params.page_size)))
-    return Page(items=out(db, items), total=total, page=params.page, page_size=params.page_size)
+    return Page(items=out(db, items, ctx), total=total, page=params.page, page_size=params.page_size)
 
 
 def get_company(db: Session, ctx, company_id: str) -> dict:
     ctx.require(Perm.CRM_READ)
-    return out(db, [get_in_app(db, ctx, Company, company_id, "Company")])[0]
+    return out(db, [get_in_app(db, ctx, Company, company_id, "Company")], ctx)[0]
 
 
 def create_company(db: Session, ctx, data: CompanyCreate) -> Company:
@@ -169,7 +172,7 @@ def create_company(db: Session, ctx, data: CompanyCreate) -> Company:
 
 def update_company(db: Session, ctx, company_id: str, data: CompanyUpdate) -> Company:
     ctx.require(Perm.CRM_WRITE)
-    c = get_in_app(db, ctx, Company, company_id, "Company")
+    c = get_in_app(db, ctx, Company, company_id, "Company", write=True)
     values = _clean(db, ctx, data.model_dump(exclude_unset=True))
     if "name" in values and not values["name"]:
         raise ValidationFailed("Name is required", code="NAME_REQUIRED")
@@ -194,7 +197,7 @@ def update_company(db: Session, ctx, company_id: str, data: CompanyUpdate) -> Co
 
 def delete_company(db: Session, ctx, company_id: str) -> None:
     ctx.require(Perm.CRM_WRITE)
-    c = get_in_app(db, ctx, Company, company_id, "Company")
+    c = get_in_app(db, ctx, Company, company_id, "Company", write=True)
     audit(db, ctx, "crm_company.deleted", "crm_company", c.id, f"Deleted company {c.name}")
     db.delete(c)
 
@@ -202,7 +205,8 @@ def delete_company(db: Session, ctx, company_id: str) -> None:
 def link_contacts(db: Session, ctx, company_id: str, contact_ids: list[str]) -> int:
     ctx.require(Perm.CRM_WRITE)
     c = get_in_app(db, ctx, Company, company_id, "Company")
-    n = db.execute(update(Contact).where(Contact.application_id == ctx.application_id, Contact.id.in_(contact_ids))
+    n = db.execute(scoped(update(Contact).where(Contact.application_id == ctx.application_id,
+                                                Contact.id.in_(contact_ids)), ctx, Contact)
                    .values(company_id=c.id, company=c.name)).rowcount
     audit(db, ctx, "crm_company.contacts_linked", "crm_company", c.id, f"Linked {n} contacts to {c.name}")
     return n
@@ -212,8 +216,9 @@ def unlink_contacts(db: Session, ctx, company_id: str, contact_ids: list[str]) -
     """Detach contacts from a company. Their free-text company is cleared too, so it doesn't re-link."""
     ctx.require(Perm.CRM_WRITE)
     c = get_in_app(db, ctx, Company, company_id, "Company")
-    n = db.execute(update(Contact).where(Contact.application_id == ctx.application_id, Contact.company_id == c.id,
-                                         Contact.id.in_(contact_ids)).values(company_id=None, company=None)).rowcount
+    n = db.execute(scoped(update(Contact).where(Contact.application_id == ctx.application_id,
+                                                Contact.company_id == c.id, Contact.id.in_(contact_ids)), ctx, Contact)
+                   .values(company_id=None, company=None)).rowcount
     audit(db, ctx, "crm_company.contacts_unlinked", "crm_company", c.id, f"Unlinked {n} contacts from {c.name}")
     return n
 
@@ -274,6 +279,7 @@ def relink_contact(db: Session, contact: Contact, *, company_changed: bool, emai
 def from_contacts_preview(db: Session, ctx) -> dict:
     """How many companies could be created from contacts' free-text company names."""
     ctx.require(Perm.CRM_READ)
+    require_all_records(ctx, "create companies from every contact")
     names = _unlinked_names(db, ctx)
     existing = _existing_names(db, ctx)
     new = [n for n in names if n not in existing]
@@ -303,6 +309,7 @@ def _existing_names(db: Session, ctx) -> dict[str, str]:
 def create_from_contacts(db: Session, ctx, limit: int = 2000) -> dict:
     """Create a company for every distinct free-text company name on unlinked contacts, and link them."""
     ctx.require(Perm.CRM_WRITE)
+    require_all_records(ctx, "create companies from every contact")
     names = _unlinked_names(db, ctx)
     existing = _existing_names(db, ctx)
     created = 0
@@ -333,9 +340,9 @@ def suggested_contacts(db: Session, ctx, company_id: str, limit: int = 50) -> li
     conds = [func.lower(func.trim(Contact.company)) == c.name.strip().lower()]
     if c.domain:
         conds.append(func.lower(Contact.email).like(f"%@{c.domain}"))
-    rows = db.scalars(select(Contact).where(
+    rows = db.scalars(scoped(select(Contact).where(
         Contact.application_id == ctx.application_id, or_(Contact.company_id.is_(None), Contact.company_id != c.id),
-        or_(*conds)).order_by(Contact.created_at.desc()).limit(limit))
+        or_(*conds)), ctx, Contact).order_by(Contact.created_at.desc()).limit(limit))
     out = []
     for x in rows:
         reason = "domain" if c.domain and (x.email or "").lower().endswith("@" + c.domain) else "name"
@@ -347,6 +354,7 @@ def suggested_contacts(db: Session, ctx, company_id: str, limit: int = 50) -> li
 def company_contacts(db: Session, ctx, company_id: str) -> list[dict]:
     ctx.require(Perm.CRM_READ)
     c = get_in_app(db, ctx, Company, company_id, "Company")
-    rows = db.scalars(select(Contact).where(Contact.company_id == c.id).order_by(Contact.first_name).limit(500))
+    rows = db.scalars(scoped(select(Contact).where(Contact.company_id == c.id), ctx, Contact)
+                      .order_by(Contact.first_name).limit(500))
     return [{"id": x.id, "name": x.full_name or x.email or x.phone or "Unnamed", "email": x.email, "phone": x.phone,
              "lifecycle_stage": x.lifecycle_stage, "lead_score": x.lead_score, "reach": reach(x)} for x in rows]
