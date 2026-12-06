@@ -42,6 +42,16 @@ def continue_email_campaign(campaign_id: str) -> str:
     return status
 
 
+@celery_app.task(name="app.tasks.email.send_form_autoreply", autoretry_for=(OperationalError,),
+                 retry_backoff=True, max_retries=3)
+def send_form_autoreply(submission_id: str) -> str:
+    """The lead form auto-reply for one submission (at most once; see services/forms/autoreply.py)."""
+    from app.services.forms import autoreply
+
+    with SessionLocal() as db:
+        return autoreply.send(db, submission_id)
+
+
 @celery_app.task(name="app.tasks.email.dispatch_due_email_campaigns")
 def dispatch_due_email_campaigns() -> int:
     from app.services.email.engine import dispatch_due

@@ -82,5 +82,11 @@ class Invitation(TimestampMixin, Base):
     accepted_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     accepted_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     invited_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # Delivery of the invitation email: queued|sent|failed|simulated (simulated: platform email is not live).
+    email_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    email_error: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    email_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # Set when an admin copied the link to share it themselves; accepting it then no longer proves the inbox.
+    link_shared_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     organization: Mapped[Organization] = relationship()

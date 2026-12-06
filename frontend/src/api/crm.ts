@@ -24,6 +24,8 @@ import type {
   LeaderboardReport,
   LeadFilters,
   LeadRow,
+  LeadSourceGroupBy,
+  LeadSourceReport,
   LostReason,
   Note,
   OverviewReport,
@@ -148,6 +150,11 @@ export const crmApi = (appId: string) => {
       data(http.get<ConversionReport>(`${b}/reports/conversion`, { params: clean({ pipeline_id, days }) })),
     leaderboard: (pipeline_id?: string, days = 30) =>
       data(http.get<LeaderboardReport>(`${b}/reports/leaderboard`, { params: clean({ pipeline_id, days }) })),
+    leadSources: (params: { start?: string; end?: string; group_by?: LeadSourceGroupBy }) =>
+      data(http.get<LeadSourceReport>(`${b}/reports/lead-sources`, { params: clean(params) })),
+    /** Path for downloadFile(). Pro only (analytics export). */
+    leadSourcesCsvUrl: (params: { start?: string; end?: string; group_by?: LeadSourceGroupBy }) =>
+      `${b}/reports/lead-sources/export.csv?${new URLSearchParams(clean(params)).toString()}`,
   }
 }
 

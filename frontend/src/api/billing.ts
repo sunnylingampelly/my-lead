@@ -19,6 +19,8 @@ export interface BillingSummary {
   /** Real top-ups (Razorpay / Cashfree): smallest and largest amount per payment. */
   topup?: { provider: string | null; min: number; max: number }
   test_mode: boolean
+  /** Live payments: the one-time, non-refundable welcome credit, once granted. */
+  welcome_credit?: { amount: number; currency: string; granted_at: string } | null
   /** False while the platform is not GST-registered: top-ups carry no GST and get receipts, not tax invoices. */
   gst?: boolean
   can_manage: boolean

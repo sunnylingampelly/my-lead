@@ -525,3 +525,20 @@ def report_conversion(ctx: AppCtx, db: DB, pipeline_id: str | None = None, days:
 @router.get("/reports/leaderboard")
 def report_leaderboard(ctx: AppCtx, db: DB, pipeline_id: str | None = None, days: int = Query(30, ge=1, le=730)):
     return reports.leaderboard(db, ctx, pipeline_id, days)
+
+
+@router.get("/reports/lead-sources")
+def report_lead_sources(ctx: AppCtx, db: DB, start: date | None = Query(None), end: date | None = Query(None),
+                        group_by: Literal["source", "campaign"] = Query("source")):
+    out = reports.lead_sources(db, ctx, start, end, group_by)
+    db.commit()
+    return out
+
+
+@router.get("/reports/lead-sources/export.csv")
+def export_lead_sources(ctx: AppCtx, db: DB, start: date | None = Query(None), end: date | None = Query(None),
+                        group_by: Literal["source", "campaign"] = Query("source")):
+    body = reports.lead_sources_csv(db, ctx, start, end, group_by)
+    db.commit()
+    name = f"lead-sources-{group_by}-{start or 'last-30-days'}{'_' + str(end) if end else ''}.csv"
+    return Response(body, media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'})

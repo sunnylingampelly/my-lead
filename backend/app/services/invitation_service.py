@@ -27,13 +27,24 @@ def _out(inv: Invitation, inviter_name: str | None = None) -> InvitationOut:
         status = "expired"
     return InvitationOut(id=inv.id, email=inv.email, role=role.value, role_label=ROLE_LABELS[role],
                          application_ids=list(inv.application_ids or []), status=status, expires_at=inv.expires_at,
-                         created_at=inv.created_at, invited_by_name=inviter_name)
+                         created_at=inv.created_at, invited_by_name=inviter_name, email_status=inv.email_status,
+                         email_error=inv.email_error, email_sent_at=inv.email_sent_at,
+                         link_shared=inv.link_shared_at is not None)
 
 
-def _send(inv: Invitation, org: Organization, inviter: User, token: str) -> None:
-    url = f"{settings.FRONTEND_URL}/invite?token={quote(token)}"
-    email = mail_templates.invitation_email(org.name, inviter.full_name, ROLE_LABELS[Role(inv.role_key)], url)
-    enqueue_system_email("invitation", inv.email, None, email)
+def _url(token: str) -> str:
+    return f"{settings.FRONTEND_URL}/invite?token={quote(token)}"
+
+
+def _send(db: Session, inv: Invitation, org: Organization, inviter: User, token: str) -> None:
+    """Queues the email; the task records sent/failed on the invitation for the Team page."""
+    email = mail_templates.invitation_email(org.name, inviter.full_name, ROLE_LABELS[Role(inv.role_key)], _url(token))
+    inv.email_status, inv.email_error = "queued", None
+    db.commit()
+    if not enqueue_system_email("invitation", inv.email, None, email, invitation_id=inv.id):
+        inv.email_status, inv.email_error = "failed", "The email queue is unavailable"
+        db.commit()
+    db.refresh(inv)
 
 
 def create_invitation(db: Session, ctx: OrgContext, data: InvitationCreate) -> InvitationOut:
@@ -70,7 +81,7 @@ def create_invitation(db: Session, ctx: OrgContext, data: InvitationCreate) -> I
                          target_type="invitation", target_id=inv.id,
                          summary=f"Invited {data.email} as {data.role.value}")
     db.commit()
-    _send(inv, ctx.organization, ctx.user, token)
+    _send(db, inv, ctx.organization, ctx.user, token)
     return _out(inv, ctx.user.full_name)
 
 
@@ -114,8 +125,27 @@ def resend_invitation(db: Session, ctx: OrgContext, invitation_id: str) -> Invit
     audit_service.record(db, "invitation.resent", actor_user_id=ctx.user.id, organization_id=ctx.organization_id,
                          target_type="invitation", target_id=inv.id)
     db.commit()
-    _send(inv, ctx.organization, ctx.user, token)
+    _send(db, inv, ctx.organization, ctx.user, token)
     return _out(inv, ctx.user.full_name)
+
+
+def share_link(db: Session, ctx: OrgContext, invitation_id: str) -> dict:
+    """A fresh invitation link for the admin to send themselves (WhatsApp, chat) when the email doesn't arrive.
+    Only the invited address can accept it; the emailed link stops working."""
+    ctx.require(Perm.MEMBERS_INVITE)
+    inv = _get(db, ctx, invitation_id)
+    if inv.status != "pending":
+        raise Conflict("Only pending invitations have a link")
+    if inv.expires_at < utcnow():
+        plans.check_limit(db, ctx.organization_id, "members", plans.count_usage(db, ctx.organization_id, "members"))
+        inv.expires_at = utcnow() + timedelta(days=settings.INVITATION_TTL_DAYS)
+    token = generate_token()
+    inv.token_hash = hash_token(token)
+    inv.link_shared_at = utcnow()
+    audit_service.record(db, "invitation.link_copied", actor_user_id=ctx.user.id, organization_id=ctx.organization_id,
+                         target_type="invitation", target_id=inv.id)
+    db.commit()
+    return {"url": _url(token), "expires_at": inv.expires_at}
 
 
 def _by_token(db: Session, token: str, lock: bool = False) -> Invitation:
@@ -159,8 +189,8 @@ def accept(db: Session, user: User, token: str) -> Organization:
     inv.status = "accepted"
     inv.accepted_at = utcnow()
     inv.accepted_by_id = user.id
-    # Receiving the invite proves control of the inbox.
-    if user.email_verified_at is None:
+    # Receiving the invite by email proves control of the inbox (a link the admin copied by hand does not).
+    if user.email_verified_at is None and inv.link_shared_at is None:
         user.email_verified_at = utcnow()
     user.last_organization_id = org.id
     user.last_application_id = None

@@ -100,6 +100,10 @@ class InvitationOut(ORMModel):
     expires_at: datetime
     created_at: datetime
     invited_by_name: str | None = None
+    email_status: str | None = None  # queued|sent|failed|simulated
+    email_error: str | None = None
+    email_sent_at: datetime | None = None
+    link_shared: bool = False
 
 
 class InvitationPreview(BaseModel):

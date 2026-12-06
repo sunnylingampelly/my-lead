@@ -134,6 +134,24 @@ export interface FormSettings {
   deal_title: string
   duplicate: 'update' | 'create'
   turnstile: boolean
+  /** Older drafts may not have it yet (the server fills the defaults). */
+  autoreply?: FormAutoReply
+}
+
+/** Acknowledgement email to the person who submitted the form, from the app's own verified sender. */
+export interface FormAutoReply {
+  enabled: boolean
+  sender_id: string | null
+  subject: string
+  body: string
+}
+
+export interface AutoReplyPreview {
+  subject: string
+  html: string
+  text: string
+  issues: string[]
+  sender: { from_name: string; from_email: string } | null
 }
 
 export interface FormDefinition {
@@ -274,6 +292,8 @@ export interface FormsMeta {
   senders: { id: string; from_name: string; from_email: string }[]
   fonts: string[]
   turnstile_available: boolean
+  /** What one email costs from the wallet (before any plan discount). */
+  email_price?: { amount: number; currency: string }
   branding: boolean
   usage: { used: number; limit: number | null }
   countries: { code: string; name: string; dial: string }[]

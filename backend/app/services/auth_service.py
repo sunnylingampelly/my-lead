@@ -89,7 +89,15 @@ def _mark_verified(db: Session, user: User) -> bool:
         return False
     user.email_verified_at = utcnow()
     audit_service.record(db, "user.email_verified", actor_user_id=user.id, target_type="user", target_id=user.id)
+    _welcome_credit(db, user)
     return True
+
+
+def _welcome_credit(db: Session, user: User) -> None:
+    """Live payments: an organization created before the email was verified gets its welcome credit now."""
+    from app.services.billing import wallet
+
+    wallet.try_welcome_credit(db, user)
 
 
 def verify_email(db: Session, token: str) -> tuple[User, bool]:
@@ -341,6 +349,7 @@ def reset_password(db: Session, *, token: str, new_password: str, ip: str | None
     # Completing a reset proves inbox ownership.
     if user.email_verified_at is None:
         user.email_verified_at = utcnow()
+        _welcome_credit(db, user)
     revoke_all_sessions(db, user.id, reason="password_reset")
     audit_service.record(db, "user.password_reset", actor_user_id=user.id, target_type="user", target_id=user.id,
                          ip_address=ip)

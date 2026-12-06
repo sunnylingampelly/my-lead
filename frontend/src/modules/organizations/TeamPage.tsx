@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { MailPlus, MoreHorizontal, RotateCw, Search, Shield, UserMinus, UserPlus, Users, X } from 'lucide-react'
+import { Link2, MailPlus, MoreHorizontal, RotateCw, Search, Shield, UserMinus, UserPlus, Users, X } from 'lucide-react'
 import { useApplications, useInvitations, useMembers, useRoles } from '@/api/queries'
 import { orgApi } from '@/api/services'
 import { errorMessage } from '@/api/client'
@@ -27,7 +27,7 @@ import { useUser } from '@/hooks/useAuth'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { applyServerErrors, emailSchema } from '@/lib/forms'
 import { formatDate } from '@/lib/utils'
-import type { Member, RoleInfo, RoleKey } from '@/types/api'
+import type { Invitation, Member, RoleInfo, RoleKey } from '@/types/api'
 
 const ORG_WIDE: RoleKey[] = ['owner', 'admin']
 const PAGE_SIZE = 20
@@ -95,9 +95,13 @@ function InviteDialog({ open, onOpenChange, roles }: { open: boolean; onOpenChan
       return
     }
     try {
-      await orgApi.invite(orgId!, { email: v.email, role: v.role as RoleKey, application_ids: needsApps ? appIds : [] })
+      const inv = await orgApi.invite(orgId!, { email: v.email, role: v.role as RoleKey, application_ids: needsApps ? appIds : [] })
       await qc.invalidateQueries({ queryKey: ['orgs', orgId] })
-      toast.success(`Invitation sent to ${v.email}`)
+      if (inv.email_status === 'failed' || inv.email_status === 'simulated') {
+        toast.warning(`Invitation created, but the email to ${v.email} was not sent. Use "Copy link" to share it yourself.`)
+      } else {
+        toast.success(`Invitation sent to ${v.email}`)
+      }
       onOpenChange(false)
     } catch (e) {
       applyServerErrors(e, setError, ['email', 'role'])
@@ -210,6 +214,45 @@ function EditMemberDialog({ member, roles, onClose }: { member: Member | null; r
       </DialogContent>
     </Dialog>
   )
+}
+
+const DELIVERY_ERRORS: Record<string, string> = {
+  auth_failed: "The platform's email login was refused (check the SMTP app password)",
+  recipient_refused: 'The recipient address was refused',
+  sender_refused: 'The sending address was refused',
+}
+
+/** Whether the invitation email went out, so a missing email is visible instead of silent. */
+function DeliveryBadge({ invitation: i }: { invitation: Invitation }) {
+  const qc = useQueryClient()
+  const { orgId } = useParams()
+  // Emails go out in the background: refresh while one is still queued.
+  useEffect(() => {
+    if (i.email_status !== 'queued') return
+    const t = window.setTimeout(() => qc.invalidateQueries({ queryKey: ['orgs', orgId, 'invitations'] }), 5000)
+    return () => window.clearTimeout(t)
+  }, [i.email_status, i.email_error, qc, orgId])
+  if (i.link_shared) return <Badge variant="secondary">Link copied</Badge>
+  switch (i.email_status) {
+    case 'sent':
+      return <Badge variant="success">Sent</Badge>
+    case 'queued':
+      return <Badge variant="secondary" title={i.email_error ?? undefined}>{i.email_error ? 'Retrying' : 'Sending…'}</Badge>
+    case 'failed':
+      return (
+        <Badge variant="destructive" title={DELIVERY_ERRORS[i.email_error ?? ''] ?? i.email_error ?? undefined}>
+          Not delivered
+        </Badge>
+      )
+    case 'simulated':
+      return (
+        <Badge variant="warning" title="Platform email is in simulation mode, so nothing was sent. Use Copy link.">
+          Not sent
+        </Badge>
+      )
+    default:
+      return <span className="text-muted-foreground">—</span>
+  }
 }
 
 export function TeamPage() {
@@ -394,6 +437,7 @@ export function TeamPage() {
                 <TH>Email</TH>
                 <TH>Role</TH>
                 <TH>Invited by</TH>
+                <TH>Email</TH>
                 <TH>Expires</TH>
                 {canInvite && <TH className="w-40" />}
               </TR>
@@ -406,6 +450,9 @@ export function TeamPage() {
                     <Badge variant="secondary">{i.role_label}</Badge>
                   </TD>
                   <TD className="text-muted-foreground">{i.invited_by_name ?? '—'}</TD>
+                  <TD>
+                    <DeliveryBadge invitation={i} />
+                  </TD>
                   <TD>
                     {i.status === 'expired' ? <Badge variant="warning">Expired</Badge> : <span className="text-muted-foreground">{formatDate(i.expires_at)}</span>}
                   </TD>
@@ -426,6 +473,23 @@ export function TeamPage() {
                           }}
                         >
                           <RotateCw /> Resend
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          title="Copy a new invitation link to send yourself (the emailed link stops working)"
+                          onClick={async () => {
+                            try {
+                              const { url } = await orgApi.inviteLink(orgId!, i.id)
+                              await navigator.clipboard.writeText(url).catch(() => window.prompt('Copy the invitation link', url))
+                              await qc.invalidateQueries({ queryKey: ['orgs', orgId, 'invitations'] })
+                              toast.success(`Link copied. Only ${i.email} can use it to join.`)
+                            } catch (e) {
+                              toast.error(errorMessage(e))
+                            }
+                          }}
+                        >
+                          <Link2 /> Copy link
                         </Button>
                         <Button
                           variant="ghost"

@@ -79,6 +79,11 @@ def create_invitation(body: InvitationCreate, ctx: OrgCtx, db: DB):
     return invitation_service.create_invitation(db, ctx, body)
 
 
+@router.post("/{organization_id}/invitations/{invitation_id}/link")
+def invitation_link(invitation_id: str, ctx: OrgCtx, db: DB):
+    return invitation_service.share_link(db, ctx, invitation_id)
+
+
 @router.post("/{organization_id}/invitations/{invitation_id}/resend", response_model=InvitationOut)
 def resend_invitation(invitation_id: str, ctx: OrgCtx, db: DB):
     return invitation_service.resend_invitation(db, ctx, invitation_id)

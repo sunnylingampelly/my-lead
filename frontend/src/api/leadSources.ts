@@ -1,0 +1,37 @@
+/** Lead sources (inbound lead webhooks) API calls and query hooks. */
+import { useQuery } from '@tanstack/react-query'
+import { http } from './client'
+import type { LeadDelivery, LeadSource, LeadSourceKind, LeadSourcesMeta, LeadSourceUpdate } from '@/types/leadSources'
+
+const data = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data)
+
+export const leadSourcesApi = (appId: string) => {
+  const b = `/apps/${appId}/lead-sources`
+  return {
+    list: () => data(http.get<LeadSource[]>(b)),
+    meta: () => data(http.get<LeadSourcesMeta>(`${b}/meta`)),
+    get: (id: string) => data(http.get<LeadSource>(`${b}/${id}`)),
+    create: (body: { name: string; kind: LeadSourceKind }) => data(http.post<LeadSource>(b, body)),
+    update: (id: string, body: LeadSourceUpdate) => data(http.patch<LeadSource>(`${b}/${id}`, body)),
+    rotateUrl: (id: string) => data(http.post<LeadSource>(`${b}/${id}/rotate-url`)),
+    remove: (id: string) => data(http.delete(`${b}/${id}`)),
+    deliveries: (id: string) => data(http.get<LeadDelivery[]>(`${b}/${id}/deliveries`)),
+    sendTest: (id: string, payload?: Record<string, unknown>) =>
+      data(http.post<{ delivery: LeadDelivery }>(`${b}/${id}/test`, payload ? { payload } : {})),
+  }
+}
+
+export const lsk = {
+  all: (appId: string) => ['lead-sources', appId] as const,
+  list: (appId: string) => ['lead-sources', appId, 'list'] as const,
+  meta: (appId: string) => ['lead-sources', appId, 'meta'] as const,
+  source: (appId: string, id: string) => ['lead-sources', appId, 'source', id] as const,
+  deliveries: (appId: string, id: string) => ['lead-sources', appId, 'source', id, 'deliveries'] as const,
+}
+
+export const useLeadSources = (appId: string, enabled = true) => useQuery({ queryKey: lsk.list(appId), queryFn: () => leadSourcesApi(appId).list(), enabled })
+export const useLeadSourcesMeta = (appId: string) =>
+  useQuery({ queryKey: lsk.meta(appId), queryFn: () => leadSourcesApi(appId).meta(), staleTime: 60_000 })
+export const useLeadSource = (appId: string, id: string) => useQuery({ queryKey: lsk.source(appId, id), queryFn: () => leadSourcesApi(appId).get(id) })
+export const useLeadDeliveries = (appId: string, id: string) =>
+  useQuery({ queryKey: lsk.deliveries(appId, id), queryFn: () => leadSourcesApi(appId).deliveries(id), refetchInterval: 15_000 })

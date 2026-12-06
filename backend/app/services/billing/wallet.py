@@ -94,6 +94,79 @@ def get_wallet(db: Session, organization_id: str, lock: bool = False) -> Wallet:
     return w
 
 
+WELCOME_REF = "welcome_credit"  # reference_type of the entry; reference_id is the owner's user id
+
+
+def welcome_amount(currency: str) -> Decimal | None:
+    """settings.TRIAL_CREDIT_INR in the wallet's currency (2 decimals), or None when off or not convertible."""
+    inr = dec(settings.TRIAL_CREDIT_INR)
+    if inr <= 0:
+        return None
+    try:
+        amt = convert(inr, "INR", currency)
+    except ValidationFailed:
+        log.warning("welcome_credit_no_fx_rate", currency=currency)
+        return None
+    amt = amt.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return amt if amt > 0 else None
+
+
+def grant_welcome_credit(db: Session, user) -> WalletTransaction | None:
+    """Live payments only: a one-time, non-refundable welcome credit for the first organization `user` owns.
+
+    Abuse limits: the owner's email must be verified, each user can earn it once (ever, across organizations,
+    even deleted ones), and each organization receives it once. Called when an organization is created and when
+    an email address is verified, so the order of the two does not matter. Returns the entry, or None."""
+    from app.models import OrganizationMember, User
+
+    if not settings.payments_live or user is None or user.email_verified_at is None:
+        return None
+    if dec(settings.TRIAL_CREDIT_INR) <= 0:
+        return None
+    # Serialise grants for this user (two organizations created at once must not both get credit).
+    db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    if db.scalar(select(WalletTransaction.id).where(WalletTransaction.reference_type == WELCOME_REF,
+                                                    WalletTransaction.reference_id == user.id).limit(1)):
+        return None
+    org = db.scalar(select(Organization).join(OrganizationMember, OrganizationMember.organization_id == Organization.id)
+                    .where(OrganizationMember.user_id == user.id, OrganizationMember.role_key == "owner",
+                           Organization.deleted_at.is_(None))
+                    .order_by(OrganizationMember.created_at, Organization.created_at, Organization.id).limit(1))
+    if org is None:
+        return None
+    w = get_wallet(db, org.id)
+    amount = welcome_amount(w.currency)
+    if amount is None:
+        return None
+    tx = post(db, w, "trial_credit", amount, description="Welcome credit (non-refundable)", idempotency_key="welcome",
+              reference_type=WELCOME_REF, reference_id=user.id,
+              meta={"refundable": False, "welcome": True, "inr_amount": float(dec(settings.TRIAL_CREDIT_INR))})
+    if tx is not None:
+        log.info("welcome_credit_granted", organization_id=org.id, user_id=user.id, amount=float(amount),
+                 currency=w.currency)
+    return tx
+
+
+def try_welcome_credit(db: Session, user) -> None:
+    """grant_welcome_credit() for sign-up and organization flows: a problem is logged, never raised."""
+    if not settings.payments_live:
+        return
+    try:
+        with db.begin_nested():
+            grant_welcome_credit(db, user)
+    except Exception:  # noqa: BLE001 - a credit problem must never block verifying an email or creating an org
+        log.exception("welcome_credit_failed", user_id=getattr(user, "id", None))
+
+
+def welcome_credit(db: Session, w: Wallet) -> dict | None:
+    """The wallet's welcome credit entry, for the billing page."""
+    tx = db.scalar(select(WalletTransaction).where(WalletTransaction.wallet_id == w.id,
+                                                   WalletTransaction.reference_type == WELCOME_REF).limit(1))
+    if tx is None:
+        return None
+    return {"amount": float(tx.amount), "currency": w.currency, "granted_at": tx.created_at.isoformat()}
+
+
 def held(db: Session, w: Wallet) -> Decimal:
     return dec(db.scalar(select(func.coalesce(func.sum(WalletHold.amount), 0)).where(
         WalletHold.wallet_id == w.id, WalletHold.status == "open")))

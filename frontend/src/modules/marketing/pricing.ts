@@ -23,6 +23,7 @@ export type LimitKey =
   | 'members'
   | 'contacts'
   | 'lead_forms'
+  | 'lead_sources'
   | 'chatbots'
   | 'chat_seats'
   | 'voice_agents'

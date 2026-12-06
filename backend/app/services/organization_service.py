@@ -54,6 +54,10 @@ def create_organization(db: Session, user: User, data: OrganizationCreate, ip: s
     db.flush()
     db.add(OrganizationMember(organization_id=org.id, user_id=user.id, role_key=Role.OWNER.value))
     user.last_organization_id = org.id
+    db.flush()
+    from app.services.billing import wallet
+
+    wallet.try_welcome_credit(db, user)  # live payments: the first organization a verified owner creates
     audit_service.record(db, "organization.created", actor_user_id=user.id, organization_id=org.id,
                          target_type="organization", target_id=org.id, summary=f"Created organization {org.name}",
                          ip_address=ip)

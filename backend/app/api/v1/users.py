@@ -20,7 +20,8 @@ from app.schemas.auth import (
     UserOut,
 )
 from app.schemas.common import Message
-from app.services import audit_service, auth_service, mfa_service
+from app.schemas.email_alerts import EmailAlertCategoryOut, EmailAlertPrefsOut, EmailAlertPrefsUpdate
+from app.services import audit_service, auth_service, email_alerts, mfa_service
 from app.services.tenancy import resolve_app_context, resolve_org_context
 from app.utils.time import utcnow
 
@@ -66,6 +67,27 @@ def set_context(body: UpdateContextRequest, user: CurrentUser, db: DB):
         user.last_organization_id = body.organization_id
     db.commit()
     return user_out(db, user)
+
+
+def _alert_prefs_out(prefs: dict[str, bool]) -> EmailAlertPrefsOut:
+    return EmailAlertPrefsOut(categories=[
+        EmailAlertCategoryOut(key=k, label=label, description=desc, enabled=prefs[k])
+        for k, (label, desc) in email_alerts.CATEGORIES.items()])
+
+
+@router.get("/email-alerts", response_model=EmailAlertPrefsOut)
+def get_email_alerts(user: CurrentUser):
+    """Which notifications are also emailed to you. Every category is on until you turn it off."""
+    return _alert_prefs_out(email_alerts.preferences(user))
+
+
+@router.put("/email-alerts", response_model=EmailAlertPrefsOut)
+def update_email_alerts(body: EmailAlertPrefsUpdate, user: CurrentUser, db: DB):
+    prefs = email_alerts.set_preferences(user, body.model_dump(exclude_none=True))
+    audit_service.record(db, "user.email_alerts_updated", actor_user_id=user.id, target_type="user",
+                         target_id=user.id)
+    db.commit()
+    return _alert_prefs_out(prefs)
 
 
 @router.get("/sessions", response_model=list[SessionOut])

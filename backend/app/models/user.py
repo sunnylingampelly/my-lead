@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, Integer, String
+from sqlalchemy import JSON, BigInteger, Boolean, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, SoftDeleteMixin, TimestampMixin, UTCDateTime, uuid_pk
@@ -33,6 +33,8 @@ class User(TimestampMixin, SoftDeleteMixin, Base):
     mfa_last_step: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     mfa_failed_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     mfa_locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # Email alerts per category ({"leads": false, ...}); a missing category means on. See app.services.email_alerts.
+    email_alert_prefs: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     sessions: Mapped[list["UserSession"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 

@@ -11,6 +11,7 @@ from app.core.permissions import Perm
 from app.schemas.common import Page, PageParams
 from app.schemas.forms import (
     AnalyticsOut,
+    AutoReplyPreviewIn,
     DeveloperEmail,
     FormCreate,
     FormListItem,
@@ -141,6 +142,13 @@ def delete_submission(form_id: str, submission_id: str, ctx: AppCtx, db: DB):
 @router.get("/{form_id}/analytics", response_model=AnalyticsOut)
 def form_analytics(form_id: str, ctx: AppCtx, db: DB, days: int = Query(30, ge=1, le=365)):
     return reports.analytics(db, ctx, form_id, days)
+
+
+@router.post("/{form_id}/autoreply-preview")
+def autoreply_preview(form_id: str, body: AutoReplyPreviewIn, ctx: AppCtx, db: DB):
+    """The auto-reply email as the visitor would get it, with sample answers (Asha Rao)."""
+    ctx.require(Perm.FORMS_READ)
+    return service.autoreply_preview(db, ctx, form_id, body)
 
 
 @router.post("/{form_id}/send-to-developer")

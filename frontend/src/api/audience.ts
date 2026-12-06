@@ -13,6 +13,8 @@ import type {
   ContactInput,
   ContactListInfo,
   ContactListItem,
+  ContactMergeInput,
+  DuplicateGroups,
   FieldCatalog,
   ImportJob,
   ImportOptions,
@@ -52,6 +54,9 @@ export const audienceApi = (appId: string) => {
     createContact: (body: ContactInput) => data(http.post<ContactDetail>(`${b}/contacts`, body)),
     updateContact: (id: string, body: ContactInput) => data(http.patch<ContactDetail>(`${b}/contacts/${id}`, body)),
     deleteContact: (id: string) => data(http.delete(`${b}/contacts/${id}`)),
+    duplicates: (contactId?: string) =>
+      data(http.get<DuplicateGroups>(`${b}/contacts/duplicates`, { params: contactId ? { contact_id: contactId } : {} })),
+    mergeContacts: (body: ContactMergeInput) => data(http.post<ContactDetail>(`${b}/contacts/merge`, body)),
     bulk: (body: {
       action: BulkAction
       contact_ids?: string[]
@@ -143,6 +148,7 @@ export const aqk = {
   fields: (appId: string) => ['aud', appId, 'fields'] as const,
   contacts: (appId: string, p: object) => ['aud', appId, 'contacts', p] as const,
   contact: (appId: string, id: string) => ['aud', appId, 'contact', id] as const,
+  duplicates: (appId: string, contactId?: string) => ['aud', appId, 'duplicates', contactId ?? 'all'] as const,
   attributes: (appId: string) => ['aud', appId, 'attributes'] as const,
   tags: (appId: string) => ['aud', appId, 'tags'] as const,
   lists: (appId: string) => ['aud', appId, 'lists'] as const,

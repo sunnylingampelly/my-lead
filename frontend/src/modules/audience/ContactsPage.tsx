@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Target, Upload, UserPlus } from 'lucide-react'
+import { Copy, Target, Upload, UserPlus, Users } from 'lucide-react'
 import { PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { ContactFormDialog } from './ContactFormDialog'
 import { ContactsTable } from './ContactsTable'
+import { DuplicatesView } from './MergeContacts'
 
 export function ContactsPage() {
   const { app, org, can } = useWorkspace()
@@ -21,8 +22,26 @@ export function ContactsPage() {
   }, [params, setParams])
   const navigate = useNavigate()
   const base = `/apps/${app!.id}/audience`
+  const duplicates = params.get('view') === 'duplicates'
+  const setView = (dup: boolean) => {
+    const next = new URLSearchParams(dup ? {} : params)
+    if (dup) next.set('view', 'duplicates')
+    else next.delete('view')
+    setParams(next)
+  }
   const actions = (
     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+      <Button variant="ghost" onClick={() => setView(!duplicates)} data-testid="toggle-duplicates">
+        {duplicates ? (
+          <>
+            <Users /> All contacts
+          </>
+        ) : (
+          <>
+            <Copy /> Find duplicates
+          </>
+        )}
+      </Button>
       {can('crm.read') && (
         <Button variant="ghost" asChild>
           <Link to={`/apps/${app!.id}/crm/leads`} title="Leads are contacts in an open lifecycle stage">
@@ -60,11 +79,15 @@ export function ContactsPage() {
     <>
       <PageHeader
         breadcrumbs={[{ label: org?.name ?? '' }, { label: app!.name, to: `/apps/${app!.id}` }, { label: 'Audience', to: base }, { label: 'Contacts' }]}
-        title="All contacts"
-        description="Everyone in this application's audience. Click a row to open the profile."
+        title={duplicates ? 'Duplicate contacts' : 'All contacts'}
+        description={
+          duplicates
+            ? 'Contacts that share an email address, a phone number, or a name at the same company. Merge them into one.'
+            : "Everyone in this application's audience. Click a row to open the profile."
+        }
         actions={actions}
       />
-      <ContactsTable emptyAction={writeActions} syncUrl />
+      {duplicates ? <DuplicatesView appId={app!.id} canMerge={can('audience.write')} /> : <ContactsTable emptyAction={writeActions} syncUrl />}
       <ContactFormDialog open={open} onOpenChange={setOpen} onSaved={(c) => navigate(`${base}/contacts/${c.id}`)} />
     </>
   )

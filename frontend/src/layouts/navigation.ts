@@ -16,6 +16,7 @@ import {
   Sparkles,
   Users,
   UsersRound,
+  Webhook,
   Workflow,
 } from 'lucide-react'
 import type { Application, Organization } from '@/types/api'
@@ -67,7 +68,12 @@ export function appNav(app: Application | null): NavItem[] {
       ],
     },
     ...(can('crm.read') ? [{ label: 'Prospects', icon: Radar, to: `${base}/prospects` }] : []),
-    ...(can('forms.read') ? [{ label: 'Lead forms', icon: ClipboardList, to: `${base}/forms`, shortcut: 'G F' }] : []),
+    ...(can('forms.read')
+      ? [
+          { label: 'Lead forms', icon: ClipboardList, to: `${base}/forms`, shortcut: 'G F' },
+          { label: 'Lead sources', icon: Webhook, to: `${base}/lead-sources` },
+        ]
+      : []),
     ...(can('chat.read')
       ? [
           {

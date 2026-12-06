@@ -185,3 +185,142 @@ def overview(db: Session, ctx, pipeline_id: str | None) -> dict:
             "rotting_deals": sum(1 for d in open_deals if d.rotting_since is not None),
             "won_this_month": won_month[0], "won_amount_this_month": _d(won_month[1]),
             "win_rate_90d": wl["win_rate"], "average_cycle_days": wl["average_cycle_days"]}
+
+
+# ------------------------------------------------------------------ lead sources (attribution)
+
+NO_CAMPAIGN = "(no campaign)"
+
+
+def _channel(contact_source: str | None, import_id: str | None, form_name: str | None,
+             bot_name: str | None) -> str:
+    """How the lead was captured, when no UTM source is known."""
+    if form_name:
+        return f"Form: {form_name}"
+    if bot_name:
+        return f"Chatbot: {bot_name}"
+    src = (contact_source or "").strip()
+    if import_id or src.lower() == "import":
+        return "Import"
+    if not src or src.lower() == "manual":
+        return "Manual"
+    return src
+
+
+def _attribution(db: Session, app_id: str, contact_ids: set[str]) -> dict[str, dict]:
+    """First touch per contact: the earliest form submission, else the chat visitor. UTM source wins over the
+    capture channel; the campaign is utm_campaign from either."""
+    from app.models import ChatBot, ChatVisitor, Contact, LeadForm, LeadFormSubmission
+
+    ids = sorted(contact_ids)
+    forms: dict[str, tuple[str, dict]] = {}
+    chats: dict[str, tuple[str, dict]] = {}
+    contacts: dict[str, tuple[str | None, str | None]] = {}
+    for i in range(0, len(ids), 1000):
+        chunk = ids[i:i + 1000]
+        for cid, src, imp in db.execute(select(Contact.id, Contact.source, Contact.created_via_import_id).where(
+                Contact.application_id == app_id, Contact.id.in_(chunk))).all():
+            contacts[cid] = (src, imp)
+        for cid, name, utm in db.execute(
+                select(LeadFormSubmission.contact_id, LeadForm.name, LeadFormSubmission.utm)
+                .join(LeadForm, LeadForm.id == LeadFormSubmission.form_id)
+                .where(LeadFormSubmission.application_id == app_id, LeadFormSubmission.contact_id.in_(chunk))
+                .order_by(LeadFormSubmission.created_at)).all():
+            forms.setdefault(cid, (name, utm or {}))
+        for cid, name, utm in db.execute(
+                select(ChatVisitor.contact_id, ChatBot.name, ChatVisitor.utm)
+                .join(ChatBot, ChatBot.id == ChatVisitor.bot_id)
+                .where(ChatVisitor.application_id == app_id, ChatVisitor.contact_id.in_(chunk))
+                .order_by(ChatVisitor.first_seen_at)).all():
+            chats.setdefault(cid, (name, utm or {}))
+    out = {}
+    for cid in ids:
+        src, imp = contacts.get(cid, (None, None))
+        form, chat = forms.get(cid), chats.get(cid)
+        utms = [u for u in ((form or ("", {}))[1], (chat or ("", {}))[1]) if isinstance(u, dict)]
+        utm_source = next((str(u["utm_source"]).strip().lower()[:100] for u in utms
+                           if str(u.get("utm_source") or "").strip()), None)
+        campaign = next((str(u["utm_campaign"]).strip()[:120] for u in utms
+                         if str(u.get("utm_campaign") or "").strip()), None)
+        channel = _channel(src, imp, form[0] if form else None, chat[0] if chat else None)
+        out[cid] = {"source": utm_source or channel, "kind": "utm" if utm_source else "channel",
+                    "channel": channel, "campaign": campaign}
+    return out
+
+
+def lead_sources(db: Session, ctx, start: date | None = None, end: date | None = None,
+                 group_by: str = "source") -> dict:
+    """New contacts created in the range, and deals won in the range, grouped by where the lead came from:
+    utm_source when known, else the capture channel (form, chatbot, import, manual...); or by utm_campaign.
+    Days are in the application's timezone. Won value is in the default pipeline's currency."""
+    from app.models import Contact
+    from app.services.analytics import _bounds, _offset_minutes, _range
+
+    ctx.require(Perm.CRM_READ)
+    ensure_defaults(db, ctx)
+    currency = _pipeline(db, ctx, None).currency
+    tz = ctx.application.timezone if ctx.application else "UTC"
+    start, end = _range(start, end, tz)
+    lo, hi = _bounds(start, end, _offset_minutes(tz))
+    app_id = ctx.application_id
+    new_ids = list(db.scalars(select(Contact.id).where(Contact.application_id == app_id, Contact.created_at >= lo,
+                                                       Contact.created_at < hi)))
+    won = db.execute(select(Deal.id, Deal.contact_id, Deal.amount, Deal.currency, Deal.source).where(
+        Deal.application_id == app_id, Deal.status == "won", Deal.closed_at >= lo, Deal.closed_at < hi)).all()
+    attr = _attribution(db, app_id, set(new_ids) | {d.contact_id for d in won if d.contact_id})
+
+    def key_of(a: dict | None, deal_source: str | None = None) -> tuple[str, str]:
+        if a is None:  # a deal with no contact
+            return (deal_source or "No contact", "deal") if group_by == "source" else (NO_CAMPAIGN, "campaign")
+        if group_by == "campaign":
+            return a["campaign"] or NO_CAMPAIGN, "campaign"
+        return a["source"], a["kind"]
+
+    rows: dict[str, dict] = {}
+
+    def row(key: str, kind: str) -> dict:
+        return rows.setdefault(key, {"key": key, "kind": kind, "leads": 0, "won_deals": 0,
+                                     "won_value": Decimal(0)})
+
+    for cid in new_ids:
+        row(*key_of(attr.get(cid)))["leads"] += 1
+    other_currency = 0
+    for d in won:
+        r = row(*key_of(attr.get(d.contact_id) if d.contact_id else None, d.source))
+        r["won_deals"] += 1
+        if d.currency == currency:
+            r["won_value"] += _d(d.amount)
+        else:
+            other_currency += 1
+    total_leads = len(new_ids)
+    out = sorted(rows.values(), key=lambda r: (-r["leads"], -r["won_value"], -r["won_deals"], r["key"].lower()))
+    for r in out:
+        r["share"] = round(100 * r["leads"] / total_leads, 1) if total_leads else None
+        r["conversion"] = round(100 * r["won_deals"] / r["leads"], 1) if r["leads"] else None
+    return {"start": start.isoformat(), "end": end.isoformat(), "timezone": tz, "group_by": group_by,
+            "currency": currency, "rows": out,
+            "totals": {"leads": total_leads, "won_deals": len(won),
+                       "won_value": sum((r["won_value"] for r in out), Decimal(0))},
+            "other_currency_deals": other_currency}
+
+
+def lead_sources_csv(db: Session, ctx, start: date | None, end: date | None, group_by: str = "source") -> str:
+    import csv
+    import io
+
+    from app.services.billing import plans
+
+    plans.require_feature(db, ctx.organization_id, "analytics_export")
+    data = lead_sources(db, ctx, start, end, group_by)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow([group_by, "kind", "new_leads", "share_of_leads_pct", "won_deals", f"won_value_{data['currency']}"])
+    for r in data["rows"]:
+        key = r["key"]
+        if key[:1] in ("=", "+", "-", "@", "\t", "\r"):
+            key = "'" + key  # spreadsheet formula injection
+        w.writerow([key, r["kind"], r["leads"], "" if r["share"] is None else r["share"], r["won_deals"],
+                    r["won_value"]])
+    t = data["totals"]
+    w.writerow(["total", "", t["leads"], "", t["won_deals"], t["won_value"]])
+    return buf.getvalue()

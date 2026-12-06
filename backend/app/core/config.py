@@ -81,6 +81,12 @@ class Settings(BaseSettings):
     # Where replies to platform emails go (defaults to the from address) and the help address shown in them.
     SYSTEM_EMAIL_REPLY_TO: str | None = None
     SUPPORT_EMAIL: str | None = None
+    # Owner email alerts (new lead assigned, hot lead, task due, SLA missed, chat handoff, low balance...), on top of
+    # the in-app bell. At most one email per user and alert target (type + link) per THROTTLE_MINUTES, and at most
+    # MAX_PER_HOUR emails per user and alert type. Users turn categories off under Account > Email alerts.
+    EMAIL_ALERTS_ENABLED: bool = True
+    EMAIL_ALERT_THROTTLE_MINUTES: int = 30
+    EMAIL_ALERT_MAX_PER_HOUR: int = 10
     # SMTP (SYSTEM_EMAIL_PROVIDER=smtp), e.g. Gmail: smtp.gmail.com, 587, starttls, the address and an App Password.
     SMTP_HOST: str = "smtp.gmail.com"
     SMTP_PORT: int = 587
@@ -135,6 +141,10 @@ class Settings(BaseSettings):
     FX_RATES: dict = {"USD_INR": 83.0, "USD_AED": 3.6725}
     # Credit added once to new wallets while the platform is in simulation mode (not real money).
     TRIAL_CREDIT: dict = {"INR": 1000, "USD": 25, "AED": 90}
+    # Live payments: a one-time, non-refundable "Welcome credit" (in INR; USD/AED wallets get it converted with
+    # FX_RATES). Only the first organization a verified user owns gets it, once the owner's email is verified.
+    # 0 turns it off. Simulation mode keeps TRIAL_CREDIT above instead.
+    TRIAL_CREDIT_INR: float = 100
     LOW_BALANCE_DEFAULT: dict = {"INR": 500, "USD": 10, "AED": 35}
     # Kill switches for UAE SMS and calls. The rules are built, but both stay off at launch: AWS has paused
     # UAE sender-ID registration, and UAE marketing calls must come from the customer's own licensed number.

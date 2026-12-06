@@ -29,6 +29,7 @@ os.environ["SMTP_PASSWORD"] = ""
 os.environ["SYSTEM_EMAIL_PROVIDER"] = "simulation"
 # ...or real (sandbox) payments with a developer's own keys and company details: tests set what they need.
 os.environ["PAYMENTS_MODE"] = ""
+os.environ["TRIAL_CREDIT_INR"] = "0"  # live-mode welcome credit off unless a test turns it on (test_trial_credit.py)
 os.environ["PAYMENT_PROVIDERS"] = '["razorpay","cashfree"]'
 for _k in ("CASHFREE_CLIENT_ID", "CASHFREE_CLIENT_SECRET", "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET",
            "RAZORPAY_WEBHOOK_SECRET", "SELLER_LEGAL_NAME", "SELLER_GSTIN", "SELLER_STATE_CODE", "SELLER_ADDRESS",
@@ -90,8 +91,8 @@ def pytest_configure(config):
 @pytest.fixture(autouse=True)
 def _starter_unlocked(monkeypatch, request):
     """Starter's Pro-only features and the newer Starter limits (workflows, pipelines, knowledge sources, contact
-    fields) are lifted for the suite, so feature tests can use free organizations. Tests of the gates themselves
-    use the `real_plans` marker to keep Starter as it is in production."""
+    fields, lead sources) are lifted for the suite, so feature tests can use free organizations. Tests of the gates
+    themselves use the `real_plans` marker to keep Starter as it is in production."""
     if request.node.get_closest_marker("real_plans"):
         return
     from app.services.billing import plans
@@ -99,7 +100,8 @@ def _starter_unlocked(monkeypatch, request):
     starter = plans.PLANS[plans.STARTER]
     monkeypatch.setitem(starter, "includes", frozenset(plans.FEATURES))
     monkeypatch.setitem(starter, "limits", {**starter["limits"], "workflows": None, "pipelines": None,
-                                            "knowledge_sources": None, "contact_fields": None})
+                                            "knowledge_sources": None, "contact_fields": None,
+                                            "lead_sources": None})
 
 
 @pytest.fixture(autouse=True)

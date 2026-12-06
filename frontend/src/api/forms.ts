@@ -5,6 +5,7 @@ import { clean } from './crm'
 import type { Page } from '@/types/api'
 import type {
   AnalyticsOut,
+  AutoReplyPreview,
   FormListItem,
   FormOut,
   FormsMeta,
@@ -42,6 +43,8 @@ export const formsApi = (appId: string) => {
     markSpam: (id: string, sid: string, spam: boolean) => data(http.post<SubmissionOut>(`${b}/${id}/submissions/${sid}/spam`, { spam })),
     deleteSubmission: (id: string, sid: string) => data(http.delete(`${b}/${id}/submissions/${sid}`)),
     analytics: (id: string, days: number) => data(http.get<AnalyticsOut>(`${b}/${id}/analytics`, { params: { days } })),
+    autoreplyPreview: (id: string, body: { subject: string; body: string; sender_id: string | null }) =>
+      data(http.post<AutoReplyPreview>(`${b}/${id}/autoreply-preview`, body)),
     sendToDeveloper: (id: string, body: { email: string; note: string }) => data(http.post<{ sent: boolean }>(`${b}/${id}/send-to-developer`, body)),
   }
 }

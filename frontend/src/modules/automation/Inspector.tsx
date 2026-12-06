@@ -9,6 +9,7 @@ import { errorMessage } from '@/api/client'
 import { useCampaigns, useSenders, useTemplates } from '@/api/email'
 import { useAgents, useVoiceCampaigns } from '@/api/voice'
 import { useForms } from '@/api/forms'
+import { useLeadSources } from '@/api/leadSources'
 import { useBots } from '@/api/chat'
 import { useAssignmentRules, useCrmSettings, useCrmTeam, usePipelines, useScoringRules } from '@/api/crm'
 import { Button } from '@/components/ui/button'
@@ -293,7 +294,7 @@ function TriggerForm({ set, str, appId, base }: FormProps) {
           {(
             [
               ['Audience', audience],
-              ['Chatbot & lead forms', LEAD_CAPTURE_TRIGGERS],
+              ['Lead capture', LEAD_CAPTURE_TRIGGERS],
               ['Engagement', ENGAGEMENT_TRIGGERS],
               ['CRM', crm],
               // A retired trigger an older workflow still uses: listed only while selected.
@@ -341,6 +342,7 @@ function TriggerForm({ set, str, appId, base }: FormProps) {
       )}
       {(kind === 'score_reached' || kind === 'sla_breached') && <CrmTriggerPrereq kind={kind} appId={appId} base={base} />}
       {kind === 'form_submitted' && <FormTriggerPicker appId={appId} base={base} value={str('form_id')} onChange={(v) => set({ form_id: v || null })} />}
+      {kind === 'lead_received' && <LeadSourcePicker appId={appId} base={base} value={str('lead_source_id')} onChange={(v) => set({ lead_source_id: v || null })} />}
       {(kind === 'chat_lead_captured' || kind === 'chat_conversation_closed') && <ChatBotPicker appId={appId} value={str('bot_id')} onChange={(v) => set({ bot_id: v || null })} />}
       {kind === 'chat_conversation_closed' && (
         <Field label="Lead quality (AI summary)" htmlFor="t-quality">
@@ -374,6 +376,8 @@ function TriggerForm({ set, str, appId, base }: FormProps) {
                 ? 'Starts when someone withdraws consent. Messages on that channel will no longer reach them; use this to update records or alert the team.'
                 : kind === 'form_submitted'
                   ? 'Starts for each submission after activation, for the contact the submission creates or updates.'
+                  : kind === 'lead_received'
+                    ? 'Starts for each lead after activation (JustDial, IndiaMART, Google Ads, Zapier…), for the contact the lead creates or updates.'
                   : 'Only events after activation start the journey. Imports and bulk actions count too. You can also enroll people manually once it is active.'}
       </p>
     </>
@@ -408,6 +412,26 @@ function FormTriggerPicker({ appId, base, value, onChange }: { appId: string; ba
         </Select>
       </Field>
       {forms.data?.length === 0 && <CreateElsewhere what="forms" to={`${base}/forms`} onRefresh={() => forms.refetch()} refreshing={forms.isFetching} />}
+    </>
+  )
+}
+
+function LeadSourcePicker({ appId, base, value, onChange }: { appId: string; base: string; value: string; onChange: (v: string) => void }) {
+  const { can } = useWorkspace()
+  const sources = useLeadSources(appId, can('forms.read'))
+  return (
+    <>
+      <Field label="Which lead source" htmlFor="t-lead-source" hint="Leave as “Any source” to start on every lead source in this application.">
+        <Select id="t-lead-source" value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Any source</option>
+          {sources.data?.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {sources.data?.length === 0 && <CreateElsewhere what="lead sources" to={`${base}/lead-sources`} onRefresh={() => sources.refetch()} refreshing={sources.isFetching} />}
     </>
   )
 }

@@ -39,6 +39,7 @@ export const TRIGGER_LABEL: Record<string, string> = {
   tag_added: 'Tag is added',
   segment_entered: 'Enters a segment',
   form_submitted: 'Form is submitted',
+  lead_received: 'Lead arrives from a lead source',
   sms_replied: 'Unavailable trigger',
   email_clicked: 'Email link clicked',
   call_answered: 'Call answered',
@@ -57,7 +58,7 @@ export const TRIGGER_LABEL: Record<string, string> = {
 }
 
 /** Triggers fired from CRM events. Deal triggers can be narrowed to a pipeline (and stage). */
-export const CRM_TRIGGERS = ['deal_created', 'deal_stage_changed', 'deal_won', 'deal_lost', 'deal_rotting', 'score_reached', 'sla_breached', 'owner_assigned', 'ai_call_completed', 'chat_lead_captured', 'chat_conversation_closed']
+export const CRM_TRIGGERS = ['deal_created', 'deal_stage_changed', 'deal_won', 'deal_lost', 'deal_rotting', 'score_reached', 'sla_breached', 'owner_assigned', 'ai_call_completed', 'chat_lead_captured', 'chat_conversation_closed', 'lead_received']
 /**
  * "Chatbot & forms" blocks in the step palette. `trigger` blocks switch the workflow's trigger (a workflow has one);
  * `condition` blocks add a Yes/No step whose rule is already filled in (forms and chats are rule fields).
@@ -91,8 +92,8 @@ export function presetConditionData(p: LeadPreset): Record<string, unknown> {
   }
 }
 
-/** Triggers from lead forms and website chatbots (shown as their own group; each can be narrowed to one form / bot). */
-export const LEAD_CAPTURE_TRIGGERS = ['form_submitted', 'chat_lead_captured', 'chat_conversation_closed']
+/** Triggers from lead forms, lead sources and website chatbots (shown as their own group; each can be narrowed to one form / bot). */
+export const LEAD_CAPTURE_TRIGGERS = ['form_submitted', 'lead_received', 'chat_lead_captured', 'chat_conversation_closed']
 /** Triggers fired by how contacts respond on a channel. */
 export const ENGAGEMENT_TRIGGERS = ['email_clicked', 'call_answered', 'unsubscribed']
 export const DEAL_TRIGGERS =['deal_created', 'deal_stage_changed', 'deal_won', 'deal_lost', 'deal_rotting']

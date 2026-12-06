@@ -41,6 +41,19 @@ export interface MfaStatus {
   recommended: boolean
 }
 
+export type EmailAlertCategoryKey = 'leads' | 'tasks' | 'chat' | 'billing'
+
+export interface EmailAlertCategory {
+  key: EmailAlertCategoryKey
+  label: string
+  description: string
+  enabled: boolean
+}
+
+export interface EmailAlertPrefs {
+  categories: EmailAlertCategory[]
+}
+
 export interface MfaSetup {
   secret: string
   otpauth_uri: string
@@ -135,6 +148,11 @@ export interface Invitation {
   expires_at: string
   created_at: string
   invited_by_name: string | null
+  /** Delivery of the invitation email; "simulated" means platform email is not switched on. */
+  email_status: 'queued' | 'sent' | 'failed' | 'simulated' | null
+  email_error: string | null
+  email_sent_at: string | null
+  link_shared: boolean
 }
 
 export interface InvitationPreview {

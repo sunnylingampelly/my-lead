@@ -523,3 +523,27 @@ export interface OverviewReport {
   win_rate_90d: number | null
   average_cycle_days: number | null
 }
+
+export type LeadSourceGroupBy = 'source' | 'campaign'
+
+export interface LeadSourceRow {
+  /** utm_source, a capture channel ("Form: Contact us", "Chatbot: Helper", "Import", "Manual"), or utm_campaign. */
+  key: string
+  kind: 'utm' | 'channel' | 'deal' | 'campaign'
+  leads: number
+  won_deals: number
+  won_value: Money
+  share: number | null
+  conversion: number | null
+}
+
+export interface LeadSourceReport {
+  start: string
+  end: string
+  timezone: string
+  group_by: LeadSourceGroupBy
+  currency: CurrencyCode
+  rows: LeadSourceRow[]
+  totals: { leads: number; won_deals: number; won_value: Money }
+  other_currency_deals: number
+}

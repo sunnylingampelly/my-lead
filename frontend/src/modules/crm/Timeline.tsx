@@ -37,6 +37,7 @@ const PROFILE_LABEL: Record<string, string> = {
   email_complained: 'Complaint',
   email_unsubscribed: 'Unsubscribe',
   form_submitted: 'Form',
+  lead_received: 'Lead source',
 }
 
 // ------------------------------------------------------------------ feed
