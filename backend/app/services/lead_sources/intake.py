@@ -29,7 +29,7 @@ from app.core.errors import AppError, Forbidden, NotFound, RateLimited
 from app.core.logging import get_logger
 from app.core.permissions import Perm
 from app.models import Contact, CrmNote
-from app.models.lead_sources import DELIVERY_KEEP, LeadSource, LeadSourceDelivery
+from app.models.lead_sources import DELIVERY_KEEP, LeadSource, LeadSourceDelivery, LeadSourceExternalId
 from app.schemas.lead_sources import norm_key
 from app.services.audience import consent as consent_svc
 from app.services.audience.contacts import _find_conflict, add_tags, apply_normalized, attr_defs, identity_rule
@@ -353,8 +353,37 @@ def _clean_identifiers(lead: Lead, default_country: str | None) -> None:
 
 @dataclass
 class Result:
-    delivery: LeadSourceDelivery
+    # None only for a pulled lead that was already received (pulls don't log duplicates).
+    delivery: LeadSourceDelivery | None
     contact: Contact | None = None
+    duplicate: bool = False
+
+
+def external_id(source: LeadSource, payload: dict) -> str | None:
+    """The portal's own id for the lead: IndiaMART's UNIQUE_QUERY_ID (top level, or inside the push API's
+    RESPONSE wrapper). Other kinds have none: their leads are deduplicated on email/phone only."""
+    if source.kind != "indiamart" or not isinstance(payload, dict):
+        return None
+    inner = payload.get("RESPONSE")
+    for d in ((inner if isinstance(inner, dict) else None), payload):
+        for k, v in (d or {}).items():
+            if norm_key(k) == "unique_query_id" and v not in (None, ""):
+                return _text(v)[:64] or None
+    return None
+
+
+def claim_external_id(db: Session, source: LeadSource, ext: str, via: str) -> bool:
+    """Record the portal's lead id; False when this source already has it. The unique constraint makes it safe
+    against a push and a pull of the same enquiry arriving at the same moment."""
+    try:
+        with db.begin_nested():
+            db.add(LeadSourceExternalId(organization_id=source.organization_id,
+                                        application_id=source.application_id, source_id=source.id,
+                                        external_id=ext, via=via, created_at=utcnow()))
+            db.flush()
+        return True
+    except IntegrityError:
+        return False
 
 
 def _stored(payload: Any) -> Any:
@@ -384,7 +413,9 @@ def log_delivery(db: Session, source: LeadSource, status: str, message: str | No
                            created_at=utcnow())
     db.add(d)
     source.last_received_at = d.created_at
-    if status == "ok":
+    if outcome == "duplicate":
+        pass
+    elif status == "ok":
         source.received_count = (source.received_count or 0) + 1
     else:
         source.error_count = (source.error_count or 0) + 1
@@ -417,14 +448,24 @@ def check_access(db: Session, source: LeadSource, payloads: list[dict], ip: str 
 
 
 def receive(db: Session, source: LeadSource, payloads: list[dict], *, ip: str | None,
-            is_test: bool = False) -> list[Result]:
-    """Process each lead in its own savepoint: one bad lead never loses the others or the log entry."""
+            is_test: bool = False, via: str = "push") -> list[Result]:
+    """Process each lead in its own savepoint: one bad lead never loses the others or the log entry.
+    A lead whose portal id (IndiaMART's UNIQUE_QUERY_ID) this source already has is not processed again: a
+    pushed duplicate is logged as such, a pulled one (overlapping pull windows) is skipped silently."""
     ctx = system_ctx(db, source.organization_id, source.application_id)
     defs = attr_defs(db, ctx)
     country = (ctx.application.default_country if ctx.application else None) or "IN"
     results = []
     for p in payloads:
         test = is_test or p.get("is_test") is True  # Google Ads "Send test data"
+        ext = None if test else external_id(source, p)
+        if ext and not claim_external_id(db, source, ext, via):
+            if via == "pull":
+                results.append(Result(None, duplicate=True))
+            else:
+                results.append(Result(log_delivery(db, source, "ok", f"Already received (enquiry {ext}): not added "
+                                                   "again", p, ip=ip, outcome="duplicate"), duplicate=True))
+            continue
         try:
             with db.begin_nested():
                 c, created, lead = _apply(db, ctx, source, p, defs, country)

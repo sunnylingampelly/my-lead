@@ -12,6 +12,7 @@ from app.core.permissions import Perm
 from app.models import CrmActivity, CrmTask, Deal, DealStageHistory, LostReason, PipelineStage
 from app.services.crm.common import ensure_defaults, user_ref, users_by_id
 from app.services.crm.deals import _pipeline, _stages, effective_probability
+from app.services.visibility import own_records_user, require_all_records, scoped
 from app.utils.time import utcnow
 
 
@@ -33,7 +34,7 @@ def forecast(db: Session, ctx, pipeline_id: str | None, months: int = 6, owner_i
     ensure_defaults(db, ctx)
     p = _pipeline(db, ctx, pipeline_id)
     stages = {s.id: s for s in _stages(db, p.id)}
-    q = select(Deal).where(Deal.application_id == ctx.application_id, Deal.pipeline_id == p.id)
+    q = scoped(select(Deal).where(Deal.application_id == ctx.application_id, Deal.pipeline_id == p.id), ctx, Deal)
     if owner_id:
         q = q.where(Deal.owner_id == (ctx.user.id if owner_id == "me" else owner_id))
     today = utcnow().date()
@@ -79,8 +80,9 @@ def win_loss(db: Session, ctx, pipeline_id: str | None, days: int = 90) -> dict:
     ensure_defaults(db, ctx)
     p = _pipeline(db, ctx, pipeline_id)
     since = utcnow() - timedelta(days=days)
-    closed = list(db.scalars(select(Deal).where(Deal.application_id == ctx.application_id, Deal.pipeline_id == p.id,
-                                                Deal.status.in_(("won", "lost")), Deal.closed_at >= since)))
+    closed = list(db.scalars(scoped(select(Deal).where(
+        Deal.application_id == ctx.application_id, Deal.pipeline_id == p.id, Deal.status.in_(("won", "lost")),
+        Deal.closed_at >= since), ctx, Deal)))
     won = [d for d in closed if d.status == "won"]
     lost = [d for d in closed if d.status == "lost"]
     reasons = {r.id: r.name for r in db.scalars(select(LostReason).where(
@@ -106,8 +108,8 @@ def stage_conversion(db: Session, ctx, pipeline_id: str | None, days: int = 90) 
     p = _pipeline(db, ctx, pipeline_id)
     stages = _stages(db, p.id)
     since = utcnow() - timedelta(days=days)
-    deal_ids = select(Deal.id).where(Deal.application_id == ctx.application_id, Deal.pipeline_id == p.id,
-                                     Deal.created_at >= since)
+    deal_ids = scoped(select(Deal.id).where(Deal.application_id == ctx.application_id, Deal.pipeline_id == p.id,
+                                            Deal.created_at >= since), ctx, Deal)
     spent = dict(db.execute(select(DealStageHistory.from_stage_id, func.avg(DealStageHistory.seconds_in_previous))
                             .where(DealStageHistory.deal_id.in_(deal_ids), DealStageHistory.from_stage_id.is_not(None))
                             .group_by(DealStageHistory.from_stage_id)).all())
@@ -139,8 +141,8 @@ def leaderboard(db: Session, ctx, pipeline_id: str | None, days: int = 30) -> di
     since = utcnow() - timedelta(days=days)
     stats: dict[str, dict] = defaultdict(lambda: {"won": 0, "won_amount": Decimal(0), "lost": 0, "open": 0,
                                                   "open_amount": Decimal(0), "activities": 0, "tasks_done": 0})
-    for d in db.scalars(select(Deal).where(Deal.application_id == ctx.application_id, Deal.pipeline_id == p.id,
-                                           Deal.owner_id.is_not(None))):
+    for d in db.scalars(scoped(select(Deal).where(Deal.application_id == ctx.application_id,
+                                                  Deal.pipeline_id == p.id, Deal.owner_id.is_not(None)), ctx, Deal)):
         s = stats[d.owner_id]
         same = d.currency == p.currency
         if d.status == "open":
@@ -159,6 +161,9 @@ def leaderboard(db: Session, ctx, pipeline_id: str | None, days: int = 30) -> di
             CrmTask.application_id == ctx.application_id, CrmTask.status == "done", CrmTask.completed_at >= since,
             CrmTask.assignee_id.is_not(None)).group_by(CrmTask.assignee_id)).all():
         stats[uid]["tasks_done"] = n
+    mine = own_records_user(ctx)
+    if mine is not None:  # a sales rep sees only their own numbers, not the team's
+        stats = {uid: s for uid, s in stats.items() if uid == mine}
     users = users_by_id(db, stats)
     rows = [{"owner": user_ref(users.get(uid)), **s} for uid, s in stats.items() if uid in users]
     rows.sort(key=lambda r: (-r["won_amount"], -r["won"], -r["activities"]))
@@ -170,13 +175,13 @@ def overview(db: Session, ctx, pipeline_id: str | None) -> dict:
     ensure_defaults(db, ctx)
     p = _pipeline(db, ctx, pipeline_id)
     stages = {s.id: s for s in db.scalars(select(PipelineStage).where(PipelineStage.pipeline_id == p.id))}
-    open_deals = [d for d in db.scalars(select(Deal).where(Deal.application_id == ctx.application_id,
-                                                          Deal.pipeline_id == p.id, Deal.status == "open"))
+    open_deals = [d for d in db.scalars(scoped(select(Deal).where(
+        Deal.application_id == ctx.application_id, Deal.pipeline_id == p.id, Deal.status == "open"), ctx, Deal))
                   if d.currency == p.currency]
     month_start = utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    won_month = db.execute(select(func.count(), func.coalesce(func.sum(Deal.amount), 0)).where(
+    won_month = db.execute(scoped(select(func.count(), func.coalesce(func.sum(Deal.amount), 0)).where(
         Deal.application_id == ctx.application_id, Deal.pipeline_id == p.id, Deal.status == "won",
-        Deal.currency == p.currency, Deal.closed_at >= month_start)).one()
+        Deal.currency == p.currency, Deal.closed_at >= month_start), ctx, Deal)).one()
     wl = win_loss(db, ctx, p.id, 90)
     return {"pipeline_id": p.id, "currency": p.currency, "open_deals": len(open_deals),
             "open_amount": sum((_d(d.amount) for d in open_deals), Decimal(0)),
@@ -263,10 +268,11 @@ def lead_sources(db: Session, ctx, start: date | None = None, end: date | None =
     start, end = _range(start, end, tz)
     lo, hi = _bounds(start, end, _offset_minutes(tz))
     app_id = ctx.application_id
-    new_ids = list(db.scalars(select(Contact.id).where(Contact.application_id == app_id, Contact.created_at >= lo,
-                                                       Contact.created_at < hi)))
-    won = db.execute(select(Deal.id, Deal.contact_id, Deal.amount, Deal.currency, Deal.source).where(
-        Deal.application_id == app_id, Deal.status == "won", Deal.closed_at >= lo, Deal.closed_at < hi)).all()
+    new_ids = list(db.scalars(scoped(select(Contact.id).where(
+        Contact.application_id == app_id, Contact.created_at >= lo, Contact.created_at < hi), ctx, Contact)))
+    won = db.execute(scoped(select(Deal.id, Deal.contact_id, Deal.amount, Deal.currency, Deal.source).where(
+        Deal.application_id == app_id, Deal.status == "won", Deal.closed_at >= lo, Deal.closed_at < hi),
+        ctx, Deal)).all()
     attr = _attribution(db, app_id, set(new_ids) | {d.contact_id for d in won if d.contact_id})
 
     def key_of(a: dict | None, deal_source: str | None = None) -> tuple[str, str]:
@@ -311,6 +317,7 @@ def lead_sources_csv(db: Session, ctx, start: date | None, end: date | None, gro
     from app.services.billing import plans
 
     plans.require_feature(db, ctx.organization_id, "analytics_export")
+    require_all_records(ctx, "export reports")
     data = lead_sources(db, ctx, start, end, group_by)
     buf = io.StringIO()
     w = csv.writer(buf)

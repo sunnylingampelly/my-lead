@@ -20,6 +20,37 @@ export interface LeadSource {
   error_count: number
   created_at: string
   updated_at: string
+  /** IndiaMART sources only: pulling leads with the Lead Manager CRM key. */
+  pull: LeadSourcePull | null
+}
+
+export interface LeadSourcePull {
+  has_key: boolean
+  /** "••••abcd"; null for people who can't manage lead sources. The key itself is never returned. */
+  key_hint: string | null
+  enabled: boolean
+  status: 'ok' | 'error' | 'rate_limited' | 'paused' | null
+  error: string | null
+  last_pulled_at: string | null
+  pulled_until: string | null
+  next_pull_at: string | null
+  interval_minutes: number
+}
+
+export interface PullSettingsUpdate {
+  key?: string
+  enabled?: boolean
+  clear_key?: boolean
+}
+
+export interface PullRun {
+  status: 'ok' | 'error' | 'rate_limited' | 'paused'
+  message: string
+  created: number
+  updated: number
+  duplicates: number
+  failed: number
+  source: LeadSource
 }
 
 export interface LeadSourceUpdate {
@@ -37,7 +68,7 @@ export interface LeadDelivery {
   id: string
   status: 'ok' | 'error' | 'rejected'
   message: string | null
-  outcome: 'created' | 'updated' | null
+  outcome: 'created' | 'updated' | 'duplicate' | null
   is_test: boolean
   payload: unknown
   contact_id: string | null

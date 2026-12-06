@@ -21,6 +21,7 @@ from app.services.billing import plans
 from app.services.chat import conversations as convs
 from app.services.notification_service import notify
 from app.services.tenancy import effective_app_role
+from app.services.visibility import ensure_visible, member_can_see, scoped
 from app.utils.time import utcnow
 
 ONLINE_WINDOW = timedelta(seconds=75)
@@ -170,6 +171,8 @@ def route(db: Session, bot: ChatBot, conv: ChatConversation, online: list[ChatAg
                application_id=conv.application_id)
         return
     for a in online:
+        if not member_can_see(db, conv.organization_id, conv.application_id, a.user_id, conv):
+            continue  # sales reps only hear about chats assigned to them
         notify(db, a.user_id, type_="chat_handoff", level="warning", title=f"{who} is waiting for a person"[:160],
                body=f"{bot.name}: {conv.last_message_preview or ''}"[:500], link=link,
                organization_id=conv.organization_id, application_id=conv.application_id)
@@ -183,6 +186,8 @@ def notify_team(db: Session, bot: ChatBot, conv: ChatConversation, title: str, b
             OrganizationMember.organization_id == conv.organization_id,
             OrganizationMember.role_key.in_(("owner", "admin")))))
     for uid in users:
+        if not member_can_see(db, conv.organization_id, conv.application_id, uid, conv):
+            continue  # sales reps only hear about chats assigned to them
         notify(db, uid, type_="chat_offline_message", level="warning", title=title[:160], body=body[:500],
                link=f"/apps/{conv.application_id}/chat/inbox?c={conv.id}", organization_id=conv.organization_id,
                application_id=conv.application_id)
@@ -195,7 +200,7 @@ def _conv_row(db: Session, ctx, conv_id: str) -> ChatConversation:
     c = db.get(ChatConversation, conv_id)
     if c is None or c.application_id != ctx.application_id:
         raise NotFound("Conversation not found")
-    return c
+    return ensure_visible(db, ctx, c, "Conversation")  # sales reps: only chats assigned to them
 
 
 def _filter(q, ctx, f: str):
@@ -213,7 +218,8 @@ def _filter(q, ctx, f: str):
 
 
 def counts(db: Session, ctx) -> dict[str, int]:
-    base = select(func.count()).select_from(ChatConversation).where(ChatConversation.application_id == ctx.application_id)
+    base = scoped(select(func.count()).select_from(ChatConversation).where(
+        ChatConversation.application_id == ctx.application_id), ctx, ChatConversation)
     return {f: db.scalar(_filter(base, ctx, f)) or 0 for f in ("open", "mine", "unassigned", "bot")}
 
 
@@ -251,7 +257,8 @@ def list_conversations(db: Session, ctx, params: PageParams, f: str = "open", q:
     ctx.require(Perm.CHAT_READ)
     if f not in FILTERS:
         raise ValidationFailed("Unknown filter")
-    stmt = _filter(select(ChatConversation).where(ChatConversation.application_id == ctx.application_id), ctx, f)
+    stmt = _filter(scoped(select(ChatConversation).where(ChatConversation.application_id == ctx.application_id),
+                          ctx, ChatConversation), ctx, f)
     if bot_id:
         stmt = stmt.where(ChatConversation.bot_id == bot_id)
     if q and q.strip():
@@ -276,9 +283,9 @@ def updates(db: Session, ctx, since: datetime | None) -> dict:
     ctx.require(Perm.CHAT_READ)
     now = utcnow()
     since = since or now - timedelta(seconds=10)
-    rows = list(db.scalars(select(ChatConversation).where(ChatConversation.application_id == ctx.application_id,
-                                                          ChatConversation.updated_at > since)
-                           .order_by(ChatConversation.updated_at.desc()).limit(100)))
+    rows = list(db.scalars(scoped(select(ChatConversation).where(
+        ChatConversation.application_id == ctx.application_id, ChatConversation.updated_at > since),
+        ctx, ChatConversation).order_by(ChatConversation.updated_at.desc()).limit(100)))
     alerts = [i for i in _items(db, [r for r in rows if r.status == "waiting" and r.handoff_requested_at
                                      and r.handoff_requested_at > since])]
     new_chats = [i for i in _items(db, [r for r in rows if r.created_at > since and r.status == "bot"])]
@@ -318,9 +325,10 @@ def detail(db: Session, ctx, conv_id: str) -> dict:
     owner = db.get(User, contact.owner_id) if contact and contact.owner_id else None
     deals = [{"id": d.id, "name": d.title, "status": d.status, "amount": float(d.amount or 0),
               "currency": d.currency} for d in db.scalars(
-        select(Deal).where(Deal.contact_id == contact.id).order_by(Deal.created_at.desc()).limit(5))] if contact else []
-    prev_q = select(ChatConversation).where(ChatConversation.application_id == ctx.application_id,
-                                            ChatConversation.id != c.id)
+        scoped(select(Deal).where(Deal.contact_id == contact.id), ctx, Deal).order_by(Deal.created_at.desc())
+        .limit(5))] if contact else []
+    prev_q = scoped(select(ChatConversation).where(ChatConversation.application_id == ctx.application_id,
+                                                   ChatConversation.id != c.id), ctx, ChatConversation)
     prev_q = prev_q.where(or_(ChatConversation.visitor_id == c.visitor_id, ChatConversation.contact_id == c.contact_id)
                           if c.contact_id else ChatConversation.visitor_id == c.visitor_id)
     previous = [{"id": p.id, "status": p.status, "created_at": p.created_at.isoformat(),

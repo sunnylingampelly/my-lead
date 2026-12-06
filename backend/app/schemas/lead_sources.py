@@ -73,6 +73,40 @@ class SampleLeadIn(_Strict):
     payload: dict[str, Any] | None = None
 
 
+class PullSettingsIn(_Strict):
+    """IndiaMART sources: the Lead Manager CRM key (Pull API) and the automatic pull switch."""
+    key: str | None = Field(None, max_length=200)
+    enabled: bool | None = None
+    clear_key: bool = False
+
+    @field_validator("key")
+    @classmethod
+    def _key(cls, v):
+        if v is None:
+            return None
+        v = v.strip()
+        if not re.fullmatch(r"[A-Za-z0-9+/=_.\-]{16,200}", v):
+            raise ValueError("That doesn't look like an IndiaMART CRM key. Copy the whole key from Lead Manager.")
+        return v
+
+
+class PullRunIn(_Strict):
+    # Fetch the last 7 days (IndiaMART's longest window) instead of from where the last pull stopped.
+    backfill: bool = False
+
+
+class PullOut(BaseModel):
+    has_key: bool
+    key_hint: str | None  # "••••abcd"; only for people who can manage lead sources
+    enabled: bool
+    status: Literal["ok", "error", "rate_limited", "paused"] | None
+    error: str | None
+    last_pulled_at: datetime | None
+    pulled_until: datetime | None
+    next_pull_at: datetime | None
+    interval_minutes: int
+
+
 class LeadSourceOut(BaseModel):
     id: str
     name: str
@@ -90,6 +124,18 @@ class LeadSourceOut(BaseModel):
     error_count: int
     created_at: datetime
     updated_at: datetime
+    # IndiaMART sources only: pulling leads with the CRM key.
+    pull: PullOut | None = None
+
+
+class PullRunOut(BaseModel):
+    status: Literal["ok", "error", "rate_limited", "paused"]
+    message: str
+    created: int
+    updated: int
+    duplicates: int
+    failed: int
+    source: LeadSourceOut
 
 
 class DeliveryOut(BaseModel):

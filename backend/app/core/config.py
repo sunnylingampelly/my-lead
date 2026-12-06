@@ -340,6 +340,15 @@ class Settings(BaseSettings):
     # Outbound webhooks: per-attempt timeout, and how many failed attempts in a row turn an endpoint off.
     WEBHOOK_TIMEOUT_SECONDS: float = 10.0
     WEBHOOK_DISABLE_AFTER_FAILURES: int = 25
+    # IndiaMART Pull API (lead sources with a Lead Manager CRM key). IndiaMART allows one call per key every
+    # 5 minutes (more than 5 calls a minute blocks the key for 15 minutes); intervals below 5 are raised to 5.
+    INDIAMART_PULL_URL: str = "https://mapi.indiamart.com/wservce/crm/crmListing/v2/"
+    INDIAMART_PULL_INTERVAL_MINUTES: int = 10
+    INDIAMART_PULL_OVERLAP_MINUTES: int = 15  # each window re-reads this much before the cursor (late leads)
+    INDIAMART_PULL_RATE_LIMIT_BACKOFF_MINUTES: int = 15
+    INDIAMART_PULL_PAUSE_AFTER_AUTH_FAILURES: int = 3
+    INDIAMART_PULL_TIMEOUT_SECONDS: float = 20.0
+    INDIAMART_PULL_BATCH: int = 50  # sources pulled per beat tick
     # Cloudflare Turnstile for lead forms (optional; forms opt in once both keys are set).
     TURNSTILE_SITE_KEY: str | None = None
     TURNSTILE_SECRET_KEY: str | None = None

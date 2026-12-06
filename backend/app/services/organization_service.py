@@ -246,6 +246,10 @@ def update_member(db: Session, ctx: OrgContext, member_id: str, data: MemberUpda
     if data.role is not None and data.role.value != member.role_key:
         if not can_assign(ctx.role, data.role):
             raise Forbidden("You cannot assign a role higher than your own", code="ROLE_HIERARCHY")
+        if data.role == Role.SALES_REP:  # existing sales reps keep their role after a downgrade; no new ones
+            from app.services.billing import plans
+
+            plans.require_feature(db, ctx.organization_id, "sales_rep_role")
         if member.role_key == Role.OWNER.value and _owner_count(db, ctx.organization_id) <= 1:
             raise Conflict("An organization must keep at least one owner", code="LAST_OWNER")
         meta["role"] = {"from": member.role_key, "to": data.role.value}

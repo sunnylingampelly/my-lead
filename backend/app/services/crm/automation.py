@@ -40,6 +40,8 @@ def candidates(db: Session, application_id: str, trig: dict, since, once: bool, 
             continue
         if trig.get("lead_source_id") and d.get("lead_source_id") != trig["lead_source_id"]:  # lead_received
             continue
+        if trig.get("booking_page_id") and d.get("booking_page_id") != trig["booking_page_id"]:  # booking_created
+            continue
         out.append((e.contact_id, kind if once else f"{kind}:{e.id}"))
     return out
 
@@ -73,6 +75,12 @@ def trigger_issue(db: Session, application_id: str, d: dict) -> str | None:
         s = db.get(LeadSource, d["lead_source_id"])
         if s is None or s.application_id != application_id:
             return "Choose a lead source, or any"
+    if d.get("kind") == "booking_created" and d.get("booking_page_id"):
+        from app.models.booking import BookingPage
+
+        bp = db.get(BookingPage, d["booking_page_id"])
+        if bp is None or bp.application_id != application_id:
+            return "Choose a booking page, or any"
     if d.get("kind") in ("chat_lead_captured", "chat_conversation_closed") and d.get("bot_id"):
         from app.models.chat import ChatBot
 

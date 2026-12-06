@@ -101,7 +101,7 @@ def _starter_unlocked(monkeypatch, request):
     monkeypatch.setitem(starter, "includes", frozenset(plans.FEATURES))
     monkeypatch.setitem(starter, "limits", {**starter["limits"], "workflows": None, "pipelines": None,
                                             "knowledge_sources": None, "contact_fields": None,
-                                            "lead_sources": None})
+                                            "lead_sources": None, "booking_pages": None})
 
 
 @pytest.fixture(autouse=True)

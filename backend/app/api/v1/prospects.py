@@ -1,13 +1,14 @@
 """Prospecting: searches (ideal-customer profiles), found companies, decision makers, email verification,
 do-not-contact, and adding prospects to the CRM. Scoped to /apps/{app_id}/prospects."""
-from fastapi import APIRouter, BackgroundTasks, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 
-from app.api.deps import DB, AppCtx
+from app.api.deps import DB, AppCtx, not_own_records_role
 from app.core.permissions import Perm
 from app.schemas.prospects import ExcludeCompany, ExclusionCreate, SearchCreate, SearchUpdate
 from app.services.prospects import engine, service
 
-router = APIRouter(prefix="/apps/{app_id}/prospects", tags=["Prospects"])
+# Prospecting spends the wallet and finds new companies for the whole team: not for sales reps.
+router = APIRouter(prefix="/apps/{app_id}/prospects", tags=["Prospects"], dependencies=[Depends(not_own_records_role)])
 
 
 @router.get("/meta")

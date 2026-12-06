@@ -2,6 +2,7 @@ import {
   Radar,
   BarChart3,
   Building2,
+  CalendarCheck,
   ClipboardList,
   CreditCard,
   Handshake,
@@ -49,6 +50,7 @@ export function appNav(app: Application | null): NavItem[] {
   if (!app) return []
   const base = `/apps/${app.id}`
   const can = (p: string) => app.permissions.includes(p)
+  if (app.role === 'sales_rep') return salesRepNav(base, can)
   return [
     { label: 'Overview', icon: LayoutDashboard, to: base, end: true, shortcut: 'G D' },
     {
@@ -72,6 +74,7 @@ export function appNav(app: Application | null): NavItem[] {
       ? [
           { label: 'Lead forms', icon: ClipboardList, to: `${base}/forms`, shortcut: 'G F' },
           { label: 'Lead sources', icon: Webhook, to: `${base}/lead-sources` },
+          { label: 'Bookings', icon: CalendarCheck, to: `${base}/bookings` },
         ]
       : []),
     ...(can('chat.read')
@@ -162,6 +165,40 @@ export function appNav(app: Application | null): NavItem[] {
           },
         ]
       : []),
+  ]
+}
+
+/**
+ * Sales reps work only their own leads (the API scopes every list to records they own or are assigned), so they get
+ * a short sidebar: their leads, deals, tasks and chats, without the modules their role can't use.
+ */
+function salesRepNav(base: string, can: (p: string) => boolean): NavItem[] {
+  return [
+    { label: 'Overview', icon: LayoutDashboard, to: base, end: true, shortcut: 'G D' },
+    {
+      label: 'My leads',
+      icon: UsersRound,
+      to: `${base}/crm/leads`,
+      shortcut: 'G C',
+      children: [
+        { label: 'My leads', to: `${base}/crm/leads` },
+        { label: 'My contacts', to: `${base}/audience/contacts` },
+        { label: 'Companies', to: `${base}/crm/companies` },
+      ],
+    },
+    {
+      label: 'My deals',
+      icon: Handshake,
+      to: `${base}/crm/deals`,
+      shortcut: 'G R',
+      children: [
+        { label: 'Deals', to: `${base}/crm/deals` },
+        { label: 'My tasks', to: `${base}/crm/tasks` },
+        { label: 'My numbers', to: `${base}/crm/reports` },
+      ],
+    },
+    ...(can('chat.reply') ? [{ label: 'My chats', icon: MessagesSquare, to: `${base}/chat/inbox`, shortcut: 'G H' }] : []),
+    ...(can('ai.use') ? [{ label: 'AI Assistant', icon: Sparkles, to: `${base}/ai/assistant` }] : []),
   ]
 }
 

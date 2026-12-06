@@ -1,4 +1,12 @@
-export type RoleKey = 'owner' | 'admin' | 'application_manager' | 'campaign_manager' | 'analyst' | 'viewer' | 'platform_support'
+export type RoleKey =
+  | 'owner'
+  | 'admin'
+  | 'application_manager'
+  | 'campaign_manager'
+  | 'sales_rep'
+  | 'analyst'
+  | 'viewer'
+  | 'platform_support'
 
 export interface User {
   id: string

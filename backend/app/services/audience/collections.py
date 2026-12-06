@@ -31,6 +31,7 @@ from app.services.audience.consent import suppress
 from app.services.audience.contacts import add_to_lists
 from app.services.audience.segments import segments_referencing
 from app.services.tenancy import AppContext
+from app.services.visibility import require_all_records, visible_ids
 from app.utils.contact_normalize import (
     InvalidValue,
     identifier_hash,
@@ -44,6 +45,18 @@ RESERVED_KEYS = {"id", "first_name", "last_name", "full_name", "email", "phone",
                  "city", "postal_code", "source", "status", "timezone", "tags", "created_at", "updated_at"}
 
 
+def _mine(stmt, ctx, contact_col):
+    """Counts of tag/list members only over the contacts this context may see (sales reps: their own)."""
+    ids = visible_ids(ctx, Contact)
+    return stmt if ids is None else stmt.where(contact_col.in_(ids))
+
+
+def _manage(ctx: AppContext) -> None:
+    """Tags, lists, fields and the suppression list are app-wide: managed by the team, not by sales reps."""
+    ctx.require(Perm.AUDIENCE_WRITE)
+    require_all_records(ctx, "manage tags, lists, contact fields or the suppression list")
+
+
 def _audit(db, ctx, action, target_type, target_id, summary):
     audit_service.record(db, action, actor_user_id=ctx.user.id, organization_id=ctx.organization_id,
                          application_id=ctx.application_id, target_type=target_type, target_id=target_id,
@@ -54,8 +67,9 @@ def _audit(db, ctx, action, target_type, target_id, summary):
 
 def list_tags(db: Session, ctx: AppContext) -> list[TagWithCount]:
     ctx.require(Perm.AUDIENCE_READ)
-    counts = dict(db.execute(select(ContactTag.tag_id, func.count()).where(
-        ContactTag.application_id == ctx.application_id).group_by(ContactTag.tag_id)).all())
+    counts = dict(db.execute(_mine(select(ContactTag.tag_id, func.count()).where(
+        ContactTag.application_id == ctx.application_id), ctx, ContactTag.contact_id)
+        .group_by(ContactTag.tag_id)).all())
     tags = db.scalars(select(Tag).where(Tag.application_id == ctx.application_id).order_by(Tag.name))
     return [TagWithCount(id=t.id, name=t.name, color=t.color, created_at=t.created_at,
                          contact_count=counts.get(t.id, 0)) for t in tags]
@@ -77,7 +91,7 @@ def _tag_name_free(db, ctx, name, exclude=None):
 
 
 def create_tag(db: Session, ctx: AppContext, data: TagCreate) -> Tag:
-    ctx.require(Perm.AUDIENCE_WRITE)
+    _manage(ctx)
     _tag_name_free(db, ctx, data.name)
     t = Tag(organization_id=ctx.organization_id, application_id=ctx.application_id, name=data.name, color=data.color)
     db.add(t)
@@ -100,7 +114,7 @@ def get_or_create_tags(db: Session, ctx: AppContext, names: list[str]) -> list[s
 
 
 def update_tag(db: Session, ctx: AppContext, tag_id: str, data: TagUpdate) -> Tag:
-    ctx.require(Perm.AUDIENCE_WRITE)
+    _manage(ctx)
     t = _tag(db, ctx, tag_id)
     if data.name is not None:
         name = data.name.strip()
@@ -114,7 +128,7 @@ def update_tag(db: Session, ctx: AppContext, tag_id: str, data: TagUpdate) -> Ta
 
 
 def delete_tag(db: Session, ctx: AppContext, tag_id: str) -> None:
-    ctx.require(Perm.AUDIENCE_WRITE)
+    _manage(ctx)
     t = _tag(db, ctx, tag_id)
     used = segments_referencing(db, ctx, tag_id=t.id)
     if used:
@@ -131,8 +145,9 @@ def _list_out(li: ContactList, n: int) -> ListOut:
 
 
 def _counts(db, ctx) -> dict[str, int]:
-    return dict(db.execute(select(ContactListMember.list_id, func.count()).where(
-        ContactListMember.application_id == ctx.application_id).group_by(ContactListMember.list_id)).all())
+    return dict(db.execute(_mine(select(ContactListMember.list_id, func.count()).where(
+        ContactListMember.application_id == ctx.application_id), ctx, ContactListMember.contact_id)
+        .group_by(ContactListMember.list_id)).all())
 
 
 def list_lists(db: Session, ctx: AppContext) -> list[ListOut]:
@@ -153,7 +168,8 @@ def _list(db, ctx, list_id) -> ContactList:
 def get_list(db: Session, ctx: AppContext, list_id: str) -> ListOut:
     ctx.require(Perm.AUDIENCE_READ)
     li = _list(db, ctx, list_id)
-    n = db.scalar(select(func.count()).select_from(ContactListMember).where(ContactListMember.list_id == li.id)) or 0
+    n = db.scalar(_mine(select(func.count()).select_from(ContactListMember).where(
+        ContactListMember.list_id == li.id), ctx, ContactListMember.contact_id)) or 0
     return _list_out(li, n)
 
 
@@ -167,7 +183,7 @@ def _list_name_free(db, ctx, name, exclude=None):
 
 
 def create_list(db: Session, ctx: AppContext, data: ListCreate) -> ListOut:
-    ctx.require(Perm.AUDIENCE_WRITE)
+    _manage(ctx)
     name = data.name.strip()
     if not name:
         raise ValidationFailed("Name is required")
@@ -181,7 +197,7 @@ def create_list(db: Session, ctx: AppContext, data: ListCreate) -> ListOut:
 
 
 def update_list(db: Session, ctx: AppContext, list_id: str, data: ListUpdate) -> ListOut:
-    ctx.require(Perm.AUDIENCE_WRITE)
+    _manage(ctx)
     li = _list(db, ctx, list_id)
     if data.name is not None:
         _list_name_free(db, ctx, data.name.strip(), exclude=li.id)
@@ -193,7 +209,7 @@ def update_list(db: Session, ctx: AppContext, list_id: str, data: ListUpdate) ->
 
 
 def delete_list(db: Session, ctx: AppContext, list_id: str) -> None:
-    ctx.require(Perm.AUDIENCE_WRITE)
+    _manage(ctx)
     li = _list(db, ctx, list_id)
     used = segments_referencing(db, ctx, list_id=li.id)
     if used:
@@ -203,7 +219,7 @@ def delete_list(db: Session, ctx: AppContext, list_id: str) -> None:
 
 
 def add_list_members(db: Session, ctx: AppContext, list_id: str, contact_ids: list[str]) -> int:
-    ctx.require(Perm.AUDIENCE_WRITE)
+    _manage(ctx)
     li = _list(db, ctx, list_id)
     valid = list(db.scalars(select(Contact.id).where(Contact.application_id == ctx.application_id,
                                                      Contact.id.in_(contact_ids))))
@@ -211,7 +227,7 @@ def add_list_members(db: Session, ctx: AppContext, list_id: str, contact_ids: li
 
 
 def remove_list_members(db: Session, ctx: AppContext, list_id: str, contact_ids: list[str]) -> int:
-    ctx.require(Perm.AUDIENCE_WRITE)
+    _manage(ctx)
     li = _list(db, ctx, list_id)
     return db.execute(delete(ContactListMember).where(ContactListMember.list_id == li.id,
                                                       ContactListMember.contact_id.in_(contact_ids))).rowcount
@@ -235,7 +251,7 @@ def _attr(db, ctx, attr_id) -> ContactAttributeDefinition:
 
 
 def create_attribute(db: Session, ctx: AppContext, data: AttributeCreate) -> ContactAttributeDefinition:
-    ctx.require(Perm.AUDIENCE_WRITE)
+    _manage(ctx)
     from app.services.billing import plans
 
     plans.check_limit(db, ctx.organization_id, "contact_fields",
@@ -262,7 +278,7 @@ def create_attribute(db: Session, ctx: AppContext, data: AttributeCreate) -> Con
 
 
 def update_attribute(db: Session, ctx: AppContext, attr_id: str, data: AttributeUpdate) -> ContactAttributeDefinition:
-    ctx.require(Perm.AUDIENCE_WRITE)
+    _manage(ctx)
     d = _attr(db, ctx, attr_id)
     if data.label is not None:
         d.label = data.label.strip()
@@ -276,7 +292,7 @@ def update_attribute(db: Session, ctx: AppContext, attr_id: str, data: Attribute
 
 
 def delete_attribute(db: Session, ctx: AppContext, attr_id: str) -> None:
-    ctx.require(Perm.AUDIENCE_WRITE)
+    _manage(ctx)
     d = _attr(db, ctx, attr_id)
     used = segments_referencing(db, ctx, field=f"attr.{d.key}")
     if used:
@@ -291,6 +307,7 @@ def delete_attribute(db: Session, ctx: AppContext, attr_id: str) -> None:
 def list_suppressions(db: Session, ctx: AppContext, params: PageParams, channel: str | None,
                       search: str | None) -> Page[SuppressionOut]:
     ctx.require(Perm.AUDIENCE_READ)
+    require_all_records(ctx, "view the suppression list")
     q = select(SuppressionEntry).where(SuppressionEntry.application_id == ctx.application_id)
     if channel:
         q = q.where(SuppressionEntry.channel == channel)
@@ -310,7 +327,7 @@ def list_suppressions(db: Session, ctx: AppContext, params: PageParams, channel:
 
 
 def add_suppression(db: Session, ctx: AppContext, data: SuppressionCreate) -> SuppressionEntry:
-    ctx.require(Perm.AUDIENCE_WRITE)
+    _manage(ctx)
     try:
         if data.channel == "email":
             value = normalize_email(data.value)
@@ -332,7 +349,7 @@ def add_suppression(db: Session, ctx: AppContext, data: SuppressionCreate) -> Su
 
 
 def remove_suppression(db: Session, ctx: AppContext, entry_id: str) -> None:
-    ctx.require(Perm.AUDIENCE_WRITE)
+    _manage(ctx)
     e = db.scalar(select(SuppressionEntry).where(SuppressionEntry.id == entry_id,
                                                  SuppressionEntry.application_id == ctx.application_id))
     if e is None:

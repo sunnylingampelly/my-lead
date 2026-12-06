@@ -1,7 +1,7 @@
 /** Lead sources (inbound lead webhooks) API calls and query hooks. */
 import { useQuery } from '@tanstack/react-query'
 import { http } from './client'
-import type { LeadDelivery, LeadSource, LeadSourceKind, LeadSourcesMeta, LeadSourceUpdate } from '@/types/leadSources'
+import type { LeadDelivery, LeadSource, LeadSourceKind, LeadSourcesMeta, LeadSourceUpdate, PullRun, PullSettingsUpdate } from '@/types/leadSources'
 
 const data = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data)
 
@@ -18,6 +18,8 @@ export const leadSourcesApi = (appId: string) => {
     deliveries: (id: string) => data(http.get<LeadDelivery[]>(`${b}/${id}/deliveries`)),
     sendTest: (id: string, payload?: Record<string, unknown>) =>
       data(http.post<{ delivery: LeadDelivery }>(`${b}/${id}/test`, payload ? { payload } : {})),
+    savePull: (id: string, body: PullSettingsUpdate) => data(http.put<LeadSource>(`${b}/${id}/indiamart-pull`, body)),
+    pullNow: (id: string, backfill = false) => data(http.post<PullRun>(`${b}/${id}/indiamart-pull/run`, { backfill })),
   }
 }
 

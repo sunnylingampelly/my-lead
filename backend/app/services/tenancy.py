@@ -11,7 +11,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Forbidden, NotFound
-from app.core.permissions import MFA_GATED_PERMS, ORG_WIDE_ROLES, ROLE_RANK, Perm, Role, permissions_for
+from app.core.permissions import (
+    MFA_GATED_PERMS,
+    ORG_WIDE_ROLES,
+    OWN_RECORDS_ROLES,
+    ROLE_RANK,
+    Perm,
+    Role,
+    permissions_for,
+)
 from app.models import Application, ApplicationMember, Organization, OrganizationMember, User
 
 
@@ -103,6 +111,8 @@ def effective_app_role(org_role: Role, app_member: ApplicationMember | None) -> 
         return org_role
     if app_member is None:
         return None
+    if org_role in OWN_RECORDS_ROLES:
+        return org_role  # an app-level role never lifts "own records only" (a lower rank would see every record)
     if app_member.role_key:
         app_role = Role(app_member.role_key)
         return app_role if ROLE_RANK[app_role] <= ROLE_RANK[org_role] else org_role

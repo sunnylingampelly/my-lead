@@ -66,7 +66,10 @@ def eligibility_condition(channel: str):
 
 
 def base_query(ctx: AppContext) -> Select:
-    return select(Contact).where(Contact.application_id == ctx.application_id)
+    """The application's contacts this context may see (sales reps: only their own)."""
+    from app.services.visibility import scoped
+
+    return scoped(select(Contact).where(Contact.application_id == ctx.application_id), ctx, Contact)
 
 
 def apply_filters(db: Session, ctx: AppContext, stmt: Select, f: ContactFilters | None) -> Select:

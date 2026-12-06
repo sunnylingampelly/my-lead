@@ -1,0 +1,38 @@
+/* Lead Orbit booking pages. Loaded after the forms stylesheet (fonts, inputs, buttons, branding). */
+.bk-card{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:0;padding:0!important;overflow:hidden}
+.bk-info{padding:32px 28px;border-right:1px solid rgba(100,116,139,.14)}
+.bk-main{padding:32px 28px;min-width:0}
+@media (max-width:720px){.bk-card{grid-template-columns:minmax(0,1fr)}.bk-info{border-right:0;border-bottom:1px solid rgba(100,116,139,.14);padding:24px 20px}.bk-main{padding:24px 20px}}
+.bk-business{margin:0 0 6px;font-size:.85em;font-weight:600;color:color-mix(in srgb,var(--sc-text) 60%,transparent)}
+.bk-info .sc-title{font-size:1.4em}
+.bk-meta{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:.92em;color:color-mix(in srgb,var(--sc-text) 78%,transparent)}
+.bk-meta li{display:flex;align-items:flex-start;gap:8px}
+.bk-meta li::before{content:"";flex:0 0 8px;height:8px;margin-top:7px;border-radius:50%;background:var(--sc-primary);opacity:.7}
+.bk-desc{margin-top:18px;white-space:pre-line}
+.bk-h{font-size:1.05em;margin:0 0 16px;font-weight:600;letter-spacing:-.01em}
+.bk-cal-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px}
+.bk-cal-title{font-weight:600}
+.bk-nav{border:1px solid rgba(100,116,139,.3);background:transparent;border-radius:8px;width:36px;height:36px;cursor:pointer;font:inherit;color:inherit}
+.bk-nav[disabled]{opacity:.35;cursor:default}
+.bk-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.bk-dow{font-size:.72em;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:color-mix(in srgb,var(--sc-text) 50%,transparent);padding:4px 0}
+.bk-day{aspect-ratio:1/1;max-height:46px;border:0;border-radius:999px;background:transparent;font:inherit;font-size:.92em;color:color-mix(in srgb,var(--sc-text) 40%,transparent);cursor:default}
+.bk-day.bk-open{background:color-mix(in srgb,var(--sc-primary) 11%,transparent);color:var(--sc-primary);font-weight:600;cursor:pointer}
+.bk-day.bk-open:hover{background:color-mix(in srgb,var(--sc-primary) 20%,transparent)}
+.bk-day.bk-sel{background:var(--sc-primary);color:#fff}
+.bk-tz{margin:18px 0 0}
+.bk-slots{margin-top:18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.bk-slots-title{grid-column:1/-1;margin:0 0 2px;font-weight:600;font-size:.92em}
+.bk-slot{border:1px solid color-mix(in srgb,var(--sc-primary) 45%,transparent);color:var(--sc-primary);background:transparent;border-radius:calc(var(--sc-radius)*.75);padding:10px 6px;font:inherit;font-weight:600;cursor:pointer;font-variant-numeric:tabular-nums}
+.bk-slot:hover,.bk-slot:focus-visible{background:var(--sc-primary);color:#fff}
+.bk-empty{grid-column:1/-1;margin:0;font-size:.9em;color:color-mix(in srgb,var(--sc-text) 60%,transparent)}
+.bk-back{border:0;background:none;color:var(--sc-primary);font:inherit;font-weight:600;cursor:pointer;padding:0;margin:0 0 14px}
+.bk-chosen{margin:-8px 0 18px;font-weight:500}
+.bk-step .sc-field{margin-bottom:16px}
+.bk-done{text-align:center;padding:24px 0;outline:none}
+.bk-when{font-weight:600;margin:0 0 10px}
+.bk-msg{white-space:pre-line;margin:0 0 14px;color:color-mix(in srgb,var(--sc-text) 75%,transparent)}
+.bk-cal-links a{color:var(--sc-primary);margin:0 6px;font-weight:500}
+.bk-status{color:color-mix(in srgb,var(--sc-text) 70%,transparent)}
+.bk-manage-actions{justify-content:flex-start}
+.sc-embedded .bk-card{box-shadow:none;border:0}

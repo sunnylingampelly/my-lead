@@ -21,7 +21,7 @@ from app.models import (
     PipelineStage,
     User,
 )
-from app.services import audit_service
+from app.services import audit_service, visibility
 from app.services.tenancy import effective_app_role
 from app.utils.time import utcnow
 
@@ -82,11 +82,13 @@ def users_by_id(db: Session, ids) -> dict[str, User]:
 
 # ------------------------------------------------------------------ lookups
 
-def get_in_app(db: Session, ctx, model, obj_id: str | None, what: str):
+def get_in_app(db: Session, ctx, model, obj_id: str | None, what: str, *, write: bool = False):
+    """A record of this application that this context may see (and, with write=True, change). Others are 404:
+    record-level visibility (sales reps see only their own records) is enforced here for every lookup by id."""
     obj = db.get(model, obj_id) if obj_id else None
     if obj is None or obj.application_id != ctx.application_id:
         raise NotFound(f"{what} not found")
-    return obj
+    return visibility.ensure_visible(db, ctx, obj, what, write=write)
 
 
 def optional_in_app(db: Session, ctx, model, obj_id: str | None, what: str):

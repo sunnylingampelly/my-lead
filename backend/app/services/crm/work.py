@@ -3,7 +3,7 @@ with the email, SMS and voice history the platform already records."""
 import re
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Forbidden, ValidationFailed
@@ -39,6 +39,7 @@ from app.services.crm.common import (
     users_by_id,
 )
 from app.services.notification_service import notify
+from app.services.visibility import default_owner, member_can_see, ownership_scope, scoped
 from app.utils.time import utcnow
 
 MENTION_RE = re.compile(r"@\[([^\]]{1,150})\]\(([0-9a-f-]{36})\)")  # @[Full Name](user-id)
@@ -97,7 +98,7 @@ def list_tasks(db: Session, ctx, params: PageParams, *, assignee_id: str | None 
                due: str | None = None, contact_id: str | None = None, deal_id: str | None = None,
                company_id: str | None = None) -> Page:
     ctx.require(Perm.CRM_READ)
-    q = select(CrmTask).where(CrmTask.application_id == ctx.application_id)
+    q = scoped(select(CrmTask).where(CrmTask.application_id == ctx.application_id), ctx, CrmTask)
     if assignee_id:
         q = q.where(CrmTask.assignee_id == (ctx.user.id if assignee_id == "me" else assignee_id))
     if status:
@@ -135,7 +136,7 @@ def create_task(db: Session, ctx, data: TaskCreate, *, created_by: str | None = 
     ctx.require(Perm.CRM_WRITE)
     contact, deal, company = _targets(db, ctx, data.contact_id, data.deal_id, data.company_id, required=False)
     assignee = check_owner(db, ctx, data.assignee_id) if data.assignee_id else (
-        (deal.owner_id if deal else None) or (contact.owner_id if contact else None) or
+        default_owner(ctx) or (deal.owner_id if deal else None) or (contact.owner_id if contact else None) or
         (ctx.user.id if ctx.user else None))
     t = CrmTask(organization_id=ctx.organization_id, application_id=ctx.application_id, title=data.title.strip(),
                 type=data.type, priority=data.priority, due_at=data.due_at, notes=data.notes, assignee_id=assignee,
@@ -205,7 +206,7 @@ def _mentions(db: Session, ctx, body: str) -> list[str]:
 
 def list_notes(db: Session, ctx, *, contact_id=None, deal_id=None, company_id=None) -> list[dict]:
     ctx.require(Perm.CRM_READ)
-    q = select(CrmNote).where(CrmNote.application_id == ctx.application_id)
+    q = scoped(select(CrmNote).where(CrmNote.application_id == ctx.application_id), ctx, CrmNote)
     conds = [c for c in (contact_id and CrmNote.contact_id == contact_id, deal_id and CrmNote.deal_id == deal_id,
                          company_id and CrmNote.company_id == company_id) if c is not None and c is not False]
     if conds:
@@ -224,8 +225,10 @@ def create_note(db: Session, ctx, data: NoteCreate) -> CrmNote:
     db.flush()
     touched(db, contact=contact, deal=deal)
     what = deal.title if deal else (contact_ref(contact)["name"] if contact else company.name)
+    target = deal or contact or company
     for uid in n.mentions:
-        if uid != ctx.user.id:
+        # A sales rep mentioned on someone else's record isn't told about it: they couldn't open it.
+        if uid != ctx.user.id and member_can_see(db, ctx.organization_id, ctx.application_id, uid, target):
             notify(db, uid, type_="crm_mention", title=f"{ctx.user.full_name} mentioned you on {what}"[:160],
                    body=MENTION_RE.sub(lambda m: "@" + m.group(1), n.body)[:300],
                    link=f"/apps/{ctx.application_id}" + (_link("deals", deal.id) if deal else _link(
@@ -311,7 +314,8 @@ def timeline(db: Session, ctx, *, contact_id: str | None = None, deal_id: str | 
     elif deal:
         people = [c for c in [deal.contact_id] if c]
     else:
-        people = list(db.scalars(select(Contact.id).where(Contact.company_id == company.id).limit(200)))
+        people = list(db.scalars(scoped(select(Contact.id).where(Contact.company_id == company.id), ctx, Contact)
+                                 .limit(200)))
     cutoff, items = _since(before), []
     want = kinds or {"activity", "note", "task", "system", "email", "sms", "call", "profile"}
 
@@ -324,7 +328,8 @@ def timeline(db: Session, ctx, *, contact_id: str | None = None, deal_id: str | 
             conds.append(model.deal_id == deal.id)
         if company:
             conds.append(model.company_id == company.id)
-        return or_(*conds)
+        mine = ownership_scope(ctx, model)  # sales reps: only what they may see on this record
+        return or_(*conds) if mine is None else and_(or_(*conds), mine)
 
     if want & {"activity", "system"}:
         for a in db.scalars(select(CrmActivity).where(CrmActivity.application_id == ctx.application_id, scope(

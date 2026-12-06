@@ -20,6 +20,7 @@ from app.services.audience.contacts import attr_defs, identity_rule
 from app.services.audience.normalize import CORE_TEXT_FIELDS, check_identity, identity_keys, normalize_contact
 from app.services.billing import plans
 from app.services.tenancy import AppContext
+from app.services.visibility import require_all_records
 from app.utils.contact_normalize import InvalidValue
 
 # owner_email and lifecycle_stage are CRM fields applied by the import processor, not by normalize_contact.
@@ -51,6 +52,7 @@ def _suggest(db: Session, ctx: AppContext, columns: list[str]) -> dict[str, str]
 
 def upload(db: Session, ctx: AppContext, filename: str, data: bytes) -> ImportOut:
     ctx.require(Perm.AUDIENCE_WRITE)
+    require_all_records(ctx, "import contacts")
     if not data:
         raise ValidationFailed("The file is empty", code="EMPTY_FILE")
     if len(data) > import_files.MAX_FILE_BYTES:
@@ -74,12 +76,14 @@ def upload(db: Session, ctx: AppContext, filename: str, data: bytes) -> ImportOu
 
 def get_import(db: Session, ctx: AppContext, import_id: str) -> ImportOut:
     ctx.require(Perm.AUDIENCE_READ)
+    require_all_records(ctx, "import contacts")
     imp = _get(db, ctx, import_id)
     return to_out(imp, _suggest(db, ctx, imp.columns) if imp.status == "uploaded" else None)
 
 
 def list_imports(db: Session, ctx: AppContext, params: PageParams) -> Page[ImportOut]:
     ctx.require(Perm.AUDIENCE_READ)
+    require_all_records(ctx, "import contacts")
     q = select(Import).where(Import.application_id == ctx.application_id)
     total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
     rows = db.scalars(q.order_by(Import.created_at.desc()).offset(params.offset).limit(params.page_size))
@@ -128,6 +132,7 @@ def row_to_raw(row: dict[str, str], mapping: dict[str, str]) -> dict:
 def validate(db: Session, ctx: AppContext, import_id: str, mapping: dict[str, str]) -> ImportValidation:
     """Dry run over the whole file: nothing is written except the saved mapping."""
     ctx.require(Perm.AUDIENCE_WRITE)
+    require_all_records(ctx, "import contacts")
     imp = _get(db, ctx, import_id)
     if imp.status != "uploaded":
         raise Conflict("This import has already started", code="IMPORT_STARTED")
@@ -186,6 +191,7 @@ def _count_existing(db: Session, ctx: AppContext, email_keys: list[str], phone_k
 
 def start(db: Session, ctx: AppContext, import_id: str, mapping: dict[str, str], options: ImportOptions) -> ImportOut:
     ctx.require(Perm.AUDIENCE_WRITE)
+    require_all_records(ctx, "import contacts")
     imp = _get(db, ctx, import_id)
     if imp.status != "uploaded":
         raise Conflict("This import has already started", code="IMPORT_STARTED")
@@ -233,6 +239,7 @@ def start(db: Session, ctx: AppContext, import_id: str, mapping: dict[str, str],
 
 def cancel(db: Session, ctx: AppContext, import_id: str) -> ImportOut:
     ctx.require(Perm.AUDIENCE_WRITE)
+    require_all_records(ctx, "import contacts")
     imp = _get(db, ctx, import_id)
     if imp.status not in ("uploaded", *ACTIVE):
         raise Conflict("Only pending or running imports can be cancelled")
@@ -245,6 +252,7 @@ def cancel(db: Session, ctx: AppContext, import_id: str) -> ImportOut:
 def report_csv(db: Session, ctx: AppContext, import_id: str) -> Iterator[str]:
     """Rows that were not imported, with the reason, in their original column layout."""
     ctx.require(Perm.AUDIENCE_WRITE)
+    require_all_records(ctx, "import contacts")
     imp = _get(db, ctx, import_id)
     rows = db.scalars(select(ImportRow).where(ImportRow.import_id == imp.id,
                                               ImportRow.status.not_in(("created", "updated")))

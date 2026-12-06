@@ -9,6 +9,7 @@ from app.api.v1 import (
     auth,
     automation,
     billing,
+    booking,
     chat,
     crm,
     developers,
@@ -21,6 +22,7 @@ from app.api.v1 import (
     organizations,
     privacy,
     prospects,
+    public_booking,
     public_chat,
     public_email,
     public_forms,
@@ -46,6 +48,8 @@ api_router.include_router(privacy.router)
 api_router.include_router(crm.router)
 api_router.include_router(forms.router)
 api_router.include_router(lead_sources.router)
+api_router.include_router(booking.router)
+api_router.include_router(public_booking.router)
 api_router.include_router(developers.router)
 api_router.include_router(prospects.router)
 api_router.include_router(public_forms.router)

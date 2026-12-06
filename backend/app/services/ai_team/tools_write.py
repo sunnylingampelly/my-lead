@@ -287,8 +287,10 @@ def _prep_tag(db: Session, ctx, a: dict) -> Prepared:
         ids.append(lookup.contact(db, ctx, None, a.pop("contact_query")).id)
     if not ids:
         raise ToolError("Say which contacts to tag", "INVALID_ARGUMENTS")
-    valid = list(db.scalars(select(Contact.id).where(Contact.application_id == ctx.application_id,
-                                                     Contact.id.in_(ids))))
+    from app.services.visibility import scoped
+
+    valid = list(db.scalars(scoped(select(Contact.id).where(Contact.application_id == ctx.application_id,
+                                                            Contact.id.in_(ids)), ctx, Contact)))
     if not valid:
         raise ToolError("None of those contacts were found", "NOT_FOUND")
     return Prepared({"tag": a["tag"].strip(), "contact_ids": valid}, f"Tag {len(valid)} contact"

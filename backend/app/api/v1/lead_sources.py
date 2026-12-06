@@ -9,6 +9,9 @@ from app.schemas.lead_sources import (
     LeadSourceCreate,
     LeadSourceOut,
     LeadSourceUpdate,
+    PullRunIn,
+    PullRunOut,
+    PullSettingsIn,
     SampleLeadIn,
     SampleLeadOut,
 )
@@ -71,3 +74,17 @@ def send_test_lead(source_id: str, ctx: AppCtx, db: DB, body: SampleLeadIn | Non
     d = service.send_test(db, ctx, source_id, body.payload if body else None)
     db.commit()
     return SampleLeadOut(delivery=d)
+
+
+@router.put("/{source_id}/indiamart-pull", response_model=LeadSourceOut)
+def save_pull_settings(source_id: str, body: PullSettingsIn, ctx: AppCtx, db: DB):
+    """IndiaMART sources: save or remove the Lead Manager CRM key and turn automatic pulling on or off."""
+    s = service.save_pull_settings(db, ctx, source_id, body)
+    db.commit()
+    return service.to_out(ctx, s)
+
+
+@router.post("/{source_id}/indiamart-pull/run", response_model=PullRunOut)
+def pull_now(source_id: str, ctx: AppCtx, db: DB, body: PullRunIn | None = None):
+    """Pull from IndiaMART now (or the last 7 days with backfill). IndiaMART allows one pull every 5 minutes."""
+    return service.pull_now(db, ctx, source_id, backfill=bool(body and body.backfill))

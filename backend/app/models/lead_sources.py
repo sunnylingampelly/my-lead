@@ -21,6 +21,7 @@ class LeadSource(TenantMixin, TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("public_key", name="uq_lead_sources_public_key"),
         Index("ix_lead_sources_app_created", "application_id", "created_at"),
+        Index("ix_lead_sources_pull_due", "pull_enabled", "next_pull_at"),
     )
 
     id: Mapped[str] = uuid_pk()
@@ -42,6 +43,20 @@ class LeadSource(TenantMixin, TimestampMixin, Base):
     received_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # IndiaMART sources only: pull leads with the seller's Lead Manager CRM key (Pull API), for sellers who can't
+    # set up IndiaMART's push. The key is Fernet-encrypted (app.core.crypto) and never returned; the hint is its
+    # last four characters. See services/lead_sources/indiamart.py.
+    pull_key_encrypted: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    pull_key_hint: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    pull_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # ok | error | rate_limited | paused (repeated key failures turned pulling off)
+    pull_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    pull_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Leads up to this time have been pulled; the next window starts here (minus an overlap).
+    pull_cursor: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    last_pulled_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)  # last call to IndiaMART
+    next_pull_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    pull_auth_failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 class LeadSourceDelivery(TenantMixin, Base):
@@ -61,4 +76,19 @@ class LeadSourceDelivery(TenantMixin, Base):
     payload: Mapped[dict | list | None] = mapped_column(JSONText(), nullable=True)
     contact_id: Mapped[str | None] = mapped_column(ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True)
     ip_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class LeadSourceExternalId(TenantMixin, Base):
+    """A portal's own id for a lead (IndiaMART's UNIQUE_QUERY_ID), once per source: the same enquiry pulled twice
+    (overlapping windows) or both pushed and pulled becomes one lead. Kept for good, unlike the delivery log."""
+
+    __tablename__ = "lead_source_external_ids"
+    __table_args__ = (UniqueConstraint("source_id", "external_id", name="uq_lead_source_external_ids_source_ext"),)
+
+    id: Mapped[str] = uuid_pk()
+    source_id: Mapped[str] = mapped_column(ForeignKey("lead_sources.id", ondelete="CASCADE"), nullable=False)
+    external_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    # push | pull
+    via: Mapped[str] = mapped_column(String(8), nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)

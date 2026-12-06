@@ -26,6 +26,7 @@ from app.services.crm.common import (
     user_ref,
     users_by_id,
 )
+from app.services.visibility import default_owner, scoped
 from app.utils.time import utcnow
 
 # ------------------------------------------------------------------ pipelines
@@ -257,7 +258,7 @@ def list_deals(db: Session, ctx, params: PageParams, sort: str = "-created_at", 
 
         filters["audience"] = audience_filter(db, ctx, select(Contact.id).where(
             Contact.application_id == ctx.application_id), tag_id=tag_id, list_id=list_id, segment_id=segment_id)
-    q = _filtered(ctx, select(Deal).where(Deal.application_id == ctx.application_id), **filters)
+    q = _filtered(ctx, scoped(select(Deal).where(Deal.application_id == ctx.application_id), ctx, Deal), **filters)
     total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
     order = {"-created_at": Deal.created_at.desc(), "created_at": Deal.created_at, "-amount": Deal.amount.desc(),
              "amount": Deal.amount, "close_date": Deal.expected_close_date,
@@ -276,7 +277,8 @@ def board(db: Session, ctx, pipeline_id: str | None, owner_id: str | None = None
     stages = _stages(db, p.id)
     columns, open_total, weighted_total = [], Decimal(0), Decimal(0)
     for st in stages:
-        base = _filtered(ctx, select(Deal).where(Deal.application_id == ctx.application_id, Deal.stage_id == st.id),
+        base = _filtered(ctx, scoped(select(Deal).where(Deal.application_id == ctx.application_id,
+                                                        Deal.stage_id == st.id), ctx, Deal),
                          owner_id=owner_id, search=search)
         if st.kind != "open":  # won/lost columns show the last 30 days only
             base = base.where(Deal.closed_at >= utcnow() - timedelta(days=30))
@@ -351,8 +353,9 @@ def create_deal(db: Session, ctx, data: DealCreate, actor_id: str | None = None)
         stage = next(s for s in stages if s.kind == "open")
     values = data.model_dump(exclude={"pipeline_id", "stage_id"}, exclude_unset=True)
     contact, _ = _links(db, ctx, values)
-    owner = values.pop("owner_id", None) or (contact.owner_id if contact and contact.owner_id else None) or (
-        ctx.user.id if ctx.user else None)
+    # A sales rep's new deal is theirs unless they pick someone else (not the contact's owner).
+    owner = values.pop("owner_id", None) or default_owner(ctx) or (
+        contact.owner_id if contact and contact.owner_id else None) or (ctx.user.id if ctx.user else None)
     now = utcnow()
     d = Deal(organization_id=ctx.organization_id, application_id=ctx.application_id, pipeline_id=p.id,
              stage_id=stage.id, currency=values.pop("currency", None) or p.currency,
@@ -482,8 +485,8 @@ def set_deal_contacts(db: Session, ctx, deal_id: str, links: list[tuple[str, str
     ctx.require(Perm.CRM_WRITE)
     d = get_in_app(db, ctx, Deal, deal_id, "Deal")
     ids = [c for c, _ in links]
-    found = set(db.scalars(select(Contact.id).where(Contact.application_id == ctx.application_id,
-                                                    Contact.id.in_(ids)))) if ids else set()
+    found = set(db.scalars(scoped(select(Contact.id).where(Contact.application_id == ctx.application_id,
+                                                           Contact.id.in_(ids)), ctx, Contact))) if ids else set()
     if len(found) != len(set(ids)):
         raise NotFound("Contact not found")
     db.execute(delete(DealContact).where(DealContact.deal_id == d.id))
