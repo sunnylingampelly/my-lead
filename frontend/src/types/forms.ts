@@ -65,6 +65,8 @@ export interface FormField {
   hidden: HiddenSource | null
   privacy_url: string | null
   consent_channels: Channel[]
+  /** What the consent checkbox asks agreement for; replaces consent_channels when set. */
+  purpose?: 'marketing_email' | 'marketing_calls' | 'whatsapp' | 'processing_for_service' | null
   default_country: string | null
   min: number | null
   max: number | null

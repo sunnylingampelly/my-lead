@@ -11,6 +11,7 @@ const PRO_HIGHLIGHTS = [
   'Up to 20 deal pipelines',
   'Prospect finder, AI agents and Slack',
   'Multi-step forms and unlimited chatbot knowledge',
+  'Email subject A/B tests that send the winner',
   'No Lead Orbit branding on forms and chat',
   'REST API and webhooks',
   'Sales rep role: reps see only their own leads',

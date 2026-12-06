@@ -20,6 +20,7 @@ class EmailAlertPrefsUpdate(BaseModel):
     leads: bool | None = None
     tasks: bool | None = None
     chat: bool | None = None
+    privacy: bool | None = None
     billing: bool | None = None
 
 

@@ -197,7 +197,7 @@ function salesRepNav(base: string, can: (p: string) => boolean): NavItem[] {
         { label: 'My numbers', to: `${base}/crm/reports` },
       ],
     },
-    ...(can('chat.reply') ? [{ label: 'My chats', icon: MessagesSquare, to: `${base}/chat/inbox`, shortcut: 'G H' }] : []),
+    ...(can('chat.reply') ? [{ label: 'Inbox', icon: MessagesSquare, to: `${base}/chat/inbox`, shortcut: 'G H' }] : []),
     ...(can('ai.use') ? [{ label: 'AI Assistant', icon: Sparkles, to: `${base}/ai/assistant` }] : []),
   ]
 }

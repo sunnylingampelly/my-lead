@@ -14,6 +14,7 @@ from app.core.errors import NotFound
 from app.models import Application, Organization, User
 from app.models.booking import BookingPage
 from app.services.booking import public, render, service
+from app.services.dpdp.settings import public_notice
 from app.services.forms import render as form_render
 
 router = APIRouter(prefix="/embed", tags=["Booking pages (embed)"], include_in_schema=False)
@@ -62,7 +63,8 @@ def _page(db, page: BookingPage, request: Request, hosted: bool) -> HTMLResponse
                             host_names=[n.split(" ")[0] for n in names if n][:5] if len(hosts) <= 5 else [],
                             branding=service.branding(db, page.organization_id), hosted=hosted,
                             render_token=public.render_token(page), default_country=app.default_country if app else None,
-                            iid=(request.query_params.get("iid") or "")[:20])
+                            iid=(request.query_params.get("iid") or "")[:20],
+                            privacy=public_notice(db, page.application_id))
     return HTMLResponse(html, headers={**HEADERS, "Content-Security-Policy": form_render.csp(None)})
 
 

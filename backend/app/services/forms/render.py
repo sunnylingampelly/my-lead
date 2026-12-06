@@ -84,7 +84,7 @@ def _options_html(f: dict, kind: str) -> str:
     return "".join(out)
 
 
-def _field_html(f: dict, countries: list[dict], default_country: str | None) -> str:
+def _field_html(f: dict, countries: list[dict], default_country: str | None, notice_url: str | None = None) -> str:
     fid, t = f["id"], f["type"]
     if t == "hidden":
         return f'<input type="hidden" name="{e(fid)}" id="f_{e(fid)}" value="{e(f.get("default"))}">'
@@ -106,8 +106,8 @@ def _field_html(f: dict, countries: list[dict], default_country: str | None) -> 
                 + (' aria-required="true"' if req else "") + f'><legend class="sc-label">{e(f.get("label"))}{star}'
                 f'</legend><div class="sc-choices">{_options_html(f, kind)}</div>{help_}{err}</fieldset>')
     if t == "consent":
-        link = (f' <a href="{e(f["privacy_url"])}" target="_blank" rel="noopener noreferrer">Privacy policy</a>'
-                if f.get("privacy_url") else "")
+        url = f.get("privacy_url") or notice_url  # the field's own link, else the application's privacy notice
+        link = (f' <a href="{e(url)}" target="_blank" rel="noopener noreferrer">Privacy notice</a>' if url else "")
         return (f'<div {attrs}><div class="sc-consent"><input type="checkbox" value="true" {common}>'
                 f'<label for="f_{e(fid)}">{e(f.get("label"))}{star}</label></div>'
                 f'<p class="sc-consent-link">{link}</p>{help_}{err}</div>' if link else
@@ -147,14 +147,14 @@ def _field_html(f: dict, countries: list[dict], default_country: str | None) -> 
 
 
 def form_html(form, *, hosted: bool, branding: bool, countries: list[dict], default_country: str | None,
-              site_font: str | None = None, iid: str = "", mode: str = "inline") -> str:
+              site_font: str | None = None, iid: str = "", mode: str = "inline", privacy: dict | None = None) -> str:
     d = form.published
     des, st = d["design"], d["settings"]
     steps = d["steps"]
     fields_by_step: dict[int, list[str]] = {}
     hidden = []
     for f in d["fields"]:
-        html = _field_html(f, countries, default_country)
+        html = _field_html(f, countries, default_country, (privacy or {}).get("url"))
         if f["type"] == "hidden":
             hidden.append(html)
         else:
@@ -180,6 +180,11 @@ def form_html(form, *, hosted: bool, branding: bool, countries: list[dict], defa
                  if ts_key else "")
     consent_text = (f'<p class="sc-consent-text">{e(st.get("consent_text"))}</p>'
                     if st.get("subscribe_on_submit") and st.get("consent_text") else "")
+    notice = ""
+    if privacy and (privacy.get("text") or privacy.get("url")):
+        a = (f' <a href="{e(privacy["url"])}" target="_blank" rel="noopener noreferrer">Privacy notice</a>'
+             if privacy.get("url") else "")
+        notice = f'<p class="sc-consent-text sc-privacy" dir="auto">{e(privacy.get("text"))}{a}</p>'
     brand = (f'<p class="sc-brand"><a href="{e(settings.FRONTEND_URL)}" target="_blank" rel="noopener">'
              f'Powered by {e(settings.APP_NAME)}</a></p>' if branding else "")
     nav = ('<button type="button" class="sc-btn sc-btn-secondary sc-back" hidden>Back</button>'
@@ -224,7 +229,7 @@ def form_html(form, *, hosted: bool, branding: bool, countries: list[dict], defa
         + "".join(step_html) + "".join(hidden)
         + '<div class="sc-hp" aria-hidden="true"><label for="sc_website">Leave this field empty</label>'
           '<input type="text" id="sc_website" name="sc_website" tabindex="-1" autocomplete="off"></div>'
-        + turnstile + consent_text
+        + turnstile + consent_text + notice
         + f'<div class="sc-actions">{nav}<button type="submit" class="sc-btn sc-submit"'
         + (" hidden" if multi else "") + f'>{e(des["button_text"])}</button></div>'
         + '<p class="sc-status" id="sc-status" role="status" aria-live="polite"></p>'

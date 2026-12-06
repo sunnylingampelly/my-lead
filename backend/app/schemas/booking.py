@@ -77,11 +77,20 @@ class CustomQuestion(BaseModel):
         return self
 
 
+class MarketingConsent(BaseModel):
+    """An optional, unticked checkbox asking for consent to marketing emails (recorded in the consent ledger)."""
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = False
+    text: str = Field(default="Email me news and offers. I can unsubscribe at any time.", min_length=1,
+                      max_length=300)
+
+
 class Questions(BaseModel):
     model_config = ConfigDict(extra="forbid")
     email: Literal["required", "optional"] = "required"
     phone: Literal["required", "optional", "hidden"] = "optional"
     custom: list[CustomQuestion] = Field(default_factory=list, max_length=MAX_CUSTOM_QUESTIONS)
+    marketing_consent: MarketingConsent = Field(default_factory=MarketingConsent)
 
     @model_validator(mode="after")
     def _identity(self):
@@ -218,6 +227,7 @@ class PublicBookIn(BaseModel):
     render_token: str | None = Field(default=None, max_length=200)
     hp: str = Field(default="", max_length=200)  # honeypot: bots fill it
     page_url: str | None = Field(default=None, max_length=1500)
+    marketing_consent: bool = False  # ticked the optional marketing checkbox
 
 
 class PublicRescheduleIn(BaseModel):

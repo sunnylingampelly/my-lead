@@ -18,6 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { ApplicationForm } from './ApplicationForm'
 import { ComplianceTab } from './ComplianceTab'
+import { PrivacyTab } from './PrivacyTab'
 import type { ApplicationSettings, RoleKey } from '@/types/api'
 
 const ROLE_LABEL: Record<string, string> = {
@@ -29,7 +30,7 @@ const ROLE_LABEL: Record<string, string> = {
   viewer: 'Viewer',
 }
 
-const TABS = ['general', 'delivery', 'compliance', 'access', 'danger'] as const
+const TABS = ['general', 'delivery', 'compliance', 'privacy', 'access', 'danger'] as const
 
 export function AppSettingsPage() {
   const { app, org, can } = useWorkspace()
@@ -55,6 +56,7 @@ export function AppSettingsPage() {
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="delivery">Delivery</TabsTrigger>
           <TabsTrigger value="compliance">Compliance</TabsTrigger>
+          <TabsTrigger value="privacy">Privacy</TabsTrigger>
           <TabsTrigger value="access">Access</TabsTrigger>
           {can('app.delete') && <TabsTrigger value="danger">Danger zone</TabsTrigger>}
         </TabsList>
@@ -66,6 +68,9 @@ export function AppSettingsPage() {
         </TabsContent>
         <TabsContent value="compliance">
           <ComplianceTab />
+        </TabsContent>
+        <TabsContent value="privacy">
+          <PrivacyTab />
         </TabsContent>
         <TabsContent value="access">
           <AccessTab />

@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { AlertTriangle, Send } from 'lucide-react'
 import { ApiError, errorMessage } from '@/api/client'
 import { cqk, crmApi } from '@/api/crm'
+import { AiButton, DraftWithAiDialog } from '@/components/AiWriting'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
@@ -31,6 +32,7 @@ export function OneOffEmailDialog({
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
+  const [drafting, setDrafting] = useState(false)
   const [err, setErr] = useState<Record<string, string>>({})
 
   useEffect(() => {
@@ -114,11 +116,29 @@ export function OneOffEmailDialog({
             <Field label="Subject" htmlFor="oe-subject" error={err.subject}>
               <Input id="oe-subject" autoFocus maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} />
             </Field>
-            <Field label="Message" htmlFor="oe-body" error={err.body} hint="Plain text. Leave a blank line between paragraphs; links become clickable. Merge fields like {{first_name}} work.">
+            <Field
+              label="Message"
+              htmlFor="oe-body"
+              error={err.body}
+              hint="Plain text. Leave a blank line between paragraphs; links become clickable. Merge fields like {{first_name}} work."
+              action={<AiButton label="Draft with AI" onClick={() => setDrafting(true)} testId="oe-ai-draft" />}
+            >
               <Textarea id="oe-body" rows={9} maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)} placeholder={'Hi {{first_name}},\n\n…'} />
             </Field>
           </form>
         )}
+        <DraftWithAiDialog
+          appId={appId}
+          purpose="one_off"
+          format="text"
+          open={drafting}
+          onOpenChange={setDrafting}
+          replaces={!!body.trim()}
+          onDraft={(d) => {
+            if (d.text) setBody(d.text)
+            if (d.subject && !subject.trim()) setSubject(d.subject)
+          }}
+        />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel

@@ -79,9 +79,48 @@ export interface Campaign {
   launched_at: string | null
   completed_at: string | null
   error: string | null
+  ab_test?: AbTestConfig | null
   created_at: string
   updated_at: string
   stats: CampaignStats | null
+}
+
+/** Subject A/B test (Pro). Variant A is the campaign's own subject; `variants` are B and C. */
+export interface AbTestConfig {
+  enabled: boolean
+  variants: { subject: string; preheader?: string | null }[]
+  test_percent: number
+  metric: 'opens' | 'clicks'
+  wait_hours: number
+  state?: { phase?: 'testing' | 'waiting' | 'winner_sent' | 'all'; decide_at?: string | null; winner?: number | null; small?: boolean }
+}
+
+export interface AbTestReport {
+  enabled: boolean
+  metric: 'opens' | 'clicks'
+  test_percent: number | null
+  wait_hours: number | null
+  phase: 'testing' | 'waiting' | 'winner_sent' | 'all' | null
+  small_audience: boolean
+  test_size: number | null
+  held: number | null
+  decide_at: string | null
+  decided_at: string | null
+  winner: number | null
+  leader: number | null
+  variants: {
+    index: number
+    label: string
+    subject: string | null
+    preheader: string | null
+    recipients: number
+    sent: number
+    delivered: number
+    unique_opens: number
+    unique_clicks: number
+    open_rate: number | null
+    click_rate: number | null
+  }[]
 }
 
 export type CampaignListItem = Pick<
@@ -166,6 +205,7 @@ export interface CampaignReport {
   timeline: { granularity: 'hour' | 'day'; points: { at: string; opens: number; clicks: number }[] }
   top_links: { url: string; clicks: number; unique_clicks: number }[]
   simulated: boolean
+  ab_test?: AbTestReport | null
 }
 
 export interface EmailMessage {

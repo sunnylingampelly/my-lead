@@ -107,6 +107,16 @@ class Settings(BaseSettings):
     BREVO_WEBHOOK_TOKEN: str | None = None
     # Verify Amazon SNS signatures on SES notifications (never disable in production).
     SES_VERIFY_SNS_SIGNATURES: bool = True
+    # Reply detection (unified inbox). When set, customer email (campaigns, workflow steps, one-off emails, form
+    # auto-replies) carries Reply-To: r+<signed token>@INBOUND_EMAIL_DOMAIN, so replies come back to Lead Orbit
+    # (the domain's MX must point at SES inbound or Brevo inbound parsing; see docs/SERVER_SETUP.md). Empty keeps
+    # each sender's own Reply-To; replies are then only matched by In-Reply-To when a provider forwards them.
+    INBOUND_EMAIL_DOMAIN: str = ""
+    # Shared secret for the inbound webhooks: header X-Inbound-Secret (or an HMAC-SHA256 hex X-Signature of the
+    # body) on the generic endpoint, ?token= on the Brevo one. Inbound webhooks are refused while it is empty.
+    INBOUND_EMAIL_WEBHOOK_SECRET: str | None = None
+    # Optional: only accept SES inbound notifications from this SNS topic.
+    INBOUND_EMAIL_SNS_TOPIC_ARN: str | None = None
     # Provider send rate for live campaigns (messages per second). SES sandbox default is 1, production ~14.
     EMAIL_RATE_PER_SECOND: float = 14.0
 

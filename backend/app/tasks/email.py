@@ -59,6 +59,14 @@ def dispatch_due_email_campaigns() -> int:
     return dispatch_due()
 
 
+@celery_app.task(name="app.tasks.email.decide_ab_tests")
+def decide_ab_tests() -> int:
+    """Pick the winners of subject A/B tests whose wait is over and send them to the rest of the audience."""
+    from app.services.email.ab_test import decide_due
+
+    return decide_due()
+
+
 @celery_app.task(name="app.tasks.email.resume_sending_campaigns")
 def resume_sending_campaigns() -> int:
     """After a restart, pick up campaigns that were mid-send."""
@@ -118,3 +126,27 @@ def check_sender_domains() -> dict:
     from app.services.email.domains import refresh_all
 
     return refresh_all()
+
+
+@celery_app.task(name="app.tasks.email.process_inbound_email", autoretry_for=(OperationalError,),
+                 retry_backoff=True, max_retries=5)
+def process_inbound_email(inbound_id: str) -> str:
+    """Classify and match one inbound email (a reply to email we sent) and apply it (services/inbox/inbound.py)."""
+    from app.models.inbox import InboundEmail
+    from app.services.inbox import inbound
+
+    with SessionLocal() as db:
+        try:
+            status = inbound.process(db, inbound_id)
+            db.commit()
+            return status
+        except OperationalError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - keep the email and the reason; never loop on it
+            db.rollback()
+            log.exception("inbound_email_failed", inbound_id=inbound_id)
+            row = db.get(InboundEmail, inbound_id)
+            if row is not None:
+                row.status, row.error, row.processed_at = "failed", type(exc).__name__, utcnow()
+                db.commit()
+            return "failed"

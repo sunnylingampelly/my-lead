@@ -185,6 +185,12 @@ def collect(db: Session, ctx: AppContext, c: Contact) -> dict:
                          "ip_address", "created_at"])
                 for r in db.scalars(select(ConsentRecord).where(ConsentRecord.contact_id == c.id)
                                     .order_by(ConsentRecord.created_at))]
+    from app.services import consent_ledger as ledger
+
+    consent_ledger = [{**_row(e, ["purpose", "action", "source", "source_label", "notice_version", "consent_text",
+                                  "user_agent", "actor_type", "created_at"]),
+                       "purpose_label": ledger.PURPOSES.get(e.purpose, e.purpose)}
+                      for e in reversed(ledger.history(db, app_id, c.id))]
     tags = list(db.scalars(select(Tag.name).join(ContactTag, ContactTag.tag_id == Tag.id)
                            .where(ContactTag.contact_id == c.id).order_by(Tag.name)))
     lists = list(db.scalars(select(ContactList.name).join(ContactListMember, ContactListMember.list_id == ContactList.id)
@@ -288,7 +294,8 @@ def collect(db: Session, ctx: AppContext, c: Contact) -> dict:
                    "application": {"id": ctx.application_id, "name": ctx.application.name},
                    "organization": {"id": ctx.organization_id, "name": ctx.organization.name},
                    "note": "All personal data held about this contact in this application."},
-        "profile": profile, "custom_fields": custom, "consents": consents, "tags": tags, "lists": lists,
+        "profile": profile, "custom_fields": custom, "consents": consents, "consent_ledger": consent_ledger,
+        "tags": tags, "lists": lists,
         "suppressions": suppressions, "activity": activity,
         "messages": {"email": email_out, "sms": sms_out, "sms_replies": sms_in, "voice_calls": calls_out,
                      "chat_conversations": chat_out},
@@ -438,7 +445,7 @@ def _suppress_forever(db: Session, ctx: AppContext, c: Contact, counts: dict) ->
         else:
             db.add(SuppressionEntry(organization_id=ctx.organization_id, application_id=ctx.application_id,
                                     channel=channel, value_hash=h, value_masked=ERASED_ADDRESS, reason="erased",
-                                    source="Erasure request", created_by_id=ctx.user.id))
+                                    source="Erasure request", created_by_id=_actor(ctx)))
         _bump(counts, "suppression_entries", 1)
 
 
@@ -615,11 +622,28 @@ def _erase_elsewhere(db: Session, ctx: AppContext, s: _Subject, counts: dict) ->
                                          DataRequest.contact_id == s.id).values(subject_label=None))
 
 
+def _actor(ctx) -> str | None:
+    return getattr(getattr(ctx, "user", None), "id", None)
+
+
 def erase_contact(db: Session, ctx: AppContext, contact_id: str, confirm: str, ip: str | None) -> dict:
     """Erase a contact everywhere. Idempotent: erasing an already-erased contact returns the earlier result."""
     ctx.require(Perm.PRIVACY_MANAGE)
     if (confirm or "").strip() != ERASE_CONFIRMATION:
         raise ValidationFailed(f'Type "{ERASE_CONFIRMATION}" to confirm', code="CONFIRMATION_REQUIRED")
+    return _erase(db, ctx, contact_id, ip, "Erased a contact and their personal data (data-subject request)")
+
+
+def erase_as_system(db: Session, organization_id: str, application_id: str, contact_id: str, reason: str) -> dict:
+    """Erasure by the platform itself (the retention policy), with no team member acting."""
+    from app.services.crm.common import system_ctx
+
+    return _erase(db, system_ctx(db, organization_id, application_id), contact_id, None, reason, source="retention")
+
+
+def _erase(db: Session, ctx, contact_id: str, ip: str | None, summary: str, source: str = "erasure") -> dict:
+    from app.services import consent_ledger as ledger
+
     c = db.scalar(select(Contact).where(Contact.id == contact_id, Contact.application_id == ctx.application_id)
                   .with_for_update())
     if c is None:
@@ -632,14 +656,24 @@ def erase_contact(db: Session, ctx: AppContext, contact_id: str, confirm: str, i
                 "details": prior.details or {}}
     s = _Subject(c)
     counts: dict[str, int] = {}
+    # The consent ledger is kept as evidence: close every purpose still given, then cut the link to the person.
+    for purpose, ev in ledger.latest_by_purpose(db, ctx.application_id, c.id).items():
+        if ev.action in ("given", "updated"):
+            ledger.record_for(db, c, purpose, "withdrawn", source, actor_user_id=_actor(ctx),
+                              evidence=ledger.Evidence(consent_text="Personal data erased", actor_type=None if _actor(ctx)
+                                                       else "system"))
+    db.flush()
+    _bump(counts, "consent_ledger_pseudonymised", ledger.pseudonymise(db, ctx.application_id, c.id))
     _suppress_forever(db, ctx, c, counts)
     _erase_messages(db, ctx, s, counts)
     _erase_chat(db, ctx, s, counts)
     _erase_forms(db, ctx, s, counts)
     _redact_mentions(db, ctx, s, counts)
     _erase_imports(db, ctx, s, counts)
-    # Rows that belong to the contact are deleted outright: consents with their evidence, activity, CRM
-    # notes/tasks/activities, tags, list memberships and deal participations.
+    _erase_privacy_records(db, ctx, c, counts)
+    # Rows that belong to the contact are deleted outright: consent records with their raw evidence (the ledger
+    # above keeps the pseudonymised history), activity, CRM notes/tasks/activities, tags, list memberships and
+    # deal participations.
     for model, key in ((ConsentRecord, "consent_records"), (ContactActivity, "contact_activities"),
                        (CrmNote, "crm_notes"), (CrmTask, "crm_tasks"), (CrmActivity, "crm_activities"),
                        (ContactTag, "tag_links"), (ContactListMember, "list_memberships"),
@@ -653,13 +687,25 @@ def erase_contact(db: Session, ctx: AppContext, contact_id: str, confirm: str, i
     _erase_elsewhere(db, ctx, s, counts)
     now = utcnow()
     db.add(DataRequest(organization_id=ctx.organization_id, application_id=ctx.application_id, contact_id=contact_id,
-                       kind="erasure", status="completed", subject_label=None, requested_by_id=ctx.user.id,
+                       kind="erasure", status="completed", subject_label=None, requested_by_id=_actor(ctx),
                        details=counts, created_at=now, completed_at=now))
-    audit_service.record(db, "contact.erased", actor_user_id=ctx.user.id, organization_id=ctx.organization_id,
+    audit_service.record(db, "contact.erased", actor_user_id=_actor(ctx), organization_id=ctx.organization_id,
                          application_id=ctx.application_id, target_type="contact", target_id=contact_id,
-                         summary="Erased a contact and their personal data (data-subject request)", meta=counts,
-                         ip_address=ip)
+                         summary=summary, meta=counts, ip_address=ip)
     return {"contact_id": contact_id, "already_erased": False, "erased_at": now, "details": counts}
+
+
+def _erase_privacy_records(db: Session, ctx, c: Contact, counts: dict) -> None:
+    """Privacy requests keep their kind, dates and audit trail, not the person's words or address."""
+    from app.models.privacy import PrivacyRequest, PrivacyVerification, RetentionNotice
+
+    _bump(counts, "privacy_requests", db.execute(update(PrivacyRequest).where(
+        PrivacyRequest.application_id == ctx.application_id, PrivacyRequest.contact_id == c.id).values(
+        contact_id=None, subject_label=None, message=None).execution_options(synchronize_session=False)).rowcount)
+    db.execute(delete(PrivacyVerification).where(PrivacyVerification.application_id == ctx.application_id,
+                                                 PrivacyVerification.contact_id == c.id))
+    db.execute(delete(RetentionNotice).where(RetentionNotice.application_id == ctx.application_id,
+                                             RetentionNotice.contact_id == c.id))
 
 
 def is_erased(db: Session, application_id: str, hashes: list[str]) -> set[str]:

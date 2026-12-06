@@ -93,11 +93,15 @@ def blocked_reason(db: Session, application_id: str, contact: Contact) -> tuple[
 
 
 def send(db: Session, ctx, contact_id: str, *, sender_id: str, subject: str, body: str,
-         deal_id: str | None = None) -> dict:
-    """Send one email to a contact now (commits). Returns {"message_id", "status", "activity_id"}."""
+         deal_id: str | None = None, in_reply_to: str | None = None, references: list[str] | None = None,
+         thread_id: str | None = None) -> dict:
+    """Send one email to a contact now (commits). Returns {"message_id", "status",
+    "activity_id"}. `in_reply_to` / `references` (Message-IDs without brackets) thread it as a reply, which the
+    inbox uses when answering an email."""
     from app.services.billing import wallet
     from app.services.email import events, render
     from app.services.email.engine import apply_simulated, provider_for, simulated_outcome
+    from app.services.inbox.inbound import reply_to_for
 
     ctx.require(Perm.CRM_WRITE)
     contact = get_in_app(db, ctx, Contact, contact_id, "Contact")
@@ -136,6 +140,11 @@ def send(db: Session, ctx, contact_id: str, *, sender_id: str, subject: str, bod
                       values=render.contact_values(contact), message_id=m.id, links=[],
                       business_name=business_name, business_address=app_settings.business_address if app_settings
                       else None, track_opens=False, track_clicks=False)
+    headers = dict(r.headers)
+    if in_reply_to:
+        headers["In-Reply-To"] = f"<{in_reply_to.strip('<>')}>"
+        refs = [x.strip("<>") for x in (references or []) if x] or [in_reply_to.strip("<>")]
+        headers["References"] = " ".join(f"<{x}>" for x in refs[-10:])
     outcome = simulated_outcome(to) if pname == "simulation" else None
     error = None
     try:
@@ -145,8 +154,9 @@ def send(db: Session, ctx, contact_id: str, *, sender_id: str, subject: str, bod
         else:
             res = provider.send(OutboundEmail(
                 to_email=to, to_name=contact.full_name or None, subject=r.subject or "(no subject)", html=r.html,
-                text=r.text, from_email=sender.from_email, from_name=sender.from_name, reply_to=sender.reply_to,
-                headers=r.headers, tags=("crm_one_off", f"campaign:{c.id}"), idempotency_key=m.id))
+                text=r.text, from_email=sender.from_email, from_name=sender.from_name,
+                reply_to=reply_to_for(m.id, sender.reply_to), headers=headers,
+                tags=("crm_one_off", f"campaign:{c.id}"), idempotency_key=m.id))
             if res.accepted:
                 m.provider_message_id = res.provider_message_id
                 events.apply(db, m, "accepted", provider=pname, provider_event_id=f"{m.id}:accepted")
@@ -171,10 +181,11 @@ def send(db: Session, ctx, contact_id: str, *, sender_id: str, subject: str, bod
                     actor_user_id=ctx.user.id if ctx.user else None, contact_id=contact.id,
                     deal_id=deal.id if deal else None, company_id=contact.company_id, occurred_at=utcnow(),
                     meta={"email_message_id": m.id, "to": to, "from": sender.from_email, "status": m.status,
-                          "one_off": True})
+                          "one_off": True, **({"thread_id": thread_id} if thread_id else {})})
     db.add(a)
     touched(db, contact=contact, deal=deal)
     audit(db, ctx, "crm_email.sent", "contact", contact.id, f"Emailed {to}", {"message_id": m.id})
     db.commit()
     log.info("crm_one_off_email_sent", message_id=m.id, application_id=ctx.application_id, provider=pname)
-    return {"message_id": m.id, "status": m.status, "activity_id": a.id}
+    return {"message_id": m.id, "status": m.status, "activity_id": a.id, "subject": r.subject, "to": to,
+            "from_email": sender.from_email, "from_name": sender.from_name}

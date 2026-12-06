@@ -236,7 +236,8 @@ def update_page(db: Session, ctx, page_id: str, body: BookingPageUpdate) -> Book
             used.add(qid)
             custom.append({"id": qid, "label": q.label.strip(), "type": q.type, "required": q.required,
                            "options": q.options if q.type == "select" else []})
-        p.questions = {"email": body.questions.email, "phone": body.questions.phone, "custom": custom}
+        p.questions = {"email": body.questions.email, "phone": body.questions.phone, "custom": custom,
+                       "marketing_consent": body.questions.marketing_consent.model_dump()}
     if p.location_type in ("video", "in_person") and not (p.location_value or "").strip() and "location_value" in v:
         raise ValidationFailed("Add the video link or the address", code="LOCATION_REQUIRED",
                                details={"field": "location_value"})

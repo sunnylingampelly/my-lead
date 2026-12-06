@@ -252,18 +252,20 @@ export function SettingsDialog({ open, onOpenChange, workflow, appId, readOnly, 
   const [name, setName] = useState(workflow.name)
   const [description, setDescription] = useState(workflow.description ?? '')
   const [reentry, setReentry] = useState(workflow.allow_reentry)
+  const [stopOnReply, setStopOnReply] = useState(workflow.stop_on_reply ?? true)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (open) {
       setName(workflow.name)
       setDescription(workflow.description ?? '')
       setReentry(workflow.allow_reentry)
+      setStopOnReply(workflow.stop_on_reply ?? true)
     }
   }, [open, workflow])
   const save = async () => {
     setBusy(true)
     try {
-      const w = await automationApi(appId).update(workflow.id, { name: name.trim(), description: description.trim() || null, allow_reentry: reentry })
+      const w = await automationApi(appId).update(workflow.id, { name: name.trim(), description: description.trim() || null, allow_reentry: reentry, stop_on_reply: stopOnReply })
       onSaved(w)
       toast.success('Settings saved')
       onOpenChange(false)
@@ -293,6 +295,15 @@ export function SettingsDialog({ open, onOpenChange, workflow, appId, readOnly, 
               <span className="font-medium">Allow re-entry</span>
               <span className="mt-0.5 block text-xs text-muted-foreground">
                 Off: each contact goes through this workflow once, ever. On: they can start again each time the trigger happens (for example, every time they’re tagged), but never while they are still on the journey. Message steps still reach a person at most once per step.
+              </span>
+            </span>
+          </label>
+          <label className="flex items-start gap-3 rounded-lg border p-3 text-sm">
+            <Checkbox checked={stopOnReply} onChange={(e) => setStopOnReply(e.target.checked)} aria-label="Stop follow-up emails when the contact replies" data-testid="stop-on-reply" />
+            <span>
+              <span className="font-medium">Stop follow-up emails when the contact replies</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                On (recommended): once someone replies to any email you sent them, this workflow skips its remaining email steps for them; other steps (tasks, tags, alerts) still run. Out-of-office replies and bounces don’t count. Replies show up in the inbox.
               </span>
             </span>
           </label>

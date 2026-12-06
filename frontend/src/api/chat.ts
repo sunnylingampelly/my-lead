@@ -8,12 +8,16 @@ import type {
   ChatBot,
   ChatStatus,
   ConversationDetail,
+  EmailThreadDetail,
+  EmailThreadMessage,
+  InboxChannel,
   InboxMessage,
   InboxPage,
   InboxUpdates,
   KnowledgeSource,
   TestReply,
   UnansweredQuestion,
+  UnifiedInboxPage,
 } from '@/types/chat'
 
 const data = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data)
@@ -62,6 +66,16 @@ export const chatApi = (appId: string) => {
     close: (id: string) => data(http.post<ConversationDetail>(`${b}/inbox/conversations/${id}/close`)),
     reopen: (id: string) => data(http.post<ConversationDetail>(`${b}/inbox/conversations/${id}/reopen`)),
     read: (id: string) => data(http.post(`${b}/inbox/conversations/${id}/read`)),
+    // Unified inbox (chats + email replies) and email conversations.
+    items: (p: { channel: InboxChannel; filter: string; q?: string; page?: number }) =>
+      data(http.get<UnifiedInboxPage>(`${b}/inbox/items`, { params: Object.fromEntries(Object.entries({ page_size: 50, ...p }).filter(([, v]) => v)) })),
+    emailThread: (id: string) => data(http.get<EmailThreadDetail>(`${b}/inbox/email/${id}`)),
+    emailReply: (id: string, body: string, sender_id?: string | null) =>
+      data(http.post<EmailThreadMessage>(`${b}/inbox/email/${id}/messages`, { body, sender_id: sender_id || null })),
+    emailAssign: (id: string, user_id: string | null) => data(http.post<EmailThreadDetail>(`${b}/inbox/email/${id}/assign`, { user_id })),
+    emailClose: (id: string) => data(http.post<EmailThreadDetail>(`${b}/inbox/email/${id}/close`)),
+    emailReopen: (id: string) => data(http.post<EmailThreadDetail>(`${b}/inbox/email/${id}/reopen`)),
+    emailRead: (id: string) => data(http.post(`${b}/inbox/email/${id}/read`)),
 
     presence: (status: 'online' | 'away' | 'offline') => data(http.post<{ status: string; online_agents: number }>(`${b}/presence`, { status })),
     agents: () => data(http.get<ChatAgents>(`${b}/agents`)),
@@ -84,6 +98,7 @@ export const cqk = {
   bot: (appId: string, id: string) => ['chat', appId, 'bot', id] as const,
   sources: (appId: string, id: string) => ['chat', appId, 'sources', id] as const,
   inbox: (appId: string) => ['chat', appId, 'inbox'] as const,
+  emailThread: (appId: string, id: string) => ['chat', appId, 'inbox', 'email', id] as const,
   conversation: (appId: string, id: string) => ['chat', appId, 'conversation', id] as const,
   agents: (appId: string) => ['chat', appId, 'agents'] as const,
   canned: (appId: string) => ['chat', appId, 'canned'] as const,

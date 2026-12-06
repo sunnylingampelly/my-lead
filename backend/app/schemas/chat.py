@@ -151,8 +151,8 @@ class BotUpdate(BaseModel):
     @field_validator("language")
     @classmethod
     def _lang(cls, v):
-        if v is not None and v != "auto" and not re.match(r"^[a-z]{2}(-[A-Z]{2})?$", v):
-            raise ValueError("Use 'auto' or a language code like en or hi")
+        if v is not None and v not in ("auto", "hinglish") and not re.match(r"^[a-z]{2}(-[A-Z]{2})?$", v):
+            raise ValueError("Use 'auto', 'hinglish' or a language code like en or hi")
         return v
 
 

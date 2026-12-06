@@ -47,6 +47,7 @@ FEATURES: dict[str, str] = {
     "api_access": "API and webhooks",
     "sales_rep_role": "Sales rep role with own-records access",
     "booking_round_robin": "Round-robin booking across several hosts",
+    "ab_testing": "Email A/B testing",
 }
 
 PLANS: dict[str, dict] = {
@@ -87,6 +88,7 @@ PLANS: dict[str, dict] = {
                      "Prospect finder for cold outbound", "AI agents and Slack integration",
                      "Multi-step forms with conditional logic", "Unlimited lead sources",
                      "Unlimited booking pages with round-robin hosts",
+                     "Email subject A/B tests that send the winner automatically",
                      "Unlimited chatbot knowledge, plus AI suggestions",
                      "No Lead Orbit branding on forms and chat", "Up to 20 AI calling agents and 10 chatbots",
                      "Up to 25 team members, unlimited contacts",

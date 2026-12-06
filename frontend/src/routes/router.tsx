@@ -14,7 +14,7 @@ import {
   BookingPageEditor, BookingsPage, ImportPage, LeadSourceDetailPage, LeadSourcesPage, LeadsPage, ListDetailPage, ListsPage, NewCampaignRoute, NewWorkflowFromLinkPage, OrgSettingsPage, RegisterPage, ReportsPage,
   ResetPasswordPage, SegmentBuilderPage, SegmentContactsPage, SegmentsPage, SendersPage,
   DltRegistrationPage, SuppressionPage, TagsPage, TasksPage, TeamPage,
-  TemplateEditorPage, TemplatesPage, UnsubscribePage, VerifyEmailPage, VerifyEmailSentPage, VerifySenderPage, VoiceAgentEditorPage, VoiceAgentsPage,
+  TemplateEditorPage, TemplatesPage, UnsubscribePage, ManageDataPage, VerifyEmailPage, VerifyEmailSentPage, VerifySenderPage, VoiceAgentEditorPage, VoiceAgentsPage,
   VoiceCampaignEditorPage, VoiceCampaignsPage, VoiceOverviewPage, VoiceReportPage, WorkflowBuilderPage,
   SuspenseOutlet, AgentsPage, AgentDetailPage, ApprovalsPage, IntegrationsPage, DevSlackLogPage,
 } from './pages'
@@ -118,6 +118,7 @@ const routes: RouteObject[] = [
   { path: '/dev/slack', element: <DevSlackLogPage /> },
   { path: '/verify-sender', element: <VerifySenderPage /> },
   { path: '/unsubscribe', element: <UnsubscribePage /> },
+  { path: '/privacy/:key', element: <ManageDataPage /> },
   {
     element: <HomeGate />,
     children: [

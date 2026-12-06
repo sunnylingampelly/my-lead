@@ -26,6 +26,8 @@ class Workflow(TenantMixin, TimestampMixin, Base):
     # node id → hidden campaign id used to send that node's email / SMS / call.
     node_campaigns: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     allow_reentry: Mapped[bool] = mapped_column(nullable=False, default=False)
+    # When the contact replies to any of our email, the run's remaining email steps are skipped.
+    stop_on_reply: Mapped[bool] = mapped_column(nullable=False, default=True)
     trigger_cursor: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     activated_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

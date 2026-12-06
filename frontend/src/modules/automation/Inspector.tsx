@@ -330,7 +330,7 @@ function TriggerForm({ set, str, appId, base }: FormProps) {
           <CreateElsewhere what="segments" empty={segments.data?.length === 0} to={`${base}/audience/segments/new`} onRefresh={() => segments.refetch()} refreshing={segments.isFetching} />
         </>
       )}
-      {kind === 'email_clicked' && <CampaignPicker channel="email" appId={appId} value={str('campaign_id')} onChange={(v) => set({ campaign_id: v || null })} />}
+      {(kind === 'email_clicked' || kind === 'email_replied') && <CampaignPicker channel="email" appId={appId} value={str('campaign_id')} onChange={(v) => set({ campaign_id: v || null })} />}
       {kind === 'call_answered' && <CampaignPicker channel="voice" appId={appId} value={str('campaign_id')} onChange={(v) => set({ campaign_id: v || null })} />}
       {kind === 'unsubscribed' && (
         <Field label="Channel" htmlFor="t-channel">
@@ -374,6 +374,8 @@ function TriggerForm({ set, str, appId, base }: FormProps) {
             ? 'Everyone in the segment when you activate is enrolled, then anyone who joins later. Checked every few seconds.'
             : UNAVAILABLE_TRIGGERS.includes(kind)
               ? 'This trigger is no longer available and never starts the journey. Choose another trigger.'
+              : kind === 'email_replied'
+                ? 'Starts when a contact replies to an email you sent (campaign, workflow, one-off or form auto-reply). Out-of-office replies and bounces don’t count.'
               : kind === 'unsubscribed'
                 ? 'Starts when someone withdraws consent. Messages on that channel will no longer reach them; use this to update records or alert the team.'
                 : kind === 'form_submitted'
@@ -599,7 +601,7 @@ function ConditionForm({ d, set, str, appId, nodes, nodeId }: { d: Data; set: (p
   const sends = nodes.filter((n) => n.id !== nodeId && ['send_email', 'voice_call'].includes(n.type))
   const src = nodes.find((n) => n.id === str('node_id'))
   const events: Record<string, [string, string][]> = {
-    send_email: [['delivered', 'was delivered'], ['opened', 'was opened'], ['clicked', 'was clicked']],
+    send_email: [['delivered', 'was delivered'], ['opened', 'was opened'], ['clicked', 'was clicked'], ['replied', 'was replied to']],
     voice_call: [['answered', 'was answered by a person'], ['delivered', 'connected (person or voicemail)']],
   }
   const rules = (d.rules as SegmentGroup | undefined) ?? { type: 'group', match: 'all', conditions: [{ type: 'condition', field: 'city', operator: 'is', value: '' }] }

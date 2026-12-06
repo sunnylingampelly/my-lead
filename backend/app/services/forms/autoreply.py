@@ -223,10 +223,12 @@ def send(db: Session, submission_id: str) -> str:
         events.apply(db, m, "failed", provider=pname, provider_event_id=f"{m.id}:failed")
         db.commit()
         return "failed"
+    from app.services.inbox.inbound import reply_to_for
+
     try:
         res = provider.send(OutboundEmail(
             to_email=to, to_name=vals.get("full_name") or None, subject=subject or "Thank you", html=html, text=text,
-            from_email=sender.from_email, from_name=sender.from_name, reply_to=sender.reply_to,
+            from_email=sender.from_email, from_name=sender.from_name, reply_to=reply_to_for(m.id, sender.reply_to),
             tags=("form_autoreply", f"campaign:{c.id}"), idempotency_key=m.id))
     except TransientProviderError as exc:
         m.status, m.error_code, m.error_message = "failed", "transient", str(exc)[:500]

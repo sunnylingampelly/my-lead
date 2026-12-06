@@ -414,6 +414,24 @@ def retrieve(db: Session, bot: ChatBot, question: str, k: int = TOP_K, exclude_f
     return [{"id": i, "title": known[i][1], "content": known[i][2]} for i in ids if i in known]
 
 
+def retrieve_any_language(db: Session, bot: ChatBot, question: str, k: int = TOP_K) -> list[dict]:
+    """`retrieve`, also for questions in another language than the knowledge. Meaning search is multilingual, but
+    keyword search and the offline fallback are not: when the question is mostly in a non-Latin script (Hindi,
+    Tamil...) or nothing matched (e.g. Hinglish), an English search query is made with the AI and both result
+    lists are merged, the translated one first."""
+    from app.services.chat import ai
+
+    found = retrieve(db, bot, question, k=k)
+    if found and not ai.mostly_non_latin(question):
+        return found
+    english = ai.search_query(question)
+    if not english:
+        return found
+    more = retrieve(db, bot, english, k=k)
+    by_id = {c["id"]: c for c in found + more}
+    return [by_id[i] for i in rag.fuse([c["id"] for c in more], [c["id"] for c in found], k=k)]
+
+
 def _keyword_ranked(db: Session, bot: ChatBot, question: str, k: int, exclude_faq: bool) -> list[tuple[str, str, str]]:
     q = _fulltext_query(question)
     if not q:

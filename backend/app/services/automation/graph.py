@@ -7,11 +7,12 @@ CRM_TRIGGERS = ("deal_created", "deal_stage_changed", "deal_won", "deal_lost", "
                 "sla_breached", "owner_assigned", "ai_call_completed", "chat_lead_captured",
                 "chat_conversation_closed", "form_submitted", "lead_received", "booking_created")
 # Engagement triggers read the channel records: replies, clicks, answered calls and opt-outs.
-ENGAGEMENT_TRIGGERS = ("sms_replied", "email_clicked", "call_answered", "unsubscribed")
+ENGAGEMENT_TRIGGERS = ("sms_replied", "email_clicked", "email_replied", "call_answered", "unsubscribed")
 TRIGGERS = ("contact_created", "added_to_list", "tag_added", "segment_entered", *ENGAGEMENT_TRIGGERS, *CRM_TRIGGERS)
 TRIGGER_NAMES = {
     "contact_created": "Contact is created", "added_to_list": "Added to a list", "tag_added": "Tag is added",
     "segment_entered": "Enters a segment", "sms_replied": "SMS reply received", "email_clicked": "Email link clicked",
+    "email_replied": "Email reply received",
     "call_answered": "Call answered", "unsubscribed": "Unsubscribed or opted out", "deal_created": "Deal is created",
     "deal_stage_changed": "Deal changes stage", "deal_won": "Deal is won", "deal_lost": "Deal is lost",
     "deal_rotting": "Deal is going cold", "score_reached": "Lead becomes hot",

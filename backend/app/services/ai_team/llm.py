@@ -151,9 +151,9 @@ def complete(instructions: str, input_items: list[dict], tools: list[dict] | Non
 
 
 def structured(instructions: str, user_text: str, name: str, schema: dict, *, fast: bool = False,
-               model: str | None = None) -> tuple[dict, Turn]:
+               model: str | None = None, max_output_tokens: int = MAX_OUTPUT_TOKENS) -> tuple[dict, Turn]:
     """Ask for JSON matching `schema` (Structured Outputs: `text.format` = json_schema in the Responses API)."""
-    req = _request(instructions, [{"role": "user", "content": user_text}], [], fast, MAX_OUTPUT_TOKENS, model)
+    req = _request(instructions, [{"role": "user", "content": user_text}], [], fast, max_output_tokens, model)
     req["text"] = {"format": {"type": "json_schema", "name": name, "schema": schema, "strict": False}}
     try:
         resp = _client().responses.create(**req)

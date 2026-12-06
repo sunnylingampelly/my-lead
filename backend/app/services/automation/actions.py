@@ -250,7 +250,7 @@ def engaged(db: Session, kind: str, campaign_id: str, contact_id: str, event: st
         if m is None:
             return False
         return {"delivered": m.delivered_at is not None, "opened": m.first_opened_at is not None,
-                "clicked": m.first_clicked_at is not None}.get(event, False)
+                "clicked": m.first_clicked_at is not None, "replied": m.replied_at is not None}.get(event, False)
     if kind == "send_sms":
         m = db.scalar(select(SmsMessage).where(SmsMessage.campaign_id == campaign_id, SmsMessage.contact_id == contact_id))
         return bool(m and event == "delivered" and m.status == "delivered")

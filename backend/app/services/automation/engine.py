@@ -103,6 +103,19 @@ def _engagement_candidates(db: Session, app_id: str, kind: str, d: dict, since, 
             q = q.where(EmailEvent.campaign_id == d["campaign_id"])
         rows = db.execute(q.order_by(EmailEvent.created_at).limit(SCAN_LIMIT)).all()
         return [(c, "email_click" if once else f"email_click:{e}") for c, e in rows]
+    if kind == "email_replied":
+        from app.models.inbox import InboundEmail
+
+        q = select(InboundEmail.contact_id, InboundEmail.id).where(
+            InboundEmail.application_id == app_id, InboundEmail.status == "replied",
+            InboundEmail.received_at >= since, InboundEmail.contact_id.is_not(None))
+        if d.get("campaign_id"):
+            from app.models.email import EmailMessage
+
+            q = q.join(EmailMessage, EmailMessage.id == InboundEmail.email_message_id).where(
+                EmailMessage.campaign_id == d["campaign_id"])
+        rows = db.execute(q.order_by(InboundEmail.received_at).limit(SCAN_LIMIT)).all()
+        return [(c, "email_reply" if once else f"email_reply:{e}") for c, e in rows]
     if kind == "call_answered":
         q = select(VoiceCall.contact_id, VoiceCall.id).where(
             VoiceCall.application_id == app_id, VoiceCall.answered_by == "human", VoiceCall.answered_at >= since,
@@ -245,6 +258,24 @@ def _send(db: Session, w: Workflow, node: dict, contact: Contact) -> actions.Sen
     return fn(db, campaign, contact)
 
 
+def _replied(db: Session, run: WorkflowRun) -> bool:
+    """Stop on reply: the contact sent a real email reply (not an auto-reply or bounce) since enrolling."""
+    from app.services.inbox.inbound import replied_since
+
+    return replied_since(db, run.application_id, run.contact_id, run.started_at)
+
+
+def _skip_queued_email(db: Session, w: Workflow, node: dict, contact: Contact) -> None:
+    """A step's message waiting for a retry is not sent after the contact replied."""
+    from app.models.email import EmailMessage
+
+    cid = (w.node_campaigns or {}).get(node["id"])
+    if cid:
+        db.execute(update(EmailMessage).where(EmailMessage.campaign_id == cid, EmailMessage.contact_id == contact.id,
+                                              EmailMessage.status == "queued")
+                   .values(status="skipped", error_code="replied", error_message="The contact replied"))
+
+
 def advance(db: Session, w: Workflow, run: WorkflowRun) -> None:
     """Move one run forward until it waits, finishes or hits the per-tick step limit."""
     g = Graph.load(w.published_graph)
@@ -270,6 +301,13 @@ def advance(db: Session, w: Workflow, run: WorkflowRun) -> None:
             if run.current_node_id is None:
                 _step(db, run, node, "done", "Last step")
             return None
+        if t == "send_email" and w.stop_on_reply and _replied(db, run):
+            _skip_queued_email(db, w, node, contact)
+            _step(db, run, node, "skipped", "The contact replied by email, so follow-up emails stop")
+            run.current_node_id = g.next(node["id"])
+            if run.current_node_id is None:
+                return _finish(run, "completed")
+            continue
         if t in ("send_email", "send_sms", "voice_call"):
             res = _send(db, w, node, contact)
             if res.outcome == "waiting":

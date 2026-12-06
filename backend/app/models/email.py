@@ -1,7 +1,7 @@
 """Email: senders, templates, campaigns, per-recipient messages, events and raw webhook records."""
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, SmallInteger, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.audience import TenantMixin
@@ -79,6 +79,9 @@ class EmailCampaign(TenantMixin, TimestampMixin, Base):
     launched_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Subject A/B test (Pro; services/email/ab_test.py): {"enabled", "variants": [{"subject", "preheader"}],
+    # "test_percent", "metric", "wait_hours"}, plus "state" once launched. Variant 0 is the campaign's own subject.
+    ab_test: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
 
@@ -97,8 +100,10 @@ class EmailMessage(TenantMixin, Base):
     campaign_id: Mapped[str] = mapped_column(ForeignKey("email_campaigns.id", ondelete="CASCADE"), nullable=False)
     contact_id: Mapped[str | None] = mapped_column(ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True)
     to_email: Mapped[str] = mapped_column(String(320), nullable=False)
-    # queued|sending|accepted|delivered|bounced|complained|failed|skipped
+    # queued|sending|accepted|delivered|bounced|complained|failed|skipped; held = waiting for an A/B test winner
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued")
+    # Which subject variant of an A/B tested campaign this recipient got (0 = A); None without a test.
+    ab_variant: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     provider: Mapped[str | None] = mapped_column(String(30), nullable=True)
     provider_message_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
@@ -115,6 +120,8 @@ class EmailMessage(TenantMixin, Base):
     open_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     click_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     unsubscribed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # First real reply from the recipient (auto-replies and bounces don't count). See services/inbox/inbound.py.
+    replied_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow, onupdate=utcnow)
 

@@ -17,15 +17,20 @@ export function VisualEditor({
   initialDesign,
   initialHtml,
   onChange,
+  onReady,
 }: {
   initialDesign: Record<string, unknown> | null
   initialHtml: string | null
   onChange: (v: VisualValue) => void
+  /** The GrapesJS editor once created (null when it is destroyed), e.g. to rewrite the selected block with AI. */
+  onReady?: (editor: Editor | null) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const editorRef = useRef<Editor | null>(null)
   const cb = useRef(onChange)
   cb.current = onChange
+  const ready = useRef(onReady)
+  ready.current = onReady
 
   useEffect(() => {
     if (!ref.current) return
@@ -42,6 +47,7 @@ export function VisualEditor({
         : { components: bodyMatch ? bodyMatch[1] : initialHtml || '<table style="width:100%"><tr><td style="padding:24px;font-family:Arial">Drag blocks here</td></tr></table>' }),
     })
     editorRef.current = editor
+    ready.current?.(editor)
 
     let timer: number | undefined
     const emit = () => {
@@ -61,6 +67,7 @@ export function VisualEditor({
     editor.on('load', emit)
     return () => {
       window.clearTimeout(timer)
+      ready.current?.(null)
       editor.destroy()
       editorRef.current = null
     }

@@ -153,6 +153,7 @@
       start: chosen, timezone: tz, name: val('name'), email: val('email') || null, phone: cfg.phone_shown ? val('phone') || null : null,
       phone_country: cfg.default_country || null, answers: answers, render_token: cfg.token, hp: ($('bk_website') || {}).value || '',
       page_url: cfg.hosted ? location.href : qs.get('page') || null,
+      marketing_consent: !!($('f_marketing_consent') || {}).checked,
     }).then(function (r) {
       busy = false
       $('bk-submit').disabled = false

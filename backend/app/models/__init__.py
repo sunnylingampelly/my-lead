@@ -68,10 +68,19 @@ from app.models.email import (
     WebhookEvent,
 )
 from app.models.forms import LeadForm, LeadFormDailyStat, LeadFormSubmission, LeadFormVersion
+from app.models.inbox import EmailThread, EmailThreadMessage, InboundEmail
 from app.models.lead_sources import LeadSource, LeadSourceDelivery, LeadSourceExternalId
 from app.models.notification import EmailAlertSend, Notification, WebPushSubscription
 from app.models.organization import Invitation, Organization, OrganizationMember, Permission, Role, RolePermission
 from app.models.payment import BillingProfile, Invoice, InvoiceSequence, Payment
+from app.models.privacy import (
+    ConsentEvent,
+    PrivacyRequest,
+    PrivacyRequestEvent,
+    PrivacySettings,
+    PrivacyVerification,
+    RetentionNotice,
+)
 from app.models.prospects import (
     ProspectCompany,
     ProspectEmailDomain,
@@ -169,6 +178,9 @@ __all__ = [
     "SmsTemplate",
     "EmailCampaign",
     "EmailEvent",
+    "EmailThread",
+    "EmailThreadMessage",
+    "InboundEmail",
     "EmailMessage",
     "EmailSender",
     "EmailTemplate",
@@ -181,6 +193,12 @@ __all__ = [
     "LeadSourceDelivery",
     "LeadSourceExternalId",
     "Notification",
+    "ConsentEvent",
+    "PrivacyRequest",
+    "PrivacyRequestEvent",
+    "PrivacySettings",
+    "PrivacyVerification",
+    "RetentionNotice",
     "EmailAlertSend",
     "WebPushSubscription",
     "ConsentRecord",

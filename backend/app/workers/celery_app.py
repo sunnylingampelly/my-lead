@@ -14,7 +14,8 @@ celery_app = Celery(
     include=["app.tasks.system_email", "app.tasks.maintenance", "app.tasks.imports", "app.tasks.email", "app.tasks.sms",
              "app.tasks.voice", "app.tasks.automation", "app.tasks.billing", "app.tasks.payments", "app.tasks.crm",
              "app.tasks.chat", "app.tasks.ai_team", "app.tasks.prospects", "app.tasks.webhooks",
-             "app.tasks.web_push", "app.tasks.lead_sources", "app.tasks.booking"],
+             "app.tasks.web_push", "app.tasks.lead_sources", "app.tasks.booking",
+             "app.tasks.privacy"],
 )
 
 celery_app.conf.update(
@@ -57,6 +58,10 @@ celery_app.conf.update(
         },
         "dispatch-due-email-campaigns": {
             "task": "app.tasks.email.dispatch_due_email_campaigns",
+            "schedule": 60.0,
+        },
+        "decide-email-ab-tests": {
+            "task": "app.tasks.email.decide_ab_tests",
             "schedule": 60.0,
         },
         "dispatch-due-sms-campaigns": {
@@ -127,6 +132,11 @@ celery_app.conf.update(
         "purge-import-row-data": {
             "task": "app.tasks.maintenance.purge_import_row_data",
             "schedule": crontab(minute=43, hour=3),
+        },
+        # DPDP retention policy (off unless an application turns it on): hourly, so the 48-hour notice holds.
+        "privacy-retention": {
+            "task": "app.tasks.privacy.retention_tick",
+            "schedule": crontab(minute=37),
         },
         "purge-expired-auth-records": {
             "task": "app.tasks.maintenance.purge_expired_auth_records",

@@ -97,6 +97,13 @@ def _out(db, bot: ChatBot, conv: ChatConversation | None, after=None) -> dict:
             "messages": conversations.visible_messages(db, conv, after) if conv else []}
 
 
+def _privacy_notice(db, application_id: str) -> dict | None:
+    from app.services.dpdp.settings import public_notice
+
+    n = public_notice(db, application_id)
+    return {"url": n["url"], "text": n["text"]} if n else None
+
+
 def public_config(db, bot: ChatBot) -> dict:
     out = bots.bot_out(db, bot, with_counts=False)
     lead = out["lead_capture"]
@@ -107,7 +114,8 @@ def public_config(db, bot: ChatBot) -> dict:
             "welcome_message": bot.welcome_message, "quick_replies": bot.quick_replies or [],
             "appearance": appearance, "proactive": out["proactive"],
             "lead_capture": {"mode": lead["mode"], "prompt": lead["prompt"], "fields": lead["fields"],
-                             "consent": {"enabled": lead["consent"]["enabled"], "text": lead["consent"]["text"]}},
+                             "consent": {"enabled": lead["consent"]["enabled"], "text": lead["consent"]["text"]},
+                             "privacy": _privacy_notice(db, bot.application_id)},
             "agents_online": conversations.agents_available(db, bot),
             "hours_open": inbox_svc.hours_open(bot), "api": f"{settings.API_V1_PREFIX}/public/chat/{bot.public_key}",
             "brand_url": settings.FRONTEND_URL}

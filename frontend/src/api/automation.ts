@@ -33,6 +33,8 @@ export interface WorkflowSummary {
   version: number
   has_unpublished_changes: boolean
   allow_reentry: boolean
+  /** Skip the remaining email steps once the contact replies by email. */
+  stop_on_reply: boolean
   trigger: string | null
   steps: number
   activated_at: string | null
@@ -126,7 +128,7 @@ export const automationApi = (appId: string) => {
       data(http.get<Page<WorkflowSummary>>(b, { params: Object.fromEntries(Object.entries(p).filter(([, v]) => v)) })),
     get: (id: string) => data(http.get<Workflow>(`${b}/${id}`)),
     create: (body: { name: string; description?: string | null; graph?: WorkflowGraph }) => data(http.post<Workflow>(b, body)),
-    update: (id: string, body: { name?: string; description?: string | null; allow_reentry?: boolean; graph?: WorkflowGraph }) =>
+    update: (id: string, body: { name?: string; description?: string | null; allow_reentry?: boolean; stop_on_reply?: boolean; graph?: WorkflowGraph }) =>
       data(http.patch<Workflow>(`${b}/${id}`, body)),
     validate: (id: string) => data(http.get<{ valid: boolean; issues: WorkflowIssue[]; warnings?: WorkflowIssue[] }>(`${b}/${id}/validate`)),
     test: (id: string, contactId: string, graph: 'draft' | 'published' = 'draft') =>

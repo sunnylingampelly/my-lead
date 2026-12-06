@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ValidationFailed
 from app.models import ConsentRecord, Contact, ContactActivity, SuppressionEntry
+from app.services import consent_ledger as ledger
+from app.services.consent_ledger import Evidence
 from app.services.regions import profile_for, requires_written_consent
 from app.services.tenancy import AppContext
 from app.utils.contact_normalize import identifier_hash, mask_email, mask_phone
@@ -54,11 +56,27 @@ def suppress(db: Session, ctx: AppContext, channel: str, value_hash: str, masked
     return True
 
 
+def _ledger(db: Session, ctx: AppContext, contact: Contact, channel: str, action: str, method: str,
+            source: str | None, actor_id: str | None, ip: str | None, info: Evidence | None,
+            evidence: str | None = None) -> None:
+    """Mirror a consent change into the append-only consent ledger (app.services.consent_ledger)."""
+    if contact.id is None:
+        db.flush()
+    ev = info or Evidence()
+    ev.ip = ev.ip or ip
+    ev.source_label = ev.source_label or (source or "").strip() or None
+    ev.consent_text = ev.consent_text or (evidence or "").strip() or None
+    ledger.record(db, organization_id=ctx.organization_id, application_id=ctx.application_id, contact_id=contact.id,
+                  purpose=ledger.CHANNEL_PURPOSE[channel], action=action, source=method, actor_user_id=actor_id,
+                  evidence=ev)
+
+
 def grant(db: Session, ctx: AppContext, contact: Contact, channel: str, *, method: str, source: str | None,
           evidence: str | None, consent_reference: str | None = None, actor_id: str | None = None,
-          ip: str | None = None, import_id: str | None = None) -> bool:
+          ip: str | None = None, import_id: str | None = None, info: Evidence | None = None) -> bool:
     """Grant consent. Returns False when it must be refused silently (an import must not
-    re-subscribe someone who unsubscribed). Raises for missing required evidence."""
+    re-subscribe someone who unsubscribed). Raises for missing required evidence.
+    `info` adds the notice version, exact wording, user agent and source id to the consent ledger."""
     unsub_attr = f"{channel}_unsubscribed_at"
     if channel == "email" and not contact.email or channel != "email" and not contact.phone:
         return False
@@ -78,7 +96,10 @@ def grant(db: Session, ctx: AppContext, contact: Contact, channel: str, *, metho
         )
     already = getattr(contact, f"{channel}_consent") and getattr(contact, unsub_attr) is None
     if already and not _unsubscribe_suppressed(db, ctx, channel, h):
-        return True  # already consented; nothing to record
+        # Already consented: the boolean stays; a fresh affirmation (not a re-run import) is still evidence.
+        if method != "import":
+            _ledger(db, ctx, contact, channel, "updated", method, source, actor_id, ip, info, evidence)
+        return True
     setattr(contact, f"{channel}_consent", True)
     # An explicit, recorded re-opt-in lifts an earlier unsubscribe (never bounces or complaints).
     if getattr(contact, unsub_attr) is not None:
@@ -94,13 +115,15 @@ def grant(db: Session, ctx: AppContext, contact: Contact, channel: str, *, metho
                          source=(source or "").strip()[:255] or None, evidence=(evidence or "").strip() or None,
                          consent_reference=consent_reference, jurisdiction=jur, ip_address=ip,
                          recorded_by_id=actor_id, import_id=import_id))
+    _ledger(db, ctx, contact, channel, "given", method, source, actor_id, ip,
+            info or (Evidence(source_ref=import_id) if import_id else None), evidence)
     record_activity(db, ctx, contact.id, "consent_granted", f"{CHANNEL_LABEL[channel]} consent granted",
                     {"channel": channel, "method": method}, actor_id)
     return True
 
 
 def revoke(db: Session, ctx: AppContext, contact: Contact, channel: str, *, method: str, source: str | None,
-           actor_id: str | None = None, ip: str | None = None) -> None:
+           actor_id: str | None = None, ip: str | None = None, info: Evidence | None = None) -> None:
     """Withdraw consent (unsubscribe). Always honoured and always suppresses the identifier."""
     setattr(contact, f"{channel}_consent", False)
     if getattr(contact, f"{channel}_unsubscribed_at") is None:
@@ -114,6 +137,7 @@ def revoke(db: Session, ctx: AppContext, contact: Contact, channel: str, *, meth
                          contact_id=contact.id, channel=channel, status="revoked", method=method,
                          source=(source or "").strip()[:255] or None, jurisdiction=jurisdiction(contact, channel),
                          ip_address=ip, recorded_by_id=actor_id))
+    _ledger(db, ctx, contact, channel, "withdrawn", method, source, actor_id, ip, info)
     record_activity(db, ctx, contact.id, "consent_revoked", f"Unsubscribed from {CHANNEL_LABEL[channel]}",
                     {"channel": channel, "method": method}, actor_id)
 

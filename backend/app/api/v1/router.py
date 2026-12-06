@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1 import (
     admin,
     ai_team,
+    ai_writing,
     analytics,
     applications,
     audience,
@@ -13,9 +14,11 @@ from app.api.v1 import (
     chat,
     crm,
     developers,
+    dpdp,
     email,
     forms,
     health,
+    inbox,
     invitations,
     lead_sources,
     notifications,
@@ -26,8 +29,10 @@ from app.api.v1 import (
     public_chat,
     public_email,
     public_forms,
+    public_inbound,
     public_leads,
     public_pricing,
+    public_privacy,
     public_sms,
     public_voice,
     sms,
@@ -45,6 +50,8 @@ api_router.include_router(invitations.router)
 api_router.include_router(applications.router)
 api_router.include_router(audience.router)
 api_router.include_router(privacy.router)
+api_router.include_router(dpdp.router)
+api_router.include_router(public_privacy.router)
 api_router.include_router(crm.router)
 api_router.include_router(forms.router)
 api_router.include_router(lead_sources.router)
@@ -57,7 +64,9 @@ api_router.include_router(public_leads.router)
 api_router.include_router(public_pricing.router)
 api_router.include_router(notifications.router)
 api_router.include_router(email.router)
+api_router.include_router(ai_writing.router)
 api_router.include_router(public_email.router)
+api_router.include_router(public_inbound.router)
 api_router.include_router(sms.router)
 api_router.include_router(public_sms.router)
 api_router.include_router(voice.router)
@@ -67,6 +76,7 @@ api_router.include_router(analytics.router)
 api_router.include_router(admin.router)
 api_router.include_router(admin.public)
 api_router.include_router(public_voice.router)
+api_router.include_router(inbox.router)
 api_router.include_router(chat.router)
 api_router.include_router(public_chat.router)
 api_router.include_router(ai_team.router)

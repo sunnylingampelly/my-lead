@@ -43,6 +43,7 @@ export const TRIGGER_LABEL: Record<string, string> = {
   booking_created: 'Appointment is booked',
   sms_replied: 'Unavailable trigger',
   email_clicked: 'Email link clicked',
+  email_replied: 'Email reply received',
   call_answered: 'Call answered',
   unsubscribed: 'Unsubscribed or opted out',
   deal_created: 'Deal is created',
@@ -96,7 +97,7 @@ export function presetConditionData(p: LeadPreset): Record<string, unknown> {
 /** Triggers from lead forms, lead sources and website chatbots (shown as their own group; each can be narrowed to one form / bot). */
 export const LEAD_CAPTURE_TRIGGERS = ['form_submitted', 'lead_received', 'booking_created', 'chat_lead_captured', 'chat_conversation_closed']
 /** Triggers fired by how contacts respond on a channel. */
-export const ENGAGEMENT_TRIGGERS = ['email_clicked', 'call_answered', 'unsubscribed']
+export const ENGAGEMENT_TRIGGERS = ['email_clicked', 'email_replied', 'call_answered', 'unsubscribed']
 export const DEAL_TRIGGERS =['deal_created', 'deal_stage_changed', 'deal_won', 'deal_lost', 'deal_rotting']
 
 export const CRM_ACTION_LABEL: Record<string, string> = {

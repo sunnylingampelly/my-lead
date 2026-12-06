@@ -438,6 +438,20 @@ function QuestionsTab({ questions, onChange, message, onMessage }: { questions: 
         )}
         <p className="text-xs text-muted-foreground">Up to 5 extra questions. Answers are saved on the booking and in the host's task.</p>
       </Section>
+      <Section title="Marketing consent" description="Optional. An unticked checkbox asking to email this person offers. Ticking it is recorded in the consent ledger with the wording below; your privacy notice (Settings → Privacy) is shown on the page.">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" className="size-4 accent-primary" data-testid="booking-marketing-consent"
+            checked={!!questions.marketing_consent?.enabled}
+            onChange={(e) => onChange({ ...questions, marketing_consent: { text: questions.marketing_consent?.text || 'Email me news and offers. I can unsubscribe at any time.', enabled: e.target.checked } })} />
+          Ask for consent to marketing emails
+        </label>
+        {questions.marketing_consent?.enabled && (
+          <Field label="Checkbox text" htmlFor="q-consent-text">
+            <Input id="q-consent-text" maxLength={300} value={questions.marketing_consent.text}
+              onChange={(e) => onChange({ ...questions, marketing_consent: { enabled: true, text: e.target.value } })} />
+          </Field>
+        )}
+      </Section>
       <Section title="Confirmation" description="Shown after booking and in the confirmation email.">
         <Textarea aria-label="Confirmation message" rows={3} maxLength={2000} value={message ?? ''} onChange={(e) => onMessage(e.target.value)} />
       </Section>

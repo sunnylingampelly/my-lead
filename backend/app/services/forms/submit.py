@@ -21,6 +21,7 @@ from app.core.logging import get_logger
 from app.core.permissions import Perm
 from app.models import Application, ApplicationSettings, Contact, ContactList, Tag
 from app.models.forms import LeadForm, LeadFormDailyStat, LeadFormSubmission
+from app.services import consent_ledger as ledger
 from app.services.audience import consent as consent_svc
 from app.services.audience.contacts import (
     _find_conflict,
@@ -32,6 +33,7 @@ from app.services.audience.contacts import (
 )
 from app.services.audience.normalize import check_identity, coerce_attribute, identity_keys, normalize_contact
 from app.services.billing import plans
+from app.services.consent_ledger import Evidence
 from app.services.crm.common import record_event, system_ctx
 from app.services.forms import security
 from app.services.forms.service import confirm_sender, members_with
@@ -452,25 +454,30 @@ def _apply_to_contact(db: Session, ctx, form: LeadForm, defn: dict, sub: LeadFor
         if st.get("list_ids") else []
     add_to_lists(db, ctx, [c.id], list_ids)
     add_tags(db, ctx, [c.id], _tag_ids(db, ctx, tag_names, st.get("tag_ids") or []))
-    # Consent, with evidence.
-    channels = list(st.get("subscribe_on_submit") or [])
-    wording = [st.get("consent_text") or ""] if channels else []
-    for f in defn["fields"]:
-        if f["type"] == "consent" and values.get(f["id"]) is True:
-            channels += f.get("consent_channels") or ["email"]
-            wording.append(f.get("label") or "")
-    channels = list(dict.fromkeys(channels))
+    # Consent, with evidence: one ledger event per purpose with the exact wording that was ticked.
+    items = consent_items(defn, values)
+    wording = [w for _, w in items]
+    by_channel: dict[str, list[str]] = {}
+    for purpose, text in items:
+        if purpose in ledger.PURPOSE_CHANNEL:
+            by_channel.setdefault(ledger.PURPOSE_CHANNEL[purpose], []).append(text)
+    channels = list(by_channel)
     double = bool(st.get("double_opt_in")) and "email" in channels and bool(c.email)
     evidence = (f"Wording: {' / '.join(w for w in wording if w) or 'Submitted the form'} | "
                 f"Page: {sub.page_url or 'hosted form'} | Submitted {now.isoformat(timespec='seconds')} UTC")[:2000]
     for ch in channels:
         if ch == "email" and double:
-            continue
+            continue  # recorded when the person confirms by email (double opt-in)
         try:
             consent_svc.grant(db, ctx, c, ch, method="form", source=f"Form: {form.name}"[:255], evidence=evidence,
-                              ip=ip[:64] if ip else None)
+                              ip=ip[:64] if ip else None, info=_form_evidence(form, sub, by_channel[ch]))
         except ValidationFailed:
             log.info("form_consent_not_granted", form_id=form.id, channel=ch)
+    for purpose, text in items:
+        if purpose not in ledger.PURPOSE_CHANNEL:  # ledger-only purposes (service processing, WhatsApp)
+            info = _form_evidence(form, sub, [text])
+            info.ip = ip
+            ledger.record_for(db, c, purpose, "given", "form", evidence=info)
     # CRM: lifecycle, owner, deal.
     if st.get("set_lifecycle_lead", True) and c.lifecycle_stage in (None, "", "subscriber", "other"):
         c.lifecycle_stage = "lead"
@@ -487,6 +494,25 @@ def _apply_to_contact(db: Session, ctx, form: LeadForm, defn: dict, sub: LeadFor
         fire_trigger(db, form, sub)
     _rescore(db, c)
     return c
+
+
+def consent_items(defn: dict, values: dict) -> list[tuple[str, str]]:
+    """(purpose, exact wording) for every consent given by this submission: the "subscribe on submit" channels
+    (with the text under the button) and each ticked consent checkbox (with its label)."""
+    st = defn.get("settings") or {}
+    out = [(ledger.CHANNEL_PURPOSE[ch], st.get("consent_text") or "Submitted the form")
+           for ch in st.get("subscribe_on_submit") or [] if ch in ledger.CHANNEL_PURPOSE]
+    for f in defn.get("fields") or []:
+        if f.get("type") == "consent" and values.get(f["id"]) is True:
+            channels = f.get("consent_channels") or ["email"]
+            purposes = [f["purpose"]] if f.get("purpose") else [ledger.CHANNEL_PURPOSE[ch] for ch in channels]
+            out += [(p, f.get("label") or "") for p in purposes]
+    return list(dict.fromkeys(out))
+
+
+def _form_evidence(form: LeadForm, sub: LeadFormSubmission, texts: list[str]) -> Evidence:
+    return Evidence(consent_text=" / ".join(t for t in texts if t) or "Submitted the form", source_ref=form.id,
+                    source_label=f"Form: {form.name}"[:255], user_agent=sub.user_agent)
 
 
 def _create_deal(db: Session, ctx, form: LeadForm, st: dict, c: Contact, sub: LeadFormSubmission,
@@ -612,6 +638,15 @@ def send_confirmation(db: Session, submission_id: str) -> bool:
         return False
 
 
+def _submitted_definition(db: Session, form: LeadForm, sub: LeadFormSubmission) -> dict:
+    """The form definition the person saw when submitting (its published version), else the current one."""
+    from app.models.forms import LeadFormVersion
+
+    v = db.scalar(select(LeadFormVersion.definition).where(LeadFormVersion.form_id == form.id,
+                                                          LeadFormVersion.version == sub.form_version))
+    return v or form.published or {}
+
+
 def confirm(db: Session, token: str) -> tuple[str, LeadForm | None]:
     """'confirmed' | 'already' | 'expired' | 'invalid'."""
     sid, expired = security.read_confirm_token(token)
@@ -629,9 +664,13 @@ def confirm(db: Session, token: str) -> tuple[str, LeadForm | None]:
     sub.status, sub.confirmed_at = "confirmed", utcnow()
     if contact is not None:
         ctx = system_ctx(db, form.organization_id, form.application_id)
+        defn = _submitted_definition(db, form, sub)
+        texts = [t for p, t in consent_items(defn, sub.values or {}) if p == "marketing_email"]
+        info = _form_evidence(form, sub, texts)
+        info.source_label = f"Form: {form.name} (confirmed by email link)"[:255]
         consent_svc.grant(db, ctx, contact, "email", method="form_double_opt_in", source=f"Form: {form.name}"[:255],
                           evidence=f"Confirmed by email link (double opt-in) at {sub.confirmed_at.isoformat()} UTC; "
-                                   f"form submitted from {sub.page_url or 'hosted form'}")
+                                   f"form submitted from {sub.page_url or 'hosted form'}", info=info)
         consent_svc.record_activity(db, ctx, contact.id, "form_confirmed",
                                     f"Confirmed subscription from form {form.name}"[:255],
                                     {"form_id": form.id, "submission_id": sub.id})

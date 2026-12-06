@@ -116,6 +116,20 @@ class CampaignCreate(BaseModel):
     audience: Audience | None = None
 
 
+class AbVariant(BaseModel):
+    subject: str = Field(default="", max_length=255)  # may be empty while editing; readiness requires it
+    preheader: str | None = Field(default=None, max_length=255)  # empty: the campaign's preview text
+
+
+class AbTestConfig(BaseModel):
+    """Subject A/B test (Pro). Variant A is the campaign's own subject and preview text; `variants` are B and C."""
+    enabled: bool = False
+    variants: list[AbVariant] = Field(default_factory=list, max_length=2)
+    test_percent: int = Field(default=20, ge=10, le=50)  # of the audience, split evenly between the variants
+    metric: Literal["opens", "clicks"] = "opens"
+    wait_hours: int = Field(default=4, ge=1, le=48)
+
+
 class CampaignUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=160)
     description: str | None = Field(default=None, max_length=500)
@@ -131,6 +145,7 @@ class CampaignUpdate(BaseModel):
     audience: Audience | None = None
     track_opens: bool | None = None
     track_clicks: bool | None = None
+    ab_test: AbTestConfig | None = None
 
 
 class CampaignStats(BaseModel):
@@ -177,6 +192,7 @@ class CampaignOut(ORMModel):
     launched_at: datetime | None
     completed_at: datetime | None
     error: str | None
+    ab_test: dict | None = None
     created_at: datetime
     updated_at: datetime
     stats: CampaignStats | None = None
@@ -265,4 +281,5 @@ class MessageOut(ORMModel):
     open_count: int
     click_count: int
     unsubscribed_at: datetime | None
+    ab_variant: int | None = None
     created_at: datetime
