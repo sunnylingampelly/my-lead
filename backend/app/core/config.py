@@ -87,6 +87,12 @@ class Settings(BaseSettings):
     EMAIL_ALERTS_ENABLED: bool = True
     EMAIL_ALERT_THROTTLE_MINUTES: int = 30
     EMAIL_ALERT_MAX_PER_HOUR: int = 10
+    # Web push: the same alerts as notifications on phones and desktops (Account > Push notifications on this
+    # device). Off until all three are set. Generate the pair once with `python -m app.cli generate-vapid-keys` and
+    # never change it: existing subscriptions are tied to the public key. SUBJECT is a contact, e.g. mailto:you@x.com.
+    WEB_PUSH_VAPID_PUBLIC_KEY: str | None = None
+    WEB_PUSH_VAPID_PRIVATE_KEY: str | None = None
+    WEB_PUSH_SUBJECT: str | None = None
     # SMTP (SYSTEM_EMAIL_PROVIDER=smtp), e.g. Gmail: smtp.gmail.com, 587, starttls, the address and an App Password.
     SMTP_HOST: str = "smtp.gmail.com"
     SMTP_PORT: int = 587
@@ -329,6 +335,11 @@ class Settings(BaseSettings):
     RATE_LIMIT_ENABLED: bool = True
     RATE_LIMIT_AUTH_PER_MINUTE: int = 20
     RATE_LIMIT_REGISTER_PER_MINUTE: int = 10
+    # Public REST API (API keys, /api/public/v1): requests per key per minute.
+    PUBLIC_API_RATE_LIMIT_PER_MINUTE: int = 120
+    # Outbound webhooks: per-attempt timeout, and how many failed attempts in a row turn an endpoint off.
+    WEBHOOK_TIMEOUT_SECONDS: float = 10.0
+    WEBHOOK_DISABLE_AFTER_FAILURES: int = 25
     # Cloudflare Turnstile for lead forms (optional; forms opt in once both keys are set).
     TURNSTILE_SITE_KEY: str | None = None
     TURNSTILE_SECRET_KEY: str | None = None

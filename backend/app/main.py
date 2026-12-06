@@ -6,6 +6,7 @@ import structlog
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.public_api import PUBLIC_API_PREFIX
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.embed import cors_headers, is_embed_path
@@ -53,6 +54,9 @@ def _start_local_scheduler() -> None:
                     from app.services.prospects.engine import tick as prospects_tick
 
                     prospects_tick()
+                    from app.services.developers.webhooks import retry_due
+
+                    retry_due()
                 if ticks % 15 == 0:  # about every five minutes: AI calls whose results are missing
                     sweep_ai_calls()
                 if ticks % 30 == 0:  # about every 10 minutes
@@ -112,7 +116,7 @@ def create_app() -> FastAPI:
             # Embed pages (forms, chat widget) are framed by customers' sites and set CSP frame-ancestors.
             response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        if request.url.path.startswith(settings.API_V1_PREFIX):
+        if request.url.path.startswith((settings.API_V1_PREFIX, PUBLIC_API_PREFIX)):
             response.headers.setdefault("Cache-Control", "no-store")
         elapsed = round((time.perf_counter() - start) * 1000, 1)
         if request.url.path.startswith(settings.API_V1_PREFIX):
@@ -159,6 +163,10 @@ def create_app() -> FastAPI:
 
     register_error_handlers(app)
     app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+    from app.api.public_api import router as public_api_router
+    from app.services.developers import events as _webhook_events  # noqa: F401 - collect CRM events for webhooks
+
+    app.include_router(public_api_router, prefix=PUBLIC_API_PREFIX)  # REST API for API keys
     from app.api.embed_chat import router as embed_chat_router
 
     app.include_router(embed_chat_router)  # /embed/chat.js and the chat widget's iframe page

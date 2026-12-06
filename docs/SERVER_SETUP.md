@@ -372,6 +372,17 @@ Change values in `.env.production`, then restart (step 14, "Change a setting").
 | Stripe | not used yet | Shown as "Coming soon" in the app. |
 | Slack for AI Team | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | See docs/DEPLOYMENT.md, "AI Team: Slack". |
 | Customer campaign email (Amazon SES or Brevo) | see docs/DEPLOYMENT.md section 3 | Platform emails keep using Gmail. |
+| Push notifications (installable app on phones and desktops) | `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY`, `WEB_PUSH_SUBJECT` | See "Push notifications" below. |
+
+### Push notifications
+
+Lead Orbit is an installable app (Chrome/Edge/Android: profile menu > **Install app**; iPhone/iPad: Safari > Share > **Add to Home Screen**). Its alerts (lead assigned, hot lead, task due, chat handoff, low wallet...) can also arrive as push notifications; each person turns them on per device under **Account > Email and push alerts**. It needs a key pair (VAPID), made once:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production exec backend   python -m app.cli generate-vapid-keys
+```
+
+(Without Docker: `cd backend && python -m app.cli generate-vapid-keys`. Any standard VAPID generator also works, e.g. `npx web-push generate-vapid-keys`: same base64url format.) Put the two printed lines in `.env.production`, plus `WEB_PUSH_SUBJECT=mailto:support@yourdomain.com`, and restart. **Never change the keys afterwards**: every device would have to turn push on again. Push needs HTTPS (step 9); the service worker `/sw.js` is served uncached by the frontend's nginx.
 
 ---
 

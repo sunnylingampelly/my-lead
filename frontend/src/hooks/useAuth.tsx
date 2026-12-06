@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useQueryClient } from '@tanstack/react-query'
 import { refreshSession, tokenStore } from '@/api/client'
 import { authApi } from '@/api/services'
+import { disablePushOnSignOut } from '@/lib/pwa'
 import type { AuthResponse, User } from '@/types/api'
 
 type Status = 'loading' | 'authenticated' | 'anonymous'
@@ -49,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
+      await disablePushOnSignOut() // while still signed in: this device stops getting the user's alerts
       await authApi.logout()
     } finally {
       clear()

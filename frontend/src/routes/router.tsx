@@ -10,7 +10,7 @@ import {
   AcceptInvitePage, AccountPage, AnalyticsPage, AppLayout, HomePage, MarketingLayout, PricingPage, ProductPage, LoginPage, ApplicationsPage, AppSettingsPage, AudienceOverviewPage, AuditLogPage, AutomationPage, BillingPage,
   CampaignEditorPage, CampaignReportPage, CampaignsPage, ChatAnalyticsPage, ChatBotEditorPage, ChatBotsPage, ChatInboxPage, CompaniesPage,
   CompanyDetailPage, ContactProfilePage, ContactsPage, CreateApplicationPage, CreateOrganizationPage, CrmSettingsPage, DashboardPage, DealDetailPage,
-  DealsPage, DevCallLogPage, DevMailboxPage, EmailOverviewPage, FieldsPage, ForgotPasswordPage, FormDetailPage, FormsPage, ProspectsPage,
+  DealsPage, DevCallLogPage, DevelopersPage, DevMailboxPage, EmailOverviewPage, FieldsPage, ForgotPasswordPage, FormDetailPage, FormsPage, ProspectsPage,
   ImportPage, LeadSourceDetailPage, LeadSourcesPage, LeadsPage, ListDetailPage, ListsPage, NewCampaignRoute, NewWorkflowFromLinkPage, OrgSettingsPage, RegisterPage, ReportsPage,
   ResetPasswordPage, SegmentBuilderPage, SegmentContactsPage, SegmentsPage, SendersPage,
   DltRegistrationPage, SuppressionPage, TagsPage, TasksPage, TeamPage,
@@ -140,6 +140,7 @@ const routes: RouteObject[] = [
         children: [{ element: <SuspenseOutlet />, children: [
           { path: '/apps/:appId', element: <AppScoped><DashboardPage /></AppScoped> },
           { path: '/apps/:appId/settings', element: <AppScoped><AppSettingsPage /></AppScoped> },
+          { path: '/apps/:appId/developers', element: <AppScoped><DevelopersPage /></AppScoped> },
           { path: '/apps/:appId/audience', element: <AppScoped><AudienceOverviewPage /></AppScoped> },
           { path: '/apps/:appId/audience/contacts', element: <AppScoped><ContactsPage /></AppScoped> },
           { path: '/apps/:appId/audience/contacts/:contactId', element: <AppScoped><ContactProfilePage /></AppScoped> },

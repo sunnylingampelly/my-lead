@@ -1,8 +1,9 @@
-import { useMemo, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Building2, CalendarDays, Columns3, Handshake, List, Plus, Search, Snowflake, Trash2, User, Users } from 'lucide-react'
+import { Building2, CalendarDays, Columns3, ExternalLink, Handshake, List, MoreHorizontal, Plus, Search, Snowflake, Trash2, User, Users } from 'lucide-react'
 import { ApiError, errorMessage } from '@/api/client'
 import { useLists, useSegments, useTags } from '@/api/audience'
 import { cqk, crmApi, useBoard, useCrmTeam, useDeals, usePipelines } from '@/api/crm'
@@ -14,7 +15,7 @@ import { Badge, Skeleton } from '@/components/ui/misc'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { Checkbox, Pagination } from '@/components/audience'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useAuth } from '@/hooks/useAuth'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn } from '@/lib/utils'
@@ -27,47 +28,111 @@ export function DealStatusBadge({ status }: { status: DealStatus }) {
   return <Badge variant={status === 'won' ? 'success' : status === 'lost' ? 'destructive' : 'secondary'}>{status === 'open' ? 'Open' : status === 'won' ? 'Won' : 'Lost'}</Badge>
 }
 
-function DealCard({ d, appId, draggable, onDragStart }: { d: Deal; appId: string; draggable: boolean; onDragStart: (e: DragEvent) => void }) {
+type CardMenuStage = { id: string; name: string }
+
+function DealCard({
+  d,
+  appId,
+  writable,
+  stages,
+  dragging,
+  onPointerDown,
+  onMoveTo,
+  takeClick,
+  busy,
+}: {
+  d: Deal
+  appId: string
+  writable: boolean
+  stages: CardMenuStage[]
+  dragging: boolean
+  onPointerDown: (e: ReactPointerEvent<HTMLElement>) => void
+  onMoveTo: (stageId: string) => void
+  takeClick: () => boolean
+  busy: () => boolean
+}) {
   return (
-    <Link
-      to={`/apps/${appId}/crm/deals/${d.id}`}
-      draggable={draggable}
-      onDragStart={onDragStart}
-      data-testid="deal-card"
-      data-deal-id={d.id}
-      className={cn(
-        'block rounded-lg border bg-card p-3 text-left shadow-sm transition hover:border-primary/50 hover:shadow-card',
-        d.rotting && 'border-l-4 border-l-destructive',
-        draggable && 'cursor-grab active:cursor-grabbing',
-      )}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <span className="line-clamp-2 text-sm font-medium">{d.title}</span>
-        <OwnerAvatar owner={d.owner} />
-      </div>
-      {(d.company || d.contact) && (
-        <div className="mt-1 flex items-center gap-1 truncate text-xs text-muted-foreground">
-          {d.company ? <Building2 className="size-3 shrink-0" /> : <User className="size-3 shrink-0" />}
-          <span className="truncate">{d.company?.name ?? d.contact?.name}</span>
+    <div className={cn('group relative', dragging && 'opacity-40')} data-testid="deal-card" data-deal-id={d.id}>
+      <Link
+        to={`/apps/${appId}/crm/deals/${d.id}`}
+        draggable={false}
+        onDragStart={(e) => e.preventDefault()}
+        onPointerDown={writable ? onPointerDown : undefined}
+        onClickCapture={(e) => {
+          // A drag just ended on this card: don't open the deal.
+          if (takeClick()) {
+            e.preventDefault()
+            e.stopPropagation()
+          }
+        }}
+        onContextMenu={(e) => busy() && e.preventDefault()}
+        className={cn(
+          'block rounded-lg border bg-card p-3 text-left shadow-sm transition hover:border-primary/50 hover:shadow-card',
+          d.rotting && 'border-l-4 border-l-destructive',
+          writable && 'cursor-grab select-none [-webkit-touch-callout:none] active:cursor-grabbing',
+        )}
+      >
+        <div className={cn('flex items-start justify-between gap-2', writable && 'pr-6')}>
+          <span className="line-clamp-2 text-sm font-medium">{d.title}</span>
+          <OwnerAvatar owner={d.owner} />
         </div>
+        {(d.company || d.contact) && (
+          <div className="mt-1 flex items-center gap-1 truncate text-xs text-muted-foreground">
+            {d.company ? <Building2 className="size-3 shrink-0" /> : <User className="size-3 shrink-0" />}
+            <span className="truncate">{d.company?.name ?? d.contact?.name}</span>
+          </div>
+        )}
+        <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+          <span className="font-semibold tabular-nums">{money(d.amount, d.currency)}</span>
+          {d.expected_close_date && (
+            <span className={cn('flex items-center gap-1 text-muted-foreground', d.status === 'open' && d.expected_close_date < new Date().toISOString().slice(0, 10) && 'text-destructive')}>
+              <CalendarDays className="size-3" /> {shortDate(d.expected_close_date)}
+            </span>
+          )}
+        </div>
+        <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
+          <span>{d.days_in_stage}d in stage</span>
+          {d.rotting && (
+            <span className="flex items-center gap-0.5 font-medium text-destructive" title={`No activity for more than ${d.rotting_days} days`}>
+              <Snowflake className="size-3" /> Going cold
+            </span>
+          )}
+        </div>
+      </Link>
+      {writable && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={`Actions for ${d.title}`}
+              className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-md text-muted-foreground opacity-0 transition hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100"
+            >
+              <MoreHorizontal className="size-4" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Columns3 /> Move to stage
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                {stages.map((s) => (
+                  <DropdownMenuItem key={s.id} disabled={s.id === d.stage_id} onSelect={() => onMoveTo(s.id)}>
+                    {s.name}
+                    {s.id === d.stage_id && <span className="ml-auto text-xs text-muted-foreground">Current</span>}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuItem asChild>
+              <Link to={`/apps/${appId}/crm/deals/${d.id}`}>
+                <ExternalLink /> Open deal
+              </Link>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
-      <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-        <span className="font-semibold tabular-nums">{money(d.amount, d.currency)}</span>
-        {d.expected_close_date && (
-          <span className={cn('flex items-center gap-1 text-muted-foreground', d.status === 'open' && d.expected_close_date < new Date().toISOString().slice(0, 10) && 'text-destructive')}>
-            <CalendarDays className="size-3" /> {shortDate(d.expected_close_date)}
-          </span>
-        )}
-      </div>
-      <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
-        <span>{d.days_in_stage}d in stage</span>
-        {d.rotting && (
-          <span className="flex items-center gap-0.5 font-medium text-destructive" title={`No activity for more than ${d.rotting_days} days`}>
-            <Snowflake className="size-3" /> Going cold
-          </span>
-        )}
-      </div>
-    </Link>
+    </div>
   )
 }
 
@@ -92,14 +157,203 @@ function moveInBoard(b: Board, dealId: string, toStage: string): Board {
   }
 }
 
+// Pointer-based dragging (mouse, touch and pen), instead of HTML5 drag and drop, which phones and tablets don't
+// support. A mouse drag starts once the pointer moves a few pixels; a touch drag starts after a short press
+// (so a swipe still scrolls the page and the board), then follows the finger. Near the board's left or right
+// edge the board scrolls sideways. Dropping on a column moves the deal there.
+const DRAG_THRESHOLD = 6
+const LONG_PRESS_MS = 280
+const EDGE = 72
+const MAX_SCROLL_SPEED = 18
+
+interface PendingDrag {
+  deal: Deal
+  pointerId: number
+  pointerType: string
+  startX: number
+  startY: number
+  x: number
+  y: number
+  offX: number
+  offY: number
+  width: number
+  active: boolean
+  timer?: number
+  overId: string | null
+}
+
+function useBoardDrag(boardRef: RefObject<HTMLDivElement | null>, onDrop: (deal: Deal, stageId: string) => void) {
+  const [dragging, setDragging] = useState<{ deal: Deal; width: number } | null>(null)
+  const [over, setOver] = useState<string | null>(null)
+  const ghostRef = useRef<HTMLDivElement | null>(null)
+  const st = useRef<PendingDrag | null>(null)
+  const raf = useRef<number | null>(null)
+  const suppressClick = useRef(false)
+  const cleanup = useRef<(() => void) | null>(null)
+  const dropRef = useRef(onDrop)
+  dropRef.current = onDrop
+
+  const placeGhost = () => {
+    const s = st.current
+    if (s && ghostRef.current) ghostRef.current.style.transform = `translate3d(${s.x - s.offX}px, ${s.y - s.offY}px, 0) rotate(2deg)`
+  }
+  const hitTest = () => {
+    const s = st.current
+    if (!s) return
+    const el = document.elementFromPoint(s.x, s.y)
+    const col = el?.closest<HTMLElement>('[data-stage-id]')
+    const id = col && boardRef.current?.contains(col) ? (col.dataset.stageId ?? null) : null
+    if (id !== s.overId) {
+      s.overId = id
+      setOver(id)
+    }
+  }
+  const autoScroll = () => {
+    raf.current = null
+    const s = st.current
+    const board = boardRef.current
+    if (!s?.active || !board) return
+    const r = board.getBoundingClientRect()
+    let dx = 0
+    if (s.x < r.left + EDGE) dx = -Math.ceil(((r.left + EDGE - s.x) / EDGE) * MAX_SCROLL_SPEED)
+    else if (s.x > r.right - EDGE) dx = Math.ceil(((s.x - (r.right - EDGE)) / EDGE) * MAX_SCROLL_SPEED)
+    if (dx) {
+      const before = board.scrollLeft
+      board.scrollLeft = before + dx
+      if (board.scrollLeft !== before) hitTest()
+    }
+    raf.current = requestAnimationFrame(autoScroll)
+  }
+  const activate = () => {
+    const s = st.current
+    if (!s || s.active) return
+    s.active = true
+    document.body.style.userSelect = 'none'
+    setDragging({ deal: s.deal, width: s.width })
+    if (s.pointerType === 'touch') navigator.vibrate?.(8)
+    requestAnimationFrame(() => {
+      placeGhost()
+      hitTest()
+    })
+    raf.current = requestAnimationFrame(autoScroll)
+  }
+  const end = (drop: boolean) => {
+    const s = st.current
+    cleanup.current?.()
+    cleanup.current = null
+    if (s?.timer) window.clearTimeout(s.timer)
+    if (raf.current != null) cancelAnimationFrame(raf.current)
+    raf.current = null
+    st.current = null
+    if (s?.active) {
+      document.body.style.userSelect = ''
+      suppressClick.current = true
+      window.setTimeout(() => (suppressClick.current = false), 0)
+      setDragging(null)
+      setOver(null)
+      if (drop && s.overId) dropRef.current(s.deal, s.overId)
+    }
+  }
+  useEffect(() => () => end(false), [])
+
+  const start = (e: ReactPointerEvent<HTMLElement>, deal: Deal) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (st.current) end(false)
+    const rect = e.currentTarget.getBoundingClientRect()
+    const s: PendingDrag = {
+      deal,
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      startX: e.clientX,
+      startY: e.clientY,
+      x: e.clientX,
+      y: e.clientY,
+      offX: e.clientX - rect.left,
+      offY: e.clientY - rect.top,
+      width: rect.width,
+      active: false,
+      overId: null,
+    }
+    st.current = s
+    if (e.pointerType !== 'mouse') s.timer = window.setTimeout(activate, LONG_PRESS_MS)
+
+    const move = (ev: PointerEvent) => {
+      const cur = st.current
+      if (!cur || ev.pointerId !== cur.pointerId) return
+      cur.x = ev.clientX
+      cur.y = ev.clientY
+      if (!cur.active) {
+        const far = Math.hypot(cur.x - cur.startX, cur.y - cur.startY) > DRAG_THRESHOLD
+        if (!far) return
+        if (cur.pointerType !== 'mouse') return end(false) // moved before the long press: it's a scroll
+        activate()
+      }
+      ev.preventDefault()
+      placeGhost()
+      hitTest()
+    }
+    const up = (ev: PointerEvent) => {
+      if (st.current && ev.pointerId === st.current.pointerId) end(true)
+    }
+    const cancel = (ev: PointerEvent) => {
+      if (st.current && ev.pointerId === st.current.pointerId) end(false)
+    }
+    // While a touch drag is active, stop the browser from scrolling the page under the finger.
+    const touchMove = (ev: TouchEvent) => {
+      if (st.current?.active) ev.preventDefault()
+    }
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') end(false)
+    }
+    window.addEventListener('pointermove', move, { passive: false })
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('touchmove', touchMove, { passive: false })
+    window.addEventListener('keydown', key)
+    cleanup.current = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('touchmove', touchMove)
+      window.removeEventListener('keydown', key)
+    }
+  }
+
+  const takeClick = () => {
+    const v = suppressClick.current
+    suppressClick.current = false
+    return v
+  }
+
+  const ghost = dragging
+    ? createPortal(
+        <div
+          ref={ghostRef}
+          aria-hidden
+          style={{ width: dragging.width, transform: 'translate3d(-9999px, -9999px, 0)' }}
+          className="pointer-events-none fixed left-0 top-0 z-[60] rounded-lg border border-primary/60 bg-card p-3 shadow-pop"
+        >
+          <div className="line-clamp-2 text-sm font-medium">{dragging.deal.title}</div>
+          <div className="mt-1 text-xs font-semibold tabular-nums">{money(dragging.deal.amount, dragging.deal.currency)}</div>
+        </div>,
+        document.body,
+      )
+    : null
+
+  // A press or drag is in progress (used to block the long-press context menu on touch screens).
+  const busy = () => st.current !== null
+
+  return { start, over, draggingId: dragging?.deal.id ?? null, ghost, takeClick, busy }
+}
+
 function BoardView({ appId, pipelineId, ownerId, search }: { appId: string; pipelineId?: string; ownerId?: string; search?: string }) {
   const { can } = useWorkspace()
   const qc = useQueryClient()
   const params = { pipeline_id: pipelineId, owner_id: ownerId, search }
   const q = useBoard(appId, params)
-  const [over, setOver] = useState<string | null>(null)
   const [lost, setLost] = useState<{ deal: Deal; stageId: string } | null>(null)
   const [newIn, setNewIn] = useState<string | null>(null)
+  const boardRef = useRef<HTMLDivElement | null>(null)
   const writable = can('crm.write')
   const key = cqk.board(appId, params)
 
@@ -119,16 +373,14 @@ function BoardView({ appId, pipelineId, ownerId, search }: { appId: string; pipe
     }
   }
 
-  const onDrop = (e: DragEvent, stageId: string) => {
-    e.preventDefault()
-    setOver(null)
-    const id = e.dataTransfer.getData('application/x-deal')
-    const deal = q.data?.columns.flatMap((c) => c.deals).find((d) => d.id === id)
-    if (!deal || deal.stage_id === stageId) return
-    const stage = q.data!.columns.find((c) => c.stage.id === stageId)!.stage
+  const moveTo = (deal: Deal, stageId: string) => {
+    if (deal.stage_id === stageId) return
+    const stage = q.data?.columns.find((c) => c.stage.id === stageId)?.stage
+    if (!stage) return
     if (stage.kind === 'lost') setLost({ deal, stageId })
     else void move(deal, stageId)
   }
+  const drag = useBoardDrag(boardRef, moveTo)
 
   if (q.isLoading)
     return (
@@ -141,6 +393,7 @@ function BoardView({ appId, pipelineId, ownerId, search }: { appId: string; pipe
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   const b = q.data!
   const cur = b.pipeline.currency
+  const stages = b.columns.map((c) => ({ id: c.stage.id, name: c.stage.name }))
 
   return (
     <>
@@ -154,25 +407,16 @@ function BoardView({ appId, pipelineId, ownerId, search }: { appId: string; pipe
           <span className="font-semibold tabular-nums">{money(b.weighted_total, cur)}</span>
         </span>
       </div>
-      <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-4" data-testid="board">
+      <div ref={boardRef} className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-4" data-testid="board">
         {b.columns.map((c) => (
           <section
             key={c.stage.id}
             aria-label={`${c.stage.name} column`}
             data-testid={`column-${c.stage.name}`}
-            onDragOver={(e) => {
-              if (!writable) return
-              e.preventDefault()
-              e.dataTransfer.dropEffect = 'move'
-              setOver(c.stage.id)
-            }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver((o) => (o === c.stage.id ? null : o))
-            }}
-            onDrop={(e) => onDrop(e, c.stage.id)}
+            data-stage-id={c.stage.id}
             className={cn(
               'flex max-h-[calc(100vh-15rem)] w-72 shrink-0 flex-col rounded-xl border bg-muted/40 transition-colors',
-              over === c.stage.id && 'border-primary bg-primary/5 ring-2 ring-primary/30',
+              drag.over === c.stage.id && 'border-primary bg-primary/5 ring-2 ring-primary/30',
               c.stage.kind === 'won' && 'bg-success-soft/40',
               c.stage.kind === 'lost' && 'bg-danger-soft/30',
             )}
@@ -201,11 +445,13 @@ function BoardView({ appId, pipelineId, ownerId, search }: { appId: string; pipe
                   key={d.id}
                   d={d}
                   appId={appId}
-                  draggable={writable}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('application/x-deal', d.id)
-                    e.dataTransfer.effectAllowed = 'move'
-                  }}
+                  writable={writable}
+                  stages={stages}
+                  dragging={drag.draggingId === d.id}
+                  onPointerDown={(e) => drag.start(e, d)}
+                  onMoveTo={(stageId) => moveTo(d, stageId)}
+                  takeClick={drag.takeClick}
+                  busy={drag.busy}
                 />
               ))}
               {c.deals.length === 0 && <p className="px-2 py-6 text-center text-xs text-muted-foreground">{writable ? 'Drop deals here' : 'No deals'}</p>}
@@ -219,6 +465,7 @@ function BoardView({ appId, pipelineId, ownerId, search }: { appId: string; pipe
           </section>
         ))}
       </div>
+      {drag.ghost}
       <LostReasonDialog
         appId={appId}
         open={!!lost}
@@ -519,7 +766,7 @@ export function DealsPage() {
     <>
       <PageHeader
         title="Deals"
-        description="Drag deals between stages. Deals with no recent activity are flagged as going cold."
+        description="Drag deals between stages (on a phone or tablet, press and hold a deal, then drag), or use a deal's menu. Deals with no recent activity are flagged as going cold."
         actions={
           can('crm.write') && (
             <Button onClick={() => setCreate(true)}>

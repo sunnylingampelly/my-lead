@@ -18,6 +18,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { ALL_COUNTRIES } from '@/lib/regions'
 import type { AssignmentRule, AssignmentRuleInput, Pipeline, ScoringEvent, ScoringOperator, ScoringRuleInput, StageInput, StageKind } from '@/types/crm'
 import { FIT_FIELD_LABEL, LIFECYCLE_LABEL, LIFECYCLES } from './format'
+import { DealFieldsTab } from './dealFields'
 
 const useInvalidate = (appId: string) => {
   const qc = useQueryClient()
@@ -817,7 +818,7 @@ export function CrmSettingsPage() {
         title="CRM settings"
         description={
           manage ? (
-            'Pipelines, lost reasons, lead routing and scoring for this application.'
+            'Pipelines, lost reasons, deal fields, lead routing and scoring for this application.'
           ) : (
             <span className="flex items-center gap-1.5">
               <Lock className="size-3.5" /> Read only. Ask an admin for the “Manage CRM” permission to make changes.
@@ -829,6 +830,7 @@ export function CrmSettingsPage() {
         <TabsList className="overflow-x-auto whitespace-nowrap [scrollbar-width:none]">
           <TabsTrigger value="pipelines">Pipelines</TabsTrigger>
           <TabsTrigger value="lost">Lost reasons</TabsTrigger>
+          <TabsTrigger value="fields">Deal fields</TabsTrigger>
           <TabsTrigger value="assignment">Assignment rules</TabsTrigger>
           <TabsTrigger value="scoring">Lead scoring</TabsTrigger>
           <TabsTrigger value="general">General</TabsTrigger>
@@ -838,6 +840,9 @@ export function CrmSettingsPage() {
         </TabsContent>
         <TabsContent value="lost">
           <LostReasonsTab appId={appId} manage={manage} />
+        </TabsContent>
+        <TabsContent value="fields">
+          <DealFieldsTab appId={appId} manage={manage} />
         </TabsContent>
         <TabsContent value="assignment">
           <AssignmentTab appId={appId} manage={manage} />

@@ -3,7 +3,7 @@ from sqlalchemy import select
 
 from app.api.deps import DB, CurrentUser, ip_of
 from app.api.v1.auth import user_out
-from app.core.errors import NotFound
+from app.core.errors import NotFound, ValidationFailed
 from app.core.rate_limit import rate_limit
 from app.models import UserSession
 from app.schemas.auth import (
@@ -20,8 +20,16 @@ from app.schemas.auth import (
     UserOut,
 )
 from app.schemas.common import Message
-from app.schemas.email_alerts import EmailAlertCategoryOut, EmailAlertPrefsOut, EmailAlertPrefsUpdate
-from app.services import audit_service, auth_service, email_alerts, mfa_service
+from app.schemas.email_alerts import (
+    EmailAlertCategoryOut,
+    EmailAlertPrefsOut,
+    EmailAlertPrefsUpdate,
+    PushPrefsUpdate,
+    PushStatusOut,
+    PushSubscriptionIn,
+    PushUnsubscribeIn,
+)
+from app.services import audit_service, auth_service, email_alerts, mfa_service, web_push
 from app.services.tenancy import resolve_app_context, resolve_org_context
 from app.utils.time import utcnow
 
@@ -88,6 +96,51 @@ def update_email_alerts(body: EmailAlertPrefsUpdate, user: CurrentUser, db: DB):
                          target_id=user.id)
     db.commit()
     return _alert_prefs_out(prefs)
+
+
+# ---------------------------------------------------------------- web push (alerts as device notifications)
+
+
+def _push_out(user) -> PushStatusOut:
+    return PushStatusOut(configured=web_push.configured(), public_key=web_push.public_key(),
+                         categories=_alert_prefs_out(email_alerts.push_preferences(user)).categories)
+
+
+@router.get("/push", response_model=PushStatusOut)
+def get_push(user: CurrentUser):
+    """Whether push notifications are available, the VAPID public key to subscribe with, and your push categories."""
+    return _push_out(user)
+
+
+@router.put("/push", response_model=PushStatusOut)
+def update_push(body: PushPrefsUpdate, user: CurrentUser, db: DB):
+    email_alerts.set_push_preferences(user, body.model_dump(exclude_none=True))
+    audit_service.record(db, "user.push_alerts_updated", actor_user_id=user.id, target_type="user", target_id=user.id)
+    db.commit()
+    return _push_out(user)
+
+
+@router.post("/push/subscriptions", response_model=Message, status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(rate_limit("push_subscribe", 30))])
+def push_subscribe(body: PushSubscriptionIn, request: Request, user: CurrentUser, db: DB):
+    """Receive alerts on this device. Send the browser's PushSubscription (endpoint and keys)."""
+    if not web_push.configured():
+        raise ValidationFailed("Push notifications aren't available yet.", code="PUSH_NOT_CONFIGURED")
+    try:
+        web_push.subscribe(db, user.id, endpoint=body.endpoint, p256dh=body.keys.p256dh, auth=body.keys.auth,
+                           user_agent=request.headers.get("user-agent"))
+    except web_push.InvalidSubscription as exc:
+        raise ValidationFailed(str(exc), code="INVALID_PUSH_SUBSCRIPTION") from exc
+    db.commit()
+    return Message(message="Push notifications are on for this device.")
+
+
+@router.post("/push/unsubscribe", response_model=Message)
+def push_unsubscribe(body: PushUnsubscribeIn, user: CurrentUser, db: DB):
+    """Stop alerts on this device (a device that isn't subscribed is fine)."""
+    web_push.unsubscribe(db, user.id, body.endpoint)
+    db.commit()
+    return Message(message="Push notifications are off for this device.")
 
 
 @router.get("/sessions", response_model=list[SessionOut])

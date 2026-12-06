@@ -65,6 +65,10 @@ export interface ChatBot {
   appearance: Appearance
   proactive: Proactive
   routing: 'broadcast' | 'round_robin'
+  /** Monthly cap on AI reply spend, in the wallet currency (only sent when saving; read it from `spend`). */
+  monthly_spend_cap?: number | null
+  /** This calendar month's (UTC) AI reply spend against the optional cap. */
+  spend?: { currency: string; spent_this_month: number; monthly_spend_cap: number | null; cap_reached: boolean }
   knowledge_chars: number
   knowledge_mode: 'inline' | 'retrieval'
   search?: { meaning_search: boolean; chunks: number; indexed: number }

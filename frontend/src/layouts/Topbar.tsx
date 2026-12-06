@@ -23,6 +23,7 @@ import { useAuth, useUser } from '@/hooks/useAuth'
 import { useTheme, type ThemePreference } from '@/hooks/useTheme'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { APP_COLORS, cn } from '@/lib/utils'
+import { InstallAppMenuItem } from './InstallAppMenuItem'
 import { NotificationsBell } from './NotificationsBell'
 import { WalletMenu } from './WalletMenu'
 
@@ -224,6 +225,7 @@ export function Topbar({ onMenu, onSearch, onShortcuts }: { onMenu: () => void; 
                 <UserIcon /> Account and security
               </Link>
             </DropdownMenuItem>
+            <InstallAppMenuItem />
             {user.is_platform_admin && (
               <DropdownMenuItem asChild>
                 <Link to="/admin">

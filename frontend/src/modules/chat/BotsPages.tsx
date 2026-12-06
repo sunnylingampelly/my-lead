@@ -33,6 +33,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useWorkspace } from '@/hooks/useWorkspace'
+import { formatMoney } from '@/lib/money'
 import { cn, timeAgo } from '@/lib/utils'
 import type { Appearance, BotTemplate, BusinessHours, ChatBot, KnowledgeSource, LeadCapture, Proactive, TestReply } from '@/types/chat'
 
@@ -331,8 +332,9 @@ export function ChatBotEditorPage() {
           <TabsContent value="training">
             <TrainingTab bot={bot} editable={editable} />
           </TabsContent>
-          <TabsContent value="behaviour">
+          <TabsContent value="behaviour" className="space-y-6">
             <BehaviourTab bot={bot} editable={editable} save={save} />
+            <SpendCapCard bot={bot} editable={editable} save={save} />
           </TabsContent>
           <TabsContent value="leads">
             <LeadTab bot={bot} editable={editable} save={save} />
@@ -732,6 +734,63 @@ function BehaviourTab({ bot, editable, save }: { bot: ChatBot; editable: boolean
             </Button>
           </div>
         )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function SpendCapCard({ bot, editable, save }: { bot: ChatBot; editable: boolean; save: SaveFn }) {
+  const spend = bot.spend
+  const [cap, setCap] = useState(() => (spend?.monthly_spend_cap != null ? String(spend.monthly_spend_cap) : ''))
+  const [busy, setBusy] = useState(false)
+  if (!spend) return null
+  const cur = spend.currency
+  const capNum = spend.monthly_spend_cap
+  const pct = capNum ? Math.min(100, (spend.spent_this_month / capNum) * 100) : 0
+  const trimmed = cap.trim()
+  const invalid = trimmed !== '' && !(Number(trimmed) >= 0 && /^\d+(\.\d{1,2})?$/.test(trimmed))
+  return (
+    <Card data-testid="spend-cap-card">
+      <CardHeader>
+        <CardTitle>Monthly AI spend</CardTitle>
+        <CardDescription>
+          Each AI reply is charged from your wallet. Set a cap to limit this chatbot's spend per calendar month (UTC). When it's reached, the chatbot
+          stops answering with AI and offers the contact form and live chat instead, as it does when the wallet is empty, until next month.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+            <span>
+              <span className="font-semibold tabular-nums" data-testid="spend-this-month">{formatMoney(spend.spent_this_month, cur)}</span>
+              <span className="text-muted-foreground"> spent this month{capNum != null && <> of {formatMoney(capNum, cur)} cap</>}</span>
+            </span>
+            {spend.cap_reached && <Badge variant="destructive">Cap reached: AI replies paused</Badge>}
+          </div>
+          {capNum != null && (
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Spend against the monthly cap" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+              <div className={cn('h-full rounded-full', spend.cap_reached ? 'bg-destructive' : pct >= 80 ? 'bg-warning' : 'bg-primary')} style={{ width: `${pct}%` }} />
+            </div>
+          )}
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label={`Monthly cap (${cur})`} htmlFor="b-cap" hint="Leave empty for no cap." error={invalid ? 'Enter an amount like 500 or 499.50' : undefined}>
+            <Input id="b-cap" inputMode="decimal" className="w-40" placeholder="No cap" value={cap} disabled={!editable} onChange={(e) => setCap(e.target.value)} />
+          </Field>
+          {editable && (
+            <Button
+              loading={busy}
+              disabled={invalid}
+              onClick={async () => {
+                setBusy(true)
+                await save({ monthly_spend_cap: trimmed === '' ? null : Number(trimmed) }, trimmed === '' ? 'Spend cap removed' : 'Spend cap saved')
+                setBusy(false)
+              }}
+            >
+              Save cap
+            </Button>
+          )}
+        </div>
       </CardContent>
     </Card>
   )

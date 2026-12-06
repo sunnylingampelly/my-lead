@@ -1,12 +1,52 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+
+/** Builds the hand-written service worker (pwa/sw.js) into dist/sw.js, filling in this build's version and the
+ * app shell to precache: the entry chunk with its static imports and CSS, plus the offline page's needs. */
+function serviceWorker(): Plugin {
+  return {
+    name: 'pwa-service-worker',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const template = readFileSync(path.resolve(__dirname, 'pwa/sw.js'), 'utf8')
+      const shell = new Set<string>()
+      for (const item of Object.values(bundle)) {
+        if (item.type !== 'chunk' || !item.isEntry) continue
+        shell.add(item.fileName)
+        item.imports.forEach((f) => shell.add(f))
+        item.viteMetadata?.importedCss.forEach((f) => shell.add(f))
+      }
+      const precache = [
+        ...[...shell].map((f) => `/${f}`),
+        '/manifest.webmanifest',
+        '/favicon.svg',
+        '/icons/icon-192.png',
+        '/icons/badge-96.png',
+      ]
+      const version = createHash('sha256')
+        .update(template)
+        .update(Object.keys(bundle).sort().join('\n'))
+        .digest('hex')
+        .slice(0, 12)
+      this.emitFile({
+        type: 'asset',
+        fileName: 'sw.js',
+        source: template
+          .replace("const VERSION = '__BUILD_VERSION__'", `const VERSION = '${version}'`)
+          .replace('const PRECACHE = __PRECACHE__', `const PRECACHE = ${JSON.stringify(precache)}`),
+      })
+    },
+  }
+}
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const target = env.VITE_PROXY_TARGET || 'http://127.0.0.1:8010'
   return {
-    plugins: [react()],
+    plugins: [react(), serviceWorker()],
     resolve: { alias: { '@': path.resolve(__dirname, './src') } },
     build: {
       rollupOptions: {

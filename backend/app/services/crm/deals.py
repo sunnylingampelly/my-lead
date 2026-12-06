@@ -10,6 +10,7 @@ from app.core.permissions import Perm
 from app.models import Company, Contact, Deal, DealContact, DealStageHistory, LostReason, Pipeline, PipelineStage, User
 from app.schemas.common import Page, PageParams
 from app.schemas.crm import DealCreate, DealUpdate, PipelineCreate, PipelineUpdate, StageIn
+from app.services.crm import deal_fields
 from app.services.crm.common import (
     DEFAULT_STAGES,
     audit,
@@ -355,7 +356,8 @@ def create_deal(db: Session, ctx, data: DealCreate, actor_id: str | None = None)
     now = utcnow()
     d = Deal(organization_id=ctx.organization_id, application_id=ctx.application_id, pipeline_id=p.id,
              stage_id=stage.id, currency=values.pop("currency", None) or p.currency,
-             amount=values.pop("amount", None) or 0, attributes=values.pop("attributes", None) or {},
+             amount=values.pop("amount", None) or 0,
+             attributes=deal_fields.clean_values(db, ctx, values.pop("attributes", None)),
              owner_id=owner, created_by_id=ctx.user.id if ctx.user else None, stage_entered_at=now,
              last_activity_at=now, status="open" if stage.kind == "open" else stage.kind,
              closed_at=None if stage.kind == "open" else now, **values)
@@ -382,8 +384,8 @@ def update_deal(db: Session, ctx, deal_id: str, data: DealUpdate) -> Deal:
     _links(db, ctx, values)
     if "title" in values and not values["title"]:
         raise ValidationFailed("Title is required", code="TITLE_REQUIRED")
-    if "attributes" in values:
-        values["attributes"] = values["attributes"] or {}
+    if "attributes" in values:  # replaces the whole set; defined fields are validated
+        values["attributes"] = deal_fields.clean_values(db, ctx, values["attributes"] or {})
     if values.get("amount") is None:
         values.pop("amount", None)
     old_owner = d.owner_id

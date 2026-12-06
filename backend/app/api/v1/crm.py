@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from pydantic import BaseModel, Field
 
 from app.api.deps import DB, AppCtx
+from app.schemas.audience import AttributeCreate, AttributeOut, AttributeUpdate
 from app.schemas.common import Page, PageParams
 from app.schemas.crm import (
     ActivityCreate,
@@ -45,7 +46,7 @@ from app.schemas.crm import (
     TimelineItem,
     UserRef,
 )
-from app.services.crm import companies, deals, leads, reports, work
+from app.services.crm import companies, deal_fields, deals, leads, one_off_email, reports, work
 from app.services.crm.companies import normalize_domain, normalize_gstin
 
 router = APIRouter(prefix="/apps/{app_id}/crm", tags=["CRM"])
@@ -81,6 +82,36 @@ def update_settings(body: CrmSettingsIn, ctx: AppCtx, db: DB):
     s = leads.update_settings(db, ctx, body)
     db.commit()
     return s
+
+
+# ------------------------------------------------------------------ deal custom fields
+
+@router.get("/deal-fields", response_model=list[AttributeOut])
+def list_deal_fields(ctx: AppCtx, db: DB):
+    return deal_fields.list_fields(db, ctx)
+
+
+@router.post("/deal-fields", response_model=AttributeOut, status_code=status.HTTP_201_CREATED)
+def create_deal_field(body: AttributeCreate, ctx: AppCtx, db: DB):
+    d = deal_fields.create_field(db, ctx, body)
+    db.commit()
+    db.refresh(d)
+    return d
+
+
+@router.patch("/deal-fields/{field_id}", response_model=AttributeOut)
+def update_deal_field(field_id: str, body: AttributeUpdate, ctx: AppCtx, db: DB):
+    d = deal_fields.update_field(db, ctx, field_id, body)
+    db.commit()
+    db.refresh(d)
+    return d
+
+
+@router.delete("/deal-fields/{field_id}", status_code=NO_CONTENT)
+def delete_deal_field(field_id: str, ctx: AppCtx, db: DB):
+    deal_fields.delete_field(db, ctx, field_id)
+    db.commit()
+    return Response(status_code=NO_CONTENT)
 
 
 # ------------------------------------------------------------------ companies
@@ -412,6 +443,34 @@ def update_contact_crm(contact_id: str, body: ContactCrmUpdate, ctx: AppCtx, db:
     out = leads.update_contact_crm(db, ctx, contact_id, body)
     db.commit()
     return out
+
+
+class OneOffEmailIn(BaseModel):
+    sender_id: str = Field(min_length=1, max_length=36)
+    subject: str = Field(min_length=1, max_length=200)
+    body: str = Field(min_length=1, max_length=20_000)
+    deal_id: str | None = Field(default=None, max_length=36)
+
+
+@router.get("/contacts/{contact_id}/email")
+def one_off_email_options(contact_id: str, ctx: AppCtx, db: DB):
+    """What the "Send email" dialog needs: the verified senders, and why this contact can't be emailed (if so)."""
+    from app.models import Contact
+    from app.services.crm.common import get_in_app
+
+    senders = one_off_email.verified_senders(db, ctx)
+    contact = get_in_app(db, ctx, Contact, contact_id, "Contact")
+    blocked = one_off_email.blocked_reason(db, ctx.application_id, contact)
+    return {"to": contact.email, "senders": [{"id": s.id, "from_name": s.from_name, "from_email": s.from_email,
+                                              "is_default": s.is_default} for s in senders],
+            "blocked": {"code": blocked[0], "message": blocked[1]} if blocked else None}
+
+
+@router.post("/contacts/{contact_id}/email", status_code=status.HTTP_201_CREATED)
+def send_one_off_email(contact_id: str, body: OneOffEmailIn, ctx: AppCtx, db: DB):
+    """Send one email to this contact now, from a verified sender; charged from the wallet like other email."""
+    return one_off_email.send(db, ctx, contact_id, sender_id=body.sender_id, subject=body.subject, body=body.body,
+                              deal_id=body.deal_id)
 
 
 @router.get("/leads", response_model=Page[LeadRow])

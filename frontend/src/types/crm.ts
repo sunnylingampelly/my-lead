@@ -221,6 +221,8 @@ export interface DealInput {
   pipeline_id?: string | null
   stage_id?: string | null
   clear_probability?: boolean
+  /** Custom field values by key (replaces the deal's whole set). */
+  attributes?: Record<string, unknown>
 }
 
 export interface DealFilters {
@@ -546,4 +548,11 @@ export interface LeadSourceReport {
   rows: LeadSourceRow[]
   totals: { leads: number; won_deals: number; won_value: Money }
   other_currency_deals: number
+}
+
+export interface OneOffEmailOptions {
+  to: string | null
+  senders: { id: string; from_name: string; from_email: string; is_default: boolean }[]
+  /** Why this contact can't be emailed (unsubscribed, suppressed, no address), or null. */
+  blocked: { code: string; message: string } | null
 }

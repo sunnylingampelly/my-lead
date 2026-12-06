@@ -12,6 +12,7 @@ const PRO_HIGHLIGHTS = [
   'Prospect finder, AI agents and Slack',
   'Multi-step forms and unlimited chatbot knowledge',
   'No Lead Orbit branding on forms and chat',
+  'REST API and webhooks',
   '20% off usage, including AI',
 ]
 

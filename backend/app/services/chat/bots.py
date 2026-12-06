@@ -1,5 +1,6 @@
 """Website chatbots: templates, CRUD, publishing, the embed snippet and plan limits (chatbots)."""
 import secrets
+from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -132,6 +133,9 @@ def bot_out(db: Session, b: ChatBot, with_counts: bool = True) -> dict:
            "snippet": snippet(b), "embed_url": f"{settings.BACKEND_PUBLIC_URL.rstrip('/')}/embed/chat/{b.public_key}",
            "branding_hidden": branding_hidden(db, b.organization_id),
            "created_at": b.created_at.isoformat(), "updated_at": b.updated_at.isoformat()}
+    from app.services.chat.billing import spend_out
+
+    out["spend"] = spend_out(db, b)
     if with_counts:
         out["source_count"] = db.scalar(select(func.count()).select_from(ChatKnowledgeSource).where(
             ChatKnowledgeSource.bot_id == b.id)) or 0
@@ -196,8 +200,12 @@ def update_bot(db: Session, ctx, bot_id: str, data: BotUpdate) -> ChatBot:
     if turning_off and (b.appearance or {}).get("show_branding", True) is not False:
         plans.require_feature(db, ctx.organization_id, "remove_branding")  # Starter shows "Powered by"
     for k, v in changes.items():
-        if v is None and k not in ("avatar_url",):
+        if v is None and k not in ("avatar_url", "monthly_spend_cap"):
             continue
+        if k == "monthly_spend_cap":
+            if (None if v is None else Decimal(v)) != (None if b.monthly_spend_cap is None
+                                                       else Decimal(b.monthly_spend_cap)):
+                b.spend_cap_notified_at = None  # a new cap: tell owners again when it is reached
         if k == "allowed_domains":
             v = validate_domains(v)
         elif isinstance(v, str) and k != "instructions":

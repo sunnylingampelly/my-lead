@@ -38,6 +38,7 @@ class Contact(TenantMixin, TimestampMixin, Base):
         UniqueConstraint("application_id", "email_key", name="uq_contacts_app_email_key"),
         UniqueConstraint("application_id", "phone_key", name="uq_contacts_app_phone_key"),
         Index("ix_contacts_app_created", "application_id", "created_at"),
+        Index("ix_contacts_app_updated", "application_id", "updated_at"),
         Index("ix_contacts_app_status", "application_id", "status"),
         Index("ix_contacts_app_email", "application_id", "email"),
         Index("ix_contacts_app_phone", "application_id", "phone"),

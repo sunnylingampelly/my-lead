@@ -13,7 +13,8 @@ celery_app = Celery(
     backend=settings.REDIS_URL,
     include=["app.tasks.system_email", "app.tasks.maintenance", "app.tasks.imports", "app.tasks.email", "app.tasks.sms",
              "app.tasks.voice", "app.tasks.automation", "app.tasks.billing", "app.tasks.payments", "app.tasks.crm",
-             "app.tasks.chat", "app.tasks.ai_team", "app.tasks.prospects"],
+             "app.tasks.chat", "app.tasks.ai_team", "app.tasks.prospects", "app.tasks.webhooks",
+             "app.tasks.web_push"],
 )
 
 celery_app.conf.update(
@@ -41,9 +42,11 @@ celery_app.conf.update(
         "app.tasks.automation.*": {"queue": "campaigns"},
         "app.tasks.crm.*": {"queue": "default"},
         "app.tasks.chat.*": {"queue": "default"},
+        "app.tasks.web_push.*": {"queue": "default"},
         "app.tasks.ai_team.*": {"queue": "default"},
         "app.tasks.billing.*": {"queue": "default"},
         "app.tasks.payments.*": {"queue": "webhooks"},
+        "app.tasks.webhooks.*": {"queue": "webhooks"},
     },
     beat_schedule={
         "prospects-tick": {
@@ -69,6 +72,10 @@ celery_app.conf.update(
         "sweep-ai-calls": {
             "task": "app.tasks.voice.sweep_ai_calls",
             "schedule": 300.0,
+        },
+        "retry-webhook-deliveries": {
+            "task": "app.tasks.webhooks.retry_webhook_deliveries",
+            "schedule": 60.0,
         },
         "crm-tick": {
             "task": "app.tasks.crm.crm_tick",
@@ -116,3 +123,6 @@ celery_app.conf.update(
         },
     },
 )
+
+# Outbound webhooks: collect CRM events from every session the worker uses (see services/developers/events.py).
+from app.services.developers import events as _webhook_events  # noqa: E402,F401

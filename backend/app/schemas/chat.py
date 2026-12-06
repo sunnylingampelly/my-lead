@@ -1,5 +1,6 @@
 """Website chatbots and live chat: bot settings, training sources, inbox actions and public widget calls."""
 import re
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -129,6 +130,8 @@ class BotUpdate(BaseModel):
     appearance: Appearance | None = None
     proactive: Proactive | None = None
     routing: Literal["broadcast", "round_robin"] | None = None
+    # Monthly cap on this bot's AI reply spend, in the wallet currency; null removes the cap.
+    monthly_spend_cap: Decimal | None = Field(None, ge=0, le=10_000_000, decimal_places=2)
 
     @field_validator("quick_replies")
     @classmethod

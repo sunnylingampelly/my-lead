@@ -1,8 +1,9 @@
 """Website chatbots and live chat: bots and their training (knowledge sources and search chunks), visitors,
 conversations and messages, live-chat agents (seats and presence) and canned responses."""
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -39,6 +40,10 @@ class ChatBot(TenantMixin, TimestampMixin, Base):
     knowledge_chars: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # When owners were last told that AI replies are paused because the wallet is empty (once a day).
     wallet_paused_notified_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # Optional cap on this bot's AI reply spend per calendar month (UTC), in the wallet currency; None = no cap.
+    monthly_spend_cap: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    # When owners were told the cap was reached (once per month; cleared when the cap changes).
+    spend_cap_notified_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
 

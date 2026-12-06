@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Briefcase, CheckSquare, ListPlus, Mail, Phone, PhoneCall, Plus, Tag, Workflow } from 'lucide-react'
+import { Briefcase, CheckSquare, ListPlus, Mail, MailPlus, Phone, PhoneCall, Plus, Tag, Workflow } from 'lucide-react'
 import { aqk, audienceApi, useLists, useTags } from '@/api/audience'
 import { http, errorMessage } from '@/api/client'
 import { automationApi } from '@/api/automation'
@@ -22,6 +22,7 @@ import type { Channel } from '@/types/audience'
 import type { Reach, Ref } from '@/types/crm'
 import { DealFormDialog, TaskFormDialog } from './components'
 import { CHANNEL_LABEL, campaignUrl, type CampaignChannel } from './links'
+import { OneOffEmailDialog } from './OneOffEmailDialog'
 
 // Links and helpers live in ./links (kept out of this file for fast refresh); re-exported for existing callers.
 // eslint-disable-next-line react-refresh/only-export-components
@@ -97,7 +98,7 @@ export function QuickActions({
   className?: string
   compact?: boolean
 }) {
-  const [dialog, setDialog] = useState<null | 'call' | 'task' | 'deal' | 'list' | 'tag' | 'enroll'>(null)
+  const [dialog, setDialog] = useState<null | 'email' | 'call' | 'task' | 'deal' | 'list' | 'tag' | 'enroll'>(null)
   const close = () => setDialog(null)
   const target = dealId ? { deal_id: dealId } : companyId ? { contact_id: contact.id, company_id: companyId } : { contact_id: contact.id }
   return (
@@ -124,6 +125,11 @@ export function QuickActions({
           </span>
         )
       })}
+      {crm && contact.email && (
+        <Button size="sm" variant="outline" onClick={() => setDialog('email')}>
+          <MailPlus /> Write email
+        </Button>
+      )}
       {crm && write && (
         <>
           <Button size="sm" variant="outline" onClick={() => setDialog('call')}>
@@ -151,6 +157,9 @@ export function QuickActions({
             <Workflow /> Enroll in workflow
           </Button>
         </>
+      )}
+      {crm && contact.email && (
+        <OneOffEmailDialog appId={appId} contact={contact} dealId={dealId} open={dialog === 'email'} onOpenChange={(o) => !o && close()} />
       )}
       <LogCallDialog appId={appId} open={dialog === 'call'} onOpenChange={(o) => !o && close()} target={target} who={contact.name} />
       <TaskFormDialog appId={appId} open={dialog === 'task'} onOpenChange={(o) => !o && close()} target={target} targetLabel={contact.name} />

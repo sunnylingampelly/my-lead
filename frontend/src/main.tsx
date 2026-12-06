@@ -9,9 +9,11 @@ import { AuthProvider } from '@/hooks/useAuth'
 import { ThemeProvider, useTheme } from '@/hooks/useTheme'
 import { router } from '@/routes/router'
 import { initErrorTracking } from '@/lib/errorTracking'
+import { initPwa } from '@/lib/pwa'
 import './index.css'
 
 initErrorTracking()
+initPwa((url) => void router.navigate(url))
 
 const queryClient = new QueryClient({
   defaultOptions: {

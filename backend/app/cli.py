@@ -6,6 +6,7 @@
     python -m app.cli revoke-admin someone@example.com
     python -m app.cli settle-usage
     python -m app.cli sync-rbac        (roles and permissions; migrations do this automatically)
+    python -m app.cli generate-vapid-keys   (a key pair for web push: WEB_PUSH_VAPID_PUBLIC_KEY / _PRIVATE_KEY)
 """
 import sys
 
@@ -67,6 +68,13 @@ def main(argv: list[str]) -> int:
         with engine.begin() as conn:
             sync_rbac(conn)
         print("Roles and permissions are up to date.")
+        return 0
+    if argv[:1] == ["generate-vapid-keys"]:
+        from app.services.web_push import generate_vapid_keys
+
+        public, private = generate_vapid_keys()
+        print(f"WEB_PUSH_VAPID_PUBLIC_KEY={public}")
+        print(f"WEB_PUSH_VAPID_PRIVATE_KEY={private}")
         return 0
     if argv[:1] == ["settle-usage"]:
         from app.services.billing.wallet import run_settlement
