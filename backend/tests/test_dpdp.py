@@ -73,6 +73,22 @@ def test_settings_notice_version_bumps_and_due_days_capped(dp):
     assert dpa.status_code == 200 and "Acme Corp" in dpa.text and "not legal advice" in dpa.text
 
 
+def test_settings_created_by_a_concurrent_request_are_found(owner):
+    """The Privacy tab asks for the settings and the readiness checklist at once on a new application: the request
+    that loses the race to create the row must still find it (it was created after its snapshot began)."""
+    from app.models.privacy import PrivacySettings
+    from app.services.dpdp import settings as psettings
+
+    app_id, org_id = owner.app["id"], owner.org["id"]
+    with SessionLocal() as slow, SessionLocal() as fast:
+        assert slow.get(PrivacySettings, app_id) is None  # starts this transaction's snapshot
+        psettings.get_or_create(fast, org_id, app_id)
+        fast.commit()
+        s = psettings.get_or_create(slow, org_id, app_id)
+        assert s is not None and s.application_id == app_id
+        slow.rollback()
+
+
 # ------------------------------------------------------------------ ledger from forms
 
 

@@ -1,7 +1,7 @@
 """Invitation emails: the Team page sees whether each one went out, and an admin can copy the link to share it
 themselves when the email doesn't arrive."""
 from app.providers.email.base import SendResult
-from tests.conftest import Api, token_from_last_email
+from tests.conftest import Api, mailbox, token_from_last_email
 
 
 def _invite(owner, email="sam@example.com"):
@@ -40,6 +40,10 @@ def test_copied_link_joins_but_does_not_verify_the_inbox(owner):
     assert Api().post("/invitations/preview", json={"token": emailed}).status_code == 404
     sam = Api().register("sam@example.com", "Sam", verify=False, invitation_token=token)
     assert sam.user["email_verified"] is False
+    # So they get a verification code to confirm it (not a welcome email saying it's confirmed).
+    assert token_from_last_email("sam@example.com", "/verify-email")
+    assert not [m for m in mailbox("sam@example.com") if m["subject"].startswith("Welcome")]
+    assert sam.post("/auth/verify-email", json={"token": token_from_last_email("sam@example.com", "/verify-email")}).status_code == 200
     members = owner.get(f"/organizations/{owner.org['id']}/members").json()
     emails = str(members)
     assert "sam@example.com" in emails
