@@ -7,7 +7,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { AdminGuard, CrmCrumbs } from './layoutRoutes'
 import { RouteError } from '@/components/RouteError'
 import {
-  AcceptInvitePage, AccountPage, AnalyticsPage, AppLayout, HomePage, MarketingLayout, PricingPage, ProductPage, LoginPage, ApplicationsPage, AppSettingsPage, AudienceOverviewPage, AuditLogPage, AutomationPage, BillingPage,
+  AcceptInvitePage, AccountPage, AnalyticsPage, AppLayout, HomePage, MarketingLayout, PricingPage, ProductPage, ContactPage, TermsPage, RefundPolicyPage, PrivacyPolicyPage, LoginPage, ApplicationsPage, AppSettingsPage, AudienceOverviewPage, AuditLogPage, AutomationPage, BillingPage,
   CampaignEditorPage, CampaignReportPage, CampaignsPage, ChatAnalyticsPage, ChatBotEditorPage, ChatBotsPage, ChatInboxPage, CompaniesPage,
   CompanyDetailPage, ContactProfilePage, ContactsPage, CreateApplicationPage, CreateOrganizationPage, CrmSettingsPage, DashboardPage, DealDetailPage,
   DealsPage, DevCallLogPage, DevelopersPage, DevMailboxPage, EmailOverviewPage, FieldsPage, ForgotPasswordPage, FormDetailPage, FormsPage, ProspectsPage,
@@ -127,6 +127,11 @@ const routes: RouteObject[] = [
       { path: '/welcome', element: <HomePage /> },
       { path: '/pricing', element: <PricingPage /> },
       { path: '/products/:slug', element: <ProductPage /> },
+      // Policy pages (payment gateway requirements).
+      { path: '/contact', element: <ContactPage /> },
+      { path: '/terms', element: <TermsPage /> },
+      { path: '/refund-policy', element: <RefundPolicyPage /> },
+      { path: '/privacy-policy', element: <PrivacyPolicyPage /> },
     ],
   },
   {

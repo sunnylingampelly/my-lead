@@ -49,3 +49,15 @@ def public_pricing(response: Response, currency: Literal["INR", "AED", "USD"] = 
         "rates": rates,
         "topup_min": float(settings.TOPUP_MIN[currency]),
     }
+
+
+@router.get("/company")
+def public_company(response: Response) -> dict:
+    """The business behind Lead Orbit, for the Contact us and policy pages (the same details as on invoices)."""
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return {
+        "legal_name": settings.SELLER_LEGAL_NAME,
+        "address": settings.SELLER_ADDRESS or None,
+        "gstin": settings.SELLER_GSTIN if settings.GST_REGISTERED else None,
+        "phone": settings.SUPPORT_PHONE or None,
+    }

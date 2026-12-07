@@ -208,6 +208,8 @@ class Settings(BaseSettings):
     SELLER_STATE_CODE: str | None = None  # two-digit GST state code, e.g. "29" (Karnataka)
     SELLER_PAN: str | None = None
     SELLER_LUT_NUMBER: str | None = None  # ARN of the Letter of Undertaking for zero-rated exports
+    # Shown on the public Contact us page (with SELLER_LEGAL_NAME and SELLER_ADDRESS), e.g. "+91 98xxx xxxxx".
+    SUPPORT_PHONE: str | None = None
     INVOICE_SAC_CODE: str = "998431"  # confirm the SAC with your chartered accountant
     GST_RATE: float = 18.0
     # Invoice numbers are PREFIX/YY-YY/NNNNNN, sequential per Indian financial year (GST allows 16 characters).

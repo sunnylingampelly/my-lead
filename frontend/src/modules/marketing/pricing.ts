@@ -78,9 +78,10 @@ export interface PublicPricing {
 export function guessCurrency(): Currency {
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
-    if (tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta') return 'INR'
+    // India-first: INR unless the visitor is clearly in the UAE or the Americas (payment gateways review in INR).
     if (tz === 'Asia/Dubai') return 'AED'
-    return 'USD'
+    if (tz.startsWith('America/')) return 'USD'
+    return 'INR'
   } catch {
     return 'INR'
   }

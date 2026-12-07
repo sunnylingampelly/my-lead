@@ -11,6 +11,14 @@ const CONTACT_EMAILS = [
   { label: 'Business', email: 'vashynovatechnologies@gmail.com' },
 ]
 
+const LEGAL = [
+  { to: '/contact', label: 'Contact us' },
+  { to: '/pricing', label: 'Pricing (INR)' },
+  { to: '/terms', label: 'Terms & Conditions' },
+  { to: '/refund-policy', label: 'Refunds & Cancellations' },
+  { to: '/privacy-policy', label: 'Privacy policy' },
+]
+
 const BADGES = [
   { icon: ShieldCheck, label: 'DPDP consent records' },
   { icon: PhoneCall, label: 'TCPA windows' },
@@ -93,7 +101,14 @@ export function Footer() {
             links={[{ to: '/pricing', label: 'Pricing' }, { to: `${home}#flow`, label: 'How a lead flows' }, { to: `${home}#faq`, label: 'FAQ' }, ...account]}
           />
         </div>
-        <ul className="mt-14 flex flex-wrap gap-2 border-t border-white/[0.08] pt-8" aria-label="Compliance built in">
+        <nav aria-label="Policies" className="mt-12 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+          {LEGAL.map((l) => (
+            <Link key={l.to} to={l.to} className="text-white/65 transition hover:text-white">
+              {l.label}
+            </Link>
+          ))}
+        </nav>
+        <ul className="mt-8 flex flex-wrap gap-2 border-t border-white/[0.08] pt-8" aria-label="Compliance built in">
           {BADGES.map(({ icon: Icon, label }) => (
             <li key={label} className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs text-white/60">
               <Icon className="size-3.5 text-indigo-300" aria-hidden /> {label}
