@@ -283,7 +283,9 @@ class Settings(BaseSettings):
     # Nominatim allows at most 1 request a second and no bulk geocoding (we only geocode search locations).
     PROSPECT_NOMINATIM_URL: str = "https://nominatim.openstreetmap.org"
     PROSPECT_NOMINATIM_MIN_INTERVAL_SECONDS: float = 1.1
+    # Public Overpass mirrors, tried in turn (any of them can be down for hours; Dec 2026: only maps.mail.ru answered).
     PROSPECT_OVERPASS_URLS: list[str] = ["https://overpass-api.de/api/interpreter",
+                                         "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
                                          "https://overpass.private.coffee/api/interpreter",
                                          "https://overpass.kumi.systems/api/interpreter"]
     PROSPECT_OVERPASS_TIMEOUT_SECONDS: int = 60  # the [timeout:] of each query; HTTP waits a little longer
