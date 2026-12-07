@@ -420,26 +420,52 @@ export function PrivacyPolicyPage() {
         />
         <p>We may also disclose data when the law requires it, or to protect the rights and safety of our users and the public.</p>
       </Part>
-      <Part title="5. Cookies">
+      <Part title="5. Google Calendar data">
+        <p>
+          Booking page hosts can choose to connect their Google Calendar. When you connect it, Lead Orbit uses Google’s APIs only to:
+        </p>
+        <List
+          items={[
+            'read the free and busy times of your calendars, so times you are busy are not offered on your booking pages (we never see event titles, descriptions or guests);',
+            'read the names of your calendars, so you can choose which one new bookings are added to;',
+            'create, update and delete the calendar events for bookings made through your booking pages;',
+            'show which Google account is connected, using its email address.',
+          ]}
+        />
+        <p>
+          Google access tokens are stored encrypted and used only for these features. We do not sell this data, share it with others, use it for
+          advertising, or use it to train AI models, and no person at Lead Orbit reads it except where you ask us to for support, for security, or
+          where the law requires. You can disconnect Google Calendar at any time from Account → Calendar or from your Google account settings;
+          we then delete the stored tokens.
+        </p>
+        <p>
+          Lead Orbit’s use and transfer of information received from Google APIs to any other app will adhere to the{' '}
+          <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer" className="font-medium text-primary underline-offset-4 hover:underline">
+            Google API Services User Data Policy
+          </a>
+          , including the Limited Use requirements.
+        </p>
+      </Part>
+      <Part title="6. Cookies">
         <p>
           We use only essential cookies and browser storage, to keep you signed in, remember your settings and protect against attacks. We do not use
           advertising or third-party tracking cookies.
         </p>
       </Part>
-      <Part title="6. How long we keep it">
+      <Part title="7. How long we keep it">
         <p>
           We keep account data while your account is active. After an account is closed we delete or anonymize its data within 90 days, except
           billing and tax records, which we keep for as long as Indian law requires (usually 8 years). Customers can delete their contacts and data at
           any time.
         </p>
       </Part>
-      <Part title="7. Security">
+      <Part title="8. Security">
         <p>
           Data is encrypted in transit, access is limited to people who need it, sign-in supports two-factor authentication, and sensitive actions
           are recorded in an audit log. No system is perfectly secure, so we will tell you and the authorities about a breach as the law requires.
         </p>
       </Part>
-      <Part title="8. Your rights">
+      <Part title="9. Your rights">
         <p>Under the Digital Personal Data Protection Act, 2023 and other laws that apply to you, you can:</p>
         <List
           items={[
@@ -455,13 +481,13 @@ export function PrivacyPolicyPage() {
           responsible for your data. You can use the “Manage my data” link in their emails, or write to us and we will pass your request on.
         </p>
       </Part>
-      <Part title="9. Grievances and contact">
+      <Part title="10. Grievances and contact">
         <p>
           Send privacy requests and grievances to <A to={`mailto:${email}`}>{email}</A> with the subject “Privacy request”. We acknowledge requests
           within 7 days and resolve them within 30 days.
         </p>
       </Part>
-      <Part title="10. Changes">
+      <Part title="11. Changes">
         <p>We may update this policy. We will tell you about important changes by email or in the app before they take effect.</p>
       </Part>
     </LegalShell>

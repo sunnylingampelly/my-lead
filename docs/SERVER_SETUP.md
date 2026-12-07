@@ -452,16 +452,16 @@ Each booking page host can connect their own Google Calendar under **Account > C
 
 1. **Project.** [console.cloud.google.com](https://console.cloud.google.com) > create a project (e.g. "Lead Orbit"). **APIs & Services > Library** > enable **Google Calendar API**.
 2. **OAuth consent screen** (Google Auth Platform > Branding / Audience / Data access):
-   - App name **Lead Orbit**, support email, logo, app home page `https://lead.vashynova.tech`, privacy policy and terms URLs, authorized domain `vashynova.tech` (verify it in Search Console if asked).
+   - App name **Lead Orbit**, support email, logo, app home page `https://leadorbit.si`, privacy policy `https://leadorbit.si/privacy-policy` and terms `https://leadorbit.si/terms`, authorized domain `leadorbit.si` (verify it in Search Console if asked).
    - Audience: **External**. While testing, add your own Google accounts as test users (testing-mode grants expire after 7 days; hosts then see "Needs reconnecting").
    - Data access (scopes), exactly these:
      - `openid`, `.../auth/userinfo.email` (shows which Google account is connected),
      - `https://www.googleapis.com/auth/calendar.events` (create, move and delete the booking's event; not calendar settings or sharing),
      - `https://www.googleapis.com/auth/calendar.freebusy` (only busy/free blocks: Lead Orbit never sees event titles, guests or descriptions),
      - `https://www.googleapis.com/auth/calendar.calendarlist.readonly` (the names of the host's calendars, for "Add new bookings to").
-3. **Credentials > Create credentials > OAuth client ID**, type **Web application**, name "Lead Orbit web". **Authorized redirect URIs**, exactly (it is `BACKEND_PUBLIC_URL` + the path, so `BACKEND_PUBLIC_URL` must be `https://lead.vashynova.tech`):
+3. **Credentials > Create credentials > OAuth client ID**, type **Web application**, name "Lead Orbit web". **Authorized redirect URIs**, exactly (it is `BACKEND_PUBLIC_URL` + the path, so `BACKEND_PUBLIC_URL` must be `https://leadorbit.si`):
    ```
-   https://lead.vashynova.tech/api/v1/integrations/google-calendar/oauth/callback
+   https://leadorbit.si/api/v1/integrations/google-calendar/oauth/callback
    ```
    For local development add `http://localhost:8010/api/v1/integrations/google-calendar/oauth/callback` (your `BACKEND_PUBLIC_URL` plus the same path). No JavaScript origins are needed.
 4. Copy the client ID and secret into `.env.production` as `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` and restart. `ENCRYPTION_KEY` encrypts the saved Google tokens (never change it). `COOKIE_SECURE=true` (required in production anyway) keeps the short-lived connect cookie on HTTPS.
