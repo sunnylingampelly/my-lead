@@ -651,6 +651,16 @@ export const PRODUCTS: Product[] = [
         bullets: ['Fit score with reasons', 'CSV and Excel export', 'Add to CRM in one click'],
         visual: { kind: 'bars', items: [{ label: 'Studio Arc · 78', value: 0.78 }, { label: 'Nest Interiors · 64', value: 0.64 }, { label: 'Urban Form · 41', value: 0.41 }] },
       },
+      {
+        title: 'Cold email sequences from your own mailbox',
+        text: 'Write a short first email and a few follow-ups, or draft them with AI, then add prospects to the sequence. Emails go out from your own Gmail, Google Workspace, Zoho, Outlook or other mailbox, a few at a time, inside the hours you choose, and stop as soon as someone replies.',
+        bullets: [
+          'Daily limits, warm-up and random gaps between emails',
+          'Review first emails before they go, with an optional AI personal line',
+          'Replies land in your inbox; interested prospects are added to your CRM',
+        ],
+        visual: { kind: 'steps', items: ['Day 1 · First email', 'Day 4 · Follow-up', 'Day 9 · Last follow-up', 'Reply → stops, added to CRM'] },
+      },
     ],
     related: [
       { slug: 'crm', text: 'Add prospects to your CRM as companies and contacts, with owners and deals.' },
@@ -668,15 +678,16 @@ export const PRODUCTS: Product[] = [
       { title: 'Public business data only', text: 'Lead Orbit uses open data and the business’s own public website. It respects robots.txt, crawls politely and never logs in or bypasses a block.' },
       { title: 'Do-not-contact list', text: 'Exclude a domain or an address once and it is never found again in any search.' },
       { title: 'Consent before marketing', text: 'Prospects are not opted in. Contact them as your local law allows, and record consent before adding them to marketing campaigns.' },
+      { title: 'Unsubscribe and bounces respected', text: 'Every cold email carries your postal address and a one-click unsubscribe link. Unsubscribes and bounces go on your do-not-contact list and are checked before every send.' },
     ],
     pricing: {
-      note: 'The Prospect finder is a Pro feature. Each new company found and researched is charged a small amount from your wallet; email checks are free, and so are sample searches before you go live.',
+      note: 'The Prospect finder is a Pro feature. Each new company found and researched is charged a small amount from your wallet; email checks are free, and so are sample searches before you go live. Cold emails sent from your own mailboxes are not charged per email; AI drafts and personal lines are charged from your wallet.',
     },
     faq: [
       { q: 'Where does the data come from?', a: 'From open data such as OpenStreetMap and Wikidata, and from each business’s own public website. No paid data providers are used.' },
       { q: 'Will it make up contact details?', a: 'No. Every value comes from a page you can open. Anything not found is shown as “Not Found”. The only inferred values are email pattern guesses, which are always labelled.' },
       { q: 'How much does it cost?', a: 'It is included in Pro. Each new company found and researched has a small wallet charge; you never pay twice for the same company, and email checks are free.' },
-      { q: 'Can I email prospects from Lead Orbit?', a: 'You can add them to your CRM and export them. Before sending marketing emails, make sure you have a lawful basis or consent under the DPDP Act or your local law.' },
+      { q: 'Can I email prospects from Lead Orbit?', a: 'Yes, with cold email sequences sent from your own mailbox (connected with an app password). Lead Orbit keeps to daily limits and your sending hours, adds your postal address and an unsubscribe link, and stops for anyone who replies, unsubscribes or bounces. You confirm once that your outreach follows the law that applies to you, such as India’s DPDP Act.' },
     ],
   },
   {

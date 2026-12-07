@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { createOrgAndApp, navTo, registerAndVerify, uniqueEmail } from './helpers'
+import { createOrgAndApp, makePro, navTo, registerAndVerify, uniqueEmail } from './helpers'
 
 const shot = async (page: Page, name: string) => {
   if (!process.env.SHOTS) return
@@ -9,8 +9,11 @@ const shot = async (page: Page, name: string) => {
 
 test('prospects: a search finds and researches companies, verify an email, add one to the CRM, exclude another', async ({ page }) => {
   test.setTimeout(150_000)
-  await registerAndVerify(page, 'Pia Prospector', uniqueEmail('prospect'))
+  const email = uniqueEmail('prospect')
+  await registerAndVerify(page, 'Pia Prospector', email)
   await createOrgAndApp(page, 'Chai Growth', 'Chai Sales')
+  makePro(email) // the Prospect finder is a Pro feature
+  await page.reload()
 
   await navTo(page, 'Prospects')
   await expect(page.getByRole('heading', { name: 'Prospects', level: 1 })).toBeVisible()
@@ -75,4 +78,56 @@ test('prospects: a search finds and researches companies, verify an email, add o
   await expect(page.getByTestId('search-card')).toContainText('Pune dentists')
   await expect(page.getByTestId('search-run')).toContainText('simulated')
   await shot(page, 'p3-searches')
+})
+
+test('prospects: the live progress panel shows each stage of a search', async ({ page }) => {
+  test.setTimeout(90_000)
+  const email = uniqueEmail('progress')
+  await registerAndVerify(page, 'Rhea Runner', email)
+  await createOrgAndApp(page, 'Radar Co', 'Radar Sales')
+  makePro(email)
+  await page.reload()
+
+  // The backend's run is instant in development, so the run's state is played back from the network layer.
+  const started = new Date(Date.now() - 25_000).toISOString()
+  let state: 'running' | 'researching' | 'done' = 'running'
+  const search = () => ({
+    id: 's1', name: 'Pune dentists', status: 'active', source: 'auto', max_per_run: 25, schedule: 'manual', auto_verify: true,
+    criteria: { keywords: ['dentist'], locations: [{ city: 'Pune', country: 'IN' }], titles: [], hiring: [] },
+    companies_found: state === 'running' ? 0 : 20, last_run_at: started, next_run_at: null, created_at: started,
+    last_run: {
+      status: state === 'running' ? 'running' : 'done', source: 'auto', simulated: false, found: 23,
+      new_companies: state === 'running' ? 0 : 20, error: null, stats: null, started_at: started,
+      finished_at: state === 'running' ? null : new Date().toISOString(),
+    },
+  })
+  await page.route('**/prospects/searches', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: [search()] }) : r.continue()))
+  await page.route('**/prospects/meta', async (r) => {
+    const real = await (await r.fetch()).json()
+    real.live = true
+    real.counts = { ...real.counts, companies: state === 'running' ? 0 : 20, queued: state === 'researching' ? 8 : 0, researched: state === 'researching' ? 12 : 20 }
+    await r.fulfill({ json: real })
+  })
+
+  await navTo(page, 'Prospects')
+  const panel = page.getByTestId('search-progress')
+  await expect(panel).toHaveAttribute('data-phase', 'discovering')
+  await expect(panel).toContainText('Searching for dentist in Pune')
+  await expect(panel.locator('[data-state="current"]')).toContainText('Search open business data')
+  await shot(page, 'progress-1-discovering')
+
+  state = 'researching'
+  await page.reload()
+  await expect(panel).toHaveAttribute('data-phase', 'researching')
+  await expect(panel).toContainText('12 of 20 websites read')
+  await expect(panel.locator('[data-state="current"]')).toContainText('Read company websites')
+  await shot(page, 'progress-2-researching')
+
+  state = 'done'
+  await page.reload()
+  await expect(panel).toHaveAttribute('data-phase', 'done')
+  await expect(panel).toContainText('Search finished: 20 new companies')
+  await shot(page, 'progress-3-done')
+  await panel.getByRole('button', { name: 'Dismiss' }).first().click()
+  await expect(panel).toHaveCount(0)
 })

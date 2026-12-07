@@ -433,6 +433,34 @@ then rebuild and set `PROSPECT_RENDER_JS=true`. Without it, such sites are read 
 
 **Privacy (India DPDP).** Only business contact data from public pages is kept, each value with its source URL and date. The app's do-not-contact list is honoured by every search and every crawl, and **Erase** on a company or person deletes the collected data and keeps the domain/email on do-not-contact so it is not collected again. Exports (CSV/Excel) carry the source columns and the data licences.
 
+### Cold email (Outreach)
+
+Outreach sends short cold email sequences to prospects (Prospects > Sequences). It is a Pro feature and needs **no new settings**: every email is sent from the **customer's own mailbox** over SMTP and replies are read from the same mailbox over IMAP. It never uses Amazon SES, the campaign engine or the platform's system email, so cold email can't hurt your own sending reputation.
+
+What has to be true on the server:
+
+- **Outbound ports 465 and 587 (SMTP) and 993 (IMAP) must be open** from the worker container. Some hosts block outbound mail ports on new accounts (on AWS EC2 only port 25 is throttled, which Outreach does not need; ask your host if 465/587 are blocked). The app refuses mail servers on private or local addresses.
+- **The `prospects` Celery queue must be served** (the compose worker already listens on it) and the **scheduler** must run: `outreach-tick` every minute (plans and sends due emails one at a time) and `outreach-poll-mailboxes` every 5 minutes (reads new replies and bounces).
+- `ENCRYPTION_KEY` must stay the same forever: mailbox passwords are stored encrypted with it.
+- Optional: `OPENROUTER_API_KEY` for AI drafts, personal lines and reply sorting (metered from the wallet; without it a free simulation answers).
+
+How customers connect a mailbox: Prospects > Mailboxes > Connect mailbox, choose the provider (Gmail / Google Workspace, Zoho Mail India or global, Outlook / Microsoft 365, Hostinger, GoDaddy or Custom), and paste an **app password** (Gmail and Google Workspace: turn on 2-Step Verification, then create one at myaccount.google.com/apppasswords; Zoho: Security > App passwords, and turn on IMAP access in Zoho Mail settings; Microsoft 365: the tenant admin must allow "Authenticated SMTP" and IMAP for the mailbox, which many tenants switch off). **Test connection** checks sending and reading separately and explains what failed. Signing in with Google or Microsoft (OAuth) is not available yet.
+
+Safety rules built in (tunable in `.env.production`, defaults shown):
+
+| Setting | Default | What it does |
+|---|---|---|
+| `OUTREACH_DEFAULT_DAILY_CAP` / `OUTREACH_MAX_DAILY_CAP` | 30 / 100 | Emails a mailbox may send in any 24 hours (customers can't set more than the maximum) |
+| `OUTREACH_WARMUP_START` / `OUTREACH_WARMUP_STEP` | 10 / 5 | Warm-up: 10 a day on the first day, 5 more each day, up to the mailbox's limit |
+| `OUTREACH_MIN_DELAY_SECONDS` / `OUTREACH_MAX_DELAY_SECONDS` | 60 / 1800 | Bounds for the random gap between two emails of one mailbox (the app's default gap is 2 to 6 minutes) |
+| `OUTREACH_BOUNCE_PAUSE_RATE` | 0.05 | A mailbox is paused (and its owners notified) when more than 5% of its last 50 emails bounced (or 3 of them did); it is also paused when sign-in fails |
+| `OUTREACH_OOO_DELAY_DAYS` | 3 | An out-of-office reply pushes the next follow-up back by this many days |
+| `OUTREACH_NETWORK_TIMEOUT_SECONDS` | 20 | Timeout for every SMTP and IMAP connection |
+
+Emails only go out inside each sequence's sending window (its time zone, days and hours; default Asia/Kolkata, Monday to Friday, 09:30 to 18:30) and rotate across the sequence's mailboxes. Each email has a plain-text and an HTML part, the sender's postal address, a visible unsubscribe link and the `List-Unsubscribe` / `List-Unsubscribe-Post` (one-click) headers; the unsubscribe page is `https://app.yourdomain.com/api/v1/public/outreach/unsubscribe/<token>`. Unsubscribes and bounces are added to the prospecting do-not-contact list and the app's email suppression list, which are checked again right before every send. A reply stops the sequence for that address everywhere, appears in **Chat > Inbox**, fires the "Prospect replies to outreach" automation trigger and (unless it says "not interested" or "stop") adds the person to the CRM with source "Prospecting" and no marketing consent. Before the first launch in each application someone must accept a compliance statement (stored with who and when, and in the audit log). Opens and clicks are not tracked.
+
+Sending is at most once: an email is marked "sending" before the SMTP call, so if a worker dies mid-send the prospect is set to "Needs attention" instead of being emailed twice. The first time a mailbox is read, Lead Orbit only notes where the inbox ends; it never imports older mail, and it reads with `BODY.PEEK` so messages stay unread.
+
 ### Email replies (inbound domain)
 
 When a lead replies to an email Lead Orbit sent (campaign, workflow email, one-off email, form auto-reply), the reply shows up in **Chat > Inbox** (Email filter), on the contact's timeline, alerts the owner, and stops the follow-up emails of workflows with "Stop follow-up emails when the contact replies" on. For that, replies must come back to Lead Orbit:

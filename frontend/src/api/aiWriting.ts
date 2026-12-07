@@ -1,6 +1,6 @@
 import { http } from './client'
 
-export type AiWritePurpose = 'campaign' | 'one_off' | 'form_autoreply'
+export type AiWritePurpose = 'campaign' | 'one_off' | 'form_autoreply' | 'outreach'
 export type AiRewriteStyle = 'shorter' | 'friendlier' | 'formal' | 'grammar' | 'hindi'
 export type AiTone = 'friendly' | 'professional' | 'persuasive' | 'casual' | 'festive' | 'urgent'
 

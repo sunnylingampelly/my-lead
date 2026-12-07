@@ -34,7 +34,8 @@ MAX_TEXT_OUT = 8000
 MAX_HTML_OUT = 20000
 MAX_TOKENS = {"subjects": 800, "rewrite": 2000, "draft": 3000}
 
-PURPOSE_PERM = {"campaign": Perm.CAMPAIGNS_WRITE, "one_off": Perm.CRM_WRITE, "form_autoreply": Perm.FORMS_WRITE}
+PURPOSE_PERM = {"campaign": Perm.CAMPAIGNS_WRITE, "one_off": Perm.CRM_WRITE, "form_autoreply": Perm.FORMS_WRITE,
+                "outreach": Perm.CRM_WRITE}
 REWRITE_STYLES = {
     "shorter": "Make it noticeably shorter and tighter. Keep every fact, link and merge field.",
     "friendlier": "Make it warmer and friendlier, still professional.",
@@ -48,7 +49,7 @@ TONES = {"friendly": "friendly and warm", "professional": "professional and clea
 
 
 class WriteRequest(BaseModel):
-    purpose: Literal["campaign", "one_off", "form_autoreply"]
+    purpose: Literal["campaign", "one_off", "form_autoreply", "outreach"]
     action: Literal["subjects", "rewrite", "draft"]
     text: str | None = Field(default=None, max_length=5000)  # the passage to rewrite
     style: Literal["shorter", "friendlier", "formal", "grammar", "hindi"] | None = None
@@ -141,6 +142,20 @@ def _prompt(body: WriteRequest) -> tuple[str, str, dict]:
            "<li>, <br> and <a href=\"https://...\"> (links only if the brief gives them). No <html>, <head>, "
            "<style>, inline styles, images or tables." if body.format == "html" else
            "`body` is plain text (no HTML, no markdown), with a blank line between paragraphs.")
+    if body.purpose == "outreach":
+        # A first cold email from a person's own mailbox: short, plain, one ask, no marketing look.
+        fmt = ("`body` is plain text (no HTML, no markdown, no links), with a blank line between paragraphs. Greet "
+               "with {{first_name|there}}; you may start the message with {{personal_line}} on its own line and "
+               "name the company as {{company}}.")
+        task = (f"Write a short business-to-business cold email in {lang}, {TONES[body.tone]} in tone, of about 60 to "
+                "120 words: a greeting, why you're writing to this company in one sentence, the value in one or two "
+                "sentences and one low-effort question as the call to action. No sign-off block (the signature and "
+                f"the unsubscribe footer are added automatically). {fmt} Also give a plain, low-key subject line in "
+                "`subject` (under 50 characters, no clickbait)."
+                f"\n\n<brief>\n{(body.brief or '').strip()}\n</brief>")
+        return task, "email_draft", {"type": "object", "properties": {"subject": {"type": "string"},
+                                                                     "body": {"type": "string"}},
+                                     "required": ["subject", "body"], "additionalProperties": False}
     task = (f"Write a complete email in {lang}, {TONES[body.tone]} in tone, of about 80 to 200 words: a greeting, "
             "the message, one clear call to action and a short sign-off (no signature block; the footer is added "
             f"automatically). {fmt} Also give a matching subject line in `subject` (under 60 characters)."
@@ -229,6 +244,10 @@ def _simulated(body: WriteRequest) -> dict:
             text = " ".join(words[:max(1, len(words) * 2 // 3)])
         return {"text": text}
     para = (body.brief or "").strip()
+    if body.purpose == "outreach":
+        return {"subject": "Quick question, {{company}}"[:MAX_SUBJECT],
+                "body": f"Hi {{{{first_name|there}}}},\n\n{{{{personal_line|}}}}\n\n{para}\n\n"
+                        "Would it be worth a quick chat this week?"}
     if body.format == "html":
         return {"subject": topic, "body": f"<p>Hi {{{{first_name | default: \"there\"}}}},</p><p>{para}</p>"
                                           "<p>Reply to this email to know more.</p><p>Thanks</p>"}

@@ -41,6 +41,7 @@ export const TRIGGER_LABEL: Record<string, string> = {
   form_submitted: 'Form is submitted',
   lead_received: 'Lead arrives from a lead source',
   booking_created: 'Appointment is booked',
+  prospect_replied: 'Prospect replies to outreach',
   sms_replied: 'Unavailable trigger',
   email_clicked: 'Email link clicked',
   email_replied: 'Email reply received',
@@ -60,7 +61,7 @@ export const TRIGGER_LABEL: Record<string, string> = {
 }
 
 /** Triggers fired from CRM events. Deal triggers can be narrowed to a pipeline (and stage). */
-export const CRM_TRIGGERS = ['deal_created', 'deal_stage_changed', 'deal_won', 'deal_lost', 'deal_rotting', 'score_reached', 'sla_breached', 'owner_assigned', 'ai_call_completed', 'chat_lead_captured', 'chat_conversation_closed', 'lead_received', 'booking_created']
+export const CRM_TRIGGERS = ['deal_created', 'deal_stage_changed', 'deal_won', 'deal_lost', 'deal_rotting', 'score_reached', 'sla_breached', 'owner_assigned', 'ai_call_completed', 'chat_lead_captured', 'chat_conversation_closed', 'lead_received', 'booking_created', 'prospect_replied']
 /**
  * "Chatbot & forms" blocks in the step palette. `trigger` blocks switch the workflow's trigger (a workflow has one);
  * `condition` blocks add a Yes/No step whose rule is already filled in (forms and chats are rule fields).

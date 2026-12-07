@@ -74,6 +74,14 @@ from app.models.lead_sources import LeadSource, LeadSourceDelivery, LeadSourceEx
 from app.models.notification import EmailAlertSend, Notification, WebPushSubscription
 from app.models.onboarding import ApplicationOnboarding, ChecklistDismissal
 from app.models.organization import Invitation, Organization, OrganizationMember, Permission, Role, RolePermission
+from app.models.outreach import (
+    OutreachAcknowledgement,
+    OutreachEnrollment,
+    OutreachMailbox,
+    OutreachMessage,
+    OutreachReply,
+    OutreachSequence,
+)
 from app.models.payment import BillingProfile, Invoice, InvoiceSequence, Payment, PaymentRefund
 from app.models.privacy import (
     ConsentEvent,
@@ -113,6 +121,12 @@ __all__ = [
     "CalendarBusyCache",
     "CalendarConnection",
     "CalendarOAuthState",
+    "OutreachAcknowledgement",
+    "OutreachEnrollment",
+    "OutreachMailbox",
+    "OutreachMessage",
+    "OutreachReply",
+    "OutreachSequence",
     "ProspectCompany",
     "ProspectEmailDomain",
     "ProspectExclusion",

@@ -122,7 +122,11 @@ export function EmailConversation({ id, onBack }: { id: string; onBack: () => vo
                   />
                   <Button type="submit" size="icon" aria-label="Send email" disabled={busy || !replyAllowed || !text.trim()} data-testid="email-reply-send"><Send /></Button>
                 </div>
-                <p className="text-[11px] text-muted-foreground">Sent as an email in the same thread and charged like a one-off email. Ctrl+Enter sends.</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {t.via === 'outreach_mailbox'
+                    ? `Sent from your mailbox ${t.senders[0]?.from_email ?? ''} in the same thread. Ctrl+Enter sends.`
+                    : 'Sent as an email in the same thread and charged like a one-off email. Ctrl+Enter sends.'}
+                </p>
               </form>
             )}
           </div>

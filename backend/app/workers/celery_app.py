@@ -13,7 +13,7 @@ celery_app = Celery(
     backend=settings.REDIS_URL,
     include=["app.tasks.system_email", "app.tasks.maintenance", "app.tasks.imports", "app.tasks.email", "app.tasks.sms",
              "app.tasks.voice", "app.tasks.automation", "app.tasks.billing", "app.tasks.payments", "app.tasks.crm",
-             "app.tasks.chat", "app.tasks.ai_team", "app.tasks.prospects", "app.tasks.webhooks",
+             "app.tasks.chat", "app.tasks.ai_team", "app.tasks.prospects", "app.tasks.outreach", "app.tasks.webhooks",
              "app.tasks.web_push", "app.tasks.lead_sources", "app.tasks.booking",
              "app.tasks.privacy"],
 )
@@ -51,11 +51,21 @@ celery_app.conf.update(
         "app.tasks.payments.*": {"queue": "webhooks"},
         "app.tasks.webhooks.*": {"queue": "webhooks"},
         "app.tasks.prospects.*": {"queue": "prospects"},
+        "app.tasks.outreach.*": {"queue": "prospects"},
     },
     beat_schedule={
         "prospects-tick": {
             "task": "app.tasks.prospects.prospects_tick",
             "schedule": 60.0,
+        },
+        # Cold email from customers' own mailboxes: sends due steps (caps, windows, spacing) and reads replies.
+        "outreach-tick": {
+            "task": "app.tasks.outreach.outreach_tick",
+            "schedule": 60.0,
+        },
+        "outreach-poll-mailboxes": {
+            "task": "app.tasks.outreach.poll_outreach_mailboxes",
+            "schedule": crontab(minute="*/5"),
         },
         "dispatch-due-email-campaigns": {
             "task": "app.tasks.email.dispatch_due_email_campaigns",
