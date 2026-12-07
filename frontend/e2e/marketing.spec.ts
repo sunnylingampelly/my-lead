@@ -247,3 +247,24 @@ test('start free opens sign-up', async ({ page }) => {
   await page.getByRole('link', { name: /Start free/ }).first().click()
   await expect(page).toHaveURL(/\/register$/)
 })
+
+test('policy pages: contact, terms, refunds and privacy, linked from the footer', async ({ page }) => {
+  await page.goto('/')
+  const policies = page.getByRole('navigation', { name: 'Policies' })
+  await policies.getByRole('link', { name: 'Refunds & Cancellations' }).click()
+  await expect(page).toHaveURL(/\/refund-policy$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Refunds & Cancellations')
+  await expect(page.getByText(/Indian Rupees \(INR\)/).first()).toBeVisible()
+
+  await page.goto('/contact')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Contact us')
+  await expect(page.getByTestId('contact-cards').getByRole('link', { name: 'support@leadorbit.si' })).toBeVisible()
+  await expect(page.getByText('Business name')).toBeVisible()
+
+  await page.goto('/terms')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Terms & Conditions')
+  await expect(page.locator('#main').getByRole('link', { name: 'Prospect finder' })).toBeVisible()
+
+  await page.goto('/privacy-policy')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy policy')
+})
