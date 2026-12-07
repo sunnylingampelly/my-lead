@@ -86,8 +86,8 @@ export function Footer() {
               {resolved === 'dark' ? 'Light page theme' : 'Dark page theme'}
             </button>
           </div>
-          <Column title="Products" links={PRODUCTS.slice(0, 4).map((p) => ({ to: `/products/${p.slug}`, label: p.name }))} />
-          <Column title="More products" links={PRODUCTS.slice(4).map((p) => ({ to: `/products/${p.slug}`, label: p.name }))} />
+          <Column title="Products" links={PRODUCTS.slice(0, 6).map((p) => ({ to: `/products/${p.slug}`, label: p.name }))} />
+          <Column title="More products" links={PRODUCTS.slice(6).map((p) => ({ to: `/products/${p.slug}`, label: p.name }))} />
           <Column
             title="Lead Orbit"
             links={[{ to: '/pricing', label: 'Pricing' }, { to: `${home}#flow`, label: 'How a lead flows' }, { to: `${home}#faq`, label: 'FAQ' }, ...account]}

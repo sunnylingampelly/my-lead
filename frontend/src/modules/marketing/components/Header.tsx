@@ -152,7 +152,7 @@ function ProductsMenu() {
               </nav>
               <div className="relative hidden flex-col gap-2 overflow-hidden border-l border-white/[0.07] bg-gradient-to-b from-indigo-500/[0.12] to-violet-500/[0.04] p-5 lg:flex">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-indigo-200/80">One workspace</p>
-                <p className="text-sm leading-relaxed text-white/70">Eight tools sharing one contact record, one wallet and one timeline.</p>
+                <p className="text-sm leading-relaxed text-white/70">Every tool shares one contact record, one wallet and one timeline.</p>
                 <Link data-menu-item to={`${home}#flow`} className="mt-3 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] p-3 text-sm text-white/90 transition hover:bg-white/[0.08]">
                   <Route className="size-4 text-indigo-300" aria-hidden /> How a lead flows
                 </Link>

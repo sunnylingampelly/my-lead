@@ -1,5 +1,5 @@
 /**
- * The eight Lead Orbit products, as shown on the marketing site: menu entries, home bento cards and the
+ * The Lead Orbit products, as shown on the marketing site: menu entries, home bento cards and the
  * content of each /products/:slug page. Everything described here exists in the product. Prices are
  * never written here; the pricing snippet names the rate and limit keys to read from /public/pricing.
  */
@@ -8,11 +8,15 @@ import {
   Bot,
   Briefcase,
   Building2,
+  CalendarCheck,
   ClipboardList,
+  Factory,
   GraduationCap,
   Handshake,
   Mail,
   PhoneCall,
+  PlugZap,
+  Radar,
   ShoppingBag,
   Sparkles,
   Stethoscope,
@@ -22,7 +26,18 @@ import {
 import type { FaqItem } from './components/FAQ'
 import type { LimitKey, RateKey } from './pricing'
 
-export type ProductSlug = 'lead-forms' | 'chatbot' | 'email' | 'voice' | 'crm' | 'automation' | 'analytics' | 'ai-team'
+export type ProductSlug =
+  | 'lead-forms'
+  | 'lead-sources'
+  | 'chatbot'
+  | 'email'
+  | 'voice'
+  | 'crm'
+  | 'booking-pages'
+  | 'prospect-finder'
+  | 'automation'
+  | 'analytics'
+  | 'ai-team'
 
 export type MiniVisual =
   | { kind: 'chips'; items: string[] }
@@ -68,6 +83,7 @@ const EDU: Pick<UseCase, 'industry' | 'icon'> = { industry: 'Education', icon: G
 const D2C: Pick<UseCase, 'industry' | 'icon'> = { industry: 'D2C brands', icon: ShoppingBag }
 const CLINIC: Pick<UseCase, 'industry' | 'icon'> = { industry: 'Clinics', icon: Stethoscope }
 const AGENCY: Pick<UseCase, 'industry' | 'icon'> = { industry: 'Agencies', icon: Briefcase }
+const MFG: Pick<UseCase, 'industry' | 'icon'> = { industry: 'Manufacturers & exporters', icon: Factory }
 
 export const PRODUCTS: Product[] = [
   {
@@ -120,7 +136,7 @@ export const PRODUCTS: Product[] = [
     related: [
       { slug: 'crm', text: 'Each submission becomes a contact and, if you like, a deal with an owner.' },
       { slug: 'automation', text: 'Start a journey the moment a form is submitted.' },
-      { slug: 'voice', text: 'Have an AI agent call new leads while they are still interested.' },
+      { slug: 'lead-sources', text: 'Bring in JustDial, IndiaMART, property portal and Google Ads leads next to your form leads.' },
     ],
     useCases: [
       { ...RE, text: 'A site-visit form on each project page, with the project captured in a hidden field and the lead routed to that site’s sales team.' },
@@ -144,6 +160,75 @@ export const PRODUCTS: Product[] = [
       { q: 'How do you stop spam submissions?', a: 'Forms run only on the domains you allow, submissions are checked for bots and spam, and you can require double opt-in for email marketing.' },
       { q: 'Can leads from JustDial, IndiaMART or 99acres come in automatically?', a: 'Yes. Add a lead source and paste its webhook URL into JustDial, 99acres, MagicBricks, Housing.com, Google Ads lead forms, Zapier or Make. For IndiaMART you can use push, or add your CRM key and Lead Orbit pulls new leads automatically.' },
       { q: 'Is there a limit on submissions?', a: 'No. Starter includes a set number of forms and Pro has unlimited forms; submissions themselves are not charged.' },
+    ],
+  },
+  {
+    slug: 'lead-sources',
+    name: 'Lead sources',
+    line: 'JustDial, IndiaMART, 99acres, MagicBricks, Housing.com and Google Ads leads, straight into your CRM.',
+    icon: PlugZap,
+    meta: {
+      title: 'Lead sources: JustDial, IndiaMART, 99acres and Google Ads leads in your CRM · Lead Orbit',
+      description: 'Connect JustDial, IndiaMART, 99acres, MagicBricks, Housing.com, Google Ads lead forms, Zapier and Make to Lead Orbit. Every portal lead lands in your CRM within seconds, without duplicates, with an instant reply and an owner.',
+    },
+    hero: {
+      eyebrow: 'Lead sources',
+      title: ['Every portal lead in ', 'one CRM', ', within seconds.'],
+      subhead:
+        'Stop copying leads out of JustDial, IndiaMART and property portal emails. Give each source its own link and Lead Orbit turns every enquiry into a contact with its source, sends a reply and alerts the right person.',
+    },
+    features: [
+      {
+        title: 'A link for every portal',
+        text: 'Add a lead source, pick the portal and paste its webhook URL where the portal asks for one. Names, phones, emails, cities and messages are matched to your fields automatically, whatever the portal calls them.',
+        bullets: ['JustDial, 99acres, MagicBricks, Housing.com and IndiaMART', 'Google Ads lead forms, with their key checked', 'Anything else through Zapier, Make or a plain webhook'],
+        visual: { kind: 'chips', items: ['JustDial', 'IndiaMART', '99acres', 'MagicBricks', 'Housing.com', 'Google Ads', 'Zapier / Make'] },
+      },
+      {
+        title: 'IndiaMART, pushed or pulled',
+        text: 'Use IndiaMART’s push API, or add your IndiaMART CRM key and Lead Orbit pulls new enquiries for you every few minutes. Leads IndiaMART sends twice are only added once.',
+        bullets: ['Automatic pull every few minutes', '“Pull now” when you can’t wait', 'Duplicates skipped by IndiaMART’s own enquiry id'],
+        visual: { kind: 'steps', items: ['Buyer enquires', 'Pulled from IndiaMART', 'Contact created', 'Owner alerted'] },
+      },
+      {
+        title: 'Clean contacts, not a messy inbox',
+        text: 'Indian mobile numbers are cleaned into one format whatever way they were typed, existing contacts are updated instead of duplicated, and anything that doesn’t fit a field is kept in a note so no detail is lost.',
+        bullets: ['+91 numbers in one format', 'Existing contacts updated, never duplicated', 'Every lead tagged with its source'],
+        visual: { kind: 'code', lines: ['source  = 99acres', 'name    = Rohan Mehta', 'phone   = +91 98200 12345', 'note    = 2BHK, Baner, ₹85L budget'] },
+      },
+      {
+        title: 'See it work before you go live',
+        text: 'Send a test lead from the lead source page, and check the delivery log to see every lead that arrived, what it became, and why any were turned away.',
+        bullets: ['One-click test lead', 'Delivery log for every source', 'A lead-source report showing which source wins deals'],
+        visual: { kind: 'checks', items: ['Test lead received', 'JustDial · 12 leads today', 'IndiaMART · last pull 2 min ago', '99acres → 3 deals won this month'] },
+      },
+    ],
+    related: [
+      { slug: 'automation', text: 'Start a workflow when a lead arrives from a particular source.' },
+      { slug: 'crm', text: 'Assign portal leads round-robin and track them through your pipeline.' },
+      { slug: 'lead-forms', text: 'Your own website forms land in the same place, with the same follow-up.' },
+    ],
+    useCases: [
+      { ...RE, text: '99acres, MagicBricks and Housing.com enquiries for each project, routed to that site’s sales team within seconds.' },
+      { ...MFG, text: 'IndiaMART buy leads pulled automatically, with a quotation follow-up task for the right salesperson.' },
+      { ...EDU, text: 'Google Ads lead form enquiries for each course, with a brochure email sent straight away.' },
+      { ...CLINIC, text: 'JustDial enquiries for treatments, answered with an appointment booking link.' },
+      { ...AGENCY, text: 'Separate lead sources for every client’s campaigns, each in its own application.' },
+    ],
+    compliance: [
+      { title: 'Source on every contact', text: 'Each contact records which source it came from and when, so you can show where you got someone’s details.' },
+      { title: 'Protected links', text: 'Every source has its own secret link that you can pause or change at any time. Google Ads deliveries must carry your key.' },
+      { title: 'Consent and erasure', text: 'Portal leads get the same DPDP consent records, export and erasure as every other contact.' },
+    ],
+    pricing: {
+      limits: [{ key: 'lead_sources', label: 'Lead sources' }, { key: 'contacts', label: 'Contacts' }],
+      note: 'Lead sources are free to use: there is no charge per lead. Auto-reply emails are charged like any email.',
+    },
+    faq: [
+      { q: 'Which portals can I connect?', a: 'JustDial, IndiaMART, 99acres, MagicBricks, Housing.com and Google Ads lead forms have ready presets. Anything that can send a webhook, or that Zapier or Make support, can be connected too.' },
+      { q: 'Do I need a developer?', a: 'No. Copy the source’s link into the portal’s lead settings, or ask your portal account manager to add it. For IndiaMART pull, paste your CRM key.' },
+      { q: 'What if the same lead arrives twice?', a: 'The contact is matched by email or phone and updated, not duplicated. IndiaMART leads are also matched by IndiaMART’s own enquiry id.' },
+      { q: 'Can different sources go to different people?', a: 'Yes. Start a workflow from a specific lead source to assign an owner, create a deal or send a reply. On Pro, round-robin assignment spreads leads across your team.' },
     ],
   },
   {
@@ -455,6 +540,143 @@ export const PRODUCTS: Product[] = [
       { q: 'Can Lead Orbit find new leads for me?', a: 'On Pro, the Prospect finder searches open business data and public company websites for businesses that match your industry, city and size, and scores them. Each new company found is charged a small amount from your wallet. Nothing is made up: anything it can’t find is shown as “Not Found”.' },
       { q: 'Is there a mobile app?', a: 'Lead Orbit installs from your browser onto your phone or desktop like an app, with push notifications for new leads, chats and tasks. The deals board works with touch.' },
       { q: 'Can I connect my own tools?', a: 'On Pro, yes: a REST API and webhooks let developers read and write contacts and deals and receive events in their own systems.' },
+    ],
+  },
+  {
+    slug: 'booking-pages',
+    name: 'Booking pages',
+    line: 'Site visits, demos and appointments booked online, with reminders and Google Calendar sync.',
+    icon: CalendarCheck,
+    meta: {
+      title: 'Booking pages for site visits, demos and appointments · Lead Orbit',
+      description: 'Share a booking page where leads pick a free slot. Confirmation with a calendar invite, reminders a day and an hour before, self-service cancel and reschedule, Google Calendar sync and round-robin hosts. Every booking lands in your CRM.',
+    },
+    hero: {
+      eyebrow: 'Booking pages',
+      title: ['Let leads ', 'book themselves', ' in, without the back-and-forth.'],
+      subhead:
+        'Share a link for site visits, counselling sessions, demos or appointments. Leads pick a free slot, get reminders, and reschedule on their own, while every booking lands on their contact in your CRM.',
+    },
+    features: [
+      {
+        title: 'Only the times you’re really free',
+        text: 'Set your working hours, holidays and the gaps you need between meetings. Connect Google Calendar and anything already in it is never offered, and each booking is added to your calendar.',
+        bullets: ['Google Calendar sync for busy times and bookings', 'Buffers, minimum notice and a daily limit', 'Shown in the visitor’s own time zone'],
+        visual: { kind: 'chips', items: ['Mon–Sat 10:00–19:00', '15 min buffer', '4 h notice', 'Max 6 a day', 'Google Calendar', 'Holiday: Diwali'] },
+      },
+      {
+        title: 'Reminders that cut no-shows',
+        text: 'Every booking gets a confirmation with a calendar invite, then reminders a day before and an hour before. Leads can cancel or reschedule from a link, so you hear about changes instead of waiting for someone who won’t come.',
+        bullets: ['Confirmation with a calendar invite', 'Reminders 24 hours and 1 hour before', 'Cancel and reschedule without calling you'],
+        visual: { kind: 'steps', items: ['Slot booked', 'Invite sent', 'Reminder · 1 day', 'Reminder · 1 hour'] },
+      },
+      {
+        title: 'The right person for every meeting',
+        text: 'Choose a phone call, a video link or an address for in-person visits, ask your own questions on the booking form, and on Pro share one page across several hosts so bookings are spread round-robin.',
+        bullets: ['Phone, video or in-person', 'Your own questions on the booking form', 'Round-robin across several hosts (Pro)'],
+        visual: { kind: 'checks', items: ['Site visit · Baner project', 'Host: Arjun (round-robin)', 'Budget: ₹80L–1Cr', 'Preferred: weekend'] },
+      },
+      {
+        title: 'Every booking in your CRM',
+        text: 'The booking creates or updates the contact, appears on their timeline with a task for the host, and can start a workflow. Mark it completed or a no-show afterwards to keep your pipeline honest.',
+        bullets: ['Contact, timeline and a task for the host', '“Booking created” workflow trigger', 'Completed and no-show tracking'],
+        visual: { kind: 'checks', items: ['Contact updated: Priya Nair', 'Task for Arjun: site visit Sat 11:00', 'Workflow: send directions', 'Marked completed'] },
+      },
+    ],
+    related: [
+      { slug: 'lead-forms', text: 'Send form leads a booking link in their instant auto-reply.' },
+      { slug: 'automation', text: 'Start a workflow when a booking is made, and follow up after the visit.' },
+      { slug: 'crm', text: 'Bookings appear on the contact and the deal, with tasks for the host.' },
+    ],
+    useCases: [
+      { ...RE, text: 'Weekend site visits for each project, spread across the sales team, with directions sent the day before.' },
+      { ...EDU, text: 'Counselling sessions booked from the admissions enquiry email, with a reminder an hour before.' },
+      { ...CLINIC, text: 'Consultation slots that respect each doctor’s hours and holidays, with patients rescheduling online.' },
+      { ...AGENCY, text: 'Discovery calls booked straight from your website, with your Google Calendar kept in sync.' },
+      { ...D2C, text: 'Bulk and corporate order calls, booked from the chatbot when a big order comes in.' },
+    ],
+    compliance: [
+      { title: 'Consent on the booking form', text: 'Each booking records the privacy notice shown, and an optional marketing checkbox is stored as a DPDP consent record with its exact wording.' },
+      { title: 'Only what you ask', text: 'The booking form asks for a name, contact details and only the questions you add.' },
+      { title: 'Calendar access you control', text: 'Google Calendar is connected per person and can be disconnected at any time. Only free and busy times are read.' },
+    ],
+    pricing: {
+      limits: [{ key: 'booking_pages', label: 'Booking pages' }, { key: 'members', label: 'Team members' }],
+      note: 'Booking pages, reminders and calendar sync are included on every plan. There is no charge per booking.',
+    },
+    faq: [
+      { q: 'Do I need Google Calendar?', a: 'No. Lead Orbit keeps track of its own bookings either way. Connecting Google Calendar adds your other meetings, so they are never double-booked, and puts each booking in your calendar.' },
+      { q: 'Can leads reschedule on their own?', a: 'Yes. The confirmation and reminder emails have a link to cancel or pick a new time, and the host is told.' },
+      { q: 'Can one page book several people?', a: 'On Pro, yes: add several hosts and bookings are spread round-robin among those who are free. Starter pages have one host.' },
+      { q: 'Can I put the booking page on my website?', a: 'Yes. Share the hosted link anywhere, including ads, WhatsApp messages, your Google profile and auto-reply emails.' },
+    ],
+  },
+  {
+    slug: 'prospect-finder',
+    name: 'Prospect finder',
+    line: 'Find businesses to sell to, researched from open data and their own websites.',
+    icon: Radar,
+    meta: {
+      title: 'Prospect finder: B2B leads from open data · Lead Orbit',
+      description: 'Find businesses by industry, city and size from open data, research their public websites for contact details and people, check emails for free and score the fit. Every value shows its source; nothing is made up.',
+    },
+    hero: {
+      eyebrow: 'Prospect finder · Pro',
+      title: ['Find your next customers, ', 'with nothing made up', '.'],
+      subhead:
+        'Describe who you sell to. Lead Orbit finds matching businesses in open data, reads their public websites for phones, emails and the people on their team, and scores each one, showing exactly where every detail came from.',
+    },
+    features: [
+      {
+        title: 'Search like you’d describe your customer',
+        text: 'Pick industries or keywords, cities and company size. Lead Orbit searches open business data such as OpenStreetMap and Wikidata and skips businesses it has already found or you have excluded.',
+        bullets: ['Industry, keyword, city and size', 'Saved searches that run daily or weekly', 'Your do-not-contact list is always respected'],
+        visual: { kind: 'chips', items: ['Interior designers', 'Pune', 'Mumbai', '10–50 people', 'Excluded: 3 domains', 'Weekly'] },
+      },
+      {
+        title: 'Researched from their own website',
+        text: 'For each business it finds the official website and politely reads its contact, about and team pages for phone numbers, email addresses, social profiles and the people named there.',
+        bullets: ['Phones, emails and social profiles', 'People named on team and about pages', 'Signals such as hiring and online booking'],
+        visual: { kind: 'checks', items: ['Website found: studio-arc.in', 'Contact page read', 'Phone +91 20 4000 1234', 'Hiring: 2 open roles'] },
+      },
+      {
+        title: 'Facts with a source, or “Not Found”',
+        text: 'Every value shows the page it came from and when. Anything Lead Orbit can’t find is shown as “Not Found”, never guessed. Emails are checked for a working mail domain, and a pattern guess is always labelled as one.',
+        bullets: ['Source link on every field', 'Free email checks', 'Guesses clearly labelled'],
+        visual: { kind: 'code', lines: ['phone   = +91 20 4000 1234   (contact page)', 'email   = hello@studio-arc.in (verified domain)', 'founder = Not Found', 'score   = 78 · hiring, has website'] },
+      },
+      {
+        title: 'Scored, exported, or straight into your CRM',
+        text: 'Each company gets a fit score with the reasons behind it. Export your list to CSV or Excel, or add the best ones to your CRM as companies and contacts in one click.',
+        bullets: ['Fit score with reasons', 'CSV and Excel export', 'Add to CRM in one click'],
+        visual: { kind: 'bars', items: [{ label: 'Studio Arc · 78', value: 0.78 }, { label: 'Nest Interiors · 64', value: 0.64 }, { label: 'Urban Form · 41', value: 0.41 }] },
+      },
+    ],
+    related: [
+      { slug: 'crm', text: 'Add prospects to your CRM as companies and contacts, with owners and deals.' },
+      { slug: 'email', text: 'Send campaigns to prospects who have opted in, with consent records.' },
+      { slug: 'ai-team', text: 'Let an AI agent research new companies and post the best ones to Slack.' },
+    ],
+    useCases: [
+      { ...MFG, text: 'Distributors and dealers in new cities, with their phone numbers and buyers’ names from their websites.' },
+      { ...AGENCY, text: 'Local businesses with an outdated website or no online booking, scored as likely clients.' },
+      { ...D2C, text: 'Cafés, salons and boutiques to stock your products, city by city.' },
+      { ...EDU, text: 'Schools and colleges for partnerships, with the right office’s contact details.' },
+      { ...RE, text: 'Companies setting up new offices in your city, for commercial leasing.' },
+    ],
+    compliance: [
+      { title: 'Public business data only', text: 'Lead Orbit uses open data and the business’s own public website. It respects robots.txt, crawls politely and never logs in or bypasses a block.' },
+      { title: 'Do-not-contact list', text: 'Exclude a domain or an address once and it is never found again in any search.' },
+      { title: 'Consent before marketing', text: 'Prospects are not opted in. Contact them as your local law allows, and record consent before adding them to marketing campaigns.' },
+    ],
+    pricing: {
+      note: 'The Prospect finder is a Pro feature. Each new company found and researched is charged a small amount from your wallet; email checks are free, and so are sample searches before you go live.',
+    },
+    faq: [
+      { q: 'Where does the data come from?', a: 'From open data such as OpenStreetMap and Wikidata, and from each business’s own public website. No paid data providers are used.' },
+      { q: 'Will it make up contact details?', a: 'No. Every value comes from a page you can open. Anything not found is shown as “Not Found”. The only inferred values are email pattern guesses, which are always labelled.' },
+      { q: 'How much does it cost?', a: 'It is included in Pro. Each new company found and researched has a small wallet charge; you never pay twice for the same company, and email checks are free.' },
+      { q: 'Can I email prospects from Lead Orbit?', a: 'You can add them to your CRM and export them. Before sending marketing emails, make sure you have a lawful basis or consent under the DPDP Act or your local law.' },
     ],
   },
   {

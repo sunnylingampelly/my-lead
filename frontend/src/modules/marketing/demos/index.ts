@@ -3,21 +3,27 @@ import type { ProductSlug } from '../products'
 import { AiTeamDemo } from './AiTeamDemo'
 import { AnalyticsDemo } from './AnalyticsDemo'
 import { AutomationDemo } from './AutomationDemo'
+import { BookingDemo } from './BookingDemo'
 import { ChatDemo } from './ChatDemo'
 import { CrmDemo } from './CrmDemo'
 import { EmailDemo } from './EmailDemo'
 import { FormDemo } from './FormDemo'
+import { LeadSourcesDemo } from './LeadSourcesDemo'
+import { ProspectDemo } from './ProspectDemo'
 import { VoiceDemo } from './VoiceDemo'
 
-export { AiTeamDemo, AnalyticsDemo, AutomationDemo, ChatDemo, CrmDemo, EmailDemo, FormDemo, VoiceDemo }
+export { AiTeamDemo, AnalyticsDemo, AutomationDemo, BookingDemo, ChatDemo, CrmDemo, EmailDemo, FormDemo, LeadSourcesDemo, ProspectDemo, VoiceDemo }
 
 /** The interactive demo shown on each product page. */
 export const DEMOS: Record<ProductSlug, ComponentType<{ className?: string }>> = {
   'lead-forms': FormDemo,
+  'lead-sources': LeadSourcesDemo,
   chatbot: ChatDemo,
   email: EmailDemo,
   voice: VoiceDemo,
   crm: CrmDemo,
+  'booking-pages': BookingDemo,
+  'prospect-finder': ProspectDemo,
   automation: AutomationDemo,
   analytics: AnalyticsDemo,
   'ai-team': AiTeamDemo,
