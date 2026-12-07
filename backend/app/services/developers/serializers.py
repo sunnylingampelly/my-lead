@@ -25,6 +25,25 @@ def contact(c: Contact) -> dict:
     }
 
 
+def booking(db: Session, b) -> dict:
+    """A booking (appointment) from a booking page: who booked, when, with whom, and what happened to it."""
+    from app.models import User
+    from app.models.booking import BookingPage
+
+    page = db.get(BookingPage, b.page_id)
+    host = db.get(User, b.host_id) if b.host_id else None
+    return {
+        "id": b.id, "status": b.status, "start_at": _iso(b.start_at), "end_at": _iso(b.end_at),
+        "booking_page": {"id": page.id, "name": page.name} if page else None,
+        "host": {"id": host.id, "name": host.full_name or None, "email": host.email} if host else None,
+        "name": b.name, "email": b.email, "phone": b.phone,
+        "answers": dict(b.answers or {}), "visitor_timezone": b.visitor_timezone,
+        "contact_id": b.contact_id, "cancel_reason": b.cancel_reason, "cancelled_by": b.cancelled_by,
+        "cancelled_at": _iso(b.cancelled_at), "rescheduled_from_id": b.rescheduled_from_id,
+        "rescheduled_to_id": b.rescheduled_to_id, "created_at": _iso(b.created_at),
+    }
+
+
 def deals(db: Session, rows: list[Deal]) -> list[dict]:
     if not rows:
         return []

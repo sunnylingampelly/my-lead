@@ -265,6 +265,59 @@ export interface DashboardData {
   is_org_wide_role: boolean
   segment_count: number
   audience: import('./audience').AudienceOverview | null
+  /** The current user hid the getting-started checklist (stored on the server, per user and application). */
+  checklist_hidden?: boolean
+  /** Industry pack key (chosen in onboarding, or suggested by the signup industry). */
+  industry?: string | null
+  /** Sample records from onboarding are present (they can be removed in one click). */
+  sample_data?: boolean
+}
+
+export type OnboardingItemKey = 'pipeline' | 'contact_fields' | 'form' | 'chatbot' | 'booking_page' | 'workflows' | 'lead_sources'
+
+export interface OnboardingPackItem {
+  key: OnboardingItemKey
+  label: string
+  title: string
+  details: string[]
+  note: string | null
+}
+
+export interface SampleDataCounts {
+  present: boolean
+  contacts: number
+  deals: number
+  tasks: number
+}
+
+export interface OnboardingOverview {
+  industry: string | null
+  suggested_industry: string
+  industries: { key: string; label: string }[]
+  packs: Record<string, OnboardingPackItem[]>
+  applied_items: OnboardingItemKey[]
+  applied_at: string | null
+  website: string | null
+  plan: string
+  /** Room left on the plan; null = unlimited. */
+  room: Record<'lead_sources' | 'contact_fields' | 'workflows' | 'booking_pages' | 'chatbots' | 'lead_forms', number | null>
+  sample: SampleDataCounts
+  can_apply: boolean
+}
+
+export interface OnboardingResult {
+  key: OnboardingItemKey
+  label: string
+  status: 'created' | 'updated' | 'exists' | 'skipped' | 'partial'
+  created: string[]
+  existing: string[]
+  skipped: string[]
+}
+
+export interface OnboardingApplyResponse {
+  industry: string
+  results: OnboardingResult[]
+  sample: SampleDataCounts
 }
 
 export interface MailboxItem {

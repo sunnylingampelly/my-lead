@@ -101,6 +101,9 @@ export async function createOrgAndApp(page: Page, orgName: string, appName: stri
   await expect(page.getByRole('heading', { name: 'Create your first application' })).toBeVisible()
   await page.getByLabel('Application name').fill(appName)
   await page.getByRole('button', { name: 'Create application' }).click()
+  // The first application continues to "What do you sell?" (industry setup pack), which can be skipped.
+  await expect(page.getByRole('heading', { name: 'What do you sell?' })).toBeVisible()
+  await page.getByTestId('skip-setup').click()
   await expect(page.getByText(`Here's what's happening in ${appName}.`)).toBeVisible()
 }
 

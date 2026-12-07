@@ -30,6 +30,7 @@ from app.services.audience.normalize import check_identity, identity_keys, norma
 from app.services.billing import plans
 from app.services.booking import slots
 from app.services.booking.service import page_tz, valid_hosts
+from app.services.calendar import busy as calendar_busy
 from app.services.crm.common import record_event, system_ctx
 from app.services.forms import security
 from app.services.notification_service import notify
@@ -115,6 +116,9 @@ def _take_slot(db: Session, page: BookingPage, start: datetime, *, exclude_id: s
     hosts = valid_hosts(db, page)
     if not hosts:
         raise Conflict("This page has no one to book with right now.", code="NO_HOSTS")
+    # Read the hosts' Google Calendar busy times now (usually already cached): under the locks below only the cache
+    # is consulted, so Google is never waited on while hosts are locked.
+    calendar_busy.for_hosts(hosts, start - timedelta(days=2), start + timedelta(days=2))
     db.execute(select(User.id).where(User.id.in_(sorted(hosts))).order_by(User.id).with_for_update()).all()
     tz = slots.zone(page_tz(db, page))
     d = start.astimezone(tz).date()

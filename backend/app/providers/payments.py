@@ -4,6 +4,9 @@
   header, an HMAC-SHA256 of "{timestamp}.{raw body}" with the endpoint secret, with a tolerance window.
 * Razorpay Payment Links (INR, and AED as international payments): POST /v1/payment_links; webhooks signed
   with X-Razorpay-Signature, an HMAC-SHA256 of the raw body with the webhook secret.
+* Cashfree (INR): payment links (POST /pg/links) or orders (POST /pg/orders), and refunds of a paid order
+  (POST /pg/orders/{order_id}/refunds, GET /pg/orders/{order_id}/refunds/{refund_id}); webhooks signed with
+  x-webhook-signature, Base64(HMAC-SHA256(client secret, timestamp + raw body)).
 
 Requests follow each provider's published API. They have not been run against the live services from
 this codebase; use test-mode keys first.
@@ -18,7 +21,12 @@ import httpx
 
 
 class PaymentError(Exception):
-    pass
+    """`status` is the provider's HTTP status when it answered (a definite refusal), None when it could not be
+    reached (the outcome is unknown)."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass(frozen=True)
@@ -253,7 +261,7 @@ def _cf_get(client_id: str, secret: str, env: str, version: str, path: str):
         body = {}
     if r.status_code >= 400:
         msg = body.get("message") if isinstance(body, dict) else None
-        raise PaymentError(msg or f"Cashfree returned {r.status_code}")
+        raise PaymentError(msg or f"Cashfree returned {r.status_code}", status=r.status_code)
     return body
 
 
@@ -273,6 +281,38 @@ def cashfree_paid_payment(client_id: str, secret: str, env: str, version: str, l
             if p.get("payment_status") == "SUCCESS":
                 return {**p, "order_id": o["order_id"]}
     return None
+
+
+REFUND_STATUSES = {"SUCCESS": "success", "CANCELLED": "failed", "REJECTED": "failed", "PENDING": "pending",
+                   "PENDING_APPROVAL": "pending", "ONHOLD": "pending"}
+
+
+def cashfree_refund(client_id: str, secret: str, *, env: str, version: str, order_id: str, refund_id: str,
+                    amount: Decimal, note: str, idempotency_key: str) -> dict:
+    """Refund (part of) a paid order to the customer's payment method. refund_id is ours: 3-40 letters and digits;
+    refund_note 3-100 characters; the amount at most what was paid (Cashfree allows refunds up to six months
+    after the payment). Returns the refund entity (refund_status SUCCESS | PENDING | CANCELLED | ONHOLD | ...).
+    x-idempotency-key (a UUID) makes a retry after a timeout safe."""
+    note = " ".join((note or "").split())[:100]
+    payload = {"refund_amount": float(amount), "refund_id": refund_id, "refund_note": note if len(note) >= 3
+               else "Refund", "refund_speed": "STANDARD"}
+    try:
+        r = httpx.post(f"{cashfree_base(env)}/orders/{order_id}/refunds", json=payload, timeout=20,
+                       headers={**_cf_headers(client_id, secret, version), "x-idempotency-key": idempotency_key})
+    except httpx.HTTPError as exc:
+        raise PaymentError(f"Cashfree is unreachable ({type(exc).__name__})") from exc
+    body = _cf_body(r)
+    if r.status_code == 409:  # already created (a retry): read it back
+        return cashfree_fetch_refund(client_id, secret, env, version, order_id, refund_id)
+    if r.status_code >= 400:
+        raise PaymentError(body.get("message") or f"Cashfree returned {r.status_code}", status=r.status_code)
+    return body
+
+
+def cashfree_fetch_refund(client_id: str, secret: str, env: str, version: str, order_id: str, refund_id: str) -> dict:
+    """One refund as Cashfree has it now (refund_status, cf_refund_id, refund_arn, status_description...)."""
+    body = _cf_get(client_id, secret, env, version, f"orders/{order_id}/refunds/{refund_id}")
+    return body if isinstance(body, dict) else {}
 
 
 def cashfree_method_details(pay: dict) -> dict:

@@ -324,7 +324,7 @@ function WebhooksTab({ meta }: { meta: DevelopersMeta }) {
         ) : q.isError ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : !q.data?.length ? (
-          <EmptyState icon={Webhook} title="No webhook endpoints yet" description="Add your server’s URL and choose events such as Contact created or Deal won." className="py-8" />
+          <EmptyState icon={Webhook} title="No webhook endpoints yet" description="Add your server’s URL and choose events such as Contact created, Deal won or Booking created." className="py-8" />
         ) : null}
       </Section>
       {q.data?.map((e) => (

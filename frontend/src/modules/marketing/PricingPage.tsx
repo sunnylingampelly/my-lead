@@ -17,7 +17,7 @@ import { Section, SectionHeading } from './components/Section'
 import { Calculator } from './pricing-page/Calculator'
 import { Comparison } from './pricing-page/Comparison'
 import { RateCard } from './pricing-page/RateCard'
-import { MARKET_LABEL, channelSoon, findPlan, guessCurrency, money, percent, usePublicPricing, type Currency } from './pricing'
+import { MARKET_LABEL, channelSoon, soonWhere, findPlan, guessCurrency, money, percent, usePublicPricing, type Currency } from './pricing'
 import { usePageMeta } from './usePageMeta'
 
 // TODO(sales-email): replace the placeholder with the real sales inbox before launch.
@@ -150,7 +150,7 @@ export function PricingPage() {
           title={<>Every rate, <Accent>in the open.</Accent></>}
           lead={`Rates ${MARKET_LABEL[currency]}.${gst ? ' GST is added when you top up your wallet, with a tax invoice.' : ''}${
             d?.reverse_charge ? ' No UAE VAT is charged: you account for it under the reverse charge.' : ''
-          }${channelSoon(d, 'voice') ? ' Calls to the UAE are coming soon.' : ''}`}
+          }${channelSoon(d, 'voice') ? ` AI calls to numbers in ${soonWhere(d)} are coming soon; AI calls to US numbers are live.` : ''}`}
         />
         <Reveal className="mx-auto mt-14 max-w-4xl">
           <RateCard data={d} currency={currency} />

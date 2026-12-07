@@ -219,7 +219,7 @@ def assign(db: Session, ctx, thread_id: str, user_id: str | None) -> EmailThread
         t.assignee_id = user_id
         if ctx.user and user_id != ctx.user.id:
             name = ((ctx.user.full_name or "").split(" ")[0] or "A team member")
-            notify(db, user_id, type_="chat_assigned", title=f"{name} assigned you an email conversation"[:160],
+            notify(db, user_id, type_="email_thread_assigned", title=f"{name} assigned you an email conversation"[:160],
                    body=t.last_message_preview, link=f"/apps/{t.application_id}/chat/inbox?e={t.id}",
                    organization_id=t.organization_id, application_id=t.application_id)
     else:

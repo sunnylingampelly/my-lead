@@ -108,6 +108,7 @@ export const FormDetailPage = named(() => import('@/modules/forms/FormDetailPage
 export const BookingsPage = named(() => import('@/modules/booking/BookingsPage'), 'BookingsPage')
 export const BookingPageEditor = named(() => import('@/modules/booking/BookingPageEditor'), 'BookingPageEditor')
 export const LeadSourcesPage = named(() => import('@/modules/leadSources/LeadSourcesPage'), 'LeadSourcesPage')
+export const SetupPackPage = named(() => import('@/modules/onboarding/SetupPackPage'), 'SetupPackPage')
 export const LeadSourceDetailPage = named(() => import('@/modules/leadSources/LeadSourceDetailPage'), 'LeadSourceDetailPage')
 export const ChatAnalyticsPage = named(() => import('@/modules/chat/AnalyticsPage'), 'ChatAnalyticsPage')
 export const ChatBotEditorPage = named(bots, 'ChatBotEditorPage')

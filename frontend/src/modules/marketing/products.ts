@@ -73,17 +73,17 @@ export const PRODUCTS: Product[] = [
   {
     slug: 'lead-forms',
     name: 'Lead forms',
-    line: 'Inline, popup, slide-in or hosted forms that land in your CRM.',
+    line: 'Forms, plus leads from JustDial, IndiaMART, property portals and Google Ads, in your CRM.',
     icon: ClipboardList,
     meta: {
       title: 'Lead forms · Lead Orbit',
-      description: 'Build inline, popup, slide-in and hosted lead forms with UTM capture, spam protection and consent records. Every submission lands in your contacts and CRM.',
+      description: 'Build inline, popup, slide-in and hosted lead forms with UTM capture, an instant auto-reply and DPDP consent records, and pull in leads from JustDial, IndiaMART, 99acres, MagicBricks, Housing.com and Google Ads. Every lead lands in your CRM.',
     },
     hero: {
       eyebrow: 'Lead forms',
       title: ['Forms that turn visitors into ', 'leads you can call', ' in minutes.'],
       subhead:
-        'Design a form, paste one line of code, and every submission arrives in your contacts with its source page, UTM tags and consent, ready for a follow-up workflow.',
+        'Design a form, paste one line of code, and every submission arrives in your contacts with its source page, UTM tags and consent. Leads from JustDial, IndiaMART, property portals and Google Ads land in the same place, ready for a follow-up workflow.',
     },
     features: [
       {
@@ -99,6 +99,12 @@ export const PRODUCTS: Product[] = [
         visual: { kind: 'code', lines: ['utm_source   = instagram', 'utm_campaign = diwali_offer', 'page         = /menu/catering', 'consent      = ✓ recorded 21:02'] },
       },
       {
+        title: 'Leads from portals and ads, too',
+        text: 'Each lead source gets its own webhook URL for JustDial, 99acres, MagicBricks, Housing.com, Google Ads lead forms, or anything you connect through Zapier or Make. IndiaMART leads can be pushed to you or pulled automatically with your CRM key.',
+        bullets: ['A webhook URL per source, with field mapping', 'IndiaMART push, or automatic pull every few minutes', 'A lead-source report shows which source wins deals'],
+        visual: { kind: 'chips', items: ['JustDial', 'IndiaMART', '99acres', 'MagicBricks', 'Housing.com', 'Google Ads', 'Zapier / Make'] },
+      },
+      {
         title: 'Clean data, no bots',
         text: 'Spam protection, allowed domains and double opt-in keep junk out of your list, and every submission is checked before it becomes a contact.',
         bullets: ['Spam and bot filtering', 'Only runs on the domains you allow', 'Double opt-in when you need proof'],
@@ -106,9 +112,9 @@ export const PRODUCTS: Product[] = [
       },
       {
         title: 'Straight into a follow-up',
-        text: 'A submission can create a contact, open a deal, assign an owner and start a workflow, so nobody has to copy leads out of an inbox.',
-        bullets: ['Round-robin owner assignment', 'Instant welcome email', 'Score points for high-intent answers'],
-        visual: { kind: 'steps', items: ['Form submitted', 'Owner assigned', 'Welcome email', 'Call task'] },
+        text: 'A submission can email the person an instant auto-reply, create a contact, open a deal, assign an owner and start a workflow, so nobody has to copy leads out of an inbox. Your team gets an email alert and a push notification.',
+        bullets: ['Instant auto-reply email to the enquirer', 'Round-robin owner assignment', 'Email alerts and push notifications for your team'],
+        visual: { kind: 'steps', items: ['Form submitted', 'Auto-reply sent', 'Owner alerted', 'Call task'] },
       },
     ],
     related: [
@@ -124,18 +130,19 @@ export const PRODUCTS: Product[] = [
       { ...AGENCY, text: 'Separate forms and branding for every client, each in its own application, with reports per campaign.' },
     ],
     compliance: [
-      { title: 'Consent with evidence', text: 'Each opt-in is stored with the exact wording, page, time and source, so you can prove it later.' },
+      { title: 'Consent with evidence', text: 'Consent checkboxes per channel, and each opt-in stored as a DPDP consent record with the exact wording, page, time and source, so you can prove it later.' },
       { title: 'Double opt-in', text: 'Ask people to confirm their email before they receive marketing, where your market expects it.' },
-      { title: 'Data rights', text: 'Leads can be exported or erased on request under the DPDP Act, the UAE PDPL and GDPR.' },
+      { title: '“Manage my data” page', text: 'Leads can verify their email, see and download their data, withdraw consent and ask for correction or erasure, under the DPDP Act, the UAE PDPL and GDPR.' },
     ],
     pricing: {
-      limits: [{ key: 'lead_forms', label: 'Lead forms' }, { key: 'contacts', label: 'Contacts' }],
-      note: 'Lead forms are free to use. There is no charge per submission.',
+      limits: [{ key: 'lead_forms', label: 'Lead forms' }, { key: 'lead_sources', label: 'Lead sources (portals and ads)' }, { key: 'contacts', label: 'Contacts' }],
+      note: 'Lead forms and lead sources are free to use. There is no charge per lead; auto-reply emails are charged like any email.',
     },
     faq: [
       { q: 'Do I need a developer to add a form?', a: 'No. Copy one line of code into your site (or your website builder’s custom code box) and every form you publish appears where you choose. Hosted forms need no code at all.' },
       { q: 'Can a form create a deal in the CRM?', a: 'Yes. A submission can create or update the contact, open a deal in a pipeline, assign an owner round-robin and start a workflow.' },
       { q: 'How do you stop spam submissions?', a: 'Forms run only on the domains you allow, submissions are checked for bots and spam, and you can require double opt-in for email marketing.' },
+      { q: 'Can leads from JustDial, IndiaMART or 99acres come in automatically?', a: 'Yes. Add a lead source and paste its webhook URL into JustDial, 99acres, MagicBricks, Housing.com, Google Ads lead forms, Zapier or Make. For IndiaMART you can use push, or add your CRM key and Lead Orbit pulls new leads automatically.' },
       { q: 'Is there a limit on submissions?', a: 'No. Starter includes a set number of forms and Pro has unlimited forms; submissions themselves are not charged.' },
     ],
   },
@@ -146,7 +153,7 @@ export const PRODUCTS: Product[] = [
     icon: Bot,
     meta: {
       title: 'AI chatbot & live chat · Lead Orbit',
-      description: 'A website chatbot trained on your pages, FAQs and documents. It answers, captures leads and hands over to your team in a shared live-chat inbox.',
+      description: 'A website chatbot trained on your pages, FAQs and documents. It replies in Hindi, Hinglish and eight more Indian languages, captures leads and hands over to your team in a unified inbox.',
     },
     hero: {
       eyebrow: 'AI chatbot & live chat',
@@ -168,15 +175,15 @@ export const PRODUCTS: Product[] = [
         visual: { kind: 'chat', lines: [{ who: 'them', text: 'Can you cater for 40 people on Friday?' }, { who: 'us', text: 'Yes! May I have your name and number so our team can confirm the menu?' }], tag: 'Lead captured' },
       },
       {
-        title: 'A shared inbox for your team',
-        text: 'Live chat lands in one inbox. Teammates can watch, take over any AI conversation instantly, and pass chats to each other.',
-        bullets: ['Hand-over when the AI is unsure', 'Take over any chat in one click', 'Assign chats to agents'],
+        title: 'One inbox for chats and email replies',
+        text: 'Live chats and replies to your emails land in one unified inbox. Teammates can watch, take over any AI conversation instantly, answer email replies and assign conversations to each other.',
+        bullets: ['Hand-over when the AI is unsure', 'Chats and email replies in one list', 'Assign conversations to teammates'],
         visual: { kind: 'checks', items: ['Priya · waiting 12s → assigned to Arjun', 'Rahul · AI answering', 'Meera · resolved, summary saved'] },
       },
       {
         title: 'Speaks your visitors’ language',
-        text: 'Reply in the language your visitor writes in, including Hindi and Arabic (shown right to left), and keep the same knowledge across every language.',
-        bullets: ['English, Hindi, Arabic and more', 'Same answers, any language', 'Works on mobile and desktop'],
+        text: 'Let the bot reply in whatever language the visitor writes in, or pick one: Hindi, Hinglish, Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Arabic (shown right to left) and more. Your knowledge stays in one language.',
+        bullets: ['Auto: replies in the visitor’s language', 'Hinglish, the way people actually type', 'Same answers, any language'],
         visual: { kind: 'chat', lines: [{ who: 'them', text: 'क्या आप पुणे में डिलीवरी करते हैं?' }, { who: 'us', text: 'हाँ, पुणे में 2 दिनों में डिलीवरी होती है।' }] },
       },
     ],
@@ -196,16 +203,18 @@ export const PRODUCTS: Product[] = [
       { title: 'Answers only from your sources', text: 'The assistant is told to stay within what you taught it and to hand over when unsure.' },
       { title: 'Consent when capturing details', text: 'Details collected in chat are stored with their source and time, like any other opt-in.' },
       { title: 'Transcripts you control', text: 'Conversations can be exported or erased with the contact on request.' },
+      { title: 'A monthly AI spend cap', text: 'Set a monthly cap per chatbot. Once it is reached, visitors are offered the contact form and live chat instead of AI answers until next month, and owners are told.' },
     ],
     pricing: {
       rates: [{ key: 'chat_reply', label: 'AI reply', unit: 'per AI reply' }],
       limits: [{ key: 'chatbots', label: 'Website chatbots' }, { key: 'chat_seats', label: 'Live-chat agents' }],
-      note: 'Live chat between your team and visitors is free. You pay only for replies the AI writes.',
+      note: 'Live chat between your team and visitors is free. You pay only for replies the AI writes, and you can cap that spend each month.',
     },
     faq: [
       { q: 'Will the bot make things up?', a: 'It is instructed to answer only from the instructions, FAQs, pages and documents you provide, and to hand over to a person when it is not sure. You can correct any answer and the correction is used from then on.' },
       { q: 'Can my team take over a conversation?', a: 'Yes. Agents see live conversations in a shared inbox and can take over from the AI at any moment.' },
       { q: 'What does it cost?', a: 'Each reply the AI writes is charged from your wallet at the AI reply rate. Messages your team sends in live chat are free.' },
+      { q: 'Which languages can it reply in?', a: 'Any language the visitor writes in, on auto. You can also fix a reply language per bot, including Hindi, Hinglish (Hindi in Latin letters), Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi and Arabic.' },
       { q: 'How do I add it to my site?', a: 'Paste one line of code. The chat widget then appears on every page that has the code.' },
     ],
   },
@@ -216,13 +225,13 @@ export const PRODUCTS: Product[] = [
     icon: Mail,
     meta: {
       title: 'Email campaigns · Lead Orbit',
-      description: 'Design emails in a visual editor, send to segments, and track opens and clicks. Readiness checks, domain authentication and suppression are built in.',
+      description: 'Design emails in a visual editor, write subjects and drafts with AI, A/B test subject lines and send to segments. Replies land in a unified inbox. Readiness checks, domain authentication and suppression are built in.',
     },
     hero: {
       eyebrow: 'Email campaigns',
       title: ['Emails that ', 'reach the inbox', ' and get opened.'],
       subhead:
-        'Design in a drag-and-drop editor, send to the right segment, and see who opened and clicked. Readiness checks catch problems before a single email goes out.',
+        'Design in a drag-and-drop editor, let AI suggest the subject line or draft the copy, send to the right segment, and see who opened, clicked and replied. Readiness checks catch problems before a single email goes out.',
     },
     features: [
       {
@@ -230,6 +239,18 @@ export const PRODUCTS: Product[] = [
         text: 'Drag in sections, images and buttons, save your brand as a template, and preview on desktop and mobile before you send.',
         bullets: ['Drag-and-drop blocks', 'Reusable templates', 'Personalisation with contact fields'],
         visual: { kind: 'chips', items: ['Header', 'Hero image', 'Text', 'Button', 'Products', 'Footer'] },
+      },
+      {
+        title: 'Write with AI, then test it',
+        text: 'Ask AI for subject lines, a rewrite in a different tone or length, or a first draft, in English, Hindi, Hinglish and other languages. On Pro, A/B test up to three subject lines on part of the list and the winner goes to the rest automatically.',
+        bullets: ['AI subject lines, rewrites and drafts', 'Subject A/B tests that pick a winner (Pro)', 'One-off emails to a single contact from the CRM'],
+        visual: { kind: 'chips', items: ['Write with AI', 'Shorter', 'Friendlier', 'Subject A', 'Subject B', 'Winner sent'] },
+      },
+      {
+        title: 'Replies reach your team, follow-ups stop',
+        text: 'Replies to your emails arrive in the unified inbox next to website chats, so your team can answer from one place. Workflows can stop following up the moment a lead replies.',
+        bullets: ['Email replies in the unified inbox', 'Stop follow-ups on reply', 'Answer from the inbox or the contact'],
+        visual: { kind: 'checks', items: ['Priya replied: “Can we talk Thursday?”', 'Follow-up sequence stopped', 'Assigned to Arjun in the inbox'] },
       },
       {
         title: 'Readiness checks before you send',
@@ -274,6 +295,7 @@ export const PRODUCTS: Product[] = [
     faq: [
       { q: 'Do I need my own domain?', a: 'To send at volume you should verify a domain you own. Lead Orbit shows the SPF, DKIM and DMARC records to add, and checks them for you.' },
       { q: 'What happens to bounces and unsubscribes?', a: 'They are added to your suppression list automatically and excluded from future sends.' },
+      { q: 'Can AI write my emails?', a: 'Yes. Write with AI suggests subject lines, rewrites a paragraph or drafts a whole email for you to edit. Each request is charged at a small metered AI rate from your wallet, and nothing is sent until you send it.' },
       { q: 'Can I test before sending?', a: 'Yes. Send a test to yourself, preview on mobile, and run the readiness checks. New workspaces also run in simulation mode, so nothing real is sent until you go live.' },
     ],
   },
@@ -284,20 +306,20 @@ export const PRODUCTS: Product[] = [
     icon: PhoneCall,
     meta: {
       title: 'Voice & AI calling agents · Lead Orbit',
-      description: 'Call leads with a trained AI agent that holds a real conversation and logs the outcome to your CRM, from numbers Lead Orbit manages. No numbers to rent.',
+      description: 'Call leads with a trained AI agent that holds a real conversation and logs the outcome to your CRM, from numbers Lead Orbit manages. Live for US numbers today; India and the UAE are coming soon.',
     },
     hero: {
       eyebrow: 'Voice & AI calls',
       title: ['AI agents that ', 'call, qualify', ' and book the next step.'],
       subhead:
-        'Every campaign call is handled by an AI agent you train: it holds a real conversation, qualifies the lead and logs the outcome. Calls come from numbers Lead Orbit manages, so there is nothing to rent.',
+        'Every campaign call is handled by an AI agent you train: it holds a real conversation, qualifies the lead and logs the outcome. Calls come from numbers Lead Orbit manages, so there is nothing to rent. Live calls go to US numbers today; calls to India and the UAE are coming soon.',
     },
     features: [
       {
         title: 'A conversation, not a broadcast',
         text: 'The AI agent introduces itself, listens and replies in real time, answers questions from what you taught it and ends politely when asked.',
-        bullets: ['Listens and replies in real time', 'Seven languages across India, the US and the UAE', 'Press 9 or ask to stop, any time'],
-        visual: { kind: 'chips', items: ['AI agent', 'English', 'Hindi', 'Tamil', 'Telugu', 'Spanish', 'Press 9 to opt out'] },
+        bullets: ['Listens and replies in real time', 'English or Spanish on US calls', 'Press 9 or ask to stop, any time'],
+        visual: { kind: 'chips', items: ['AI agent', 'English (US)', 'Spanish (US)', 'Real-time replies', 'Press 9 to opt out'] },
       },
       {
         title: 'An agent you train like a teammate',
@@ -313,8 +335,8 @@ export const PRODUCTS: Product[] = [
       },
       {
         title: 'No numbers to rent',
-        text: 'Lead Orbit places calls from numbers it manages in each country, using the series Indian rules require for promotional and service calls.',
-        bullets: ['140 series for promotional calls', '160 series for service calls', 'Caller ID handled for you'],
+        text: 'Lead Orbit picks the calling number for you from numbers it manages, and checks the calling rules before every call. You pay per minute only.',
+        bullets: ['Caller number chosen for you', 'Calling-window and do-not-call checks', 'Try every agent free in simulation mode'],
         visual: { kind: 'steps', items: ['Campaign', 'Rules check', 'Managed number', 'Call placed'] },
       },
     ],
@@ -324,15 +346,15 @@ export const PRODUCTS: Product[] = [
       { slug: 'automation', text: 'Branch a journey on whether the call was answered or went to voicemail.' },
     ],
     useCases: [
-      { ...RE, text: 'Call every new enquiry within minutes to confirm budget and book a site visit.' },
-      { ...EDU, text: 'Reach applicants who started but did not finish, and book a counsellor call.' },
-      { ...D2C, text: 'Confirm cash-on-delivery orders before dispatch with a short AI call.' },
+      { ...RE, text: 'Call every new US enquiry within minutes to confirm budget and book a viewing.' },
+      { ...EDU, text: 'Reach US applicants who started but did not finish, and book a counsellor call.' },
+      { ...D2C, text: 'Call US customers who asked for a callback, and log what they wanted.' },
       { ...CLINIC, text: 'Appointment reminders with an easy way to confirm or reschedule.' },
-      { ...AGENCY, text: 'Run qualification calls for clients’ ad campaigns, with outcomes in their CRM.' },
+      { ...AGENCY, text: 'Run qualification calls for US clients’ ad campaigns, with outcomes in their CRM.' },
     ],
     compliance: [
-      { title: '140 and 160 series', text: 'Promotional calls use the 140 series and service calls the 160 series, as TRAI requires.' },
-      { title: 'Calling windows', text: 'Calls are held to legal hours in India and TCPA windows in the recipient’s US time zone.' },
+      { title: 'TCPA calling windows', text: 'Calls are held to TCPA windows in the recipient’s US time zone, with caller identification on every call.' },
+      { title: 'India: coming soon', text: 'Live calls to Indian numbers are not open yet. The TRAI rules are built in for when they are: 140 series for promotional and 160 series for service calls, and legal calling hours.' },
       { title: 'UAE: coming soon', text: 'UAE rules (Cabinet Resolution 56/2024) require calls from your own licensed UAE number, which isn’t supported yet. The rules are built in: weekdays 09:00 to 18:00, a recording notice, no calls after a refusal or to DNCR numbers.' },
       { title: 'Opt-out on every call', text: 'Press 9 to opt out, or ask the AI agent to stop calling; both are honoured everywhere.' },
       { title: 'Do-not-call checks', text: 'Opted-out and do-not-call contacts are skipped before a campaign starts.' },
@@ -345,8 +367,9 @@ export const PRODUCTS: Product[] = [
       note: 'Pay per started minute of connected call time. Numbers, transcripts and summaries are included.',
     },
     faq: [
-      { q: 'Do I need to buy a phone number?', a: 'No. Lead Orbit places calls from numbers it manages in each country, in the series Indian rules require. There is nothing to rent or register.' },
-      { q: 'What languages can the AI agent speak?', a: 'For India: English, Hindi, Tamil and Telugu. For the US: English and Spanish. Arabic (UAE) is available too; calls to UAE numbers are coming soon. Each agent speaks the language you set for it.' },
+      { q: 'Which countries can I call?', a: 'Live AI calls go to US numbers today. Calls to Indian and UAE numbers are coming soon; until then you can build and test agents for them in simulation mode, which places no real calls.' },
+      { q: 'Do I need to buy a phone number?', a: 'No. Lead Orbit places calls from numbers it manages and picks the calling number for you. There is nothing to rent or register.' },
+      { q: 'What languages can the AI agent speak?', a: 'On US calls: English and Spanish. Agents can also be set to English (India), Hindi, Tamil, Telugu or Arabic for testing in simulation, ready for when calls to India and the UAE open. Each agent speaks the language you set for it.' },
       { q: 'What happens after a call?', a: 'The recording, transcript, summary, interest level and any callback time are saved to the contact, and a callback becomes a CRM task.' },
       { q: 'Can people opt out?', a: 'Yes. They can press 9, or simply tell the AI agent to stop calling. Either way they are added to your do-not-call list.' },
     ],
@@ -354,11 +377,11 @@ export const PRODUCTS: Product[] = [
   {
     slug: 'crm',
     name: 'CRM',
-    line: 'Pipelines, deals, tasks, lead scoring and round-robin owners.',
+    line: 'Pipelines, deals, tasks, booking pages and an app for your phone.',
     icon: Handshake,
     meta: {
       title: 'CRM · Lead Orbit',
-      description: 'Pipelines, deals, companies, tasks and reports, with lead scoring, round-robin assignment and a timeline of every form, chat, email and call.',
+      description: 'Pipelines, deals with custom fields, companies, tasks, booking pages and reports, with lead scoring, round-robin assignment, contact merge, a sales rep role and an installable app with push notifications.',
     },
     hero: {
       eyebrow: 'CRM',
@@ -369,8 +392,8 @@ export const PRODUCTS: Product[] = [
     features: [
       {
         title: 'Drag-and-drop pipelines',
-        text: 'Move deals through your stages, see the value in each, and record why deals are won or lost.',
-        bullets: ['Multiple pipelines', 'Win and loss reasons', 'Alerts on deals that go quiet'],
+        text: 'Move deals through your stages, on a desktop or with a finger on your phone, see the value in each, add your own deal fields and record why deals are won or lost.',
+        bullets: ['Touch-friendly deals board', 'Custom deal fields', 'Win and loss reasons, and alerts on deals that go quiet'],
         visual: { kind: 'steps', items: ['New', 'Qualified', 'Proposal', 'Won'] },
       },
       {
@@ -382,8 +405,20 @@ export const PRODUCTS: Product[] = [
       {
         title: 'One timeline per person',
         text: 'Forms, chats, emails and calls appear on one timeline, alongside notes and logged activity from your team.',
-        bullets: ['Every channel in one place', 'Notes, calls and meetings', 'Companies with their contacts'],
-        visual: { kind: 'checks', items: ['21:02 Submitted “Request a demo”', '21:04 Chatted with the assistant', '21:20 AI call · Interested', '09:00 Task: send proposal'] },
+        bullets: ['Every channel in one place', 'Merge duplicate contacts in one click', 'Send a one-off email from the contact'],
+        visual: { kind: 'checks', items: ['21:02 Submitted “Request a demo”', '21:04 Chatted with the assistant', '21:10 Booked a call for Thursday', '09:00 Task: send proposal'] },
+      },
+      {
+        title: 'Booking pages that fill your calendar',
+        text: 'Share a booking page for site visits, counselling sessions or appointments. Leads pick a free slot, get a confirmation with a calendar invite, reminders a day and an hour before, and a link to cancel or reschedule.',
+        bullets: ['Reminders 24 hours and 1 hour before', 'Cancel or reschedule without calling you', 'Round-robin across several hosts (Pro)'],
+        visual: { kind: 'chips', items: ['Thu 10:00', 'Thu 11:30', 'Fri 15:00', 'Reminder sent', 'Rescheduled', 'Added to calendar'] },
+      },
+      {
+        title: 'Never miss a lead, even away from your desk',
+        text: 'Install Lead Orbit on your phone or desktop like an app. New leads, hot leads, chats handed to a person and tasks due reach you as push notifications and email alerts.',
+        bullets: ['Installable app for phone and desktop', 'Push notifications and email alerts', 'Sales rep role: reps see only their own leads, deals and tasks (Pro)'],
+        visual: { kind: 'checks', items: ['New lead assigned to you', 'Hot lead: Priya Nair', 'Chat waiting for a person', 'Task due at 11:00'] },
       },
     ],
     related: [
@@ -399,18 +434,20 @@ export const PRODUCTS: Product[] = [
       { ...AGENCY, text: 'Run each client’s pipeline separately, and your own new-business pipeline too.' },
     ],
     compliance: [
-      { title: 'Roles and permissions', text: 'Control who can see and change contacts and deals in each application.' },
+      { title: 'Roles and permissions', text: 'Control who can see and change contacts and deals in each application. On Pro, the sales rep role limits reps to their own records.' },
       { title: 'Audit log', text: 'Sensitive actions such as exports and deletions are recorded with who did them.' },
       { title: 'Export and erase', text: 'Export everything about a person or erase them everywhere, as the DPDP Act, the UAE PDPL and GDPR require.' },
     ],
     pricing: {
-      limits: [{ key: 'contacts', label: 'Contacts' }, { key: 'members', label: 'Team members' }],
-      note: 'The CRM is included on every plan. There is no per-seat charge.',
+      limits: [{ key: 'contacts', label: 'Contacts' }, { key: 'members', label: 'Team members' }, { key: 'pipelines', label: 'Deal pipelines' }, { key: 'booking_pages', label: 'Booking pages' }],
+      note: 'The CRM, booking pages and the app are included on every plan. There is no per-seat charge.',
     },
     faq: [
       { q: 'Can I import my existing contacts?', a: 'Yes. Import from a spreadsheet, map the columns to fields, and Lead Orbit merges duplicates.' },
       { q: 'Is the CRM a separate product?', a: 'No. It shares one contact record with forms, chat, email and voice, so every interaction is already there.' },
-      { q: 'Can I have more than one pipeline?', a: 'Yes. Create pipelines with their own stages, for example one for new business and one for renewals.' },
+      { q: 'Can I have more than one pipeline?', a: 'Starter has one pipeline whose stages you can rename to fit your business. Pro has up to 20, each with its own stages, for example one for new business and one for renewals.' },
+      { q: 'Is there a mobile app?', a: 'Lead Orbit installs from your browser onto your phone or desktop like an app, with push notifications for new leads, chats and tasks. The deals board works with touch.' },
+      { q: 'Can I connect my own tools?', a: 'On Pro, yes: a REST API and webhooks let developers read and write contacts and deals and receive events in their own systems.' },
     ],
   },
   {
@@ -437,8 +474,8 @@ export const PRODUCTS: Product[] = [
       },
       {
         title: 'Branch on what people do',
-        text: 'Wait for a time or an event, then branch: opened or not, answered or voicemail, tagged or not. Each path can use a different channel.',
-        bullets: ['Waits and delays', 'If/else branches', 'Answered vs voicemail'],
+        text: 'Wait for a time or an event, then branch: opened or not, answered or voicemail, tagged or not. Each path can use a different channel, and a workflow can stop the moment the lead replies to your email.',
+        bullets: ['Waits and delays', 'If/else branches', 'Stop follow-ups when the lead replies'],
         visual: { kind: 'steps', items: ['Wait 1 day', 'Opened?', 'Yes → AI call', 'No → Reminder email'] },
       },
       {
@@ -454,10 +491,10 @@ export const PRODUCTS: Product[] = [
       { slug: 'crm', text: 'Create deals, move stages and assign owners from a journey.' },
     ],
     useCases: [
-      { ...RE, text: 'New enquiry → instant text → AI call in 5 minutes → site-visit task for the owner.' },
+      { ...RE, text: 'New portal enquiry → instant email → site-visit task for the owner → follow-ups stop when the buyer replies.' },
       { ...EDU, text: 'Abandoned application → reminder email → counsellor call if not completed in 2 days.' },
       { ...D2C, text: 'First order → thank-you email → review request a week after delivery.' },
-      { ...CLINIC, text: 'Appointment booked → reminder call the day before → feedback email after the visit.' },
+      { ...CLINIC, text: 'Appointment booked → follow-up task for the front desk → feedback email after the visit.' },
       { ...AGENCY, text: 'Reusable journeys copied into each client’s application.' },
     ],
     compliance: [
@@ -471,6 +508,8 @@ export const PRODUCTS: Product[] = [
     faq: [
       { q: 'Do workflows cost extra?', a: 'No. Building and running journeys is included. Emails, calls and AI replies they send are charged at the usual rates from your wallet.' },
       { q: 'Can a journey call someone with the AI agent?', a: 'Yes. Add a call step that uses one of your AI agents, then branch on whether the call was answered or went to voicemail.' },
+      { q: 'Will a lead keep getting follow-ups after they reply?', a: 'Not if you switch on “stop on reply”: when a lead answers one of your emails, they leave the workflow and the reply lands in your unified inbox.' },
+      { q: 'Can other tools start or receive workflow events?', a: 'Yes. Leads from JustDial, IndiaMART, property portals, Google Ads, Zapier or Make can start a workflow like a form does, and on Pro the REST API and webhooks connect your own systems.' },
       { q: 'Can one journey use several channels?', a: 'Yes. A single journey can send an email, wait and place a call, choosing the next step from what the contact did.' },
     ],
   },
@@ -498,7 +537,7 @@ export const PRODUCTS: Product[] = [
       {
         title: 'From lead to revenue',
         text: 'Follow leads from their source to won deals, and see which forms, campaigns and calls brought in the business.',
-        bullets: ['Lead sources and UTM campaigns', 'Pipeline and win rate', 'Revenue from won deals'],
+        bullets: ['Lead-source attribution: leads and won deals per source', 'UTM campaigns, pipeline and win rate', 'Revenue from won deals'],
         visual: { kind: 'steps', items: ['Visitors', 'Leads', 'Qualified', 'Won'] },
       },
       {
@@ -514,7 +553,7 @@ export const PRODUCTS: Product[] = [
       { slug: 'voice', text: 'Answer rates, outcomes and AI call summaries.' },
     ],
     useCases: [
-      { ...RE, text: 'See which project pages and ad campaigns bring in site visits.' },
+      { ...RE, text: 'See whether 99acres, MagicBricks, Housing.com or your own ads bring in the buyers who actually book.' },
       { ...EDU, text: 'Track enquiries to enrolments by course and campaign.' },
       { ...D2C, text: 'Compare the cost and return of email and calls for each offer.' },
       { ...CLINIC, text: 'Measure how many enquiries turn into appointments.' },

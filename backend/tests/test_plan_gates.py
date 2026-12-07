@@ -82,3 +82,20 @@ def test_chat_branding_needs_pro_and_starter_always_shows_it(owner):
     make_pro(a.org["id"])
     cfg = Api().client.get(f"/api/v1/public/chat/{bot['public_key']}/config").json()
     assert cfg["appearance"]["show_branding"] is False
+
+
+def test_public_pricing_lists_pro_features_and_live_call_markets(monkeypatch):
+    """The marketing comparison table reads the Pro-only features and each plan's includes from the API, and AI
+    calls show "coming soon" outside VOICE_LIVE_COUNTRIES (India is not live; US numbers are)."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "VOICE_LIVE_COUNTRIES", ["US"])
+    inr = Api().client.get("/api/v1/public/pricing?currency=INR").json()
+    assert [f["key"] for f in inr["pro_features"]] == list(plans.FEATURES)
+    by_key = {p["key"]: p for p in inr["plans"]}
+    assert by_key["pro"]["includes"] == sorted(plans.FEATURES) and by_key["starter"]["includes"] == []
+    assert by_key["starter"]["limits"]["booking_pages"] == 1 and by_key["pro"]["limits"]["booking_pages"] is None
+    assert inr["channels"] == {"voice": False}
+    assert Api().client.get("/api/v1/public/pricing?currency=USD").json()["channels"] == {"voice": True}
+    monkeypatch.setattr(settings, "VOICE_LIVE_COUNTRIES", ["US", "IN"])
+    assert Api().client.get("/api/v1/public/pricing?currency=INR").json()["channels"] == {"voice": True}

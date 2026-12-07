@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Sparkles } from 'lucide-react'
 import type { Product } from '../products'
-import { channelSoon, findPlan, formatLimit, planRate, guessCurrency, money, percent, usePublicPricing, type Currency } from '../pricing'
+import { channelSoon, soonWhere, findPlan, formatLimit, planRate, guessCurrency, money, percent, usePublicPricing, type Currency } from '../pricing'
 import { CurrencyToggle } from './CurrencyToggle'
 
 /** The channel's live rates (and plan limits) on a product page. */
@@ -56,7 +56,7 @@ export function ProductPricing({ product }: { product: Product }) {
                     {r.label}
                     <span className="block text-xs font-normal text-muted-foreground">
                       {r.unit}
-                      {r.key.startsWith('voice') && channelSoon(d, 'voice') && ' · coming soon in the UAE'}
+                      {r.key.startsWith('voice') && channelSoon(d, 'voice') && ` · coming soon in ${soonWhere(d)}`}
                     </span>
                   </th>
                   <td className="px-4 py-4 tabular-nums">{d ? `${r.key.endsWith('_typical') ? '≈ ' : ''}${money(d.rates[r.key], currency)}` : <span className="inline-block h-4 w-14 animate-pulse rounded bg-muted" />}</td>

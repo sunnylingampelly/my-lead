@@ -172,12 +172,32 @@ export interface PaymentInfo {
   method_detail: string | null
   provider_payment_id: string | null
   created_at: string
+  /** Refunds back to the payment method (newest first) and the total refunded or being refunded. */
+  refunds?: PaymentRefundInfo[]
+  refunded_amount?: number
+}
+
+export interface PaymentRefundInfo {
+  id: string
+  amount: number
+  wallet_amount: number
+  currency: string
+  status: 'pending' | 'success' | 'failed'
+  reason: string
+  failure_reason: string | null
+  arn: string | null
+  document: { id: string; number: string; doc_type: string; label: string } | null
+  created_at: string
+  processed_at: string | null
 }
 
 export interface InvoiceRow {
   id: string
   number: string
-  doc_type: 'invoice' | 'credit_note'
+  /** invoice (tax invoice or payment receipt), credit_note (a refund, GST-registered) or refund (refund receipt). */
+  doc_type: 'invoice' | 'credit_note' | 'refund'
+  label?: string
+  description?: string
   issued_at: string
   currency: string
   taxable_value: number

@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
   Activity,
   ArrowRight,
+  FlaskConical,
   CheckCircle2,
   Circle,
   EyeOff,
@@ -12,11 +13,16 @@ import {
   PhoneCall,
   Plus,
   Settings,
+  Trash2,
   UserPlus,
   Users,
   UsersRound,
 } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { useDashboard } from '@/api/queries'
+import { errorMessage } from '@/api/client'
+import { onboardingApi } from '@/api/services'
 import { useBilling } from '@/api/billing'
 import { formatMoney } from '@/lib/money'
 import { ErrorState, LoadingRows, PageHeader } from '@/components/page'
@@ -32,7 +38,7 @@ import { StatCard } from '@/components/audience'
 const GrowthChart = lazy(() => import('@/modules/audience/GrowthChart').then((m) => ({ default: m.GrowthChart })))
 import { formatCount } from '@/lib/regions'
 import type { ChecklistItem, DashboardData } from '@/types/api'
-import { CHECKLIST_ANCHOR, setChecklistHidden, useChecklistHidden } from './checklistState'
+import { CHECKLIST_ANCHOR, setChecklistHidden, syncChecklistHidden, useChecklistHidden } from './checklistState'
 
 function greeting() {
   const h = new Date().getHours()
@@ -103,6 +109,38 @@ function GettingStarted({ appId, items }: { appId: string; items: ChecklistItem[
             ))}
           </ul>
         )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Shown while onboarding's sample records are in the workspace: one click removes exactly those. */
+function SampleDataCard({ appId }: { appId: string }) {
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const remove = async () => {
+    setBusy(true)
+    try {
+      const r = await onboardingApi.removeSample(appId)
+      toast.success(`Removed ${r.contacts} sample contacts, ${r.deals} deals and ${r.tasks} tasks`)
+      await qc.invalidateQueries({ queryKey: ['apps', appId] })
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Card data-testid="sample-data-card">
+      <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <FlaskConical className="size-5 shrink-0 text-primary" aria-hidden />
+        <p className="min-w-0 flex-1 text-sm">
+          <span className="font-medium">Sample data is on.</span>{' '}
+          <span className="text-muted-foreground">Contacts tagged “sample”, and deals and tasks marked [Sample], are here to explore with. Your own records are never touched.</span>
+        </p>
+        <Button variant="outline" size="sm" className="shrink-0" onClick={remove} loading={busy} data-testid="remove-sample-data">
+          <Trash2 /> Remove sample data
+        </Button>
       </CardContent>
     </Card>
   )
@@ -221,6 +259,11 @@ export function DashboardPage() {
   const hidden = useChecklistHidden(app!.id)
   const incomplete = !!q.data && q.data.checklist.some((c) => !c.done)
   const { hash } = useLocation()
+  // The server remembers "Hide checklist" per user; keep the local copy (used by the sidebar) in step.
+  const serverHidden = q.data?.checklist_hidden
+  useEffect(() => {
+    if (serverHidden !== undefined) syncChecklistHidden(app!.id, serverHidden)
+  }, [app, serverHidden])
   // The sidebar's "Setup x/y" pill links to #getting-started.
   useEffect(() => {
     if (hash === `#${CHECKLIST_ANCHOR}` && q.data) {
@@ -273,6 +316,7 @@ export function DashboardPage() {
             )}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               <div className="min-w-0 space-y-6 lg:col-span-2">
+                {q.data.sample_data && can('crm.write') && <SampleDataCard appId={app!.id} />}
                 {!hidden && <GettingStarted appId={app!.id} items={q.data.checklist} />}
                 {q.data.audience && q.data.audience.total > 0 && (
                   <Card>

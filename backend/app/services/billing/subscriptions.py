@@ -262,7 +262,8 @@ def _plan_card(p: dict, currency: str) -> dict:
     return {"key": p["key"], "name": p["name"], "tagline": p["tagline"],
             "price": float(plans.plan_price(p["key"], currency)), "currency": currency,
             "usage_discount": float(p["usage_discount"]),
-            "limits": dict(p["limits"]), "features": list(p["features"])}
+            "limits": dict(p["limits"]), "features": list(p["features"]),
+            "includes": sorted(p.get("includes", ()))}
 
 
 def brief(db: Session, organization_id: str) -> dict:

@@ -81,9 +81,9 @@ test('pricing: live plan prices, comparison, rate card, calculator', async ({ pa
   await page.goto('/pricing')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Simple pricing')
 
-  // INR: ₹2,999 + GST, fractional rates keep their decimals.
+  // INR: ₹4,999 + GST, fractional rates keep their decimals.
   await page.getByRole('radio', { name: '₹ INR' }).click()
-  await expect(page.getByTestId('plan-pro')).toContainText('₹2,999')
+  await expect(page.getByTestId('plan-pro')).toContainText('₹4,999')
   await expect(page.getByTestId('plan-pro')).toContainText('+ GST')
   await expect(page.getByTestId('rate-card')).toContainText('₹8.23') // AI calling agent, per started minute
   await expect(page.getByTestId('calculator')).toContainText('GST on top-ups')
@@ -101,6 +101,12 @@ test('pricing: live plan prices, comparison, rate card, calculator', async ({ pa
   // AI Team: pay per use on both plans, with the fair-use caps.
   await expect(table).toContainText('Pay per use')
   await expect(table).toContainText('Fair-use limit: 200/day')
+  // Limits and Pro-only features read from the plans.
+  await expect(table).toContainText('Booking pages')
+  await expect(table).toContainText('Deal pipelines')
+  await expect(table).toContainText('Automation workflows')
+  await expect(table).toContainText('Sales rep role with own-records access')
+  await expect(table).toContainText('API and webhooks')
 
   // Rate card in USD: the approved prices, including the metered AI rows.
   await page.getByRole('radio', { name: '$ USD' }).click()
@@ -182,6 +188,27 @@ test('voice is AI calls only: no recorded or text-to-speech calls on the site', 
   await expect(page.getByTestId('rate-card')).toContainText('AI calling agent')
   await expect(page.getByTestId('rate-card')).not.toContainText(/text-to-speech|recorded/i)
   await expect(page.getByTestId('calculator')).not.toContainText('Voice call minutes')
+})
+
+test('voice: live for US numbers only, India calling is not claimed', async ({ page }) => {
+  await page.goto('/products/voice')
+  await expect(page.locator('main')).toContainText('US numbers')
+  await expect(page.locator('main')).not.toContainText(/140 series for promotional calls|Seven languages/)
+  await page.goto('/pricing')
+  await page.getByRole('radio', { name: '₹ INR' }).click()
+  await expect(page.getByTestId('rate-card')).toContainText('AI calls in India: coming soon')
+  await page.getByRole('radio', { name: '$ USD' }).click()
+  await expect(page.getByTestId('rate-card')).not.toContainText('coming soon')
+})
+
+test('home: India highlights and no WhatsApp claim', async ({ page }) => {
+  await page.goto('/')
+  const highlights = page.locator('#highlights')
+  await highlights.scrollIntoViewIfNeeded()
+  await expect(highlights).toContainText('IndiaMART')
+  await expect(highlights).toContainText('Hinglish')
+  await expect(highlights).toContainText('Booking pages')
+  await expect(page.locator('body')).not.toContainText('WhatsApp')
 })
 
 test('pricing in AED: toggle, Pro at AED 179 and the UAE note', async ({ page }) => {

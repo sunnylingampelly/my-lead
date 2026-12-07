@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Bot, Mail, Moon, PhoneCall, Sun } from 'lucide-react'
+import { Bot, ClipboardList, Mail, Moon, Sun } from 'lucide-react'
 import { useTheme } from '@/hooks/useTheme'
 import { Logo } from '@/components/logo'
 
@@ -21,8 +21,8 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
           <ul className="mt-8 space-y-3 text-sm text-sidebar-foreground">
             {[
               { icon: Mail, text: 'Email campaigns with real delivery and engagement tracking' },
-              { icon: PhoneCall, text: 'Voice broadcasts with calling windows and retries' },
-              { icon: Bot, text: 'An AI chatbot and AI calling agents that capture leads' },
+              { icon: ClipboardList, text: 'Leads from your forms, JustDial, IndiaMART and property portals in one CRM' },
+              { icon: Bot, text: 'An AI chatbot that replies in Hindi, Hinglish and other Indian languages' },
             ].map(({ icon: Icon, text }) => (
               <li key={text} className="flex items-center gap-3">
                 <span className="flex size-8 items-center justify-center rounded-md bg-sidebar-accent">

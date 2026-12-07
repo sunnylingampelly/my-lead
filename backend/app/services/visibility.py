@@ -10,7 +10,8 @@ For them this module is the single source of truth for what they can see and cha
   or created the company);
 - notes and activities on records they can see (and only their own notes/activities can be changed);
 - chat conversations assigned to them;
-- inbox email threads assigned to them or with a contact they can see.
+- inbox email threads assigned to them or with a contact they can see;
+- bookings they host or made by a contact they can see (read only: managing bookings needs the forms permission).
 
 Services build their queries as usual and pass them through `scoped()` (or add `ownership_scope()` to a WHERE),
 and look records up through `ensure_visible()` (crm.common.get_in_app and audience.contacts.get_contact do this),
@@ -122,6 +123,10 @@ def _clause(model, uid: str, write: bool):
         return ChatConversation.assignee_id == uid
     if model is EmailThread:
         return or_(EmailThread.assignee_id == uid, EmailThread.contact_id.in_(_visible_contact_ids(uid)))
+    from app.models.booking import Booking
+
+    if model is Booking:
+        return or_(Booking.host_id == uid, Booking.contact_id.in_(_visible_contact_ids(uid)))
     return None
 
 

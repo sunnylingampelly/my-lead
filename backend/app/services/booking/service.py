@@ -22,7 +22,7 @@ from app.schemas.booking import (
     EmbedInfo,
     clean_ranges,
 )
-from app.services import audit_service
+from app.services import audit_service, visibility
 from app.services.billing import plans
 from app.services.crm.common import team
 from app.utils.time import utcnow
@@ -140,10 +140,18 @@ def list_pages(db: Session, ctx) -> list[BookingPageOut]:
 
 def meta(db: Session, ctx) -> dict:
     ctx.require(Perm.FORMS_READ)
+    from app.services.calendar import connections as calendar_connections
+    from app.services.calendar import google as calendar_google
+
     members = sorted(team(db, ctx.organization_id, ctx.application_id).values(),
                      key=lambda u: (u.full_name or u.email).lower())
+    sync_on = calendar_google.configured()
+    # Only whether each host's calendar is connected: the Google account itself stays private to the host.
+    cal = calendar_connections.host_statuses(db, [u.id for u in members]) if sync_on else {}
     return {
-        "hosts": [{"id": u.id, "full_name": u.full_name, "email": u.email} for u in members],
+        "hosts": [{"id": u.id, "full_name": u.full_name, "email": u.email,
+                   "calendar": cal.get(u.id) if sync_on else None} for u in members],
+        "calendar_sync": sync_on,
         "timezone": ctx.application.timezone or "UTC",
         "usage": {"used": _count_pages(db, ctx.organization_id),
                   "limit": plans.limit(db, ctx.organization_id, "booking_pages")},
@@ -281,8 +289,16 @@ def booking_out(b: Booking, pages: dict[str, BookingPage], users: dict[str, User
 def list_bookings(db: Session, ctx, *, page_id: str | None = None, status: str | None = None,
                   when: str = "upcoming", host_id: str | None = None, contact_id: str | None = None,
                   limit: int = 200) -> list[BookingOut]:
-    ctx.require(Perm.FORMS_READ)
-    q = select(Booking).where(Booking.application_id == ctx.application_id)
+    """Bookings of the application. A contact's bookings (the contact page) can also be read with CRM access alone;
+    sales reps only ever see bookings they host or of contacts they can see."""
+    if contact_id and not ctx.has(Perm.FORMS_READ):
+        from app.services.audience.contacts import get_contact
+
+        ctx.require(Perm.CRM_READ)
+        get_contact(db, ctx, contact_id)  # 404 for a contact this person can't see
+    else:
+        ctx.require(Perm.FORMS_READ)
+    q = visibility.scoped(select(Booking).where(Booking.application_id == ctx.application_id), ctx, Booking)
     if page_id:
         q = q.where(Booking.page_id == page_id)
     if status:
@@ -310,7 +326,7 @@ def get_booking(db: Session, ctx, booking_id: str) -> Booking:
     b = db.get(Booking, booking_id) if booking_id else None
     if b is None or b.application_id != ctx.application_id:
         raise NotFound("Booking not found")
-    return b
+    return visibility.ensure_visible(db, ctx, b, "Booking")
 
 
 def one_out(db: Session, b: Booking) -> BookingOut:

@@ -1,8 +1,9 @@
 """The AI agent run engine.
 
-* Event triggers are found by scanning what the platform already records (the CRM event log for forms, chat,
-  AI calls and deals; contacts; finished campaigns; low-balance alerts) since each agent's cursor. A run is
-  unique per (agent, event), so overlapping scans, retries and two workers never run an event twice.
+* Event triggers are found by scanning what the platform already records (the CRM event log for forms, lead
+  sources, bookings, chat, AI calls and deals; contacts; finished campaigns; low-balance alerts) since each
+  agent's cursor. A run is unique per (agent, event), so overlapping scans, retries and two workers never run an
+  event twice.
 * Schedules (daily / weekly at a time in the application's timezone, or every N hours) create one run per slot.
 * Each run is an LLM tool-calling loop (Responses API, or the simulator) capped at AI_AGENT_MAX_STEPS rounds and
   AI_AGENT_RUN_TIMEOUT_SECONDS, using only the agent's allowed tools with its owner's permissions. Every tool call
@@ -36,8 +37,8 @@ OVERLAP = timedelta(seconds=30)
 SCAN_LIMIT = 200
 RETRY_AFTER = timedelta(minutes=1)
 STALE_RUNNING = timedelta(minutes=10)
-CRM_EVENTS = ("form_submitted", "chat_lead_captured", "chat_conversation_closed", "ai_call_completed",
-              "deal_stage_changed", "deal_rotting", "score_reached")
+CRM_EVENTS = ("form_submitted", "lead_received", "booking_created", "chat_lead_captured", "chat_conversation_closed",
+              "ai_call_completed", "deal_stage_changed", "deal_rotting", "score_reached")
 
 
 # ------------------------------------------------------------------ creating runs

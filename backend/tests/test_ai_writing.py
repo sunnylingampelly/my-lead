@@ -74,6 +74,26 @@ def test_simulated_without_a_key_is_free(w):
     assert not ai_charges()
 
 
+def test_simulated_subjects_are_plausible_variants_not_the_editor_label():
+    """No AI key: the editor sends "Current subject: ..." and the body; suggestions are generic variants of the
+    subject, never the label or the current subject itself."""
+    body = ai_writing.WriteRequest(purpose="campaign", action="subjects",
+                                   context="Current subject: Diwali sale on inverters\n\nHi there, our biggest sale "
+                                           "is here. Save on every inverter this week.")
+    ideas = ai_writing._result(body, ai_writing._simulated(body))["subjects"]
+    assert len(ideas) == 5 and len(set(ideas)) == 5
+    assert all("current subject" not in x.lower() for x in ideas)
+    assert "Diwali sale on inverters" not in ideas  # the subject already in use is not suggested back
+    assert all("diwali sale on inverters" in x.lower() for x in ideas)
+    assert all(len(x) <= ai_writing.MAX_SUBJECT for x in ideas)
+    # A brief wins over the current email; with neither subject nor brief the body gives the topic.
+    brief = ai_writing.WriteRequest(purpose="campaign", action="subjects", brief="Monsoon offers.",
+                                    context="Current subject: Old subject")
+    assert ai_writing._simulated(brief)["subjects"][0] == "Monsoon offers"
+    only_body = ai_writing.WriteRequest(purpose="campaign", action="subjects", context="New stock arrived")
+    assert ai_writing._simulated(only_body)["subjects"][0] == "New stock arrived"
+
+
 def test_subject_ideas_are_metered_capped_and_use_the_fast_model(w, live):
     set_balance(w.org["id"], "500")
     long = "x" * 400

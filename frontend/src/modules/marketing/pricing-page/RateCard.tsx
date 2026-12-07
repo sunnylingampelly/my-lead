@@ -1,5 +1,5 @@
 import { Bot, BrainCircuit, ClipboardList, Mail, PhoneCall, Workflow, type LucideIcon } from 'lucide-react'
-import { channelSoon, findPlan, money, planRate, percent, type Currency, type PublicPricing, type RateKey } from '../pricing'
+import { channelSoon, findPlan, soonWhere, money, planRate, percent, type Currency, type PublicPricing, type RateKey } from '../pricing'
 
 const RATES: { key: RateKey; icon: LucideIcon; label: string; unit: string; approx?: RateKey }[] = [
   { key: 'email', icon: Mail, label: 'Email', unit: 'per email' },
@@ -46,7 +46,7 @@ export function RateCard({ data, currency }: { data: PublicPricing | undefined; 
                     <span className="block text-xs text-muted-foreground">
                       {unit}
                       {approx && data ? ` · metered, from ${money(data.rates[approx], currency)}` : ''}
-                      {soon(key) && <span className="ml-1.5 rounded-full bg-muted px-2 py-0.5 font-medium">Calls to the UAE: coming soon</span>}
+                      {soon(key) && <span className="ml-1.5 rounded-full bg-muted px-2 py-0.5 font-medium">AI calls in {soonWhere(data)}: coming soon</span>}
                     </span>
                   </span>
                 </span>

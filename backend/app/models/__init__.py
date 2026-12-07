@@ -30,6 +30,7 @@ from app.models.automation import Workflow, WorkflowRun, WorkflowStep
 from app.models.base import Base
 from app.models.billing import Subscription, UsageSettlement, Wallet, WalletHold, WalletTransaction
 from app.models.booking import Booking, BookingPage
+from app.models.calendar import CalendarBusyCache, CalendarConnection, CalendarOAuthState
 from app.models.chat import (
     ChatAgent,
     ChatBot,
@@ -71,8 +72,9 @@ from app.models.forms import LeadForm, LeadFormDailyStat, LeadFormSubmission, Le
 from app.models.inbox import EmailThread, EmailThreadMessage, InboundEmail
 from app.models.lead_sources import LeadSource, LeadSourceDelivery, LeadSourceExternalId
 from app.models.notification import EmailAlertSend, Notification, WebPushSubscription
+from app.models.onboarding import ApplicationOnboarding, ChecklistDismissal
 from app.models.organization import Invitation, Organization, OrganizationMember, Permission, Role, RolePermission
-from app.models.payment import BillingProfile, Invoice, InvoiceSequence, Payment
+from app.models.payment import BillingProfile, Invoice, InvoiceSequence, Payment, PaymentRefund
 from app.models.privacy import (
     ConsentEvent,
     PrivacyRequest,
@@ -106,6 +108,9 @@ from app.models.voice import (
 __all__ = [
     "Booking",
     "BookingPage",
+    "CalendarBusyCache",
+    "CalendarConnection",
+    "CalendarOAuthState",
     "ProspectCompany",
     "ProspectEmailDomain",
     "ProspectExclusion",
@@ -150,6 +155,7 @@ __all__ = [
     "ScoringRule",
     "SupportGrant",
     "Payment",
+    "PaymentRefund",
     "BillingProfile",
     "Invoice",
     "InvoiceSequence",
@@ -216,6 +222,8 @@ __all__ = [
     "Application",
     "ApplicationMember",
     "ApplicationSettings",
+    "ApplicationOnboarding",
+    "ChecklistDismissal",
     "AuditLog",
     "DataRequest",
     "Base",

@@ -111,6 +111,40 @@ export interface AdminPayment {
   paid_by: { name: string | null; email: string | null }
   razorpay_fee: number | null
   international: boolean
+  refunded_amount: number
+}
+
+export interface PaymentRefund {
+  id: string
+  payment_id: string
+  provider: string
+  provider_name: string
+  amount: number
+  wallet_amount: number
+  currency: string
+  status: 'pending' | 'success' | 'failed'
+  provider_status: string | null
+  reason: string
+  failure_reason: string | null
+  refund_reference: string
+  provider_refund_id: string | null
+  allow_negative: boolean
+  arn: string | null
+  document: { id: string; number: string; doc_type: string; label: string } | null
+  created_at: string
+  processed_at: string | null
+}
+
+export interface RefundOptions {
+  can_refund: boolean
+  blocked_reason: string | null
+  remaining: number
+  refunded: number
+  wallet_balance: number | null
+  refundable_balance: number | null
+  non_refundable_credit: number | null
+  credit_ratio: number
+  window_ends: string | null
 }
 
 export interface AdminPaymentDetail extends AdminPayment {
@@ -123,6 +157,8 @@ export interface AdminPaymentDetail extends AdminPayment {
   invoice: { id: string; number: string; issued_at: string; total: number; tax: number; emailed_at: string | null } | null
   wallet_credit: { id: string; amount: number; balance_after: number; created_at: string } | null
   webhooks: { id: string; event_type: string | null; status: string; error: string | null; received_at: string }[]
+  refunds: PaymentRefund[]
+  refund: RefundOptions
 }
 
 export type PaymentFilters = { status?: string; currency?: string; search?: string; from?: string; to?: string; provider?: string }
@@ -149,6 +185,9 @@ export const adminApi = {
   resendInvoice: (id: string) => data(http.post<{ invoice_number: string; to: string | null }>(`/admin/payments/${id}/resend-invoice`)),
   paymentsCsvUrl: (f: PaymentFilters) => `/admin/payments/export.csv?${new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][])}`,
   invoicePdfUrl: (id: string) => `/admin/invoices/${id}.pdf`,
+  refundPayment: (id: string, body: { amount: string; reason: string; allow_negative_balance: boolean }) =>
+    data(http.post<{ refund: PaymentRefund; payment: AdminPaymentDetail }>(`/admin/payments/${id}/refunds`, body)),
+  syncRefund: (id: string) => data(http.post<{ before: string; status: string; payment: AdminPaymentDetail }>(`/admin/refunds/${id}/sync`)),
 }
 
 export interface StaffMember {

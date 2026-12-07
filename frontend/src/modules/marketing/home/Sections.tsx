@@ -146,7 +146,13 @@ export function AiSection() {
 
 // ------------------------------------------------------------------ compliance
 
-const INDIA = ['Email, lead forms, AI chatbot, CRM and automation: live', 'Opt-in consent with proof for every contact', 'GST tax invoices with CGST/SGST or IGST', 'DPDP Act export and erasure', 'AI calls: coming soon, with TRAI calling hours built in']
+const INDIA = [
+  'Email, lead forms, portal leads, AI chatbot, CRM and automation: live',
+  'DPDP consent records with the wording, page and time of every opt-in',
+  'A “Manage my data” page: people see, download or erase their data and withdraw consent',
+  'GST tax invoices with CGST/SGST or IGST',
+  'AI calls: coming soon, with TRAI calling hours built in',
+]
 const UAE = [
   'Email, lead forms, AI chatbot (Arabic replies), CRM and automation: live',
   'Opt-in consent and one-click unsubscribe (TDRA rules)',

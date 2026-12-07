@@ -7,7 +7,7 @@ import { PRODUCTS } from '../products'
 import { useHomePath } from '../useHomePath'
 
 const BADGES = [
-  { icon: ShieldCheck, label: 'GST invoices' },
+  { icon: ShieldCheck, label: 'DPDP consent records' },
   { icon: PhoneCall, label: 'TCPA windows' },
   { icon: ShieldCheck, label: 'UAE TDRA & PDPL' },
   { icon: FileCheck2, label: 'Consent evidence' },

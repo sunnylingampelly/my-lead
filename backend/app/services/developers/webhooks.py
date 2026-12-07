@@ -55,6 +55,9 @@ EVENT_LABELS = {
     "deal.lost": "Deal lost",
     "form.submitted": "Lead form submitted",
     "lead.received": "Lead received from a lead source",
+    "booking.created": "Booking created",
+    "booking.rescheduled": "Booking rescheduled",
+    "booking.cancelled": "Booking cancelled",
 }
 _BLOCKED_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".localdomain", ".home.arpa")
 
@@ -438,6 +441,20 @@ def sample_data(event_type: str) -> dict:
                                                                                          "email": c["email"]},
                                "page_url": "https://www.example.com/contact", "utm": {}, "created_at": now},
                 "contact": c}
+    if event_type.startswith("booking."):
+        b = {"id": "00000000-0000-4000-8000-000000000010", "status": "confirmed", "start_at": now, "end_at": now,
+             "booking_page": {"id": "00000000-0000-4000-8000-000000000011", "name": "Book a demo"},
+             "host": {"id": "00000000-0000-4000-8000-000000000012", "name": "Arjun Mehta",
+                      "email": "arjun@example.com"},
+             "name": "Priya Sharma", "email": c["email"], "phone": c["phone"], "answers": {},
+             "visitor_timezone": "Asia/Kolkata", "contact_id": c["id"], "cancel_reason": None, "cancelled_by": None,
+             "cancelled_at": None, "rescheduled_from_id": None, "rescheduled_to_id": None, "created_at": now}
+        out = {"booking": b, "contact": c}
+        if event_type == "booking.rescheduled":
+            b["rescheduled_from_id"] = out["previous_booking_id"] = "00000000-0000-4000-8000-000000000013"
+        if event_type == "booking.cancelled":
+            b.update(status="cancelled", cancelled_by="visitor", cancelled_at=now, cancel_reason="Can't make it")
+        return out
     return {"lead_source": {"id": "00000000-0000-4000-8000-000000000008", "name": "JustDial", "kind": "justdial"},
             "delivery_id": "00000000-0000-4000-8000-000000000009", "contact": c}
 

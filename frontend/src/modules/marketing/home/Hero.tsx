@@ -91,7 +91,7 @@ function HeroStory() {
   )
 }
 
-const CHIPS = ['Real estate', 'Lead forms', 'Education', 'AI chatbot', 'D2C brands', 'Email', 'Clinics', 'Arabic replies', 'Agencies', 'AI calls', 'SaaS', 'CRM', 'Coaching', 'Automation', 'Restaurants', 'Analytics']
+const CHIPS = ['Real estate', 'Lead forms', 'Education', 'IndiaMART & JustDial', 'AI chatbot', 'D2C brands', 'Hinglish replies', 'Email', 'Clinics', 'Booking pages', 'Arabic replies', 'Agencies', 'Unified inbox', 'Manufacturers', 'CRM', 'Coaching', 'Automation', 'Local services', 'Analytics']
 
 const line = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } }
 const word = { hidden: { opacity: 0, y: '0.45em' }, show: { opacity: 1, y: 0, transition: { duration: 0.8, ease: EASE } } }
@@ -147,7 +147,7 @@ export function Hero() {
           transition={{ duration: 0.8, delay: 0.45, ease: EASE }}
           className="mx-auto mt-7 max-w-2xl text-pretty text-lg leading-relaxed text-white/65 sm:text-xl"
         >
-          Lead forms, an AI chatbot, email and AI voice calls, a CRM and automation in one workspace, with compliance for India, the UAE and the US built in.
+          Lead forms and portal leads, an AI chatbot in Indian languages, email, booking pages, a CRM and automation in one workspace, with compliance for India, the UAE and the US built in.
         </motion.p>
         <motion.div
           initial={{ opacity: 0, y: 12 }}

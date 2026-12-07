@@ -160,7 +160,11 @@ export function ChatInboxPage() {
                   key={k}
                   role="tab"
                   aria-selected={channel === k}
-                  onClick={() => setChannel(k)}
+                  onClick={() => {
+                    setChannel(k)
+                    // Close the open conversation when it is not in the newly chosen channel.
+                    if ((k === 'chat' && selectedEmail) || (k === 'email' && selected)) setParams({})
+                  }}
                   className={cn('rounded px-2 py-1 text-xs font-medium', channel === k ? 'bg-card shadow-sm' : 'text-muted-foreground hover:text-foreground')}
                 >
                   {label}

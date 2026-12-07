@@ -1,6 +1,6 @@
 /** One booking page: details and rules, weekly hours and date overrides per host, questions, and the link / embed code. */
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ExternalLink, Plus, Trash2, X } from 'lucide-react'
@@ -234,10 +234,21 @@ function DetailsTab({ draft, set, meta }: { draft: Draft; set: (p: Partial<Draft
                 <label htmlFor={`host-${h.id}`} className="text-sm">
                   {h.full_name || h.email} <span className="text-muted-foreground">{h.full_name ? h.email : ''}</span>
                 </label>
+                {meta?.calendar_sync && h.calendar && <HostCalendarBadge status={h.calendar} />}
               </li>
             )
           })}
         </ul>
+        {meta?.calendar_sync && (
+          <p className="text-xs text-muted-foreground">
+            Hosts with Google Calendar connected aren&apos;t offered at times they&apos;re busy, and each booking is added to their calendar.
+            Each host connects their own calendar on their{' '}
+            <Link to="/account#calendar" className="underline underline-offset-2">
+              Account page
+            </Link>
+            .
+          </p>
+        )}
         {meta && !meta.round_robin && draft.host_ids.length > 1 && (
           <p className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning-strong">Round-robin booking across several hosts is part of Pro.</p>
         )}
@@ -483,4 +494,11 @@ function ShareTab({ page }: { page: BookingPage }) {
       </Section>
     </>
   )
+}
+
+/** A host's Google Calendar connection, as shown next to them in the Hosts list. */
+function HostCalendarBadge({ status }: { status: 'connected' | 'revoked' | 'not_connected' }) {
+  if (status === 'connected') return <Badge variant="success">Calendar connected</Badge>
+  if (status === 'revoked') return <Badge variant="warning">Calendar needs reconnecting</Badge>
+  return <Badge variant="secondary">No calendar</Badge>
 }

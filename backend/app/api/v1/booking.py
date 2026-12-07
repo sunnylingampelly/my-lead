@@ -60,7 +60,8 @@ def list_bookings(ctx: AppCtx, db: DB, page_id: str | None = Query(None, max_len
 
 @router.get("/{booking_id}", response_model=BookingOut)
 def get_booking(booking_id: str, ctx: AppCtx, db: DB):
-    ctx.require(Perm.FORMS_READ)
+    # CRM access alone opens a booking from a contact's page (sales reps: only bookings they can see).
+    ctx.require(Perm.FORMS_READ if ctx.has(Perm.FORMS_READ) else Perm.CRM_READ)
     return service.one_out(db, service.get_booking(db, ctx, booking_id))
 
 
@@ -73,4 +74,8 @@ def set_status(booking_id: str, body: BookingStatusIn, ctx: AppCtx, db: DB):
         from app.workers.dispatch import dispatch
 
         dispatch(send_booking_email, b.id, "cancelled")
+    if b.status == "cancelled":
+        from app.services.calendar import events as calendar_events
+
+        calendar_events.queue(db, b)
     return service.one_out(db, b)
