@@ -2,7 +2,7 @@
  * Overture), read their public websites politely, see who decides and how to reach them (every value with its
  * source), then add the best ones to the CRM. Missing values show as "Not Found"; nothing is invented. */
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
@@ -16,11 +16,13 @@ import {
   MapPin,
   Phone,
   Pause,
+  Loader2,
   Play,
   Plus,
   Radar,
   RefreshCw,
   Search,
+  Send,
   ShieldBan,
   Star,
   Trash2,
@@ -63,6 +65,10 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn, timeAgo } from '@/lib/utils'
 import { formatMoney } from '@/lib/money'
 import { downloadFile } from '@/lib/download'
+import { ENROLLMENT_STATUS } from '@/api/outreach'
+import { MailboxesTab } from './outreach/MailboxesTab'
+import { AddToSequenceDialog, SequencesTab } from './outreach/SequencesTab'
+import { SearchProgress } from './SearchProgress'
 
 const COUNTRY: Record<ProspectCountry, string> = { IN: 'India', AE: 'UAE', US: 'United States' }
 
@@ -169,6 +175,8 @@ function FitScore({ score }: { score: number }) {
 
 // ------------------------------------------------------------------ page
 
+const TABS = ['companies', 'searches', 'sequences', 'mailboxes', 'exclusions']
+
 export function ProspectsPage() {
   const { app, can } = useWorkspace()
   const appId = app!.id
@@ -177,13 +185,17 @@ export function ProspectsPage() {
   const searches = useProspectSearches(appId)
   // After starting a search, keep checking for a while: the run starts in the background after the request.
   const [watchUntil, setWatchUntil] = useState(0)
+  const [watchStartedAt, setWatchStartedAt] = useState(0)
   const [, setTick] = useState(0)
   useEffect(() => {
     if (!watchUntil) return
     const t = setInterval(() => (Date.now() > watchUntil ? setWatchUntil(0) : setTick((n) => n + 1)), 2000)
     return () => clearInterval(t)
   }, [watchUntil])
-  const watch = () => setWatchUntil(Date.now() + 20_000)
+  const watch = () => {
+    setWatchStartedAt(Date.now())
+    setWatchUntil(Date.now() + 20_000)
+  }
   const running = !!searches.data?.some(searchPending)
   const meta = useProspectsMeta(appId, running || watchUntil > 0)
   // "Researching…" only while work really is in progress (not during the watch window).
@@ -193,7 +205,19 @@ export function ProspectsPage() {
   useEffect(() => {
     if (progress) void qc.invalidateQueries({ queryKey: [...pqk.all(appId), 'companies'] })
   }, [progress, appId, qc])
-  const [tab, setTab] = useState('companies')
+  // ?tab= opens a tab directly (notifications link to ?tab=mailboxes).
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.includes(params.get('tab') ?? '') ? params.get('tab')! : 'companies'
+  const setTab = (t: string) =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p)
+        if (t === 'companies') n.delete('tab')
+        else n.set('tab', t)
+        return n
+      },
+      { replace: true },
+    )
   const [creating, setCreating] = useState(false)
   const c = meta.data?.counts
 
@@ -223,10 +247,13 @@ export function ProspectsPage() {
         <StatCard label="Added to CRM" value={c?.promoted ?? '—'} icon={Star} hint="Companies" />
         <StatCard label="Searches" value={searches.data?.length ?? '—'} icon={Radar} hint={running ? 'Running now' : 'Saved profiles'} />
       </div>
+      <SearchProgress searches={searches.data} meta={meta.data} watchStartedAt={watchUntil ? watchStartedAt : 0} onShowCompanies={() => setTab('companies')} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="companies">Companies</TabsTrigger>
           <TabsTrigger value="searches">Searches</TabsTrigger>
+          <TabsTrigger value="sequences" data-testid="sequences-tab">Sequences</TabsTrigger>
+          <TabsTrigger value="mailboxes" data-testid="mailboxes-tab">Mailboxes</TabsTrigger>
           <TabsTrigger value="exclusions">Do not contact</TabsTrigger>
         </TabsList>
         <TabsContent value="companies" className="mt-4">
@@ -234,6 +261,12 @@ export function ProspectsPage() {
         </TabsContent>
         <TabsContent value="searches" className="mt-4">
           <SearchesTab appId={appId} write={write} onNew={() => setCreating(true)} onRun={watch} />
+        </TabsContent>
+        <TabsContent value="sequences" className="mt-4">
+          <SequencesTab appId={appId} write={write} />
+        </TabsContent>
+        <TabsContent value="mailboxes" className="mt-4">
+          <MailboxesTab appId={appId} />
         </TabsContent>
         <TabsContent value="exclusions" className="mt-4">
           <ExclusionsTab appId={appId} write={write} />
@@ -264,8 +297,15 @@ function CompaniesTab({ appId, searches, busy, write, onNew }: { appId: string; 
   const [f, setF] = useState<CompanyFilters>({ page: 1, page_size: 25 })
   const [open, setOpen] = useState<string | null>(null)
   const [exporting, setExporting] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
+  const [adding, setAdding] = useState(false)
   const q = useProspectCompanies(appId, f, busy)
-  const set = (patch: Partial<CompanyFilters>) => setF((x) => ({ ...x, page: 1, ...patch }))
+  const set = (patch: Partial<CompanyFilters>) => {
+    setF((x) => ({ ...x, page: 1, ...patch }))
+    setSelected([])
+  }
+  const pageIds = (q.data?.items ?? []).filter((c) => c.status !== 'excluded').map((c) => c.id)
+  const allOnPage = pageIds.length > 0 && pageIds.every((id) => selected.includes(id))
   const doExport = async (format: 'csv' | 'xlsx') => {
     setExporting(format)
     try {
@@ -320,8 +360,13 @@ function CompaniesTab({ appId, searches, busy, write, onNew }: { appId: string; 
             <RefreshCw className="size-3.5 animate-spin" /> Finding and researching companies…
           </span>
         )}
+        {write && selected.length > 0 && (
+          <Button size="sm" className={cn(!busy && 'ml-auto')} onClick={() => setAdding(true)} data-testid="add-to-sequence">
+            <Send /> Add {selected.length} to sequence
+          </Button>
+        )}
         {canExport && !!q.data?.total && (
-          <div className={cn('flex gap-2', !busy && 'ml-auto')}>
+          <div className={cn('flex gap-2', !busy && !(write && selected.length) && 'ml-auto')}>
             <Button size="sm" variant="outline" disabled={!!exporting} onClick={() => doExport('csv')} data-testid="export-csv">
               <Download /> CSV
             </Button>
@@ -347,6 +392,15 @@ function CompaniesTab({ appId, searches, busy, write, onNew }: { appId: string; 
           <Table>
             <THead>
               <TR>
+                {write && (
+                  <TH className="w-8">
+                    <Checkbox
+                      aria-label="Select all on this page"
+                      checked={allOnPage}
+                      onChange={(e) => setSelected((xs) => (e.target.checked ? [...new Set([...xs, ...pageIds])] : xs.filter((x) => !pageIds.includes(x))))}
+                    />
+                  </TH>
+                )}
                 <TH>Company</TH>
                 <TH>Fit</TH>
                 <TH className="hidden lg:table-cell">Signals</TH>
@@ -357,11 +411,28 @@ function CompaniesTab({ appId, searches, busy, write, onNew }: { appId: string; 
             <TBody>
               {q.data.items.map((c) => (
                 <TR key={c.id} className="cursor-pointer" onClick={() => setOpen(c.id)} data-testid="prospect-row">
+                  {write && (
+                    <TD className="w-8" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox
+                        aria-label={`Select ${c.name}`}
+                        disabled={c.status === 'excluded'}
+                        checked={selected.includes(c.id)}
+                        onChange={(e) => setSelected((xs) => (e.target.checked ? [...xs, c.id] : xs.filter((x) => x !== c.id)))}
+                      />
+                    </TD>
+                  )}
                   <TD>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{c.name}</span>
                       {c.status === 'promoted' && <Badge variant="success">In CRM</Badge>}
                       {c.status === 'excluded' && <Badge variant="destructive">Excluded</Badge>}
+                      {c.outreach && (
+                        <Tooltip content={`Sequence: ${c.outreach.sequence}`}>
+                          <Badge variant={ENROLLMENT_STATUS[c.outreach.status]?.variant ?? 'secondary'} data-testid="outreach-status">
+                            <Send className="size-3" /> {ENROLLMENT_STATUS[c.outreach.status]?.label ?? c.outreach.status}
+                          </Badge>
+                        </Tooltip>
+                      )}
                     </div>
                     <div className="text-xs text-muted-foreground">
                       {c.domain ?? 'Website: Not Found'}
@@ -417,6 +488,16 @@ function CompaniesTab({ appId, searches, busy, write, onNew }: { appId: string; 
         </Card>
       )}
       <CompanySheet appId={appId} id={open} write={write} onClose={() => setOpen(null)} />
+      {adding && (
+        <AddToSequenceDialog
+          appId={appId}
+          companyIds={selected}
+          onClose={(added) => {
+            setAdding(false)
+            if (added) setSelected([])
+          }}
+        />
+      )}
     </>
   )
 }
@@ -770,7 +851,15 @@ function SearchesTab({ appId, write, onNew, onRun }: { appId: string; write: boo
             )}
             <div className="mt-3 text-xs text-muted-foreground" data-testid="search-run">
               {run?.status === 'running'
-                ? 'Running now…'
+                ? (
+                    <span className="inline-flex items-center gap-1.5 font-medium text-primary">
+                      <span className="relative flex size-2">
+                        <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/60" />
+                        <span className="relative inline-flex size-2 rounded-full bg-primary" />
+                      </span>
+                      Searching now…
+                    </span>
+                  )
                 : run
                   ? `${run.status === 'no_credit' ? 'Stopped: wallet empty' : run.status === 'failed' ? `Failed${run.error ? `: ${run.error}` : ''}` : `Last run found ${run.new_companies} new`} · ${timeAgo(run.started_at)}${run.simulated ? ' · simulated' : ''}`
                   : 'Not run yet'}
@@ -780,7 +869,7 @@ function SearchesTab({ appId, write, onNew, onRun }: { appId: string; write: boo
             {write && (
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="sm" disabled={run?.status === 'running'} onClick={() => act(() => api.run(s.id), 'Search started').then(onRun)} data-testid="run-search">
-                  <Play /> Run now
+                  {run?.status === 'running' ? <Loader2 className="animate-spin" /> : <Play />} {run?.status === 'running' ? 'Running…' : 'Run now'}
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => act(() => api.updateSearch(s.id, { status: s.status === 'active' ? 'paused' : 'active' }), s.status === 'active' ? 'Search paused' : 'Search resumed')}>
                   {s.status === 'active' ? <Pause /> : <Play />} {s.status === 'active' ? 'Pause' : 'Resume'}

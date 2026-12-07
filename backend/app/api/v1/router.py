@@ -25,6 +25,7 @@ from app.api.v1 import (
     notifications,
     onboarding,
     organizations,
+    outreach,
     privacy,
     prospects,
     public_booking,
@@ -64,6 +65,8 @@ api_router.include_router(calendar.router)
 api_router.include_router(calendar.public)
 api_router.include_router(developers.router)
 api_router.include_router(prospects.router)
+api_router.include_router(outreach.router)
+api_router.include_router(outreach.public)
 api_router.include_router(public_forms.router)
 api_router.include_router(public_leads.router)
 api_router.include_router(public_pricing.router)

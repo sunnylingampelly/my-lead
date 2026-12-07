@@ -254,10 +254,14 @@ def list_companies(db: Session, ctx: AppContext, *, page: int, page_size: int, s
         for cid, label in db.execute(select(ProspectSignal.company_id, ProspectSignal.label).where(
                 ProspectSignal.company_id.in_([c.id for c in rows]))):
             sig.setdefault(cid, []).append(label)
+    from app.services.outreach.service import company_status
+
+    outreach = company_status(db, ctx.application_id, [c.id for c in rows])
     items = []
     for c in rows:
         o = company_out(c, ppl.get(c.id, []))
         o["signal_labels"] = sig.get(c.id, [])[:6]
+        o["outreach"] = outreach.get(c.id)  # the latest cold email sequence state, if any
         items.append(o)
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
@@ -317,17 +321,10 @@ def exclude_company(db: Session, ctx: AppContext, company_id: str, reason: str |
     return c
 
 
-def promote_company(db: Session, ctx: AppContext, company_id: str) -> dict:
-    """Add the company and its people (with an email) to the CRM. No marketing consent is recorded."""
-    ctx.require(Perm.CRM_WRITE)
-    from app.schemas.audience import ContactCreate
+def _ensure_crm_company(db: Session, ctx: AppContext, c: ProspectCompany) -> str:
     from app.schemas.crm import CompanyCreate
-    from app.services.audience.contacts import create_contact
     from app.services.crm.companies import create_company
 
-    c = _company(db, ctx, company_id)
-    if c.status == "excluded":
-        raise ValidationFailed("This company is on the do-not-contact list", code="EXCLUDED")
     if not c.crm_company_id:
         try:
             crm = create_company(db, ctx, CompanyCreate(
@@ -340,6 +337,35 @@ def promote_company(db: Session, ctx: AppContext, company_id: str) -> dict:
             if not dupes:
                 raise
             c.crm_company_id = dupes[0]["id"]
+    return c.crm_company_id
+
+
+def _promote_person(db: Session, ctx: AppContext, c: ProspectCompany, p: ProspectPerson) -> str:
+    """Create (or link) the CRM contact for one person: source "Prospecting", no marketing consent.
+    Returns "added" or "linked"."""
+    from app.schemas.audience import ContactCreate
+    from app.services.audience.contacts import create_contact
+
+    try:
+        contact = create_contact(db, ctx, ContactCreate(
+            first_name=p.first_name, last_name=p.last_name, email=p.email, company_id=c.crm_company_id,
+            source="Prospecting", city=c.city, lifecycle_stage="lead", attributes={}))
+        p.contact_id = contact.id
+        out = "added"
+    except Conflict as exc:
+        p.contact_id = (exc.details or {}).get("contact_id")
+        out = "linked"
+    p.status = "promoted"
+    return out
+
+
+def promote_company(db: Session, ctx: AppContext, company_id: str) -> dict:
+    """Add the company and its people (with an email) to the CRM. No marketing consent is recorded."""
+    ctx.require(Perm.CRM_WRITE)
+    c = _company(db, ctx, company_id)
+    if c.status == "excluded":
+        raise ValidationFailed("This company is on the do-not-contact list", code="EXCLUDED")
+    _ensure_crm_company(db, ctx, c)
     added, linked = 0, 0
     for p in db.scalars(select(ProspectPerson).where(ProspectPerson.company_id == c.id,
                                                      ProspectPerson.status == "new")):
@@ -347,20 +373,31 @@ def promote_company(db: Session, ctx: AppContext, company_id: str) -> dict:
         if not p.email or p.email_source == "pattern" or p.email_status in (
                 "invalid", "invalid_syntax", "no_mx", "disposable", "pattern_guess", "guess"):
             continue
-        try:
-            contact = create_contact(db, ctx, ContactCreate(
-                first_name=p.first_name, last_name=p.last_name, email=p.email, company_id=c.crm_company_id,
-                source="Prospecting", city=c.city, lifecycle_stage="lead",
-                attributes={}))
-            p.contact_id = contact.id
+        if _promote_person(db, ctx, c, p) == "added":
             added += 1
-        except Conflict as exc:
-            p.contact_id = (exc.details or {}).get("contact_id")
+        else:
             linked += 1
-        p.status = "promoted"
     c.status = "promoted"
     _audit(db, ctx, "prospect_company.promoted", "prospect_company", c.id, f"Added {c.name} to the CRM")
     return {"crm_company_id": c.crm_company_id, "contacts_added": added, "contacts_linked": linked}
+
+
+def promote_person(db: Session, ctx: AppContext, person_id: str) -> str | None:
+    """Add one person (and their company) to the CRM, e.g. a prospect who replied to outreach: their address is
+    confirmed by the reply, so a pattern guess counts too. No marketing consent. Returns the contact id."""
+    ctx.require(Perm.CRM_WRITE)
+    p = db.get(ProspectPerson, person_id)
+    if p is None or p.application_id != ctx.application_id:
+        raise NotFound("Person not found")
+    if not p.email:
+        return None
+    c = _company(db, ctx, p.company_id)
+    _ensure_crm_company(db, ctx, c)
+    if p.contact_id is None:
+        _promote_person(db, ctx, c, p)
+    if c.status == "new":
+        c.status = "promoted"
+    return p.contact_id
 
 
 # ------------------------------------------------------------------ erasure (DPDP)

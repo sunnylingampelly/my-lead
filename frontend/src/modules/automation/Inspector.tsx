@@ -368,7 +368,9 @@ function TriggerForm({ set, str, appId, base }: FormProps) {
         </Field>
       )}
       <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-        {CRM_TRIGGERS.includes(kind)
+        {kind === 'prospect_replied'
+          ? 'Starts when a prospect replies to a cold email sequence. Out-of-office notes, “not interested” replies and unsubscribe requests don’t count. The prospect is added to the CRM first, without marketing consent.'
+          : CRM_TRIGGERS.includes(kind)
           ? 'Starts for the contact linked to the event (for deals, the primary contact). Events without a contact are skipped.'
           : kind === 'segment_entered'
             ? 'Everyone in the segment when you activate is enrolled, then anyone who joins later. Checked every few seconds.'

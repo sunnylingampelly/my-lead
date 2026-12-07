@@ -109,6 +109,7 @@ export const ReportsPage = named(() => import('@/modules/crm/ReportsPage'), 'Rep
 export const CrmSettingsPage = named(() => import('@/modules/crm/SettingsPage'), 'CrmSettingsPage')
 export const FormsPage = named(() => import('@/modules/forms/FormsPage'), 'FormsPage')
 export const ProspectsPage = named(() => import('@/modules/prospects/ProspectsPage'), 'ProspectsPage')
+export const SequenceDetailPage = named(() => import('@/modules/prospects/outreach/SequenceDetailPage'), 'SequenceDetailPage')
 export const FormDetailPage = named(() => import('@/modules/forms/FormDetailPage'), 'FormDetailPage')
 export const BookingsPage = named(() => import('@/modules/booking/BookingsPage'), 'BookingsPage')
 export const BookingPageEditor = named(() => import('@/modules/booking/BookingPageEditor'), 'BookingPageEditor')

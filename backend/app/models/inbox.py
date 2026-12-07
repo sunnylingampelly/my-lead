@@ -74,6 +74,9 @@ class EmailThread(TenantMixin, TimestampMixin, Base):
                                                     index=True)
     # The sender used for the conversation (replies from the inbox go out from it when still verified).
     sender_id: Mapped[str | None] = mapped_column(ForeignKey("email_senders.id", ondelete="SET NULL"), nullable=True)
+    # A reply to cold outreach: answers go out from this mailbox of the customer's (never the shared sending).
+    outreach_mailbox_id: Mapped[str | None] = mapped_column(ForeignKey("outreach_mailboxes.id", ondelete="SET NULL"),
+                                                            nullable=True)
     unread: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_message_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     last_message_preview: Mapped[str | None] = mapped_column(String(200), nullable=True)

@@ -152,15 +152,28 @@ def detail(db: Session, ctx, thread_id: str) -> dict:
     blocked = blocked_reason(db, ctx.application_id, contact) if contact else (
         "NO_CONTACT", "This sender isn't a contact yet, so you can't reply from the inbox.")
     senders = _senders(db, ctx)
+    default_sender = t.sender_id if any(s.id == t.sender_id for s in senders) else (senders[0].id if senders else None)
+    via = None
+    if t.outreach_mailbox_id:
+        # A reply to cold outreach: answered from the customer's own mailbox, never the shared sending.
+        from app.models.outreach import OutreachMailbox
+
+        mb = db.get(OutreachMailbox, t.outreach_mailbox_id)
+        senders = [mb] if mb is not None else []
+        default_sender = mb.id if mb is not None else None
+        via = "outreach_mailbox"
+        blocked = None if mb is not None else ("MAILBOX_MISSING", "The mailbox for this conversation was removed.")
+        if mb is not None and mb.status == "error":
+            blocked = ("MAILBOX_ERROR", f"The mailbox {mb.email} can't sign in. Fix it under Prospects → Mailboxes.")
     return {**_thread_items(db, [t])[0], "messages": [_message_out(m, users) for m in rows],
             "contact": {"id": contact.id, "name": contact.full_name, "email": contact.email, "phone": contact.phone,
                         "company": contact.company, "lifecycle_stage": contact.lifecycle_stage,
                         "lead_score": contact.lead_score,
                         "owner": {"id": owner.id, "full_name": owner.full_name} if owner else None}
             if contact else None,
-            "senders": [{"id": s.id, "from_name": s.from_name, "from_email": s.from_email} for s in senders],
-            "default_sender_id": t.sender_id if any(s.id == t.sender_id for s in senders) else
-            (senders[0].id if senders else None),
+            "senders": [{"id": s.id, "from_name": s.from_name, "from_email": getattr(s, "from_email", None)
+                         or getattr(s, "email", None)} for s in senders],
+            "default_sender_id": default_sender, "via": via,
             "blocked": {"code": blocked[0], "message": blocked[1]} if blocked else None,
             "can_reply": ctx.has(Perm.CHAT_REPLY) and ctx.has(Perm.CRM_WRITE)}
 
@@ -171,11 +184,13 @@ def reply(db: Session, ctx, thread_id: str, body: str, sender_id: str | None = N
 
     ctx.require(Perm.CHAT_REPLY)
     t = _thread(db, ctx, thread_id)
+    if not (body or "").strip():
+        raise ValidationFailed("Write a reply", code="EMPTY_EMAIL")
+    if t.outreach_mailbox_id:
+        return _reply_from_mailbox(db, ctx, t, body)
     if not t.contact_id:
         raise ValidationFailed("This sender isn't a contact yet, so you can't reply from the inbox.",
                                code="NO_CONTACT")
-    if not (body or "").strip():
-        raise ValidationFailed("Write a reply", code="EMPTY_EMAIL")
     sender_id = sender_id or t.sender_id
     sender = db.get(EmailSender, sender_id) if sender_id else None
     if sender is None or sender.application_id != ctx.application_id or sender.status != "verified":
@@ -202,6 +217,27 @@ def reply(db: Session, ctx, thread_id: str, body: str, sender_id: str | None = N
                            created_at=now)
     db.add(m)
     t.sender_id = sender.id
+    t.last_message_at, t.last_message_preview = now, " ".join(body.split())[:200]
+    t.unread, t.updated_at = 0, now
+    if t.assignee_id is None and ctx.user:
+        t.assignee_id = ctx.user.id
+    db.flush()
+    return _message_out(m, {ctx.user.id: ctx.user} if ctx.user else {})
+
+
+def _reply_from_mailbox(db: Session, ctx, t: EmailThread, body: str) -> dict:
+    """Cold outreach replies are answered through the same mailbox of the customer's (SMTP), threaded."""
+    from app.services.outreach.replies import send_inbox_reply
+
+    ctx.require(Perm.CRM_WRITE)
+    sent = send_inbox_reply(db, t, body, ctx.user)
+    now = utcnow()
+    m = EmailThreadMessage(organization_id=t.organization_id, application_id=t.application_id, thread_id=t.id,
+                           direction="out", from_email=sent["from_email"], from_name=sent["from_name"],
+                           to_email=sent["to"], subject=sent["subject"], body=body.strip()[:20_000],
+                           message_id_header=sent["message_id"], author_id=ctx.user.id if ctx.user else None,
+                           created_at=now)
+    db.add(m)
     t.last_message_at, t.last_message_preview = now, " ".join(body.split())[:200]
     t.unread, t.updated_at = 0, now
     if t.assignee_id is None and ctx.user:

@@ -1,5 +1,6 @@
 /** Prospecting API: searches (ideal-customer profiles), companies found from free open data, decision makers,
  * the source of every value, free email checks, exports, erasure, do-not-contact and adding prospects to the CRM. */
+import type { EnrollmentStatus } from './outreach'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { http } from './client'
 
@@ -157,6 +158,8 @@ export interface ProspectCompany {
   email_status: EmailStatus
   people_count: number
   signal_labels?: string[]
+  /** The latest cold email sequence this company is in (Outreach). */
+  outreach?: { status: EnrollmentStatus; sequence: string } | null
   signals?: ProspectSignal[]
   people?: ProspectPerson[]
   facts?: ProspectFact[]

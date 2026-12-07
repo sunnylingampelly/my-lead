@@ -319,6 +319,19 @@ class Settings(BaseSettings):
     PROSPECT_PRICING: dict = {
         "company": {"INR": 0.15, "AED": 0.008, "USD": 0.002},
     }
+    # Outreach (cold email to prospects): sent ONLY from the customer's own mailboxes over SMTP (app password),
+    # replies and bounces read over IMAP; never through the shared sending. No per-email charge.
+    OUTREACH_DEFAULT_DAILY_CAP: int = 30
+    OUTREACH_MAX_DAILY_CAP: int = 100  # per mailbox, in any 24 hours
+    OUTREACH_WARMUP_START: int = 10  # warm-up: emails on the first day, then +OUTREACH_WARMUP_STEP a day up to the cap
+    OUTREACH_WARMUP_STEP: int = 5
+    OUTREACH_MIN_DELAY_SECONDS: int = 60  # the lowest spacing a mailbox may be set to between two sends
+    OUTREACH_MAX_DELAY_SECONDS: int = 1800
+    OUTREACH_BOUNCE_PAUSE_RATE: float = 0.05  # pause a mailbox above this bounce rate over its last 50 sends
+    OUTREACH_OOO_DELAY_DAYS: int = 3  # an out-of-office reply pushes the next step back this many days
+    OUTREACH_NETWORK_TIMEOUT_SECONDS: float = 20.0
+    OUTREACH_SEND_BATCH: int = 50  # enrollments considered per tick
+    OUTREACH_DNC_DOMAIN_ON_DOMAIN_BOUNCE: bool = True  # "domain not found" bounces put the whole domain on DNC
     # AI: OpenRouter is the platform's only AI provider (one key for the AI Team, the website chatbot and AI calling
     # agents; the Responses API at AI_BASE_URL). Model settings are OpenRouter model ids. Without OPENROUTER_API_KEY
     # everything works in a deterministic, clearly labelled simulation mode. Fair-use daily limits: billing/plans.py.

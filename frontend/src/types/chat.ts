@@ -209,6 +209,8 @@ export interface EmailThreadDetail extends EmailThreadItem {
   contact: { id: string; name: string | null; email: string | null; phone: string | null; company: string | null; lifecycle_stage: string; lead_score: number; owner: { id: string; full_name: string } | null } | null
   senders: { id: string; from_name: string; from_email: string }[]
   default_sender_id: string | null
+  /** "outreach_mailbox": a reply to cold outreach, answered from the customer's own mailbox (free). */
+  via?: 'outreach_mailbox' | null
   blocked: { code: string; message: string } | null
   can_reply: boolean
 }
