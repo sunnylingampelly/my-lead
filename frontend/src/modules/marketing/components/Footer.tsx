@@ -1,10 +1,15 @@
 import { Link } from 'react-router-dom'
-import { FileCheck2, KeyRound, Moon, PhoneCall, ReceiptIndianRupee, ShieldCheck, Sun, UserRoundCheck } from 'lucide-react'
+import { FileCheck2, KeyRound, Mail, Moon, PhoneCall, ReceiptIndianRupee, ShieldCheck, Sun, UserRoundCheck } from 'lucide-react'
 import { Logo } from '@/components/logo'
 import { useAuth } from '@/hooks/useAuth'
 import { useTheme } from '@/hooks/useTheme'
 import { PRODUCTS } from '../products'
 import { useHomePath } from '../useHomePath'
+
+const CONTACT_EMAILS = [
+  { label: 'Support', email: 'support@leadorbit.si' },
+  { label: 'Business', email: 'vashynovatechnologies@gmail.com' },
+]
 
 const BADGES = [
   { icon: ShieldCheck, label: 'DPDP consent records' },
@@ -55,6 +60,23 @@ export function Footer() {
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-white/55">
               Lead capture, multichannel follow-up and CRM for growing businesses in India, the UAE and the US.
             </p>
+            <div className="mt-5">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-white/40">Contact us</h2>
+              <ul className="mt-3 space-y-2">
+                {CONTACT_EMAILS.map(({ label, email }) => (
+                  <li key={email}>
+                    <a
+                      href={`mailto:${email}`}
+                      className="inline-flex items-center gap-2 break-all text-sm text-white/65 transition hover:text-white"
+                    >
+                      <Mail className="size-3.5 shrink-0 text-indigo-300" aria-hidden />
+                      <span className="sr-only">{label}: </span>
+                      {email}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
             <button
               type="button"
               onClick={toggle}
