@@ -21,7 +21,7 @@ import { MARKET_LABEL, channelSoon, soonWhere, findPlan, guessCurrency, money, p
 import { usePageMeta } from './usePageMeta'
 
 // TODO(sales-email): replace the placeholder with the real sales inbox before launch.
-const SALES_EMAIL = 'sales@leadorbit.example'
+const SALES_EMAIL = 'support@leadorbit.si'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
