@@ -284,6 +284,7 @@ class Settings(BaseSettings):
     PROSPECT_NOMINATIM_URL: str = "https://nominatim.openstreetmap.org"
     PROSPECT_NOMINATIM_MIN_INTERVAL_SECONDS: float = 1.1
     PROSPECT_OVERPASS_URLS: list[str] = ["https://overpass-api.de/api/interpreter",
+                                         "https://overpass.private.coffee/api/interpreter",
                                          "https://overpass.kumi.systems/api/interpreter"]
     PROSPECT_OVERPASS_TIMEOUT_SECONDS: int = 60  # the [timeout:] of each query; HTTP waits a little longer
     PROSPECT_OVERPASS_MAX_RESULTS: int = 400

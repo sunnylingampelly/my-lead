@@ -116,11 +116,10 @@ def build_query(keyword: str, area: Area) -> tuple[str, bool]:
 
 def search(keyword: str, area: Area) -> list[Found]:
     q, by_type = build_query(keyword, area)
+    # "runtime error: Query timed out ..." comes back as a 200 with a remark and no elements: try the next mirror.
     data = net.request_json("POST", settings.PROSPECT_OVERPASS_URLS, data={"data": q},
-                            timeout=settings.PROSPECT_OVERPASS_TIMEOUT_SECONDS + 15, attempts=3)
-    if isinstance(data, dict) and data.get("remark") and not data.get("elements"):
-        # "runtime error: Query timed out ..." comes back as 200 with a remark
-        raise net.ServiceBusy(str(data["remark"])[:200])
+                            timeout=settings.PROSPECT_OVERPASS_TIMEOUT_SECONDS + 15, attempts=3,
+                            accept=lambda d: isinstance(d, dict) and not (d.get("remark") and not d.get("elements")))
     return [f for el in (data or {}).get("elements") or [] if (f := parse_element(el, keyword, area, by_type))]
 
 

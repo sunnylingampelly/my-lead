@@ -57,8 +57,11 @@ RETRY_STATUS = (429, 502, 503, 504)
 
 def request_json(method: str, urls: Sequence[str], *, params: dict | None = None, data: dict | None = None,
                  timeout: float = 30.0, attempts: int = 3, throttle: Throttle | None = None,
-                 headers: dict | None = None):
-    """JSON from the first mirror that answers. Raises ServiceBusy or httpx.HTTPStatusError (non-retryable)."""
+                 headers: dict | None = None, accept=None):
+    """JSON from the first mirror that answers. Raises ServiceBusy or httpx.HTTPStatusError (non-retryable).
+
+    A 200 whose body isn't JSON (a busy or error page) counts as no answer, and so does JSON that `accept(data)`
+    rejects (e.g. Overpass's "runtime error" remark): the next mirror is tried."""
     hdrs = {"User-Agent": user_agent(), "Accept": "application/json", **(headers or {})}
     delay = 2.0
     last: str = ""
@@ -81,7 +84,16 @@ def request_json(method: str, urls: Sequence[str], *, params: dict | None = None
                     delay = max(delay, min(float(retry_after), 60.0))
                 continue
             r.raise_for_status()
-            return r.json()
+            try:
+                data = r.json()
+            except ValueError:
+                last = f"{url}: answer was not JSON"
+                continue
+            if accept is not None and not accept(data):
+                last = f"{url}: " + (str(data.get("remark"))[:150] if isinstance(data, dict) and data.get("remark")
+                                     else "unusable answer")
+                continue
+            return data
         if attempt < attempts - 1:
             log.info("prospect_service_backoff", last=last, wait=delay)
             sleep(delay)
