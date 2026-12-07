@@ -1,17 +1,35 @@
-/** Prospecting API: searches (ideal-customer profiles), companies found, decision makers, verification,
- * do-not-contact and adding prospects to the CRM. */
+/** Prospecting API: searches (ideal-customer profiles), companies found from free open data, decision makers,
+ * the source of every value, free email checks, exports, erasure, do-not-contact and adding prospects to the CRM. */
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { http } from './client'
 
 const data = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data)
 
 export type ProspectCountry = 'IN' | 'AE' | 'US'
-export type EmailStatus = 'none' | 'guess' | 'verified' | 'risky' | 'invalid' | 'unknown'
+/** Free checks: valid_domain | role | pattern_guess | no_mx | invalid_syntax | disposable | unchecked. Older rows may
+ * still say guess | verified | risky | invalid | unknown (from the removed paid verifiers). */
+export type EmailStatus =
+  | 'none'
+  | 'valid_domain'
+  | 'role'
+  | 'pattern_guess'
+  | 'no_mx'
+  | 'invalid_syntax'
+  | 'disposable'
+  | 'unchecked'
+  | 'guess'
+  | 'verified'
+  | 'risky'
+  | 'invalid'
+  | 'unknown'
+export type ProspectSource = 'auto' | 'osm' | 'wikidata' | 'overture'
+export type CompanySize = '1-10' | '11-50' | '51-200' | '201-1000' | '1000+'
+export type ResearchStatus = 'queued' | 'crawling' | 'done' | 'blocked' | 'no_website' | 'unreachable' | 'challenged' | 'failed'
 
 export interface ProspectCriteria {
   keywords: string[]
   locations: { city: string | null; country: ProspectCountry }[]
-  size?: string | null
+  size?: CompanySize | null
   titles: string[]
   hiring: string[]
 }
@@ -21,7 +39,7 @@ export interface ProspectSearch {
   name: string
   status: 'active' | 'paused'
   criteria: ProspectCriteria
-  source: 'auto' | 'osm' | 'dataforseo'
+  source: ProspectSource | 'dataforseo'
   max_per_run: number
   schedule: 'manual' | 'daily' | 'weekly'
   auto_verify: boolean
@@ -36,6 +54,7 @@ export interface ProspectSearch {
     found: number
     new_companies: number
     error: string | null
+    stats?: { sources: Record<string, number>; merged: number; notes: string[] } | null
     started_at: string
     finished_at: string | null
   } | null
@@ -48,10 +67,15 @@ export interface ProspectPerson {
   seniority: 'owner' | 'exec' | 'manager' | 'other' | 'inbox'
   email: string | null
   email_source: 'published' | 'pattern' | null
+  email_source_url: string | null
   email_status: EmailStatus
+  email_checks: { mx: boolean | null; a_fallback: boolean | null; role: boolean; free_mail: boolean; disposable: boolean; checked_at: string | null } | null
   verifier: string | null
   verified_at: string | null
   source_url: string | null
+  method: string | null
+  linkedin_url: string | null
+  found_at: string
   status: 'new' | 'excluded' | 'promoted'
   contact_id: string | null
 }
@@ -65,12 +89,46 @@ export interface ProspectSignal {
   evidence_url: string | null
 }
 
+/** Where a value came from: the source (osm, wikidata, overture, website, website_guess...), its URL, how and when. */
+export interface FieldSource {
+  source: string
+  url: string | null
+  method: string | null
+  at: string | null
+}
+
+export interface ProspectFact {
+  id: string
+  kind: 'email' | 'phone' | 'social' | 'job' | 'careers' | 'website' | 'logo'
+  value: string
+  label: string | null
+  status: string | null
+  detail: Record<string, unknown> | null
+  source: string
+  source_url: string | null
+  method: string | null
+  found_at: string
+}
+
+export interface ScoreFactor {
+  code: string
+  label: string
+  points: number
+  max: number
+  detail: string
+}
+
 export interface ProspectCompany {
   id: string
   name: string
-  domain: string
+  domain: string | null
   website: string | null
   phone: string | null
+  phone_valid: boolean | null
+  phone_type: string | null
+  industry: string | null
+  employees: number | null
+  logo_url: string | null
   address: string | null
   city: string | null
   country: string | null
@@ -78,32 +136,42 @@ export interface ProspectCompany {
   rating: number | null
   reviews: number | null
   source: string
+  sources: { source: string; ref: string | null; url: string | null; at: string | null }[]
+  field_sources: Record<string, FieldSource>
   matched_keyword: string | null
   description: string | null
   tech: string[]
-  research_status: 'queued' | 'done' | 'unreachable' | 'challenged' | 'failed'
+  research_status: ResearchStatus
   research_error: string | null
   researched_at: string | null
+  crawl_pages: number
   status: 'new' | 'excluded' | 'promoted'
   fit_score: number
+  score_breakdown: ScoreFactor[]
+  attribution: string[]
   crm_company_id: string | null
   search_id: string | null
   created_at: string
   decision_maker: ProspectPerson | null
+  best_email: ProspectPerson | null
   email_status: EmailStatus
   people_count: number
   signal_labels?: string[]
   signals?: ProspectSignal[]
   people?: ProspectPerson[]
+  facts?: ProspectFact[]
+  crawl_log?: { url: string; kind: string; result: string }[]
 }
 
 export interface ProspectsMeta {
   live: boolean
-  sources: { dataforseo: boolean; osm: boolean }
-  default_source: 'simulated' | 'osm' | 'dataforseo'
-  verifiers: string[]
+  sources: { osm: boolean; wikidata: boolean; overture: boolean; geonames: boolean }
+  default_source: 'simulated' | 'auto'
+  email_checks: 'free'
+  render_js: boolean
   currency: string
-  prices: { company: number; verification: number }
+  prices: { company: number }
+  attribution: string[]
   counts: { companies: number; researched: number; queued: number; decision_makers: number; verified_emails: number; promoted: number }
   title_presets: string[]
 }
@@ -130,7 +198,7 @@ export interface Exclusion {
 export type SearchInput = {
   name: string
   criteria: ProspectCriteria
-  source: ProspectSearch['source']
+  source: ProspectSource
   max_per_run: number
   schedule: ProspectSearch['schedule']
   auto_verify: boolean
@@ -155,6 +223,14 @@ export const prospectsApi = (appId: string) => {
     exclude: (id: string, reason?: string) => data(http.post<ProspectCompany>(`${b}/companies/${id}/exclude`, { reason })),
     promote: (id: string) => data(http.post<{ crm_company_id: string; contacts_added: number; contacts_linked: number }>(`${b}/companies/${id}/promote`)),
     verify: (personId: string) => data(http.post<ProspectPerson>(`${b}/people/${personId}/verify`)),
+    eraseCompany: (id: string, suppress = true) => http.post(`${b}/companies/${id}/erase`, { suppress }),
+    erasePerson: (personId: string, suppress = true) => http.post(`${b}/people/${personId}/erase`, { suppress }),
+    /** Path for downloadFile (CSV or Excel), with the list's current filters. */
+    exportUrl: (format: 'csv' | 'xlsx', f: Partial<CompanyFilters>) => {
+      const params = new URLSearchParams({ format })
+      for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== '' && v !== null && k !== 'page' && k !== 'page_size') params.set(k, String(v))
+      return `${b}/companies/export?${params.toString()}`
+    },
     exclusions: () => data(http.get<Exclusion[]>(`${b}/exclusions`)),
     addExclusion: (value: string, reason?: string) => data(http.post<Exclusion>(`${b}/exclusions`, { value, reason })),
     deleteExclusion: (id: string) => http.delete(`${b}/exclusions/${id}`),
@@ -203,7 +279,13 @@ export function useProspectCompanies(appId: string, f: CompanyFilters, busy = fa
 }
 
 export function useProspectCompany(appId: string, id: string | null) {
-  return useQuery({ queryKey: pqk.company(appId, id ?? ''), queryFn: () => prospectsApi(appId).company(id!), enabled: !!id })
+  return useQuery({
+    queryKey: pqk.company(appId, id ?? ''),
+    queryFn: () => prospectsApi(appId).company(id!),
+    enabled: !!id,
+    // While its website is queued or being read (crawls wait on robots.txt Crawl-delay), keep it fresh.
+    refetchInterval: (q) => (['queued', 'crawling'].includes(q.state.data?.research_status ?? '') ? 4000 : false),
+  })
 }
 
 export function useExclusions(appId: string) {

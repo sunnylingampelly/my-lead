@@ -50,6 +50,7 @@ celery_app.conf.update(
         "app.tasks.billing.*": {"queue": "default"},
         "app.tasks.payments.*": {"queue": "webhooks"},
         "app.tasks.webhooks.*": {"queue": "webhooks"},
+        "app.tasks.prospects.*": {"queue": "prospects"},
     },
     beat_schedule={
         "prospects-tick": {

@@ -372,9 +372,66 @@ Change values in `.env.production`, then restart (step 14, "Change a setting").
 | Stripe | not used yet | Shown as "Coming soon" in the app. |
 | Slack for AI Team | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | See docs/DEPLOYMENT.md, "AI Team: Slack". |
 | Customer campaign email (Amazon SES or Brevo) | see docs/DEPLOYMENT.md section 3 | Platform emails keep using Gmail. |
+| Prospect finder (free open data, live companies) | `PROSPECTS_LIVE=true`, `PROSPECT_BOT_CONTACT_EMAIL`, optional `PROSPECT_GEONAMES_USERNAME` | See "Prospects" below. |
 | Push notifications (installable app on phones and desktops) | `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY`, `WEB_PUSH_SUBJECT` | See "Push notifications" below. |
 | Email replies in the inbox (reply detection, stop-on-reply) | `INBOUND_EMAIL_DOMAIN`, `INBOUND_EMAIL_WEBHOOK_SECRET`, optional `INBOUND_EMAIL_SNS_TOPIC_ARN` | See "Email replies (inbound domain)" below. |
 | Google Calendar sync for booking pages | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | See "Google Calendar (booking pages)" below. Without them the Calendar card and host calendar badges are hidden. |
+
+### Prospects (free open-data prospect finder)
+
+The prospect finder uses **free and open sources only**: no paid APIs, subscriptions or credits, and no automatic paid fallback. Until `PROSPECTS_LIVE=true` it shows clearly labelled sample companies and never touches the network.
+
+| Source | Used for | Licence (shown with results and in exports) | Setting |
+| --- | --- | --- | --- |
+| OpenStreetMap via **Overpass** | Businesses of the searched type inside the searched city (name, website, phone, email, address, social links) | © OpenStreetMap contributors, ODbL 1.0 | `PROSPECT_OVERPASS_URLS` (public mirrors by default) |
+| **Nominatim** | Turning each "Where?" city into its boundary (and its Wikidata id). Max 1 request a second, cached; only search locations are geocoded, never in bulk | ODbL | `PROSPECT_NOMINATIM_URL` |
+| **GeoNames** (optional) | Population and state of each searched place; fallback geocoder | CC BY 4.0 | `PROSPECT_GEONAMES_USERNAME` |
+| **Wikidata** | Larger companies headquartered in the city with matching industry: official website (P856), industry, head count (P1128) | CC0 | `PROSPECT_WIKIDATA_ENABLED` |
+| **Overture Maps** places (optional, local copy) | Extra businesses from a region you import | CDLA Permissive 2.0 | `python -m app.cli import-overture-places` |
+| The companies' **own public websites** | Emails, phones, decision makers and titles, social profiles, job postings, description, logo | each value keeps its page URL | `PROSPECT_CRAWL_*` |
+
+**Settings** (`.env.production`, then restart):
+
+```
+PROSPECTS_LIVE=true
+PROSPECT_BOT_INFO_URL=https://yourdomain.com/bot          # a page that explains the crawler (optional; default FRONTEND_URL)
+PROSPECT_BOT_CONTACT_EMAIL=ops@yourdomain.com             # site owners can write here; not a personal address
+PROSPECT_GEONAMES_USERNAME=                               # optional, see below
+```
+
+The crawler sends `User-Agent: LeadOrbitBot/1.0 (+<info URL>; <email>)`, reads `robots.txt` first and obeys it (including `Crawl-delay`; robots rules for `LeadOrbitBot` or `*`), reads one page at a time per website (a lock shared through Redis), at most `PROSPECT_CRAWL_MAX_PAGES` (12) public pages per site (home, contact, team/leadership, about, careers, or their sitemap equivalents), same site only, with time, size and rate limits. It never logs in, never works around a CAPTCHA or bot check (the site is marked "Bot check: not read") and never reads paywalled pages. A site whose robots.txt says no is marked "Blocked by robots.txt".
+
+**Worker queue.** Discovery and crawling run on the Celery queue `prospects` (the compose files' worker already listens on it: `-Q default,email,campaigns,imports,webhooks,prospects`). For heavy use run a separate worker for it, e.g. `celery -A app.workers.celery_app worker -Q prospects --concurrency=4`.
+
+**GeoNames (optional, free).** Create an account at geonames.org, confirm the email, then on the account page click **"Click here to enable"** free web services. Put the username in `PROSPECT_GEONAMES_USERNAME`. Free limits: 10,000 credits a day and 1,000 an hour (Lead Orbit stays under `PROSPECT_GEONAMES_HOURLY_LIMIT`=900 and caches answers).
+
+**Self-hosted Nominatim / Overpass (larger workloads).** The public instances are shared and rate-limited. For many searches a day run your own (for example the `mediagis/nominatim` and `wiktorn/overpass-api` Docker images with an India extract from download.geofabrik.de) and set `PROSPECT_NOMINATIM_URL=http://nominatim:8080` and `PROSPECT_OVERPASS_URLS=["http://overpass/api/interpreter"]`. Your own Nominatim also has no 1-request-a-second limit: you may lower `PROSPECT_NOMINATIM_MIN_INTERVAL_SECONDS`.
+
+**Overture Maps places (optional local dataset).** Lead Orbit does not read GeoParquet (that would need an extra library). Make a GeoJSON extract on any machine with Overture's official tool, copy it to the server and import it:
+
+```bash
+pip install overturemaps                     # on your laptop, not the server
+overturemaps download --bbox=73.70,18.40,74.00,18.65 -f geojsonseq --type=place -o pune.geojsonseq
+docker compose -f docker-compose.prod.yml --env-file .env.production cp pune.geojsonseq backend:/tmp/
+docker compose -f docker-compose.prod.yml --env-file .env.production exec backend   python -m app.cli import-overture-places /tmp/pune.geojsonseq --release 2026-11-19.0
+```
+
+(`--bbox` is west,south,east,north. CSV with `id,name,category,website,phone,email,address,city,region,country,latitude,longitude,confidence` also works. Re-importing updates rows; `python -m app.cli clear-overture-places --country IN` removes them.) Searches then read the local places inside the searched city alongside OpenStreetMap and Wikidata; the "Data source" list in the search window offers "Overture Maps (local copy)".
+
+**Optional JavaScript rendering (Playwright).** Off by default and never required. Only pages whose HTML is clearly an empty JavaScript app are rendered. To enable, add Playwright and Chromium to the backend image (it adds about 400 MB):
+
+```dockerfile
+# backend/Dockerfile, after installing requirements.txt
+RUN pip install playwright==1.55.0 && playwright install --with-deps chromium
+```
+
+then rebuild and set `PROSPECT_RENDER_JS=true`. Without it, such sites are read as plain HTML (often little is found).
+
+**Email checks are free:** syntax (email-validator), a bundled list of disposable providers (`PROSPECT_DISPOSABLE_DOMAINS_FILE` can point to a bigger list, e.g. the CC0 disposable-email-domains list), role inboxes (info@, sales@…), free-mail providers, and the domain's MX records (A record fallback) through DNS. Mailboxes are **never** probed over SMTP (it harms the server's IP reputation and port 25 is blocked on EC2), so the best status is "Domain OK"; addresses built from a name and the company's pattern are always labelled "Pattern guess".
+
+**Pricing.** The wallet is charged per new company found (`PROSPECT_PRICING`, default ₹0.15); there is no verification charge any more.
+
+**Privacy (India DPDP).** Only business contact data from public pages is kept, each value with its source URL and date. The app's do-not-contact list is honoured by every search and every crawl, and **Erase** on a company or person deletes the collected data and keeps the domain/email on do-not-contact so it is not collected again. Exports (CSV/Excel) carry the source columns and the data licences.
 
 ### Email replies (inbound domain)
 

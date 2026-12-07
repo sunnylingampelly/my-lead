@@ -19,7 +19,7 @@ is the reference behind it.
 | `redis` | redis 7.4 | Celery broker and results |
 | `migrate` | backend | Runs `alembic upgrade head` once, then exits |
 | `backend` | backend | FastAPI (uvicorn, 2 workers) |
-| `worker` | backend | Celery worker for queues `default,email,campaigns,imports,webhooks` |
+| `worker` | backend | Celery worker for queues `default,email,campaigns,imports,webhooks,prospects` |
 | `scheduler` | backend | Celery Beat. Run exactly one. |
 | `frontend` | nginx | Built React app; proxies `/api/` to the backend |
 

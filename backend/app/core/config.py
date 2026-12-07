@@ -272,24 +272,48 @@ class Settings(BaseSettings):
     CHAT_FETCH_MAX_BYTES: int = 3_000_000
     CHAT_CRAWL_MAX_PAGES: int = 25
     CHAT_UPLOAD_MAX_BYTES: int = 10_000_000
-    # Prospecting (find companies, research their sites, find decision makers and verified emails). Off-line
-    # simulated data unless PROSPECTS_LIVE is on; live uses DataForSEO (Google Maps listings, paid) when
-    # DATAFORSEO_LOGIN/PASSWORD are set, else OpenStreetMap (free, thinner coverage). Email verification uses
-    # Reoon and ZeroBounce (routed by the domain's mail host); without a verifier key addresses stay "guess".
+    # Prospecting (find companies, read their public websites, decision makers, business emails and phones) with
+    # free and open sources only: OpenStreetMap (Overpass + Nominatim), GeoNames, Wikidata, an optional local
+    # Overture Maps places extract, and our own polite crawler. No paid APIs. Sample data (clearly labelled)
+    # unless PROSPECTS_LIVE is on. See docs/SERVER_SETUP.md "Prospects".
     PROSPECTS_LIVE: bool = False
-    DATAFORSEO_LOGIN: str | None = None
-    DATAFORSEO_PASSWORD: str | None = None
-    REOON_API_KEY: str | None = None
-    ZEROBOUNCE_API_KEY: str | None = None
+    # Public OSM services by default; point these at self-hosted instances for larger workloads. The public
+    # Nominatim allows at most 1 request a second and no bulk geocoding (we only geocode search locations).
+    PROSPECT_NOMINATIM_URL: str = "https://nominatim.openstreetmap.org"
+    PROSPECT_NOMINATIM_MIN_INTERVAL_SECONDS: float = 1.1
+    PROSPECT_OVERPASS_URLS: list[str] = ["https://overpass-api.de/api/interpreter",
+                                         "https://overpass.kumi.systems/api/interpreter"]
+    PROSPECT_OVERPASS_TIMEOUT_SECONDS: int = 60  # the [timeout:] of each query; HTTP waits a little longer
+    PROSPECT_OVERPASS_MAX_RESULTS: int = 400
+    # GeoNames (CC BY 4.0): free account at geonames.org, then enable "free web services" on the account page.
+    # Free limits: 10,000 credits a day and 1,000 an hour. Empty = GeoNames is not used.
+    PROSPECT_GEONAMES_USERNAME: str | None = None
+    PROSPECT_GEONAMES_URL: str = "https://secure.geonames.org"
+    PROSPECT_GEONAMES_HOURLY_LIMIT: int = 900
+    # Wikidata (CC0): larger companies with official website, industry, HQ and employee count.
+    PROSPECT_WIKIDATA_ENABLED: bool = True
+    PROSPECT_WIKIDATA_SPARQL_URL: str = "https://query.wikidata.org/sparql"
+    PROSPECT_WIKIDATA_TIMEOUT_SECONDS: float = 45.0
+    # The crawler identifies itself as "LeadOrbitBot/1.0 (+<PROSPECT_BOT_INFO_URL or FRONTEND_URL>; <email>)".
+    PROSPECT_BOT_INFO_URL: str | None = None
+    PROSPECT_BOT_CONTACT_EMAIL: str | None = None  # an operations mailbox site owners can write to
     PROSPECT_FETCH_TIMEOUT_SECONDS: float = 8.0
+    PROSPECT_CRAWL_MAX_PAGES: int = 12  # per website: home, contact, about, team, careers, sitemap equivalents
+    PROSPECT_CRAWL_MAX_BYTES: int = 1_500_000  # per page
+    PROSPECT_CRAWL_MIN_DELAY_SECONDS: float = 1.0  # between pages of one site (robots.txt Crawl-delay wins if longer)
+    PROSPECT_CRAWL_SITE_BUDGET_SECONDS: float = 120.0  # time spent on one website; a long Crawl-delay = fewer pages
+    PROSPECT_CRAWL_GLOBAL_RPS: float = 3.0  # page requests a second per worker process, all sites together
+    # Optional JS rendering with Playwright, only for pages whose HTML is clearly an empty JavaScript shell.
+    # Needs the `playwright` package and Chromium (see docs/SERVER_SETUP.md); never required.
+    PROSPECT_RENDER_JS: bool = False
+    PROSPECT_DISPOSABLE_DOMAINS_FILE: str | None = None  # optional bigger list, one domain per line
+    PROSPECT_DNS_CACHE_DAYS: int = 7
     PROSPECT_RESEARCH_BATCH: int = 10  # companies researched per tick
-    # Charged from the wallet (about 3x cost; usage discounts apply). Simulated runs are free.
+    # Charged from the wallet per new company found and researched (usage discounts apply): every data source is
+    # free, this pays for the crawling infrastructure. Email checks are free (DNS only). Sample runs are free.
     PROSPECT_PRICING: dict = {
-        "company": {"INR": 0.15, "AED": 0.008, "USD": 0.002},       # per new company found and researched
-        "verification": {"INR": 1.0, "AED": 0.045, "USD": 0.012},  # per email address verified
+        "company": {"INR": 0.15, "AED": 0.008, "USD": 0.002},
     }
-    # Provider cost (USD) used for run cost reporting.
-    PROSPECT_COST_USD: dict = {"dataforseo_query": 0.002, "reoon": 0.0012, "zerobounce": 0.008}
     # AI: OpenRouter is the platform's only AI provider (one key for the AI Team, the website chatbot and AI calling
     # agents; the Responses API at AI_BASE_URL). Model settings are OpenRouter model ids. Without OPENROUTER_API_KEY
     # everything works in a deterministic, clearly labelled simulation mode. Fair-use daily limits: billing/plans.py.

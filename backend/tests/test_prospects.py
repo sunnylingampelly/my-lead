@@ -1,5 +1,6 @@
-"""Prospecting: website reading, email patterns, safe fetching, the simulated pipeline end to end, live charging
-from the wallet, DataForSEO parsing, do-not-contact and promotion into the CRM (no marketing consent)."""
+"""Prospecting: website reading, email patterns, safe fetching, the sample-data pipeline end to end, live charging
+from the wallet (per company only: every source and email check is free), do-not-contact and promotion into the CRM
+(no marketing consent). The free discovery sources, crawler and exports: test_prospects_free.py."""
 from decimal import Decimal
 
 import pytest
@@ -82,7 +83,8 @@ def test_email_patterns_one_candidate_and_no_ambiguous_guesses():
     assert emails.infer_pattern(["info@x.in"], [("Asha", "Rao")]) is None
     assert emails.local_for("first.last", "José", "Núñez") == "jose.nunez"
     assert emails.local_for("flast", "Asha", None) is None
-    assert emails.simulated_verdict("asha.rao@x.example").status == "verified"
+    assert emails.check("asha.rao@x.example").status == "valid_domain"  # sample domains: never looked up
+    assert emails.check("asha.rao@x.example", guess=True).status == "pattern_guess"
 
 
 @pytest.mark.parametrize("url", ["http://127.0.0.1/", "http://localhost/", "http://10.0.0.5/", "http://169.254.169.254/",
@@ -94,9 +96,10 @@ def test_fetch_refuses_private_and_odd_addresses(url):
 
 # ------------------------------------------------------------------ simulated pipeline
 
-def test_simulated_search_finds_researches_scores_verifies_and_promotes(pa):
+def test_simulated_search_finds_researches_scores_checks_and_promotes(pa):
     meta = pa.get(f"{pa.p}/meta").json()
-    assert meta["live"] is False and meta["default_source"] == "simulated" and meta["prices"]["company"] == 0
+    assert meta["live"] is False and meta["default_source"] == "simulated" and meta["prices"] == {"company": 0}
+    assert meta["email_checks"] == "free" and "verification" not in meta["prices"]
     before = balance(pa.org["id"])
     r = pa.post(f"{pa.p}/searches", json=SEARCH)
     assert r.status_code == 201, r.text
@@ -108,24 +111,31 @@ def test_simulated_search_finds_researches_scores_verifies_and_promotes(pa):
     assert page["total"] == 5
     top = page["items"][0]
     assert top["research_status"] == "done" and top["fit_score"] >= 50 and top["decision_maker"]["full_name"]
+    assert top["source"] == "simulated" and "Sample data (not real companies)" in top["attribution"]
+    assert sum(r["points"] for r in top["score_breakdown"]) == top["fit_score"]
     assert [i["fit_score"] for i in page["items"]] == sorted((i["fit_score"] for i in page["items"]), reverse=True)
     detail = pa.get(f"{pa.p}/companies/{top['id']}").json()
     assert detail["people"] and detail["people"][0]["email"].endswith(top["domain"])
     assert any(sg["code"] in ("tech", "ads", "hiring", "careers_page", "booking") for sg in detail["signals"])
-    # Auto-verify checked the best person's address (simulated: free).
-    assert any(p["verifier"] == "simulated" for p in detail["people"])
+    # Emails were checked automatically (free DNS checks; sample domains are never looked up) with provenance.
+    assert any(p["verifier"] == "dns" and p["email_status"] in ("valid_domain", "role", "pattern_guess")
+               for p in detail["people"])
+    published = [p for p in detail["people"] if p["email_source"] == "published"]
+    assert published and all(p["email_source_url"].startswith("https://") for p in published)
+    emails_found = [f for f in detail["facts"] if f["kind"] == "email" and f["source"] != "pattern"]
+    assert all(f["status"] == "pattern_guess" for f in detail["facts"] if f["source"] == "pattern")
+    assert emails_found and all(f["source_url"] and f["method"] and f["found_at"] for f in emails_found)
+    assert detail["crawl_pages"] >= 2 and detail["crawl_log"][0]["kind"] == "home"
     assert balance(pa.org["id"]) == before
 
     # Run again: no duplicates.
     assert pa.post(f"{pa.p}/searches/{sid}/run").status_code == 202
     assert pa.get(f"{pa.p}/companies", params={"search_id": sid}).json()["total"] == 8  # 8 simulated per query
 
-    # Verify another person by hand.
-    guess = next((p for c in pa.get(f"{pa.p}/companies").json()["items"]
-                  for p in pa.get(f"{pa.p}/companies/{c['id']}").json()["people"]
-                  if p["email"] and p["email_status"] == "guess"), None)
-    if guess:
-        assert pa.post(f"{pa.p}/people/{guess['id']}/verify").json()["email_status"] in ("verified", "risky", "invalid")
+    # Check an address again by hand (free).
+    someone = next(p for p in detail["people"] if p["email"])
+    assert pa.post(f"{pa.p}/people/{someone['id']}/verify").json()["email_status"] in (
+        "valid_domain", "role", "pattern_guess")
 
     # Promote: a CRM company and contacts, source Prospecting, with NO email consent.
     out = pa.post(f"{pa.p}/companies/{top['id']}/promote").json()
@@ -168,13 +178,11 @@ def test_validation_and_tenant_isolation(pa):
 
 # ------------------------------------------------------------------ live charging
 
-def test_live_runs_charge_per_company_and_per_verification(pa, monkeypatch):
+def test_live_runs_charge_per_company_only(pa, monkeypatch):
     monkeypatch.setattr(settings, "PROSPECTS_LIVE", True)
-    monkeypatch.setattr(settings, "REOON_API_KEY", "test")
     sims = discovery._simulated("dentist", {"city": "Pune", "country": "IN"})[:3]
-    monkeypatch.setattr(engine, "discover", lambda criteria, source, limit, skip: discovery.Batch(
+    monkeypatch.setattr(engine, "discover", lambda criteria, source, limit, skip, db=None: discovery.Batch(
         source="osm", simulated=False, queries=1, items=[s for s in sims if s.domain not in skip][:limit]))
-    monkeypatch.setattr(emails, "verify", lambda email, host: emails.Verdict("verified", "reoon", 0.0012))
     org = pa.org["id"]
     set_balance(org, "100")
     r = pa.post(f"{pa.p}/searches", json={**SEARCH, "max_per_run": 3})
@@ -182,17 +190,17 @@ def test_live_runs_charge_per_company_and_per_verification(pa, monkeypatch):
     with SessionLocal() as db:
         w = wl.get_wallet(db, org)
         company_price = engine.price(db, org, "company", w)
-        verify_price = engine.price(db, org, "verification", w)
         n_companies = db.scalar(select(func.count()).select_from(ProspectCompany).where(
             ProspectCompany.application_id == pa.app_id))
-        n_verified = db.scalar(select(func.count()).select_from(ProspectPerson).where(
-            ProspectPerson.application_id == pa.app_id, ProspectPerson.verifier == "reoon"))
+        n_checked = db.scalar(select(func.count()).select_from(ProspectPerson).where(
+            ProspectPerson.application_id == pa.app_id, ProspectPerson.verifier == "dns"))
         txs = db.scalars(select(WalletTransaction).where(WalletTransaction.channel == "prospects")).all()
-    assert n_companies == 3 and n_verified >= 1 and company_price > 0 and verify_price > 0
-    assert balance(org) == Decimal("100") - company_price * 3 - verify_price * n_verified
-    assert len(txs) == 3 + n_verified
+    assert n_companies == 3 and n_checked >= 1 and company_price > 0
+    assert engine.price(SessionLocal(), org, "verification") == 0  # email checks are free
+    assert balance(org) == Decimal("100") - company_price * 3
+    assert len(txs) == 3
     meta = pa.get(f"{pa.p}/meta").json()
-    assert meta["live"] and meta["prices"]["verification"] > 0
+    assert meta["live"] and meta["prices"]["company"] > 0 and "verification" not in meta["prices"]
 
     # Empty wallet: the run stops, nothing is added or charged, owners are told.
     set_balance(org, "0")
@@ -205,41 +213,13 @@ def test_live_runs_charge_per_company_and_per_verification(pa, monkeypatch):
     assert balance(org) == Decimal("0")
 
 
-def test_dataforseo_results_are_parsed_and_junk_dropped(monkeypatch):
+def test_older_searches_that_named_the_removed_paid_source_use_the_free_sources(pa, monkeypatch):
+    r = pa.post(f"{pa.p}/searches", json={**SEARCH, "source": "dataforseo", "run_now": False})
+    assert r.status_code == 201 and r.json()["source"] == "auto"
     monkeypatch.setattr(settings, "PROSPECTS_LIVE", True)
-    monkeypatch.setattr(settings, "DATAFORSEO_LOGIN", "u")
-    monkeypatch.setattr(settings, "DATAFORSEO_PASSWORD", "p")
-    sent = {}
-
-    class Resp:
-        status_code = 200
-
-        def raise_for_status(self):
-            return None
-
-        def json(self):
-            return {"tasks": [{"status_code": 20000, "result": [{"items": [
-                {"type": "maps_search", "title": "Acme Dental", "domain": "acmedental.in",
-                 "url": "https://acmedental.in/", "phone": "+91 20 1234 5678", "address": "MG Road, Pune",
-                 "address_info": {"city": "Pune", "country_code": "IN"}, "rating": {"value": 4.6, "votes_count": 88},
-                 "category": "Dentist", "place_id": "abc"},
-                {"type": "maps_search", "title": "Listing", "domain": "justdial.com", "url": "https://justdial.com/x"},
-                {"type": "maps_search", "title": "No site"},
-            ]}]}]}
-
-    def post(url, json, timeout, auth):
-        sent.update(url=url, body=json, auth=auth)
-        return Resp()
-
-    monkeypatch.setattr(discovery.httpx, "post", post)
-    b = discovery.discover({"keywords": ["dentist"], "locations": [{"city": "Pune", "country": "IN"}]}, "auto", 10,
-                           set())
-    assert b.source == "dataforseo" and b.cost_usd > 0 and len(b.items) == 1
-    f = b.items[0]
-    assert (f.name, f.domain, f.city, f.country, f.rating, f.reviews) == ("Acme Dental", "acmedental.in", "Pune", "IN",
-                                                                          4.6, 88)
-    assert sent["body"][0]["keyword"] == "dentist in Pune, India" and sent["body"][0]["location_code"] == 2356
-    assert "maps/live/advanced" in sent["url"] and sent["auth"] == ("u", "p")
+    assert discovery.source_for("dataforseo") == "auto" and discovery.source_for("wikidata") == "wikidata"
+    assert not hasattr(settings, "DATAFORSEO_LOGIN") and not hasattr(settings, "REOON_API_KEY")
+    assert not hasattr(settings, "ZEROBOUNCE_API_KEY") and "verification" not in settings.PROSPECT_PRICING
 
 
 def test_practitioners_with_degrees_and_founder_sentences():

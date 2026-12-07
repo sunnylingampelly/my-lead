@@ -74,7 +74,7 @@ services:
 
   worker:
     <<: *backend
-    command: celery -A app.workers.celery_app worker --loglevel=INFO -Q default,email,campaigns,imports,webhooks --concurrency=4
+    command: celery -A app.workers.celery_app worker --loglevel=INFO -Q default,email,campaigns,imports,webhooks,prospects --concurrency=4
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -226,7 +226,7 @@ All routes are under `/api/v1`. Errors use one envelope:
 
 ## 7. Background processing
 
-* Celery with Redis. Queues: `default`, `email`, `campaigns`, `imports`, `webhooks`.
+* Celery with Redis. Queues: `default`, `email`, `campaigns`, `imports`, `webhooks`, `prospects` (prospect discovery and polite website crawling).
 * `acks_late` plus `reject_on_worker_lost` so a crashed worker's task is redelivered.
   Every task must therefore be idempotent.
 * Transient provider errors retry with exponential backoff and jitter. Permanent failures are

@@ -7,6 +7,10 @@
     python -m app.cli settle-usage
     python -m app.cli sync-rbac        (roles and permissions; migrations do this automatically)
     python -m app.cli generate-vapid-keys   (a key pair for web push: WEB_PUSH_VAPID_PUBLIC_KEY / _PRIVATE_KEY)
+    python -m app.cli import-overture-places FILE [--release 2026-11-19.0] [--country IN]
+        (optional local Overture Maps places for prospect discovery: GeoJSON, newline-delimited GeoJSON or CSV made
+        with Overture's official tooling; see docs/SERVER_SETUP.md)
+    python -m app.cli clear-overture-places [--country IN]
 """
 import sys
 
@@ -56,6 +60,28 @@ def _create_superadmin(email: str, name: str, password: str | None) -> int:
     return 0
 
 
+def _opt(argv: list[str], name: str) -> str | None:
+    return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else None
+
+
+def _import_overture(path: str, release: str | None, country: str | None) -> int:
+    from pathlib import Path
+
+    from app.services.prospects.overture import import_file
+
+    if not Path(path).is_file():
+        print(f"No such file: {path}")
+        return 1
+    if path.lower().endswith((".parquet", ".geoparquet")):
+        print("GeoParquet isn't read here (it would need an extra library). Convert the extract with Overture's "
+              "tooling: overturemaps download --bbox=... -f geojsonseq --type=place -o places.geojsonseq")
+        return 1
+    with SessionLocal() as db:
+        n = import_file(db, path, release=release, country=country.upper() if country else None)
+    print(f"Imported {n} Overture places (CDLA Permissive 2.0; attribution is shown with the results).")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if len(argv) >= 2 and argv[0] == "create-superadmin":
         return _create_superadmin(argv[1], argv[2] if len(argv) > 2 else "", argv[3] if len(argv) > 3 else None)
@@ -80,6 +106,22 @@ def main(argv: list[str]) -> int:
         from app.services.billing.wallet import run_settlement
 
         print(run_settlement())
+        return 0
+    if argv[:1] == ["import-overture-places"] and len(argv) >= 2:
+        return _import_overture(argv[1], _opt(argv, "--release"), _opt(argv, "--country"))
+    if argv[:1] == ["clear-overture-places"]:
+        from sqlalchemy import delete
+
+        from app.models.prospects import ProspectPlace
+
+        country = _opt(argv, "--country")
+        with SessionLocal() as db:
+            stmt = delete(ProspectPlace)
+            if country:
+                stmt = stmt.where(ProspectPlace.country == country.upper())
+            n = db.execute(stmt).rowcount
+            db.commit()
+        print(f"Removed {n} Overture places.")
         return 0
     print(__doc__)
     return 2
