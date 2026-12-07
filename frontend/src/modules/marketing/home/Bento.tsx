@@ -150,7 +150,7 @@ export function Bento() {
         eyebrow="The platform"
         title={
           <>
-            Eight tools. <Accent>One</Accent> workspace.
+            Every tool. <Accent>One</Accent> workspace.
           </>
         }
         lead="Everything between “new lead” and “deal won”, sharing one contact record, one wallet and one timeline."

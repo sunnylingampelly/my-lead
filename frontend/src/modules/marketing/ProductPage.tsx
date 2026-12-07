@@ -1,5 +1,5 @@
 /**
- * /products/:slug — one data-driven template for all eight products (content in products.ts, demos in
+ * /products/:slug — one data-driven template for every product (content in products.ts, demos in
  * demos/). An unknown slug shows a friendly not-found page inside the marketing layout.
  */
 import { useState } from 'react'
@@ -260,7 +260,7 @@ function PrevNext({ p }: { p: Product }) {
 }
 
 function ProductNotFound() {
-  usePageMeta('Product not found · Lead Orbit', 'This product page does not exist. Explore the eight Lead Orbit products.')
+  usePageMeta('Product not found · Lead Orbit', 'This product page does not exist. Explore the Lead Orbit products.')
   return (
     <section className="mk-ink relative overflow-hidden px-4 pb-28 pt-44 sm:px-6 sm:pb-36 sm:pt-52" aria-labelledby="nf-title">
       <Aurora />

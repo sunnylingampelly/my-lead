@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 
-/** The public marketing site: home, eight product pages, pricing. Visitors are signed out. */
+/** The public marketing site: home, the product pages, pricing. Visitors are signed out. */
 
-const PRODUCTS = ['lead-forms', 'chatbot', 'email', 'voice', 'crm', 'automation', 'analytics', 'ai-team']
+const PRODUCTS = ['lead-forms', 'lead-sources', 'chatbot', 'email', 'voice', 'crm', 'booking-pages', 'prospect-finder', 'automation', 'analytics', 'ai-team']
 
 test('home: hero, bento links to product pages, FAQ', async ({ page }) => {
   await page.goto('/')
@@ -51,7 +51,7 @@ test('Products mega-menu opens and navigates (desktop)', async ({ page }) => {
   await trigger.click()
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   const menu = page.getByRole('navigation', { name: 'Products menu' })
-  await expect(menu.getByRole('link')).toHaveCount(8)
+  await expect(menu.getByRole('link')).toHaveCount(PRODUCTS.length)
   await menu.getByRole('link', { name: /^CRM/ }).click()
   await expect(page).toHaveURL(/\/products\/crm$/)
 
