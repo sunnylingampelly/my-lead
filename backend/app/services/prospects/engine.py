@@ -134,12 +134,35 @@ def _company_from(f: Found, search: ProspectSearch) -> ProspectCompany:
         matched_keyword=(f.keyword or None) and f.keyword[:120], research_status="queued", tech=[])
 
 
-def run_search(db: Session, search: ProspectSearch) -> ProspectRun:
-    """Find new companies for a search (deduplicated against everything this app already has or excluded)."""
+RUN_STALE = timedelta(minutes=20)  # a "running" run older than this died with its worker
+
+
+def start_run(db: Session, search: ProspectSearch) -> ProspectRun | None:
+    """Claim the search and record a running run, or None when another run of it is still in progress.
+
+    Commits, so no lock is held while discovery waits on the network: the run row's foreign key keeps a shared lock
+    on the search row until commit, and holding it through a minute of Overpass calls made every other writer of
+    the search (a second click on Run, the scheduler) fail with "Lock wait timeout exceeded"."""
+    db.scalar(select(ProspectSearch.id).where(ProspectSearch.id == search.id).with_for_update())
+    busy = db.scalar(select(ProspectRun.id).where(ProspectRun.search_id == search.id, ProspectRun.status == "running",
+                                                  ProspectRun.started_at > utcnow() - RUN_STALE).limit(1))
+    if busy:
+        db.rollback()
+        return None
     run = ProspectRun(organization_id=search.organization_id, application_id=search.application_id,
                       search_id=search.id, source=search.source, status="running", simulated=not live())
     db.add(run)
-    db.flush()
+    db.commit()
+    return run
+
+
+def run_search(db: Session, search: ProspectSearch, run: ProspectRun | None = None) -> ProspectRun:
+    """Find new companies for a search (deduplicated against everything this app already has or excluded)."""
+    if run is None:
+        run = ProspectRun(organization_id=search.organization_id, application_id=search.application_id,
+                          search_id=search.id, source=search.source, status="running", simulated=not live())
+        db.add(run)
+        db.flush()
     known: set[str] = set()
     for dom, key in db.execute(select(ProspectCompany.domain, ProspectCompany.dedupe_key).where(
             ProspectCompany.application_id == search.application_id)):
@@ -573,8 +596,20 @@ def run_now(search_id: str) -> None:
         s = db.get(ProspectSearch, search_id)
         if s is None:
             return
-        run = run_search(db, s)
-        db.commit()
+        claimed = start_run(db, s)
+        if claimed is None:
+            log.info("prospect_search_already_running", search_id=search_id)
+            return
+        try:
+            run = run_search(db, s, claimed)
+            db.commit()
+        except Exception:
+            db.rollback()
+            failed = db.get(ProspectRun, claimed.id)
+            if failed is not None and failed.status == "running":
+                failed.status, failed.error, failed.finished_at = "failed", "Unexpected error", utcnow()
+                db.commit()
+            raise
         if run.new_companies:
             ids = list(db.scalars(select(ProspectCompany.id).where(
                 ProspectCompany.search_id == s.id, ProspectCompany.research_status == "queued")))
