@@ -1,43 +1,34 @@
-"""Finding companies for a search: one query per keyword x location.
+"""Finding companies for a search, from free and open sources only.
 
-* dataforseo: Google Maps results through DataForSEO's SERP API (licensed, paid per query). Best coverage for
-  India, the UAE and the US. Needs DATAFORSEO_LOGIN/PASSWORD.
-* osm: OpenStreetMap (Nominatim to find the city, Overpass for businesses with a website). Free; coverage depends
-  on how well the area is mapped. Polite: one request at a time, an identifying User-Agent, mirrors in turn.
-* simulated: deterministic companies on .example domains (no network), used unless PROSPECTS_LIVE is on.
+For each "Where?" location the city is resolved to an area (Nominatim, with GeoNames for population/region and as a
+fallback), then for each "What do they do?" keyword:
+
+* osm: OpenStreetMap businesses via Overpass (keyword -> OSM tags, or a name search)
+* wikidata: larger companies headquartered in the city whose industry/type matches (website, head count)
+* overture: the optional local Overture Maps places extract, when one covers the area
+
+"auto" uses all of them. Records about the same business are merged (domain, phone, Wikidata id, name + distance)
+with per-source provenance; OpenStreetMap businesses tagged with a Wikidata id are enriched from Wikidata. The
+optional company size filter drops companies whose published head count is outside the range (unknown sizes stay).
+
+Without PROSPECTS_LIVE the search returns clearly labelled sample companies on .example domains (no network).
 """
 import re
-import time
 from dataclasses import dataclass, field
 
 import httpx
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.services.prospects.extract import domain_of, is_junk_domain
+from app.services.prospects import geo, net, osm, overture, wikidata
+from app.services.prospects.extract import is_junk_domain
+from app.services.prospects.found import Found, merge, size_matches
+from app.services.prospects.geo import COUNTRY_NAMES  # noqa: F401 - re-exported for callers
 
 log = get_logger(__name__)
 
-COUNTRY_NAMES = {"IN": "India", "AE": "United Arab Emirates", "US": "United States"}
-DATAFORSEO_LOCATION = {"IN": 2356, "AE": 2784, "US": 2840}
-OVERPASS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter")
-UA = {"User-Agent": "Lead Orbit-Prospecting/1.0 (business directory lookup)"}
-
-
-@dataclass
-class Found:
-    name: str
-    domain: str
-    website: str | None = None
-    phone: str | None = None
-    address: str | None = None
-    city: str | None = None
-    country: str | None = None
-    category: str | None = None
-    rating: float | None = None
-    reviews: int | None = None
-    source_ref: str | None = None
-    keyword: str | None = None
+SOURCES = ("auto", "osm", "wikidata", "overture")
 
 
 @dataclass
@@ -45,185 +36,137 @@ class Batch:
     source: str
     simulated: bool
     queries: int = 0
-    cost_usd: float = 0.0
+    cost_usd: float = 0.0  # every source is free; kept for the run record
     items: list[Found] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    stats: dict = field(default_factory=lambda: {"sources": {}, "merged": 0, "notes": []})
+
+    def count(self, source: str, n: int) -> None:
+        self.stats["sources"][source] = self.stats["sources"].get(source, 0) + n
+
+    def note(self, text: str) -> None:
+        if text not in self.stats["notes"]:
+            self.stats["notes"].append(text)
 
 
 class DiscoveryError(Exception):
     pass
 
 
-def source_for(requested: str) -> str:
+def source_for(requested: str | None) -> str:
     if not settings.PROSPECTS_LIVE:
         return "simulated"
-    has_dfs = bool(settings.DATAFORSEO_LOGIN and settings.DATAFORSEO_PASSWORD)
-    if requested == "dataforseo" and not has_dfs:
-        raise DiscoveryError("DataForSEO isn't connected on this platform yet")
-    if requested in ("osm", "dataforseo"):
-        return requested
-    return "dataforseo" if has_dfs else "osm"
+    return requested if requested in SOURCES else "auto"  # older searches may ask for the removed "dataforseo"
 
 
-def _keep(f: Found, seen: set[str], out: list[Found]) -> None:
-    if not f.domain or is_junk_domain(f.domain) or f.domain in seen or not f.name.strip():
-        return
-    seen.add(f.domain)
-    out.append(f)
+def _known(f: Found, skip: set[str]) -> bool:
+    return bool((f.domain and f.domain in skip) or f.dedupe_key in skip)
 
 
-def discover(criteria: dict, source: str, limit: int, skip_domains: set[str]) -> Batch:
-    """Up to `limit` companies not in `skip_domains` (already found or excluded), deduplicated by domain."""
+def discover(criteria: dict, source: str, limit: int, skip: set[str], db: Session | None = None) -> Batch:
+    """Up to `limit` companies not in `skip` (domains and name|city keys already found or excluded)."""
     source = source_for(source)
     batch = Batch(source=source, simulated=source == "simulated")
     keywords = [k.strip() for k in criteria.get("keywords") or [] if k and k.strip()][:10]
     locations = [loc for loc in criteria.get("locations") or [] if loc.get("city") or loc.get("country")][:10]
-    seen = set(skip_domains)
+    size = criteria.get("size")
+    if source == "simulated":
+        for loc in locations:
+            for kw in keywords:
+                batch.queries += 1
+                _take(batch, _simulated(kw, loc), skip, limit, size)
+        return batch
+    use = {"osm", "wikidata", "overture"} if source == "auto" else {source}
+    if not settings.PROSPECT_WIKIDATA_ENABLED:
+        use.discard("wikidata")
+    if not settings.PROSPECT_GEONAMES_USERNAME:
+        batch.note("GeoNames is not configured (population and region of places are not shown)")
     for loc in locations:
+        if len(batch.items) >= limit:
+            break
+        where = loc.get("city") or COUNTRY_NAMES.get((loc.get("country") or "").upper(), loc.get("country"))
+        try:
+            area = geo.resolve(loc.get("city"), (loc.get("country") or "IN").upper())
+        except geo.GeoError as exc:
+            batch.errors.append(str(exc))
+            continue
+        local = "overture" in use and db is not None and overture.has_places(db, area)
+        if source == "overture" and not local:
+            batch.errors.append(f"{where}: no local Overture places imported for this area")
+            continue
         for kw in keywords:
             if len(batch.items) >= limit:
-                return batch
-            batch.queries += 1
-            try:
-                if source == "simulated":
-                    found = _simulated(kw, loc)
-                elif source == "dataforseo":
-                    found = _dataforseo(kw, loc)
-                    batch.cost_usd += settings.PROSPECT_COST_USD["dataforseo_query"]
-                else:
-                    found = _osm(kw, loc)
-            except (httpx.HTTPError, DiscoveryError, ValueError, KeyError) as exc:
-                log.warning("prospect_discovery_failed", source=source, error=str(exc)[:200])
-                batch.errors.append(f"{kw} in {loc.get('city') or loc.get('country')}: "
-                                    f"{exc if isinstance(exc, DiscoveryError) else 'the data source failed'}")
-                continue
-            for f in found:
-                f.keyword = f.keyword or kw
-                if len(batch.items) < limit:
-                    _keep(f, seen, batch.items)
+                break
+            found: list[Found] = []
+            for name, fn in (("osm", lambda k=kw, a=area: osm.search(k, a)),
+                             ("wikidata", lambda k=kw, a=area: wikidata.search(k, a)),
+                             ("overture", lambda k=kw, a=area: overture.search(db, k, a))):
+                if name not in use or (name == "overture" and not local):
+                    continue
+                if name == "wikidata" and not area.wikidata:
+                    batch.note(f"Wikidata: {where} has no Wikidata id on the map, so larger companies there were "
+                               "not looked up")
+                    continue
+                batch.queries += 1
+                try:
+                    got = fn()
+                except (httpx.HTTPError, net.ServiceBusy, ValueError, KeyError) as exc:
+                    log.warning("prospect_discovery_failed", source=name, error=str(exc)[:200])
+                    busy = isinstance(exc, net.ServiceBusy) or (isinstance(exc, httpx.HTTPStatusError) and
+                                                                exc.response.status_code in net.RETRY_STATUS)
+                    batch.errors.append(f"{kw} in {where} ({name}): " +
+                                        ("the service is busy, try again in a few minutes" if busy
+                                         else "the data source failed"))
+                    continue
+                batch.count(name, len(got))
+                found += got
+            _enrich_from_wikidata(batch, found, area.country, use)
+            merged = merge(found)
+            batch.stats["merged"] += len(found) - len(merged)
+            _take(batch, _rank(merged), skip, limit, size)
     return batch
 
 
-# ------------------------------------------------------------------ DataForSEO (Google Maps)
-
-def _dataforseo(keyword: str, loc: dict) -> list[Found]:
-    country = (loc.get("country") or "US").upper()
-    where = ", ".join(x for x in (loc.get("city"), COUNTRY_NAMES.get(country, country)) if x)
-    body = [{"keyword": f"{keyword} in {where}", "location_code": DATAFORSEO_LOCATION.get(country, 2840),
-             "language_code": "en", "depth": 100}]
-    r = httpx.post("https://api.dataforseo.com/v3/serp/google/maps/live/advanced", json=body, timeout=60,
-                   auth=(settings.DATAFORSEO_LOGIN or "", settings.DATAFORSEO_PASSWORD or ""))
-    r.raise_for_status()
-    data = r.json()
-    task = (data.get("tasks") or [{}])[0]
-    if task.get("status_code") not in (20000, None):
-        raise DiscoveryError(f"DataForSEO: {task.get('status_message') or 'request failed'}")
-    out = []
-    for res in task.get("result") or []:
-        for it in res.get("items") or []:
-            url = it.get("url") or (f"https://{it['domain']}" if it.get("domain") else None)
-            dom = domain_of(it.get("domain") or url)
-            if not dom:
-                continue
-            info = it.get("address_info") or {}
-            rating = it.get("rating") or {}
-            out.append(Found(name=(it.get("title") or "").strip()[:200], domain=dom, website=url,
-                             phone=it.get("phone"), address=it.get("address"), city=info.get("city") or loc.get("city"),
-                             country=(info.get("country_code") or country)[:2].upper(), category=it.get("category"),
-                             rating=rating.get("value"), reviews=rating.get("votes_count"),
-                             source_ref=str(it.get("place_id") or it.get("cid") or "") or None))
-    return out
+def _enrich_from_wikidata(batch: Batch, found: list[Found], country: str, use: set[str]) -> None:
+    """OSM businesses tagged wikidata=Q...: official website and head count from Wikidata."""
+    if "wikidata" not in use:
+        return
+    need = [f.wikidata for f in found if f.wikidata and f.source == "osm" and (not f.website or f.employees is None)]
+    if not need:
+        return
+    try:
+        extra = wikidata.enrich(need, country)
+    except (httpx.HTTPError, net.ServiceBusy, ValueError, KeyError) as exc:
+        log.info("prospect_wikidata_enrich_failed", error=str(exc)[:200])
+        return
+    for w in extra.values():
+        w.keyword_matched = False
+        w.lat = w.lon = None
+        w.city = None
+        found.append(w)
+    batch.count("wikidata", len(extra))
 
 
-# ------------------------------------------------------------------ OpenStreetMap
-
-# Our own mapping from common business words to OpenStreetMap tags (anything else searches by name).
-OSM_TAGS = {
-    "dentist": '["amenity"="dentist"]', "dental": '["amenity"="dentist"]', "clinic": '["amenity"="clinic"]',
-    "doctor": '["amenity"="doctors"]', "hospital": '["amenity"="hospital"]', "pharmacy": '["amenity"="pharmacy"]',
-    "lawyer": '["office"="lawyer"]', "law firm": '["office"="lawyer"]', "accountant": '["office"="accountant"]',
-    "chartered accountant": '["office"="accountant"]', "architect": '["office"="architect"]',
-    "real estate": '["office"="estate_agent"]', "estate agent": '["office"="estate_agent"]',
-    "insurance": '["office"="insurance"]', "software": '["office"="it"]', "it company": '["office"="it"]',
-    "marketing agency": '["office"="advertising_agency"]', "agency": '["office"="advertising_agency"]',
-    "consultant": '["office"="consulting"]', "travel agency": '["shop"="travel_agency"]',
-    "restaurant": '["amenity"="restaurant"]', "cafe": '["amenity"="cafe"]', "hotel": '["tourism"="hotel"]',
-    "gym": '["leisure"="fitness_centre"]', "fitness": '["leisure"="fitness_centre"]', "salon": '["shop"="hairdresser"]',
-    "spa": '["leisure"="spa"]', "school": '["amenity"="school"]', "coaching": '["amenity"="training"]',
-    "car dealer": '["shop"="car"]', "furniture": '["shop"="furniture"]', "jeweller": '["shop"="jewelry"]',
-    "jewellery": '["shop"="jewelry"]', "electronics": '["shop"="electronics"]', "plumber": '["craft"="plumber"]',
-    "electrician": '["craft"="electrician"]', "roofer": '["craft"="roofer"]', "interior": '["shop"="interior_decoration"]',
-    "veterinary": '["amenity"="veterinary"]', "bakery": '["shop"="bakery"]', "logistics": '["office"="logistics"]',
-}
-_geo_cache: dict[str, tuple[float, float, float, float] | None] = {}
-_last_nominatim = [0.0]
+def _rank(items: list[Found]) -> list[Found]:
+    """Businesses with a website and confirmed by more sources first."""
+    return sorted(items, key=lambda f: (0 if f.website else 1, -len(f.sources), 0 if f.keyword_matched else 1))
 
 
-def _bbox(city: str | None, country: str) -> tuple[float, float, float, float] | None:
-    key = f"{city}|{country}".lower()
-    if key in _geo_cache:
-        return _geo_cache[key]
-    wait = 1.1 - (time.monotonic() - _last_nominatim[0])  # Nominatim: at most one request a second
-    if wait > 0:
-        time.sleep(wait)
-    _last_nominatim[0] = time.monotonic()
-    params = {"format": "json", "limit": 1, "countrycodes": country.lower()}
-    params["q" if city else "country"] = city or COUNTRY_NAMES.get(country, country)
-    r = httpx.get("https://nominatim.openstreetmap.org/search", params=params, headers=UA, timeout=20)
-    r.raise_for_status()
-    rows = r.json()
-    box = None
-    if rows:
-        s, n, w, e = (float(x) for x in rows[0]["boundingbox"])
-        box = (s, w, n, e)
-    _geo_cache[key] = box
-    return box
-
-
-def _osm(keyword: str, loc: dict) -> list[Found]:
-    country = (loc.get("country") or "US").upper()
-    box = _bbox(loc.get("city"), country)
-    if not box:
-        raise DiscoveryError(f"Couldn't find {loc.get('city') or country} on the map")
-    s, w, n, e = box
-    tag = OSM_TAGS.get(keyword.lower().strip()) or OSM_TAGS.get(keyword.lower().rstrip("s"))
-    safe = re.sub(r'["\\]', "", keyword)[:60]
-    sel = tag or f'["name"~"{safe}",i]'
-    q = (f'[out:json][timeout:40];(nwr{sel}["website"]({s},{w},{n},{e});'
-         f'nwr{sel}["contact:website"]({s},{w},{n},{e}););out tags center 200;')
-    data = None
-    for i, url in enumerate(OVERPASS):
-        try:
-            r = httpx.post(url, data={"data": q}, headers=UA, timeout=60)
-            if r.status_code in (429, 502, 503, 504):
-                time.sleep(5)
-                continue
-            r.raise_for_status()
-            data = r.json()
-            break
-        except httpx.HTTPError:
-            if i == len(OVERPASS) - 1:
-                raise
-            time.sleep(2)
-    if data is None:
-        raise DiscoveryError("OpenStreetMap is busy right now; try again in a few minutes")
-    out = []
-    for el in data.get("elements") or []:
-        t = el.get("tags") or {}
-        site = t.get("website") or t.get("contact:website")
-        dom = domain_of(site)
-        if not dom or not t.get("name"):
+def _take(batch: Batch, items: list[Found], skip: set[str], limit: int, size: str | None) -> None:
+    for f in items:
+        if len(batch.items) >= limit:
+            return
+        if not f.name.strip() or (f.domain and is_junk_domain(f.domain)) or _known(f, skip):
             continue
-        addr = ", ".join(x for x in (t.get("addr:housenumber"), t.get("addr:street"), t.get("addr:city")) if x)
-        out.append(Found(name=t["name"][:200], domain=dom, website=site if "://" in site else f"https://{site}",
-                         phone=t.get("phone") or t.get("contact:phone"), address=addr or None,
-                         city=t.get("addr:city") or loc.get("city"), country=country,
-                         category=(tag and keyword) or t.get("office") or t.get("shop") or t.get("amenity"),
-                         source_ref=f"{el.get('type')}/{el.get('id')}"))
-    return out
+        if size_matches(size, f.employees) is False:
+            continue
+        if f.domain:
+            skip.add(f.domain)
+        skip.add(f.dedupe_key)
+        batch.items.append(f)
 
 
-# ------------------------------------------------------------------ simulation
+# ------------------------------------------------------------------ sample data (PROSPECTS_LIVE off)
 
 _SIM_NAMES = ["Apex", "Bright", "Crescent", "Delta", "Evergreen", "Falcon", "Granite", "Harbor", "Indigo", "Juniper",
               "Kestrel", "Lotus", "Meridian", "Nimbus", "Orchid", "Pioneer"]
@@ -237,8 +180,8 @@ def _simulated(keyword: str, loc: dict) -> list[Found]:
     out = []
     for i, n in enumerate(_SIM_NAMES[:8]):
         dom = f"{n.lower()}-{kslug}-{cslug}.example"
-        out.append(Found(name=f"{n} {keyword.title()}", domain=dom, website=f"https://{dom}/",
-                         phone=None, address=f"{10 + i} Main Road, {city}", city=city, country=country,
-                         category=keyword, rating=round(3.6 + (i % 5) * 0.3, 1), reviews=12 + i * 9,
-                         source_ref=f"sim-{dom}"))
+        out.append(Found(name=f"{n} {keyword.title()}", domain=dom, website=f"https://{dom}/", phone=None,
+                         address=f"{10 + i} Main Road, {city}", city=city, country=country, category=keyword,
+                         employees=[4, 18, 60, 250][i % 4], source="simulated", source_ref=f"sim-{dom}",
+                         source_url=None, keyword=keyword))
     return out

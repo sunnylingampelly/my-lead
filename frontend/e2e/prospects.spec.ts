@@ -31,7 +31,9 @@ test('prospects: a search finds and researches companies, verify an email, add o
   const rows = page.getByTestId('prospect-row')
   await expect(rows.first()).toBeVisible({ timeout: 30_000 })
   await expect(rows).toHaveCount(8)
-  await expect(page.getByTestId('prospect-kpis')).toContainText('Verified emails')
+  await expect(page.getByTestId('prospect-kpis')).toContainText('Business emails')
+  await expect(page.getByTestId('export-csv')).toBeVisible()
+  await expect(page.getByTestId('export-xlsx')).toBeVisible()
   await shot(page, 'p1-companies')
 
   // Open the top company: decision makers with emails, website signals with sources.
@@ -40,6 +42,8 @@ test('prospects: a search finds and researches companies, verify an email, add o
   await expect(detail.getByTestId('prospect-person').first()).toBeVisible()
   await expect(detail.getByTestId('prospect-signal').first()).toBeVisible()
   await expect(detail.getByTestId('prospect-person').first()).toContainText('@')
+  await expect(detail.getByTestId('score-breakdown')).toContainText('Business email')
+  await expect(detail.getByTestId('attribution')).toContainText('Sample data')
   const verify = detail.getByTestId('verify')
   if (await verify.count()) {
     await verify.first().click()

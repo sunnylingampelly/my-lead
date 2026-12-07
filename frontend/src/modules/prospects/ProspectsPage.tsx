@@ -1,16 +1,20 @@
-/** Prospects: find companies that fit your ideal customer, see what their websites say, who decides, and a
- * verified email, then add the best ones to the CRM. */
-import { useEffect, useMemo, useState } from 'react'
+/** Prospects: find companies that fit your ideal customer from free open data (OpenStreetMap, Wikidata, GeoNames,
+ * Overture), read their public websites politely, see who decides and how to reach them (every value with its
+ * source), then add the best ones to the CRM. Missing values show as "Not Found"; nothing is invented. */
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   BadgeCheck,
   Building2,
+  Download,
   ExternalLink,
+  Eraser,
   Globe,
   Mail,
   MapPin,
+  Phone,
   Pause,
   Play,
   Plus,
@@ -26,9 +30,13 @@ import {
 import { errorMessage } from '@/api/client'
 import {
   type CompanyFilters,
+  type CompanySize,
   type EmailStatus,
+  type FieldSource,
   pqk,
+  type ProspectCompany,
   type ProspectCountry,
+  type ProspectFact,
   type ProspectSearch,
   prospectsApi,
   searchPending,
@@ -50,26 +58,101 @@ import { Badge } from '@/components/ui/misc'
 import { Sheet } from '@/components/ui/sheet'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tooltip } from '@/components/ui/tooltip'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn, timeAgo } from '@/lib/utils'
 import { formatMoney } from '@/lib/money'
+import { downloadFile } from '@/lib/download'
 
 const COUNTRY: Record<ProspectCountry, string> = { IN: 'India', AE: 'UAE', US: 'United States' }
 
-const EMAIL_BADGE: Record<EmailStatus, { label: string; variant: 'success' | 'warning' | 'secondary' | 'destructive' }> = {
-  verified: { label: 'Verified', variant: 'success' },
-  risky: { label: 'Risky', variant: 'warning' },
-  guess: { label: 'Not verified', variant: 'secondary' },
-  unknown: { label: 'Unknown', variant: 'warning' },
-  invalid: { label: 'Invalid', variant: 'destructive' },
-  none: { label: 'No email', variant: 'secondary' },
+// Free checks only (syntax, disposable list, mail servers): no mailbox is ever probed, so the best is "Domain OK".
+const EMAIL_BADGE: Record<EmailStatus, { label: string; variant: 'success' | 'warning' | 'secondary' | 'destructive'; hint: string }> = {
+  valid_domain: { label: 'Domain OK', variant: 'success', hint: 'Published address; its domain receives email (MX records). Mailboxes are never probed.' },
+  role: { label: 'Shared inbox', variant: 'secondary', hint: 'A shared address such as info@ or sales@ on a domain that receives email.' },
+  pattern_guess: { label: 'Pattern guess', variant: 'warning', hint: "Built from the person's name and the company's address pattern. Not found on the website." },
+  unchecked: { label: 'Not checked', variant: 'secondary', hint: 'Automatic checks were off for this search. Check it for free.' },
+  no_mx: { label: 'No mail server', variant: 'destructive', hint: 'The domain has no mail servers, so this address cannot receive email.' },
+  invalid_syntax: { label: 'Invalid', variant: 'destructive', hint: 'Not a valid email address.' },
+  disposable: { label: 'Disposable', variant: 'destructive', hint: 'A throw-away email provider.' },
+  none: { label: 'Not Found', variant: 'secondary', hint: 'No business email was found.' },
+  // Older rows (from the paid verifiers that were removed)
+  verified: { label: 'Verified', variant: 'success', hint: 'Checked by a verifier before the free checks.' },
+  risky: { label: 'Risky', variant: 'warning', hint: 'Catch-all or unknown.' },
+  guess: { label: 'Not verified', variant: 'secondary', hint: 'Not checked.' },
+  unknown: { label: 'Unknown', variant: 'warning', hint: 'Unknown.' },
+  invalid: { label: 'Invalid', variant: 'destructive', hint: 'Undeliverable.' },
+}
+
+const NOT_FOUND = 'Not Found'
+
+const RESEARCH: Record<ProspectCompany['research_status'], { label: string; tone: string }> = {
+  queued: { label: 'Queued', tone: 'text-muted-foreground' },
+  crawling: { label: 'Crawling…', tone: 'text-muted-foreground' },
+  done: { label: 'Done', tone: 'text-emerald-600' },
+  blocked: { label: 'Blocked by robots.txt', tone: 'text-amber-600' },
+  no_website: { label: 'No website found', tone: 'text-muted-foreground' },
+  unreachable: { label: 'Website didn’t load', tone: 'text-amber-600' },
+  challenged: { label: 'Bot check: not read', tone: 'text-amber-600' },
+  failed: { label: 'Failed', tone: 'text-destructive' },
+}
+
+const SOURCE_NAME: Record<string, string> = {
+  osm: 'OpenStreetMap',
+  wikidata: 'Wikidata',
+  overture: 'Overture Maps',
+  geonames: 'GeoNames',
+  website: 'Company website',
+  website_guess: 'Company website (confirmed by its homepage)',
+  pattern: 'Email pattern (guess)',
+  simulated: 'Sample data',
+  dataforseo: 'Google Maps listings (older data)',
+  greenhouse: 'Greenhouse job board',
+  lever: 'Lever job board',
+  ashby: 'Ashby job board',
+  workable: 'Workable job board',
+}
+
+const SIZES: CompanySize[] = ['1-10', '11-50', '51-200', '201-1000', '1000+']
+
+function sourceText(fs: { source: string; url?: string | null; method?: string | null; at?: string | null; found_at?: string | null }) {
+  const when = fs.at ?? fs.found_at
+  return [SOURCE_NAME[fs.source] ?? fs.source, fs.method ? `(${fs.method.replace(/_/g, ' ')})` : '', when ? `· ${timeAgo(when)}` : '', fs.url ? `· ${fs.url}` : ''].filter(Boolean).join(' ')
+}
+
+/** A value with its source on hover, or "Not Found". */
+function Sourced({ value, source, href }: { value: ReactNode; source?: FieldSource | null; href?: string | null }) {
+  if (value === null || value === undefined || value === '') return <span className="text-muted-foreground" data-testid="not-found">{NOT_FOUND}</span>
+  const body = href ? (
+    <a href={href} target="_blank" rel="noreferrer noopener" className="break-all text-primary hover:underline">
+      {value}
+    </a>
+  ) : (
+    <span className="break-words">{value}</span>
+  )
+  if (!source) return body
+  return (
+    <Tooltip content={<span className="max-w-xs break-all">Source: {sourceText(source)}</span>}>
+      <span className="cursor-help underline decoration-dotted underline-offset-2" tabIndex={0}>
+        {body}
+      </span>
+    </Tooltip>
+  )
 }
 
 const SENIORITY: Record<string, string> = { owner: 'Owner / founder', exec: 'Leadership', manager: 'Manager', other: 'Team', inbox: 'General inbox' }
 
 export function EmailBadge({ status }: { status: EmailStatus }) {
   const b = EMAIL_BADGE[status] ?? EMAIL_BADGE.none
-  return <Badge variant={b.variant} data-testid="email-status">{b.label}</Badge>
+  return (
+    <Tooltip content={b.hint}>
+      <span tabIndex={0}>
+        <Badge variant={b.variant} data-testid="email-status">
+          {b.label}
+        </Badge>
+      </span>
+    </Tooltip>
+  )
 }
 
 function FitScore({ score }: { score: number }) {
@@ -129,14 +212,14 @@ export function ProspectsPage() {
       />
       {meta.data && !meta.data.live && (
         <div className="mb-5 rounded-lg border border-warning-border bg-warning-soft px-4 py-2.5 text-sm text-warning-strong" data-testid="prospects-simulated">
-          <strong>Simulation mode.</strong> Searches return sample companies on <code>.example</code> websites and nothing is charged. Live searches use Google
-          Maps listings (DataForSEO) or OpenStreetMap once the platform turns them on.
+          <strong>Sample data.</strong> Searches return made-up sample companies on <code>.example</code> websites and nothing is charged. Live searches use
+          free open data (OpenStreetMap, Wikidata, GeoNames, Overture Maps) and the companies’ own public websites once the platform turns them on.
         </div>
       )}
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-5" data-testid="prospect-kpis">
         <StatCard label="Companies" value={c?.companies ?? '—'} icon={Building2} hint={busy ? 'Researching…' : `${c?.researched ?? 0} researched`} />
         <StatCard label="Decision makers" value={c?.decision_makers ?? '—'} icon={UserRound} hint="Named on their sites" />
-        <StatCard label="Verified emails" value={c?.verified_emails ?? '—'} icon={BadgeCheck} hint="Safe to contact" tone="success" />
+        <StatCard label="Business emails" value={c?.verified_emails ?? '—'} icon={BadgeCheck} hint="Published, domain receives email" tone="success" />
         <StatCard label="Added to CRM" value={c?.promoted ?? '—'} icon={Star} hint="Companies" />
         <StatCard label="Searches" value={searches.data?.length ?? '—'} icon={Radar} hint={running ? 'Running now' : 'Saved profiles'} />
       </div>
@@ -176,10 +259,23 @@ export function ProspectsPage() {
 // ------------------------------------------------------------------ companies
 
 function CompaniesTab({ appId, searches, busy, write, onNew }: { appId: string; searches: ProspectSearch[]; busy: boolean; write: boolean; onNew: () => void }) {
+  const { can } = useWorkspace()
+  const canExport = can('audience.export')
   const [f, setF] = useState<CompanyFilters>({ page: 1, page_size: 25 })
   const [open, setOpen] = useState<string | null>(null)
+  const [exporting, setExporting] = useState<string | null>(null)
   const q = useProspectCompanies(appId, f, busy)
   const set = (patch: Partial<CompanyFilters>) => setF((x) => ({ ...x, page: 1, ...patch }))
+  const doExport = async (format: 'csv' | 'xlsx') => {
+    setExporting(format)
+    try {
+      await downloadFile(prospectsApi(appId).exportUrl(format, f), `prospects.${format}`)
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setExporting(null)
+    }
+  }
 
   return (
     <>
@@ -198,9 +294,9 @@ function CompaniesTab({ appId, searches, busy, write, onNew }: { appId: string; 
         </Select>
         <Select aria-label="Email" className="w-auto" value={f.email ?? ''} onChange={(e) => set({ email: e.target.value || undefined })}>
           <option value="">Any email</option>
-          <option value="verified">Verified email</option>
-          <option value="risky">Risky email</option>
-          <option value="guess">Not verified yet</option>
+          <option value="valid_domain">Domain OK</option>
+          <option value="role">Shared inbox</option>
+          <option value="pattern_guess">Pattern guess</option>
         </Select>
         <Select aria-label="Minimum fit" className="w-auto" value={String(f.min_score ?? '')} onChange={(e) => set({ min_score: e.target.value ? Number(e.target.value) : undefined })}>
           <option value="">Any fit</option>
@@ -223,6 +319,16 @@ function CompaniesTab({ appId, searches, busy, write, onNew }: { appId: string; 
           <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="researching">
             <RefreshCw className="size-3.5 animate-spin" /> Finding and researching companies…
           </span>
+        )}
+        {canExport && !!q.data?.total && (
+          <div className={cn('flex gap-2', !busy && 'ml-auto')}>
+            <Button size="sm" variant="outline" disabled={!!exporting} onClick={() => doExport('csv')} data-testid="export-csv">
+              <Download /> CSV
+            </Button>
+            <Button size="sm" variant="outline" disabled={!!exporting} onClick={() => doExport('xlsx')} data-testid="export-xlsx">
+              <Download /> Excel
+            </Button>
+          </div>
         )}
       </div>
       {q.isLoading ? (
@@ -258,11 +364,27 @@ function CompaniesTab({ appId, searches, busy, write, onNew }: { appId: string; 
                       {c.status === 'excluded' && <Badge variant="destructive">Excluded</Badge>}
                     </div>
                     <div className="text-xs text-muted-foreground">
-                      {c.domain}
+                      {c.domain ?? 'Website: Not Found'}
                       {c.city ? ` · ${c.city}` : ''}
+                      {c.source === 'simulated' && ' · sample'}
                     </div>
                   </TD>
-                  <TD>{c.research_status === 'queued' ? <span className="text-xs text-muted-foreground">Researching…</span> : <FitScore score={c.fit_score} />}</TD>
+                  <TD>
+                    {c.research_status === 'queued' || c.research_status === 'crawling' ? (
+                      <span className="text-xs text-muted-foreground" data-testid="crawl-status">
+                        {RESEARCH[c.research_status].label}
+                      </span>
+                    ) : (
+                      <>
+                        <FitScore score={c.fit_score} />
+                        {c.research_status !== 'done' && (
+                          <div className={cn('mt-0.5 text-[11px]', RESEARCH[c.research_status]?.tone)} data-testid="crawl-status">
+                            {RESEARCH[c.research_status]?.label ?? c.research_status}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </TD>
                   <TD className="hidden lg:table-cell">
                     <div className="flex max-w-xs flex-wrap gap-1">
                       {(c.signal_labels ?? []).slice(0, 3).map((s) => (
@@ -270,7 +392,6 @@ function CompaniesTab({ appId, searches, busy, write, onNew }: { appId: string; 
                           {s}
                         </Badge>
                       ))}
-                      {c.research_status === 'unreachable' && <span className="text-xs text-muted-foreground">Website didn’t load</span>}
                     </div>
                   </TD>
                   <TD>
@@ -280,7 +401,7 @@ function CompaniesTab({ appId, searches, busy, write, onNew }: { appId: string; 
                         <div className="truncate text-xs text-muted-foreground">{c.decision_maker.title ?? SENIORITY[c.decision_maker.seniority]}</div>
                       </div>
                     ) : (
-                      <span className="text-xs text-muted-foreground">—</span>
+                      <span className="text-xs text-muted-foreground">{NOT_FOUND}</span>
                     )}
                   </TD>
                   <TD>
@@ -305,6 +426,7 @@ function CompanySheet({ appId, id, write, onClose }: { appId: string; id: string
   const q = useProspectCompany(appId, id)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirmExclude, setConfirmExclude] = useState(false)
+  const [confirmErase, setConfirmErase] = useState(false)
   const c = q.data
   const api = prospectsApi(appId)
   const act = async (key: string, fn: () => Promise<unknown>, ok: string) => {
@@ -319,6 +441,8 @@ function CompanySheet({ appId, id, write, onClose }: { appId: string; id: string
       setBusy(null)
     }
   }
+  const facts = (kind: ProspectFact['kind']) => (c?.facts ?? []).filter((f) => f.kind === kind)
+  const fs = c?.field_sources ?? {}
 
   return (
     <Sheet
@@ -340,11 +464,14 @@ function CompanySheet({ appId, id, write, onClose }: { appId: string; id: string
                 <Star /> Add to CRM
               </Button>
             )}
-            <Button variant="outline" disabled={!!busy} onClick={() => act('research', () => api.research(c.id), 'Website checked again')}>
+            <Button variant="outline" disabled={!!busy} onClick={() => act('research', () => api.research(c.id), 'Reading the website again…')}>
               <RefreshCw className={cn(busy === 'research' && 'animate-spin')} /> Research again
             </Button>
             <Button variant="ghost" className="ml-auto text-destructive" disabled={!!busy} onClick={() => setConfirmExclude(true)} data-testid="exclude">
               <ShieldBan /> Do not contact
+            </Button>
+            <Button variant="ghost" className="text-destructive" disabled={!!busy} onClick={() => setConfirmErase(true)} data-testid="erase">
+              <Eraser /> Erase
             </Button>
           </div>
         )
@@ -354,62 +481,171 @@ function CompanySheet({ appId, id, write, onClose }: { appId: string; id: string
         <LoadingRows rows={5} />
       ) : (
         <div className="min-w-0 space-y-6" data-testid="prospect-detail">
+          {c.source === 'simulated' && (
+            <div className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning-strong">Sample data: this company is made up for the simulation.</div>
+          )}
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <FitScore score={c.fit_score} />
-            {c.website && (
-              <a href={c.website} target="_blank" rel="noreferrer noopener" className="flex min-w-0 max-w-full items-center gap-1 text-primary hover:underline">
-                <Globe className="size-3.5 shrink-0" /> <span className="truncate">{c.domain}</span>
-              </a>
-            )}
+            {c.logo_url && <img src={c.logo_url} alt="" className="h-6 max-w-24 object-contain" referrerPolicy="no-referrer" />}
             {c.rating !== null && (
               <span className="flex items-center gap-1 text-muted-foreground">
                 <Star className="size-3.5 fill-amber-400 text-amber-400" /> {c.rating} ({c.reviews ?? 0})
               </span>
             )}
-            {c.address && (
-              <span className="flex items-center gap-1 text-muted-foreground">
-                <MapPin className="size-3.5" /> {c.address}
-              </span>
-            )}
           </div>
           {c.description && <p className="text-sm text-muted-foreground">{c.description}</p>}
           {c.research_status !== 'done' && (
-            <div className="rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-              {c.research_status === 'queued'
-                ? 'Researching the website…'
+            <div className="rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground" data-testid="crawl-note">
+              {c.research_status === 'queued' || c.research_status === 'crawling'
+                ? 'Reading the website…'
                 : c.research_status === 'challenged'
-                  ? 'The website blocks automated visits, so we could not read it.'
-                  : 'The website could not be loaded.'}
+                  ? 'The website shows a bot check or needs a sign-in, so it was not read (we never work around these).'
+                  : c.research_status === 'blocked'
+                    ? 'The website’s robots.txt asks crawlers not to read it, so we didn’t.'
+                    : c.research_status === 'no_website'
+                      ? 'No website was found in the open data, and no likely domain had a homepage naming this business.'
+                      : c.research_error || 'The website could not be loaded.'}
             </div>
           )}
 
           <section>
+            <h3 className="mb-2 text-sm font-semibold">Company</h3>
+            <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1.5 text-sm" data-testid="company-fields">
+              <dt className="flex items-center gap-1 text-muted-foreground"><Globe className="size-3.5" /> Website</dt>
+              <dd className="min-w-0"><Sourced value={c.domain} href={c.website} source={fs.website} /></dd>
+              <dt className="flex items-center gap-1 text-muted-foreground"><Phone className="size-3.5" /> Phone</dt>
+              <dd><Sourced value={c.phone && c.phone_valid !== false ? `${c.phone}${c.phone_type ? ` (${c.phone_type.replace(/_/g, ' ')})` : ''}` : null} source={fs.phone} /></dd>
+              <dt className="flex items-center gap-1 text-muted-foreground"><MapPin className="size-3.5" /> Address</dt>
+              <dd><Sourced value={c.address} source={fs.address} /></dd>
+              <dt className="text-muted-foreground">Category</dt>
+              <dd><Sourced value={c.category} source={fs.category} /></dd>
+              <dt className="text-muted-foreground">Industry</dt>
+              <dd><Sourced value={c.industry} source={fs.industry} /></dd>
+              <dt className="text-muted-foreground">Employees</dt>
+              <dd><Sourced value={c.employees?.toLocaleString()} source={fs.employees} /></dd>
+              <dt className="text-muted-foreground">Social</dt>
+              <dd className="flex min-w-0 flex-wrap gap-x-3">
+                {facts('social').length ? facts('social').map((f) => <Sourced key={f.id} value={f.label ?? 'profile'} href={f.value} source={f as unknown as FieldSource} />) : <Sourced value={null} />}
+              </dd>
+              <dt className="text-muted-foreground">Website read</dt>
+              <dd className={RESEARCH[c.research_status]?.tone}>
+                {RESEARCH[c.research_status]?.label ?? c.research_status}
+                {c.crawl_pages ? <span className="text-muted-foreground"> · {c.crawl_pages} page{c.crawl_pages === 1 ? '' : 's'}</span> : null}
+                {c.researched_at && <span className="text-muted-foreground"> · {timeAgo(c.researched_at)}</span>}
+              </dd>
+            </dl>
+          </section>
+
+          <section>
             <h3 className="mb-2 text-sm font-semibold">Decision makers</h3>
             {!c.people?.length ? (
-              <p className="text-sm text-muted-foreground">Nobody is named on the website.</p>
+              <p className="text-sm text-muted-foreground">{NOT_FOUND}: nobody is named with a job title on the public pages read.</p>
             ) : (
               <ul className="space-y-2">
                 {c.people.map((p) => (
                   <li key={p.id} className="rounded-lg border p-3" data-testid="prospect-person">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="font-medium">{p.full_name ?? 'General inbox'}</div>
+                        <div className="font-medium">
+                          {p.full_name ? <Sourced value={p.full_name} source={{ source: 'website', url: p.source_url, method: p.method, at: p.found_at }} /> : 'General inbox'}
+                          {p.linkedin_url && (
+                            <a href={p.linkedin_url} target="_blank" rel="noreferrer noopener" className="ml-2 text-xs font-normal text-primary hover:underline">
+                              LinkedIn
+                            </a>
+                          )}
+                        </div>
                         <div className="text-xs text-muted-foreground">{[p.title, SENIORITY[p.seniority]].filter(Boolean).join(' · ')}</div>
                       </div>
                       <EmailBadge status={p.email_status} />
                     </div>
-                    {p.email && (
-                      <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                        <Mail className="size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="min-w-0 break-all font-mono text-xs">{p.email}</span>
-                        <span className="text-xs text-muted-foreground">{p.email_source === 'published' ? 'published on their site' : 'from their email pattern'}</span>
-                        {write && p.email_status === 'guess' && p.status === 'new' && (
-                          <Button size="sm" variant="outline" className="ml-auto" disabled={!!busy} onClick={() => act(`v${p.id}`, () => api.verify(p.id), 'Email checked')} data-testid="verify">
-                            <BadgeCheck /> Verify
-                          </Button>
-                        )}
-                      </div>
-                    )}
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                      <Mail className="size-3.5 shrink-0 text-muted-foreground" />
+                      {p.email ? (
+                        <>
+                          <span className="min-w-0 break-all font-mono text-xs">{p.email}</span>
+                          {p.email_source === 'published' ? (
+                            <Sourced value="published on their site" href={p.email_source_url} source={{ source: 'website', url: p.email_source_url, method: null, at: p.found_at }} />
+                          ) : (
+                            <span className="text-xs text-warning-strong">guess from their email pattern, not found on the site</span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">{NOT_FOUND}</span>
+                      )}
+                      {write && p.email && p.status === 'new' && (
+                        <Button size="sm" variant="outline" className="ml-auto" disabled={!!busy} onClick={() => act(`v${p.id}`, () => api.verify(p.id), 'Email checked')} data-testid="verify">
+                          <BadgeCheck /> Check
+                        </Button>
+                      )}
+                      {write && (
+                        <Button size="icon" variant="ghost" aria-label={`Erase ${p.full_name ?? p.email ?? 'person'}`} disabled={!!busy} onClick={() => act(`e${p.id}`, () => api.erasePerson(p.id), 'Erased and added to do not contact')}>
+                          <Eraser />
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section>
+            <h3 className="mb-2 text-sm font-semibold">Contact details found</h3>
+            {!facts('email').length && !facts('phone').length ? (
+              <p className="text-sm text-muted-foreground">{NOT_FOUND}</p>
+            ) : (
+              <ul className="divide-y rounded-lg border text-sm" data-testid="contact-facts">
+                {[...facts('email'), ...facts('phone')].map((f) => (
+                  <li key={f.id} className="flex items-center gap-2 px-3 py-1.5">
+                    {f.kind === 'email' ? <Mail className="size-3.5 text-muted-foreground" /> : <Phone className="size-3.5 text-muted-foreground" />}
+                    <Sourced value={f.value} source={f as unknown as FieldSource} />
+                    {f.kind === 'email' && f.status && <span className="ml-auto"><EmailBadge status={f.status as EmailStatus} /></span>}
+                    {f.kind === 'phone' && f.label && <span className="ml-auto text-xs text-muted-foreground">{f.label.replace(/_/g, ' ')}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section>
+            <h3 className="mb-2 text-sm font-semibold">Hiring</h3>
+            {!facts('job').length && !facts('careers').length ? (
+              <p className="text-sm text-muted-foreground">{NOT_FOUND}</p>
+            ) : (
+              <ul className="space-y-1 text-sm" data-testid="jobs">
+                {facts('careers').map((f) => (
+                  <li key={f.id}>
+                    Careers page: <Sourced value={f.value} href={f.value} source={f as unknown as FieldSource} />
+                  </li>
+                ))}
+                {facts('job').map((f) => (
+                  <li key={f.id}>
+                    <Sourced value={f.value} source={f as unknown as FieldSource} />
+                    <span className="text-xs text-muted-foreground">
+                      {f.label ? ` · ${f.label}` : ''}
+                      {typeof f.detail?.date_posted === 'string' ? ` · posted ${f.detail.date_posted}` : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section>
+            <h3 className="mb-2 text-sm font-semibold">Lead score: {c.fit_score} of 100</h3>
+            {!c.score_breakdown?.length ? (
+              <p className="text-sm text-muted-foreground">Scored after the website is read.</p>
+            ) : (
+              <ul className="divide-y rounded-lg border text-sm" data-testid="score-breakdown">
+                {c.score_breakdown.map((r) => (
+                  <li key={r.code} className="flex items-start gap-3 px-3 py-1.5">
+                    <div className="min-w-0 flex-1">
+                      <div>{r.label}</div>
+                      <div className="truncate text-xs text-muted-foreground">{r.detail}</div>
+                    </div>
+                    <span className={cn('tabular-nums text-xs font-semibold', r.points === 0 && 'text-muted-foreground')}>
+                      {r.points}/{r.max}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -439,12 +675,25 @@ function CompanySheet({ appId, id, write, onClose }: { appId: string; id: string
               </ul>
             )}
           </section>
+
+          <section className="text-xs text-muted-foreground" data-testid="attribution">
+            <div>
+              Sources:{' '}
+              {c.sources
+                .map((x) => SOURCE_NAME[x.source] ?? x.source)
+                .filter((v, i, a) => a.indexOf(v) === i)
+                .join(', ')}
+            </div>
+            {c.attribution.map((a) => (
+              <div key={a}>{a}</div>
+            ))}
+          </section>
         </div>
       )}
       <ConfirmDialog
         open={confirmExclude}
         onOpenChange={setConfirmExclude}
-        title={`Never contact ${c?.domain ?? 'this company'}?`}
+        title={`Never contact ${c?.domain ?? c?.name ?? 'this company'}?`}
         description="The domain goes on your do-not-contact list: it is hidden here and skipped by every future search."
         confirmLabel="Do not contact"
         destructive
@@ -454,6 +703,22 @@ function CompanySheet({ appId, id, write, onClose }: { appId: string; id: string
           act('exclude', () => api.exclude(c.id), 'Added to do not contact').then(() => {
             setConfirmExclude(false)
             onClose() // it no longer shows in the list
+          })
+        }
+      />
+      <ConfirmDialog
+        open={confirmErase}
+        onOpenChange={setConfirmErase}
+        title={`Erase everything about ${c?.name ?? 'this company'}?`}
+        description="All collected data (people, emails, phones, sources) is deleted. Its website stays on do-not-contact so it is never collected again. Records already added to the CRM are not affected."
+        confirmLabel="Erase"
+        destructive
+        loading={busy === 'erase'}
+        onConfirm={() =>
+          c &&
+          act('erase', () => api.eraseCompany(c.id), 'Erased').then(() => {
+            setConfirmErase(false)
+            onClose()
           })
         }
       />
@@ -497,6 +762,12 @@ function SearchesTab({ appId, write, onNew, onRun }: { appId: string; write: boo
               <Badge variant={s.status === 'active' ? 'success' : 'secondary'}>{s.status === 'active' ? (s.schedule === 'manual' ? 'Manual' : `Runs ${s.schedule}`) : 'Paused'}</Badge>
             </div>
             {s.criteria.titles.length > 0 && <div className="mt-2 text-xs text-muted-foreground">Looking for: {s.criteria.titles.join(', ')}</div>}
+            {s.criteria.size && <div className="mt-1 text-xs text-muted-foreground">Company size: {s.criteria.size} employees</div>}
+            {!!run?.stats?.notes?.length && (
+              <div className="mt-1 text-xs text-muted-foreground" data-testid="search-notes">
+                {run.stats.notes.join(' · ')}
+              </div>
+            )}
             <div className="mt-3 text-xs text-muted-foreground" data-testid="search-run">
               {run?.status === 'running'
                 ? 'Running now…'
@@ -549,20 +820,21 @@ function NewSearchDialog({ appId, meta, onClose }: { appId: string; meta: Prospe
   const [max, setMax] = useState(50)
   const [schedule, setSchedule] = useState<SearchInput['schedule']>('manual')
   const [source, setSource] = useState<SearchInput['source']>('auto')
+  const [size, setSize] = useState<CompanySize | ''>('')
   const [autoVerify, setAutoVerify] = useState(true)
   const [saving, setSaving] = useState(false)
   const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
   const kw = list(keywords)
   const locs = locations.filter((l) => l.city.trim())
   const valid = name.trim() && kw.length > 0 && locs.length > 0
-  const estimate = useMemo(() => max * meta.prices.company + (autoVerify ? max * meta.prices.verification : 0), [max, autoVerify, meta.prices])
+  const estimate = useMemo(() => max * meta.prices.company, [max, meta.prices])
 
   const save = async () => {
     setSaving(true)
     try {
       await prospectsApi(appId).createSearch({
         name: name.trim(),
-        criteria: { keywords: kw, locations: locs.map((l) => ({ city: l.city.trim(), country: l.country })), titles, hiring: list(hiring) },
+        criteria: { keywords: kw, locations: locs.map((l) => ({ city: l.city.trim(), country: l.country })), size: size || null, titles, hiring: list(hiring) },
         source,
         max_per_run: max,
         schedule,
@@ -583,17 +855,18 @@ function NewSearchDialog({ appId, meta, onClose }: { appId: string; meta: Prospe
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>New prospect search</DialogTitle>
-          <DialogDescription>Describe your ideal customer. Lead Orbit finds matching companies, reads their websites and finds who to contact.</DialogDescription>
+          <DialogDescription>Describe your ideal customer. Lead Orbit finds matching companies in free open data, reads their public websites and finds who to contact.</DialogDescription>
         </DialogHeader>
         <div className="grid max-h-[60vh] gap-4 overflow-y-auto pr-1">
           <Field label="Search name" htmlFor="ps-name">
             <Input id="ps-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Dentists in Pune" maxLength={120} />
           </Field>
-          <Field label="What do they do?" htmlFor="ps-kw" hint="Business types or keywords, separated by commas, e.g. dentist, dental clinic">
+          <Field label="What do they do?" htmlFor="ps-kw" hint="Business types or keywords, separated by commas, e.g. dentist, dental clinic. Common types match OpenStreetMap categories; other words search business names.">
             <Input id="ps-kw" value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="dentist, dental clinic" />
           </Field>
           <div>
             <div className="mb-1.5 text-sm font-medium">Where?</div>
+            <p className="mb-1.5 text-xs text-muted-foreground">Each city is looked up on OpenStreetMap; companies inside its boundary are searched.</p>
             <div className="space-y-2">
               {locations.map((l, i) => (
                 <div key={i} className="flex gap-2">
@@ -621,6 +894,7 @@ function NewSearchDialog({ appId, meta, onClose }: { appId: string; meta: Prospe
           </div>
           <div>
             <div className="mb-1.5 text-sm font-medium">Who do you want to reach?</div>
+            <p className="mb-1.5 text-xs text-muted-foreground">People with these titles on the company’s public team pages rank first. Names are never guessed.</p>
             <div className="flex flex-wrap gap-1.5">
               {meta.title_presets.map((t) => {
                 const on = titles.includes(t)
@@ -638,8 +912,18 @@ function NewSearchDialog({ appId, meta, onClose }: { appId: string; meta: Prospe
               })}
             </div>
           </div>
-          <Field label="Hiring for (optional)" htmlFor="ps-hiring" hint="Rank companies higher when they are hiring for these roles, e.g. marketing, sales">
+          <Field label="Hiring for (optional)" htmlFor="ps-hiring" hint="Rank companies higher when their website lists open roles for these, e.g. marketing, sales">
             <Input id="ps-hiring" value={hiring} onChange={(e) => setHiring(e.target.value)} placeholder="marketing, sales" />
+          </Field>
+          <Field label="Company size (optional)" htmlFor="ps-size" hint="Uses published head counts (Wikidata, the company’s site). Most small businesses don’t publish one: they are kept and scored lower, not dropped.">
+            <Select id="ps-size" value={size} onChange={(e) => setSize(e.target.value as CompanySize | '')}>
+              <option value="">Any size</option>
+              {SIZES.map((x) => (
+                <option key={x} value={x}>
+                  {x} employees
+                </option>
+              ))}
+            </Select>
           </Field>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Companies per run" htmlFor="ps-max">
@@ -660,31 +944,37 @@ function NewSearchDialog({ appId, meta, onClose }: { appId: string; meta: Prospe
             </Field>
             <Field label="Data source" htmlFor="ps-source">
               <Select id="ps-source" value={source} onChange={(e) => setSource(e.target.value as SearchInput['source'])}>
-                <option value="auto">Automatic</option>
-                <option value="osm">OpenStreetMap (free)</option>
-                <option value="dataforseo" disabled={meta.live && !meta.sources.dataforseo}>
-                  Google Maps listings
+                <option value="auto">All free sources</option>
+                <option value="osm">OpenStreetMap</option>
+                <option value="wikidata" disabled={meta.live && !meta.sources.wikidata}>
+                  Wikidata (larger companies)
+                </option>
+                <option value="overture" disabled={meta.live && !meta.sources.overture}>
+                  Overture Maps (local copy){meta.live && !meta.sources.overture ? ': not imported' : ''}
                 </option>
               </Select>
             </Field>
           </div>
           <label className="flex items-start gap-2 text-sm">
-            <Checkbox checked={autoVerify} onChange={(e) => setAutoVerify(e.target.checked)} aria-label="Verify emails automatically" />
+            <Checkbox checked={autoVerify} onChange={(e) => setAutoVerify(e.target.checked)} aria-label="Check emails automatically" />
             <span>
-              Verify the best email at each company automatically
-              <span className="block text-xs text-muted-foreground">Only verified addresses are safe to contact.</span>
+              Check every email found automatically (free)
+              <span className="block text-xs text-muted-foreground">Syntax, disposable providers and the domain’s mail servers. Mailboxes are never probed.</span>
             </span>
           </label>
           <div className="rounded-md bg-muted/50 px-3 py-2 text-sm" data-testid="search-estimate">
             {meta.live ? (
               <>
-                Up to <strong>{formatMoney(estimate, meta.currency)}</strong> per run ({formatMoney(meta.prices.company, meta.currency)} per company
-                {autoVerify ? `, ${formatMoney(meta.prices.verification, meta.currency)} per verified email` : ''}), paid from your wallet.
+                Up to <strong>{formatMoney(estimate, meta.currency)}</strong> per run ({formatMoney(meta.prices.company, meta.currency)} per new company), paid from
+                your wallet. Email checks are free.
               </>
             ) : (
-              <>Simulation mode: sample companies, nothing is charged.</>
+              <>Sample data: made-up companies, nothing is charged.</>
             )}
           </div>
+          <p className="text-[11px] text-muted-foreground" data-testid="search-attribution">
+            Data: {meta.attribution.join(' · ')}. Websites are read politely (robots.txt respected, public pages only).
+          </p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onClose(false)}>

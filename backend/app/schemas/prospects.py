@@ -3,6 +3,13 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+# Free, open sources only. "dataforseo" (removed paid source) is still accepted from older clients and means "auto".
+Source = Literal["auto", "osm", "wikidata", "overture"]
+
+
+def _source(v):
+    return "auto" if v == "dataforseo" else v
+
 
 class Location(BaseModel):
     city: str | None = Field(default=None, max_length=100)
@@ -30,21 +37,25 @@ class Criteria(BaseModel):
 class SearchCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     criteria: Criteria
-    source: Literal["auto", "osm", "dataforseo"] = "auto"
+    source: Source = "auto"
     max_per_run: int = Field(default=50, ge=1, le=200)
     schedule: Literal["manual", "daily", "weekly"] = "manual"
-    auto_verify: bool = True
+    auto_verify: bool = True  # check emails automatically (free: syntax, disposable, MX)
     run_now: bool = True
+
+    _src = field_validator("source", mode="before")(classmethod(lambda cls, v: _source(v)))
 
 
 class SearchUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     criteria: Criteria | None = None
-    source: Literal["auto", "osm", "dataforseo"] | None = None
+    source: Source | None = None
     max_per_run: int | None = Field(default=None, ge=1, le=200)
     schedule: Literal["manual", "daily", "weekly"] | None = None
     auto_verify: bool | None = None
     status: Literal["active", "paused"] | None = None
+
+    _src = field_validator("source", mode="before")(classmethod(lambda cls, v: _source(v)))
 
 
 class ExclusionCreate(BaseModel):
@@ -54,3 +65,9 @@ class ExclusionCreate(BaseModel):
 
 class ExcludeCompany(BaseModel):
     reason: str | None = Field(default=None, max_length=200)
+
+
+class Erase(BaseModel):
+    """Delete a prospect's data (DPDP erasure); `suppress` keeps its domain/email on do-not-contact so it is never
+    collected again."""
+    suppress: bool = True
