@@ -28,6 +28,10 @@ const FAQ_ITEMS = [
     a: 'Yes. Each lead source gets its own webhook URL for JustDial, 99acres, MagicBricks, Housing.com, Google Ads lead forms, Zapier or Make, and IndiaMART leads can be pushed or pulled automatically. Leads land in your CRM with their source, can get an instant auto-reply email and start a workflow.',
   },
   {
+    q: 'Do I have to set everything up myself?',
+    a: 'No. Tell us what you sell when you sign up (real estate, education, clinics, agencies, manufacturing, local services or D2C) and a setup pack creates your pipeline stages, contact fields, a lead form, a chatbot, a booking page and starter workflows, with optional sample data you can remove in one click.',
+  },
+  {
     q: 'Does the chatbot speak Hindi and other Indian languages?',
     a: 'Yes. On auto it replies in the visitor’s own language, or you can fix one per bot: Hindi, Hinglish, Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Arabic and more.',
   },

@@ -1,4 +1,4 @@
-import { BellRing, CalendarCheck, FileCheck2, Inbox, Languages, PlugZap, Sparkles, Smartphone } from 'lucide-react'
+import { BellRing, CalendarCheck, FileCheck2, Inbox, Languages, PlugZap, Rocket, Search, Sparkles, Smartphone } from 'lucide-react'
 import { Accent } from '../components/GradientText'
 import { Stagger, StaggerItem } from '../components/Reveal'
 import { Section, SectionHeading } from '../components/Section'
@@ -18,7 +18,7 @@ const ITEMS = [
   {
     icon: CalendarCheck,
     title: 'Booking pages',
-    text: 'Site visits, counselling sessions or appointments: leads pick a slot, get reminders, and cancel or reschedule on their own.',
+    text: 'Site visits, counselling sessions or appointments: leads pick a slot, get reminders, and cancel or reschedule on their own. Syncs with Google Calendar.',
   },
   {
     icon: Inbox,
@@ -41,6 +41,16 @@ const ITEMS = [
     text: 'Install Lead Orbit on your phone like an app, and move deals on a touch-friendly board. On Pro, sales reps see only their own leads.',
   },
   {
+    icon: Search,
+    title: 'Find new customers',
+    text: 'On Pro, the Prospect finder searches open business data by industry and city, researches each company’s public website and scores the fit. Anything it can’t find says “Not Found”, never a guess.',
+  },
+  {
+    icon: Rocket,
+    title: 'Set up for your industry',
+    text: 'Pick real estate, education, clinics, agencies, manufacturing, local services or D2C, and get a ready pipeline, fields, form, chatbot, booking page and workflows in one click.',
+  },
+  {
     icon: FileCheck2,
     title: 'DPDP-ready consent',
     text: 'Consent checkboxes on forms, a consent record for every opt-in, and a “Manage my data” page where people can see, download or erase their data.',
@@ -60,7 +70,7 @@ export function Highlights() {
         }
         lead="Portals, ads and your website: Lead Orbit brings the leads in, answers in your customers’ language and keeps your team on top of every follow-up."
       />
-      <Stagger className="mt-16 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" gap={0.05}>
+      <Stagger className="mt-16 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5" gap={0.05}>
         {ITEMS.map(({ icon: Icon, title, text }) => (
           <StaggerItem key={title} className="rounded-2xl border bg-card p-5 shadow-card">
             <Icon className="mb-4 size-5 text-primary" aria-hidden />

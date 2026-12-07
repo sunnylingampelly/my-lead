@@ -381,7 +381,7 @@ export const PRODUCTS: Product[] = [
     icon: Handshake,
     meta: {
       title: 'CRM · Lead Orbit',
-      description: 'Pipelines, deals with custom fields, companies, tasks, booking pages and reports, with lead scoring, round-robin assignment, contact merge, a sales rep role and an installable app with push notifications.',
+      description: 'Pipelines, deals with custom fields, companies, tasks, booking pages with Google Calendar sync, a prospect finder and reports, with lead scoring, round-robin assignment, contact merge, a sales rep role and an installable app with push notifications.',
     },
     hero: {
       eyebrow: 'CRM',
@@ -410,9 +410,15 @@ export const PRODUCTS: Product[] = [
       },
       {
         title: 'Booking pages that fill your calendar',
-        text: 'Share a booking page for site visits, counselling sessions or appointments. Leads pick a free slot, get a confirmation with a calendar invite, reminders a day and an hour before, and a link to cancel or reschedule.',
-        bullets: ['Reminders 24 hours and 1 hour before', 'Cancel or reschedule without calling you', 'Round-robin across several hosts (Pro)'],
+        text: 'Share a booking page for site visits, counselling sessions or appointments. Leads pick a free slot, get a confirmation with a calendar invite, reminders a day and an hour before, and a link to cancel or reschedule. Connect Google Calendar so busy times are never offered and every booking lands in your calendar.',
+        bullets: ['Google Calendar sync for busy times and bookings', 'Reminders 24 hours and 1 hour before', 'Cancel or reschedule without calling you', 'Round-robin across several hosts (Pro)'],
         visual: { kind: 'chips', items: ['Thu 10:00', 'Thu 11:30', 'Fri 15:00', 'Reminder sent', 'Rescheduled', 'Added to calendar'] },
+      },
+      {
+        title: 'Find new customers with the Prospect finder',
+        text: 'On Pro, search for companies by industry, city and size. Lead Orbit finds them in open business data, reads their public websites for contact details and the people named on their team pages, checks emails, scores each company and adds the ones you pick to your CRM. Every value shows where it came from, and anything it can’t find says “Not Found”.',
+        bullets: ['Built on open data and public websites only', 'Fit score with the reasons behind it', 'Export to CSV or Excel, or add to your CRM'],
+        visual: { kind: 'checks', items: ['Interior designers · Pune', 'Website found · contact page read', 'info@… verified domain', 'Fit score 78 · Add to CRM'] },
       },
       {
         title: 'Never miss a lead, even away from your desk',
@@ -446,6 +452,7 @@ export const PRODUCTS: Product[] = [
       { q: 'Can I import my existing contacts?', a: 'Yes. Import from a spreadsheet, map the columns to fields, and Lead Orbit merges duplicates.' },
       { q: 'Is the CRM a separate product?', a: 'No. It shares one contact record with forms, chat, email and voice, so every interaction is already there.' },
       { q: 'Can I have more than one pipeline?', a: 'Starter has one pipeline whose stages you can rename to fit your business. Pro has up to 20, each with its own stages, for example one for new business and one for renewals.' },
+      { q: 'Can Lead Orbit find new leads for me?', a: 'On Pro, the Prospect finder searches open business data and public company websites for businesses that match your industry, city and size, and scores them. Each new company found is charged a small amount from your wallet. Nothing is made up: anything it can’t find is shown as “Not Found”.' },
       { q: 'Is there a mobile app?', a: 'Lead Orbit installs from your browser onto your phone or desktop like an app, with push notifications for new leads, chats and tasks. The deals board works with touch.' },
       { q: 'Can I connect my own tools?', a: 'On Pro, yes: a REST API and webhooks let developers read and write contacts and deals and receive events in their own systems.' },
     ],
