@@ -3,17 +3,18 @@ import { useEffect, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts'
-import { BadgeIndianRupee, CheckCircle2, CreditCard, Download, Mail, Receipt, RefreshCw, Search, TrendingUp } from 'lucide-react'
-import { adminApi, type AdminPayment, type MoneyTotals, type PaymentFilters } from '@/api/admin'
+import { BadgeIndianRupee, CheckCircle2, CreditCard, Download, Mail, Receipt, RefreshCw, Search, TrendingUp, Undo2 } from 'lucide-react'
+import { adminApi, type AdminPayment, type AdminPaymentDetail, type MoneyTotals, type PaymentFilters, type PaymentRefund } from '@/api/admin'
 import { errorMessage } from '@/api/client'
 import { EmptyState, ErrorState, LoadingRows } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input, Select } from '@/components/ui/form-controls'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Field, Input, Select } from '@/components/ui/form-controls'
 import { Badge, Skeleton } from '@/components/ui/misc'
 import { Sheet } from '@/components/ui/sheet'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
-import { Pagination, StatCard } from '@/components/audience'
+import { Checkbox, Pagination, StatCard } from '@/components/audience'
 import { downloadFile } from '@/lib/download'
 import { cn, formatDateTime, timeAgo } from '@/lib/utils'
 import { formatMoney } from '@/lib/money'
@@ -25,6 +26,12 @@ const PAYMENT_STATUS: Record<string, { label: string; variant: 'success' | 'warn
   pending: { label: 'Pending', variant: 'warning' },
   failed: { label: 'Failed', variant: 'destructive' },
   expired: { label: 'Expired', variant: 'outline' },
+}
+
+const REFUND_STATUS: Record<PaymentRefund['status'], { label: string; variant: 'success' | 'warning' | 'destructive' }> = {
+  success: { label: 'Refunded', variant: 'success' },
+  pending: { label: 'Refund pending', variant: 'warning' },
+  failed: { label: 'Refund failed', variant: 'destructive' },
 }
 
 const TREATMENT: Record<string, string> = {
@@ -141,10 +148,87 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
+/** Refund all or part of a paid Cashfree top-up to the customer's payment method, with a reason. */
+function RefundDialog({ p, onDone, onClose }: { p: AdminPaymentDetail; onDone: (d: AdminPaymentDetail) => void; onClose: () => void }) {
+  const o = p.refund
+  const [amount, setAmount] = useState(o.remaining.toFixed(2))
+  const [reason, setReason] = useState('')
+  const [negative, setNegative] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const value = Number(amount)
+  const valid = Number.isFinite(value) && value > 0 && value <= o.remaining + 1e-9
+  // The wallet credit taken back: the taxable share (the last refund takes back exactly what is left).
+  const take = valid ? (Math.abs(value - o.remaining) < 0.005 ? null : Math.round(value * o.credit_ratio * 100) / 100) : null
+  const short = take !== null && o.refundable_balance !== null && take > o.refundable_balance
+  return (
+    <Dialog open onOpenChange={(x) => !x && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Refund to the customer</DialogTitle>
+          <DialogDescription>
+            {p.provider_name} sends the money back to the payment method used. The matching wallet credit is taken back from {p.organization}, and a {p.tax_amount ? 'credit note' : 'refund receipt'} is emailed to the customer once the refund succeeds.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <Field label={`Amount to refund (${p.currency}, at most ${formatMoney(o.remaining, p.currency)})`} htmlFor="refund-amount" hint={p.tax_amount ? 'Inclusive of GST, like the amount paid.' : undefined}>
+            <Input id="refund-amount" type="number" inputMode="decimal" min="0.01" step="0.01" max={o.remaining} value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </Field>
+          <Field label="Reason (shown to the customer and recorded in the audit log)" htmlFor="refund-reason">
+            <Input id="refund-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={100} placeholder="e.g. Duplicate payment" />
+          </Field>
+          <dl className="divide-y rounded-lg border px-3 text-sm">
+            <Row label="Wallet balance">{o.wallet_balance === null ? null : formatMoney(o.wallet_balance, p.currency)}</Row>
+            <Row label="Unused paid credit (refundable)">{o.refundable_balance === null ? null : formatMoney(o.refundable_balance, p.currency)}</Row>
+            {!!o.non_refundable_credit && <Row label="Welcome / trial credit (non-refundable)">{formatMoney(o.non_refundable_credit, p.currency)}</Row>}
+            {take !== null && <Row label="Wallet credit taken back">{formatMoney(take, p.currency)}</Row>}
+          </dl>
+          {short && (
+            <p className="rounded-md bg-warning-soft px-3 py-2 text-sm text-warning-strong">
+              The wallet doesn&apos;t have enough unused paid credit for this refund. Refund less, or allow the balance to go negative.
+            </p>
+          )}
+          <label className="flex items-start gap-2 text-sm">
+            <Checkbox checked={negative} onChange={(e) => setNegative(e.target.checked)} className="mt-0.5" />
+            <span>Allow the wallet balance to go negative if it can&apos;t cover the credit taken back</span>
+          </label>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            loading={busy}
+            disabled={!valid || reason.trim().length < 3}
+            data-testid="confirm-refund"
+            onClick={async () => {
+              setBusy(true)
+              try {
+                const r = await adminApi.refundPayment(p.id, { amount: value.toFixed(2), reason: reason.trim(), allow_negative_balance: negative })
+                onDone(r.payment)
+                const st = REFUND_STATUS[r.refund.status]
+                toast.success(r.refund.status === 'success' ? `Refunded ${formatMoney(r.refund.amount, r.refund.currency)}` : `${st.label}: ${formatMoney(r.refund.amount, r.refund.currency)}`)
+                onClose()
+              } catch (e) {
+                toast.error(errorMessage(e))
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            <Undo2 /> Refund {valid ? formatMoney(value, p.currency) : ''}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function PaymentDetail({ id, onClose }: { id: string | null; onClose: () => void }) {
   const qc = useQueryClient()
   const q = useQuery({ queryKey: ['admin', 'payment', id], queryFn: () => adminApi.payment(id!), enabled: !!id })
-  const [busy, setBusy] = useState<'sync' | 'resend' | null>(null)
+  const [busy, setBusy] = useState<'sync' | 'resend' | string | null>(null)
+  const [refunding, setRefunding] = useState(false)
   const p = q.data
   const st = p ? (PAYMENT_STATUS[p.status] ?? PAYMENT_STATUS.pending) : null
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin', 'payments'] })
@@ -177,6 +261,11 @@ function PaymentDetail({ id, onClose }: { id: string | null; onClose: () => void
                 }}
               >
                 <RefreshCw /> Check with {p.provider_name}
+              </Button>
+            )}
+            {p.refund?.can_refund && (
+              <Button variant="outline" onClick={() => setRefunding(true)} data-testid="refund-payment">
+                <Undo2 /> Refund
               </Button>
             )}
             {p.invoice && (
@@ -221,6 +310,7 @@ function PaymentDetail({ id, onClose }: { id: string | null; onClose: () => void
               {formatMoney(p.amount, p.currency)} wallet credit{p.tax_amount ? ` + ${formatMoney(p.tax_amount, p.currency)} GST` : ''}
             </div>
             {p.failure_reason && <div className="mt-2 text-sm text-danger-strong">{p.failure_reason}</div>}
+            {p.refunded_amount > 0 && <div className="mt-2 text-sm font-medium text-warning-strong">{formatMoney(p.refunded_amount, p.currency)} refunded</div>}
           </div>
           <Section title="Customer">
             <Row label="Organization">{p.organization}</Row>
@@ -260,6 +350,57 @@ function PaymentDetail({ id, onClose }: { id: string | null; onClose: () => void
             <Row label="Wallet credit">{p.wallet_credit ? formatMoney(p.wallet_credit.amount, p.currency) : null}</Row>
             {p.wallet_credit && <Row label="Wallet balance after">{formatMoney(p.wallet_credit.balance_after, p.currency)}</Row>}
           </Section>
+          {(p.refunds.length > 0 || (p.status === 'paid' && p.refund.blocked_reason)) && (
+            <Section title="Refunds">
+              {p.refunds.map((r) => {
+                const rs = REFUND_STATUS[r.status]
+                return (
+                  <div key={r.id} className="space-y-1 py-2 text-sm" data-testid="refund-row">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-medium tabular-nums">{formatMoney(r.amount, r.currency)}</span>
+                      <Badge variant={rs.variant}>{rs.label}</Badge>
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {formatDateTime(r.created_at)} · {r.reason} · wallet −{formatMoney(r.wallet_amount, r.currency)}
+                      {r.allow_negative && ' · negative balance allowed'}
+                    </div>
+                    {r.failure_reason && <div className="text-xs text-danger-strong">{r.failure_reason}</div>}
+                    {r.arn && <div className="font-mono text-xs text-muted-foreground">ARN {r.arn}</div>}
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {r.document && (
+                        <Button size="sm" variant="outline" onClick={() => downloadFile(adminApi.invoicePdfUrl(r.document!.id), `${r.document!.number}.pdf`)}>
+                          <Download /> {r.document.label} {r.document.number}
+                        </Button>
+                      )}
+                      {r.status === 'pending' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={busy === r.id}
+                          onClick={async () => {
+                            setBusy(r.id)
+                            try {
+                              const out = await adminApi.syncRefund(r.id)
+                              qc.setQueryData(['admin', 'payment', p.id], out.payment)
+                              refresh()
+                              toast.success(out.before === out.status ? `${r.provider_name} says it is still ${out.status}` : `Refund updated: ${out.before} → ${out.status}`)
+                            } catch (e) {
+                              toast.error(errorMessage(e))
+                            } finally {
+                              setBusy(null)
+                            }
+                          }}
+                        >
+                          <RefreshCw /> Check with {r.provider_name}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+              {p.status === 'paid' && p.refund.blocked_reason && <p className="py-2 text-sm text-muted-foreground">{p.refund.blocked_reason}</p>}
+            </Section>
+          )}
           <Section title={`Webhooks from ${p.provider_name}`}>
             {p.webhooks.length ? (
               p.webhooks.map((w) => (
@@ -272,6 +413,16 @@ function PaymentDetail({ id, onClose }: { id: string | null; onClose: () => void
             )}
           </Section>
         </div>
+      )}
+      {refunding && p && (
+        <RefundDialog
+          p={p}
+          onClose={() => setRefunding(false)}
+          onDone={(d) => {
+            qc.setQueryData(['admin', 'payment', p.id], d)
+            refresh()
+          }}
+        />
       )}
     </Sheet>
   )
@@ -377,7 +528,10 @@ export function Transactions() {
                         </TD>
                         <TD className="text-right tabular-nums">{formatMoney(p.amount, p.currency)}</TD>
                         <TD className="text-right tabular-nums text-muted-foreground">{p.tax_amount ? formatMoney(p.tax_amount, p.currency) : '—'}</TD>
-                        <TD className="text-right font-semibold tabular-nums">{formatMoney(p.gross_amount, p.currency)}</TD>
+                        <TD className="text-right font-semibold tabular-nums">
+                          {formatMoney(p.gross_amount, p.currency)}
+                          {p.refunded_amount > 0 && <div className="text-xs font-normal text-warning-strong">−{formatMoney(p.refunded_amount, p.currency)} refunded</div>}
+                        </TD>
                         <TD className="whitespace-nowrap text-sm">{p.invoice_number ?? <span className="text-muted-foreground">—</span>}</TD>
                       </TR>
                     )

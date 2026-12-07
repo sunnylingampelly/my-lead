@@ -1,8 +1,9 @@
-"""Wallet top-ups through a payment provider's hosted page, the organization's billing (tax) profile and the
-GST tax invoices issued for confirmed payments."""
+"""Wallet top-ups through a payment provider's hosted page, the organization's billing (tax) profile, the
+GST tax invoices issued for confirmed payments, and refunds of those payments (with their credit notes or refund
+receipts)."""
 from datetime import datetime
 
-from sqlalchemy import JSON, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin, UTCDateTime, uuid_pk
@@ -60,7 +61,7 @@ class InvoiceSequence(Base):
 
     __tablename__ = "invoice_sequences"
 
-    series: Mapped[str] = mapped_column(String(12), primary_key=True)  # invoice | credit_note
+    series: Mapped[str] = mapped_column(String(12), primary_key=True)  # invoice | receipt | credit_note | refund
     financial_year: Mapped[str] = mapped_column(String(7), primary_key=True)  # 2026-27
     last_number: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
@@ -78,9 +79,10 @@ class Invoice(Base):
     organization_id: Mapped[str | None] = mapped_column(ForeignKey("organizations.id", ondelete="SET NULL"),
                                                         nullable=True)
     payment_id: Mapped[str | None] = mapped_column(ForeignKey("payments.id", ondelete="SET NULL"), nullable=True)
-    doc_type: Mapped[str] = mapped_column(String(12), nullable=False, default="invoice")  # invoice | credit_note
+    # invoice (tax invoice or payment receipt) | credit_note (refund, GST-registered) | refund (refund receipt)
+    doc_type: Mapped[str] = mapped_column(String(12), nullable=False, default="invoice")
     original_invoice_id: Mapped[str | None] = mapped_column(ForeignKey("invoices.id", ondelete="SET NULL"),
-                                                            nullable=True)  # credit notes
+                                                            nullable=True)  # credit notes, refund receipts
     number: Mapped[str] = mapped_column(String(20), nullable=False)
     financial_year: Mapped[str] = mapped_column(String(7), nullable=False)
     sequence: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -102,3 +104,39 @@ class Invoice(Base):
     payment_reference: Mapped[str | None] = mapped_column(String(160), nullable=True)
     emailed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class PaymentRefund(TimestampMixin, Base):
+    """A refund of a paid top-up back to the customer's payment method, started by a platform admin.
+
+    `amount` is what goes back to the customer (inclusive of GST, at most the gross paid less earlier refunds);
+    `wallet_amount` is the wallet credit taken back for it (the taxable share). The wallet is debited when the refund
+    is accepted by the provider and credited back if the provider later cancels or rejects it. The credit note
+    (GST-registered) or refund receipt is issued once the provider reports the refund as successful."""
+
+    __tablename__ = "payment_refunds"
+    __table_args__ = (UniqueConstraint("provider", "provider_refund_ref", name="uq_payment_refunds_provider_ref"),
+                      Index("ix_payment_refunds_payment", "payment_id", "created_at"),
+                      Index("ix_payment_refunds_status", "status", "created_at"))
+
+    id: Mapped[str] = uuid_pk()
+    organization_id: Mapped[str | None] = mapped_column(ForeignKey("organizations.id", ondelete="SET NULL"),
+                                                        nullable=True)
+    payment_id: Mapped[str] = mapped_column(ForeignKey("payments.id", ondelete="CASCADE"), nullable=False)
+    provider: Mapped[str] = mapped_column(String(20), nullable=False)  # cashfree
+    # The refund_id we send to the provider (letters and digits only, 3-40 characters).
+    provider_refund_ref: Mapped[str] = mapped_column(String(40), nullable=False)
+    provider_refund_id: Mapped[str | None] = mapped_column(String(64), nullable=True)  # cf_refund_id
+    amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    wallet_amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="pending")  # pending|success|failed
+    provider_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    reason: Mapped[str] = mapped_column(String(200), nullable=False)
+    allow_negative: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    failure_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # The credit note or refund receipt (issued on success).
+    document_id: Mapped[str | None] = mapped_column(ForeignKey("invoices.id", ondelete="SET NULL"), nullable=True)
+    processed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    meta: Mapped[dict] = mapped_column("metadata", JSON, nullable=False, default=dict)
+    created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

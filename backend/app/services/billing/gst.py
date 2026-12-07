@@ -140,6 +140,8 @@ def format_number(series: str, fy: str, n: int) -> str:
         prefix = f"{prefix[:1]}CN"  # SCN/26-27/000001
     elif series == "receipt":
         prefix = f"{prefix[:2]}R"  # SCR/26-27/000001: payment receipts while not GST-registered
+    elif series == "refund":
+        prefix = f"{prefix[:1]}RF"  # SRF/26-27/000001: refund receipts while not GST-registered
     short = f"{fy[2:4]}-{fy[5:7]}"
     number = f"{prefix}/{short}/{n:06d}"
     if len(number) > 16:

@@ -8,8 +8,9 @@ Double booking: an active booking holds `slot_key` ("<host id>|<start UTC>"), un
 locks the host's users row (SELECT ... FOR UPDATE) while it re-checks overlaps, so two visitors can't take the same
 host at the same time even on different pages. Cancelled and rescheduled bookings release the key (NULL).
 
-Calendar sync (Google/Outlook) is not built yet. It will add a per-host calendar connection table, read the host's
-busy times alongside `bookings` when computing slots, and store the created event id in `Booking.external_refs`.
+Calendar sync (Google; models/calendar.py, services/calendar/): each host can connect their Google Calendar. Its busy
+times are read alongside `bookings` when computing slots, and each booking's event is created, moved and deleted in
+the host's calendar, its id kept in `Booking.external_refs`.
 Every table is tenant-scoped.
 """
 from datetime import datetime
@@ -109,5 +110,5 @@ class Booking(TenantMixin, TimestampMixin, Base):
     reminder_1h_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     page_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     ip_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # Calendar sync, later: {"google": "<event id>"}.
+    # Calendar sync: {"google": {"event_id", "calendar_id", "connection_id", "user_id"}} (services/calendar/events.py).
     external_refs: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)

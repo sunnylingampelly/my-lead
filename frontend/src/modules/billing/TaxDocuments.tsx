@@ -295,14 +295,14 @@ export function InvoicesCard({ orgId }: { orgId: string }) {
                     <div className="font-mono text-sm">{i.number}</div>
                     <div className="text-xs text-muted-foreground">
                       {formatDate(i.issued_at)}
-                      {i.doc_type === 'credit_note' && ' · Credit note'}
+                      {i.doc_type !== 'invoice' && ` · ${i.label ?? (i.doc_type === 'credit_note' ? 'Credit note' : 'Refund receipt')}`}
                     </div>
                   </TD>
                   <TD className="hidden sm:table-cell">
                     <Badge variant="secondary">{TREATMENT[i.tax_treatment] ?? i.tax_treatment}</Badge>
                     <div className="mt-1 text-xs tabular-nums text-muted-foreground">{formatMoney(i.tax, i.currency)}</div>
                   </TD>
-                  <TD className="text-right tabular-nums">{formatMoney(i.total, i.currency)}</TD>
+                  <TD className="text-right tabular-nums">{i.doc_type === 'invoice' ? formatMoney(i.total, i.currency) : `−${formatMoney(i.total, i.currency)}`}</TD>
                   <TD>
                     <Button size="sm" variant="outline" onClick={() => download(i.id, i.number)} aria-label={`Download invoice ${i.number}`} data-testid="invoice-download">
                       <Download /> <span className="hidden sm:inline">PDF</span>

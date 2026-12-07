@@ -10,6 +10,7 @@ from app.core.rate_limit import client_ip
 from app.schemas.booking import PublicBookIn, PublicCancelIn, PublicRescheduleIn
 from app.services.booking import public
 from app.services.booking.emails import calendar_links, manage_url
+from app.services.calendar import events as calendar_events
 
 router = APIRouter(prefix="/public/booking", tags=["Booking pages (public)"])
 
@@ -41,6 +42,7 @@ def cancel(token: str, body: PublicCancelIn, request: Request, db: DB):
     db.commit()
     if b.email:
         _send([(b.id, "cancelled")])
+    calendar_events.queue(db, b)
     return {"ok": True, "status": b.status}
 
 
@@ -50,6 +52,8 @@ def reschedule(token: str, body: PublicRescheduleIn, request: Request, db: DB):
     db.commit()
     if b.email and b.rescheduled_from_id:
         _send([(b.id, "rescheduled")])
+    if b.rescheduled_from_id:
+        calendar_events.queue(db, b)
     return {"ok": True, "booking": _summary(db, b)}
 
 
@@ -69,4 +73,5 @@ def book(public_id: str, body: PublicBookIn, request: Request, db: DB):
     if out.booking is None:  # honeypot: looks like success
         return {"ok": True, "booking": None, "message": page.confirmation_message}
     _send(out.emails)
+    calendar_events.queue(db, out.booking)
     return {"ok": True, "booking": _summary(db, out.booking), "message": page.confirmation_message}

@@ -6,9 +6,9 @@
   from those values (byte-identical every time).
 * Plan fees and usage debited from the wallet are not taxed again; the monthly statement lists them and says
   it is not a tax invoice.
-* Credit notes: payments cannot be refunded to the card from this platform yet (admins can only credit the
-  wallet). TODO(refunds): when provider refunds are added, call issue_credit_note() from the refund webhook in
-  the same transaction that records the refund; the series, numbering and PDF already support it.
+* Refunds (services/billing/refunds.py): when a provider refund succeeds, issue_refund_document() issues a credit
+  note against the tax invoice (GST-registered, its own SCN series) or a refund receipt (not GST-registered, its
+  own SRF series) in the same transaction, and send_refund_document() emails it after the commit.
 """
 import csv
 import io
@@ -221,19 +221,47 @@ def issue_for_payment(db: Session, p: Payment) -> Invoice:
 def issue_credit_note(db: Session, invoice: Invoice, amount: Decimal, reason: str) -> Invoice:
     """A credit note against `invoice` for a refunded `amount` (inclusive of tax, in invoice currency).
 
-    Not called yet: see the module docstring (TODO(refunds))."""
+    A payment can be refunded in parts, so credit notes link to the payment through original_invoice_id (and the
+    refund row), not payment_id (one document per payment and type)."""
     total = gst.money(invoice.total)
     if amount <= 0 or amount > total:
         raise ValidationFailed("The credit note amount must be between 0 and the invoice total")
     share = amount / total if total else Decimal(1)
     return _new_doc(
-        db, invoice.organization_id, "credit_note", utcnow(), payment_id=invoice.payment_id,
+        db, invoice.organization_id, "credit_note", utcnow(), payment_id=None,
         original_invoice_id=invoice.id, currency=invoice.currency, tax_treatment=invoice.tax_treatment,
         place_of_supply=invoice.place_of_supply, description=f"Credit note for {invoice.number}: {reason}"[:255],
         taxable_value=gst.money(Decimal(str(invoice.taxable_value)) * share), gst_rate=invoice.gst_rate,
         cgst=gst.money(Decimal(str(invoice.cgst)) * share), sgst=gst.money(Decimal(str(invoice.sgst)) * share),
         igst=gst.money(Decimal(str(invoice.igst)) * share), total=amount, seller=invoice.seller,
         buyer=invoice.buyer, payment_reference=invoice.payment_reference)
+
+
+def issue_refund_document(db: Session, p: Payment, original: Invoice | None, amount: Decimal, reason: str
+                          ) -> Invoice:
+    """The document for a successful refund of `amount` (what went back to the customer, inclusive of any GST):
+
+    * GST-registered and the payment has a tax invoice: a credit note against it (series SCN), reversing the GST
+      proportionally;
+    * otherwise (GST_REGISTERED=false, or the payment only had a payment receipt): a refund receipt (series SRF)
+      with no tax lines."""
+    amount = gst.money(amount)
+    if gst.registered() and original is not None and not is_receipt(original):
+        return issue_credit_note(db, original, amount, reason)
+    m = p.meta or {}
+    ref = m.get("provider_payment_id") or p.provider_ref
+    seller = dict((original.seller if original else None) or gst.seller())
+    if not gst.registered():  # an unregistered supplier shows no GSTIN
+        seller = {k: v for k, v in seller.items() if k not in ("gstin", "lut_number", "sgst_label")}
+    return _new_doc(
+        db, p.organization_id, "refund", utcnow(), series="refund", payment_id=None,
+        original_invoice_id=original.id if original else None, currency=p.currency, tax_treatment="no_gst",
+        place_of_supply=(original.place_of_supply if original else None) or "India",
+        description=(f"Refund against {original.number}: {reason}" if original else f"Refund: {reason}")[:255],
+        taxable_value=amount, gst_rate=0, cgst=0, sgst=0, igst=0, total=amount,
+        seller=seller,
+        buyer=(original.buyer if original else None) or m.get("buyer") or buyer_snapshot(db, p.organization_id) or {},
+        payment_reference=f"{p.provider}:{ref}"[:160] if ref else p.provider)
 
 
 # ------------------------------------------------------------------ reading
@@ -244,6 +272,7 @@ def invoice_out(i: Invoice) -> dict:
             "cgst": float(i.cgst), "sgst": float(i.sgst), "igst": float(i.igst), "total": float(i.total),
             "tax_treatment": i.tax_treatment, "place_of_supply": i.place_of_supply, "payment_id": i.payment_id,
             "buyer_name": (i.buyer or {}).get("legal_name"), "buyer_gstin": (i.buyer or {}).get("gstin"),
+            "label": doc_label(i), "original_invoice_id": i.original_invoice_id, "description": i.description,
             "emailed_at": i.emailed_at.isoformat() if i.emailed_at else None}
 
 
@@ -269,8 +298,17 @@ def is_receipt(i: Invoice) -> bool:
     return i.tax_treatment == "no_gst"
 
 
+DOC_LABELS = {"credit_note": "Credit note", "refund": "Refund receipt"}
+
+
+def doc_label(i: Invoice) -> str:
+    """Credit note | Refund receipt | Receipt | Tax invoice."""
+    return DOC_LABELS.get(i.doc_type) or ("Receipt" if is_receipt(i) else "Tax invoice")
+
+
 def pdf_filename(i: Invoice) -> str:
-    kind = "credit-note" if i.doc_type == "credit_note" else "receipt" if is_receipt(i) else "invoice"
+    kind = {"credit_note": "credit-note", "refund": "refund-receipt"}.get(i.doc_type) or (
+        "receipt" if is_receipt(i) else "invoice")
     return f"{kind}-{i.number.replace('/', '-')}.pdf"
 
 
@@ -328,6 +366,8 @@ def render_pdf(i: Invoice) -> bytes:
     """Deterministic: the same stored invoice always gives the same bytes."""
     s, b, cur = i.seller or {}, i.buyer or {}, i.currency
     credit = i.doc_type == "credit_note"
+    if i.doc_type == "refund":
+        return _render_receipt(i, refund=True)
     if is_receipt(i) and not credit:
         return _render_receipt(i)
     title = "CREDIT NOTE" if credit else ("TAX INVOICE" if i.tax_treatment != "export_lut" else
@@ -441,18 +481,20 @@ def render_pdf(i: Invoice) -> bytes:
     return _finish(pdf, i.issued_at, f"{title} {i.number}")
 
 
-def _render_receipt(i: Invoice) -> bytes:
+def _render_receipt(i: Invoice, refund: bool = False) -> bytes:
     """A payment receipt for a top-up taken while the platform is not GST-registered: no GSTIN, no tax lines and
-    no place of supply (an unregistered supplier must not issue a tax invoice or collect GST)."""
+    no place of supply (an unregistered supplier must not issue a tax invoice or collect GST). With refund=True,
+    the refund receipt for money paid back to the customer."""
     s, b, cur = i.seller or {}, i.buyer or {}, i.currency
-    title = "PAYMENT RECEIPT"
+    title = "REFUND RECEIPT" if refund else "PAYMENT RECEIPT"
     pdf = _pdf()
     w = pdf.epw
     pdf.set_font("Helvetica", "B", 15)
     pdf.cell(w, 9, title, align="C", new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 9)
     issued = (i.issued_at + gst.IST).strftime("%d %b %Y") if cur == "INR" else i.issued_at.strftime("%d %b %Y")
-    pdf.cell(w, 5, _latin(f"Receipt no. {i.number}    Date: {issued}"), align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(w, 5, _latin(f"{'Refund receipt' if refund else 'Receipt'} no. {i.number}    Date: {issued}"),
+             align="C", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(4)
 
     def party(label: str, d: dict, extra: list[str]) -> list[str]:
@@ -465,8 +507,9 @@ def _render_receipt(i: Invoice) -> bytes:
             lines.append(f"Country: {COUNTRY_NAMES.get(d['country'], d['country'])}")
         return lines + extra
 
-    seller_lines = party("Received by", s, [f"PAN: {s['pan']}"] if s.get("pan") else [])
-    buyer_lines = party("Received from", b, [f"Email: {b['email']}"] if b.get("email") else [])
+    seller_lines = party("Refunded by" if refund else "Received by", s, [f"PAN: {s['pan']}"] if s.get("pan") else [])
+    buyer_lines = party("Refunded to" if refund else "Received from", b,
+                        [f"Email: {b['email']}"] if b.get("email") else [])
     top = pdf.get_y()
     col = (w - 6) / 2
     left_bottom = top
@@ -486,19 +529,28 @@ def _render_receipt(i: Invoice) -> bytes:
     pdf.cell(widths[0], 7, "Description", border=1, fill=True)
     pdf.cell(widths[1], 7, "Amount", border=1, align="R", fill=True, new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 9)
-    pdf.cell(widths[0], 7, "Prepaid wallet credit for marketing and CRM services", border=1)
+    pdf.cell(widths[0], 7, "Refund of prepaid wallet credit" if refund else
+             "Prepaid wallet credit for marketing and CRM services", border=1)
     pdf.cell(widths[1], 7, fmt_amount(i.taxable_value, cur), border=1, align="R", new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "B", 9)
-    pdf.cell(widths[0], 6.5, "Total received", border=1, align="R")
+    pdf.cell(widths[0], 6.5, "Total refunded" if refund else "Total received", border=1, align="R")
     pdf.cell(widths[1], 6.5, fmt_amount(i.total, cur), border=1, align="R", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
     pdf.set_font("Helvetica", "", 9)
-    for line in (f"Amount in words: {gst.amount_in_words(i.total, cur)}",
-                 f"Payment reference: {i.payment_reference}" if i.payment_reference else "",
-                 "No GST has been charged: the supplier is not registered under GST. This is a receipt for a "
-                 "payment, not a tax invoice.",
-                 "The amount received has been added to your prepaid wallet. Later debits from the wallet (plan fees "
-                 "and usage) are listed in your monthly usage statement."):
+    lines = (f"Amount in words: {gst.amount_in_words(i.total, cur)}",
+             f"Payment reference: {i.payment_reference}" if i.payment_reference else "",
+             "No GST has been charged: the supplier is not registered under GST. This is a receipt for a "
+             "payment, not a tax invoice.",
+             "The amount received has been added to your prepaid wallet. Later debits from the wallet (plan fees "
+             "and usage) are listed in your monthly usage statement.")
+    if refund:
+        lines = (f"Amount in words: {gst.amount_in_words(i.total, cur)}", i.description,
+                 f"Original payment reference: {i.payment_reference}" if i.payment_reference else "",
+                 "The amount has been refunded to the original payment method and the matching credit was taken "
+                 "back from your prepaid wallet.",
+                 "No GST was charged on the original payment, so no GST is reversed. This is a receipt for a refund, "
+                 "not a credit note.")
+    for line in lines:
         if line:
             pdf.multi_cell(w, 5, _latin(line), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(4)

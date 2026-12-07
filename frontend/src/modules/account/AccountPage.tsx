@@ -19,6 +19,7 @@ import { timeAgo } from '@/lib/utils'
 import { TIMEZONES } from '@/lib/timezones'
 import { TwoFactorCard } from './TwoFactorCard'
 import { EmailAlertsCard } from './EmailAlertsCard'
+import { CalendarCard } from './CalendarCard'
 
 const profileSchema = z.object({ full_name: z.string().trim().min(1, 'Required').max(150), timezone: z.string() })
 const pwSchema = z
@@ -88,6 +89,8 @@ export function AccountPage() {
         </form>
 
         <EmailAlertsCard />
+
+        <CalendarCard />
 
         <TwoFactorCard />
 

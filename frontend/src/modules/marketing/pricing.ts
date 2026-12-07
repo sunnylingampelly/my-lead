@@ -27,6 +27,11 @@ export type LimitKey =
   | 'chatbots'
   | 'chat_seats'
   | 'voice_agents'
+  | 'workflows'
+  | 'pipelines'
+  | 'booking_pages'
+  | 'contact_fields'
+  | 'knowledge_sources'
   | 'ai_assistant_messages_per_day'
   | 'ai_agent_runs_per_day'
 export type RateKey =
@@ -48,6 +53,8 @@ export interface PublicPlan {
   /** null = unlimited */
   limits: Partial<Record<LimitKey, number | null>>
   features: string[]
+  /** Keys of the Pro-only capabilities this plan includes (see PublicPricing.pro_features). */
+  includes?: string[]
 }
 
 export interface PublicPricing {
@@ -56,9 +63,13 @@ export interface PublicPricing {
   gst_rate: number | null
   /** UAE: sold to VAT-registered businesses only (TRN), reverse charge, no UAE VAT on the invoice. */
   reverse_charge?: boolean
-  /** Channels open in this market; UAE calls are "coming soon". */
+  /** The market these prices are for. */
+  market?: 'IN' | 'AE' | 'US'
+  /** Channels open in this market: AI calls are live to US numbers; India and the UAE are "coming soon". */
   channels?: Partial<Record<'voice', boolean>>
   plans: PublicPlan[]
+  /** Pro-only capabilities, in display order: what Starter shows with an upgrade prompt. */
+  pro_features?: { key: string; label: string }[]
   rates: Record<RateKey, number> & { ai_markup?: number }
   /** Smallest online top-up in this currency. */
   topup_min?: number
@@ -75,9 +86,15 @@ export function guessCurrency(): Currency {
   }
 }
 
-/** True when calls are not open yet in this currency's market (the UAE at launch). */
+/** True when calls are not open yet in this currency's market (India and the UAE at launch). */
 export function channelSoon(p: PublicPricing | undefined, ch: 'voice') {
   return !!p?.channels && p.channels[ch] === false
+}
+
+/** Where calls are coming soon, for copy like "coming soon in India". @example soonWhere({ market: 'AE' }) // "the UAE" */
+export function soonWhere(p: Pick<PublicPricing, 'market' | 'currency'> | undefined) {
+  const m = p?.market ?? (p?.currency === 'AED' ? 'AE' : p?.currency === 'INR' ? 'IN' : 'US')
+  return m === 'AE' ? 'the UAE' : m === 'IN' ? 'India' : 'this market'
 }
 
 export function usePublicPricing(currency: Currency) {

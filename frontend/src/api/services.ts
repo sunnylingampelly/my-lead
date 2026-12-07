@@ -8,6 +8,10 @@ import type {
   AuthResponse,
   ChecklistItem,
   DashboardData,
+  OnboardingApplyResponse,
+  OnboardingItemKey,
+  OnboardingOverview,
+  SampleDataCounts,
   DataRequest,
   EmailAlertCategoryKey,
   EmailAlertPrefs,
@@ -141,6 +145,18 @@ export const appApi = {
   dashboard: (id: string) => data(http.get<DashboardData>(`/apps/${id}/dashboard`)),
   checklist: (id: string) => data(http.get<ChecklistItem[]>(`/apps/${id}/dashboard/checklist`)),
   providersStatus: (id: string) => data(http.get<ProvidersStatus>(`/apps/${id}/providers/status`)),
+  setChecklistHidden: (id: string, hidden: boolean) =>
+    data(http.put<{ hidden: boolean }>(`/apps/${id}/dashboard/checklist/hidden`, { hidden })),
+}
+
+/** First-run onboarding: "What do you sell?", the industry setup pack and sample data. */
+export const onboardingApi = {
+  get: (appId: string) => data(http.get<OnboardingOverview>(`/apps/${appId}/onboarding`)),
+  apply: (appId: string, body: { industry: string; items: OnboardingItemKey[]; website?: string | null; sample_data?: boolean }) =>
+    data(http.post<OnboardingApplyResponse>(`/apps/${appId}/onboarding/apply`, body)),
+  addSample: (appId: string) => data(http.post<SampleDataCounts>(`/apps/${appId}/onboarding/sample-data`)),
+  removeSample: (appId: string) =>
+    data(http.delete<{ contacts: number; deals: number; tasks: number }>(`/apps/${appId}/onboarding/sample-data`)),
 }
 
 export const devApi = {

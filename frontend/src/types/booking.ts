@@ -102,10 +102,14 @@ export interface BookingHost {
   id: string
   full_name: string | null
   email: string
+  /** The host's Google Calendar; null when calendar sync isn't set up on this server. */
+  calendar: 'connected' | 'revoked' | 'not_connected' | null
 }
 
 export interface BookingMeta {
   hosts: BookingHost[]
+  /** Google Calendar sync is available (the server has a Google OAuth client). */
+  calendar_sync: boolean
   timezone: string
   usage: { used: number; limit: number | null }
   round_robin: boolean

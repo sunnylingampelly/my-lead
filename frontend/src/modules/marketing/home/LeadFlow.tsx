@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from 'react'
 import { motion, useScroll, useSpring } from 'framer-motion'
-import { Bot, CalendarClock, Check, ClipboardList, Handshake, PhoneCall, Workflow } from 'lucide-react'
+import { Bell, Bot, CalendarCheck, CalendarClock, Check, ClipboardList, Handshake, Workflow } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Accent } from '../components/GradientText'
 import { Section, SectionHeading } from '../components/Section'
@@ -38,41 +38,41 @@ const STEPS = [
     icon: Bot,
     product: 'AI chatbot',
     title: 'The assistant answers her question',
-    text: 'She asks about delivery to Pune. The AI answers from your FAQ and books a tasting call, then saves a summary to her timeline.',
+    text: 'She asks about delivery to Pune. The AI answers from your FAQ, offers your booking page, and saves a summary to her timeline.',
     visual: (
       <Card>
         <div className="space-y-1.5">
           <div className="ml-auto w-fit rounded-2xl rounded-br-sm bg-primary px-3 py-1.5 text-primary-foreground">Do you deliver to Pune?</div>
-          <div className="w-fit max-w-[90%] rounded-2xl rounded-bl-sm bg-muted px-3 py-1.5">Yes, in 2 days. Shall I book a tasting call?</div>
+          <div className="w-fit max-w-[90%] rounded-2xl rounded-bl-sm bg-muted px-3 py-1.5">Yes, in 2 days. Want to pick a time for a tasting call?</div>
         </div>
       </Card>
     ),
   },
   {
-    time: '21:20',
-    icon: PhoneCall,
-    product: 'AI calling agent',
-    title: 'An AI agent calls while she is still interested',
-    text: 'Maya, your AI agent, confirms the headcount and budget and books a callback, from a number Lead Orbit manages.',
+    time: '21:06',
+    icon: CalendarCheck,
+    product: 'Booking page',
+    title: 'She books the call herself',
+    text: 'Priya picks Thursday 11:00 on your booking page. She gets a confirmation with a calendar invite, reminders a day and an hour before, and a link to reschedule.',
     visual: (
       <Card>
         <div className="flex items-center gap-2">
           <span className="flex size-7 items-center justify-center rounded-full bg-accent text-accent-foreground">
-            <PhoneCall className="size-3.5" aria-hidden />
+            <CalendarCheck className="size-3.5" aria-hidden />
           </span>
-          <span className="font-medium">AI call · 2m 14s</span>
-          <span className="ml-auto rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">Interested</span>
+          <span className="font-medium">Tasting call · Thu 11:00</span>
+          <span className="ml-auto rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success-strong">Confirmed</span>
         </div>
-        <p className="mt-2 text-muted-foreground">“40 people, three days a week. Call back Thursday 11 am.”</p>
+        <p className="mt-2 text-muted-foreground">Reminders 24 h and 1 h before · cancel or reschedule any time</p>
       </Card>
     ),
   },
   {
-    time: '21:21',
+    time: '21:07',
     icon: Handshake,
     product: 'CRM',
     title: 'A deal opens in your pipeline',
-    text: 'The call outcome creates a deal for Arjun, with the transcript, summary and a callback task already on it.',
+    text: 'The booking opens a deal for Arjun, with the chat summary on the timeline. He gets a push notification on his phone.',
     visual: (
       <Card>
         <div className="flex items-end justify-between gap-2">
@@ -81,7 +81,7 @@ const STEPS = [
             <div className="text-[11.5px] text-muted-foreground">Proposal · Owner: Arjun</div>
           </div>
           <span className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
-            <CalendarClock className="size-3.5" aria-hidden /> Thu 11:00
+            <Bell className="size-3.5" aria-hidden /> <CalendarClock className="size-3.5" aria-hidden /> Thu 11:00
           </span>
         </div>
         <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-muted">
@@ -95,11 +95,11 @@ const STEPS = [
     icon: Workflow,
     product: 'Automation',
     title: 'Follow-ups run themselves',
-    text: 'A workflow sends the menu by email, reminds Arjun before the callback and has the AI agent call Priya if she has not opened it.',
+    text: 'A workflow emails the menu, gives Arjun a task before the call, and stops following up the moment Priya replies. Her reply lands in the unified inbox.',
     visual: (
       <Card>
         <ul className="space-y-1.5">
-          {['Email “Catering menu” sent', 'Reminder to Arjun at 10:45', 'AI call if not opened by Wed'].map((s) => (
+          {['Email “Catering menu” sent', 'Task for Arjun at 10:45', 'Priya replied · follow-ups stopped'].map((s) => (
             <li key={s} className="flex items-center gap-2">
               <span className="flex size-4 items-center justify-center rounded-full bg-success-soft text-success-strong">
                 <Check className="size-3" strokeWidth={3} aria-hidden />

@@ -296,6 +296,34 @@ def admin_resend_invoice(payment_id: str, me: Super, db: DB):
     return {"invoice_number": inv.number, "to": (inv.buyer or {}).get("email")}
 
 
+class RefundBody(BaseModel):
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)  # back to the customer, inclusive of GST
+    reason: str = Field(min_length=3, max_length=200)
+    allow_negative_balance: bool = False  # default: refuse when the wallet can't cover the credit taken back
+
+
+@router.post("/payments/{payment_id}/refunds")
+def admin_refund_payment(payment_id: str, body: RefundBody, me: Super, db: DB):
+    """Refund all or part of a paid Cashfree top-up to the customer's payment method."""
+    from app.services.billing import payments_admin, refunds
+
+    r = refunds.create(db, me, payment_id, body.amount, body.reason, body.allow_negative_balance)
+    db.commit()
+    payments.send_issued_invoices(db)  # the credit note / refund receipt, when Cashfree refunded at once
+    return {"refund": refunds.one(db, r), "payment": payments_admin.detail(db, payment_id)}
+
+
+@router.post("/refunds/{refund_id}/sync")
+def admin_refund_sync(refund_id: str, me: Super, db: DB):
+    from app.services.billing import payments_admin, refunds
+
+    out = refunds.resync(db, me, refund_id)
+    db.commit()
+    payments.send_issued_invoices(db)
+    r = refunds.get(db, refund_id)
+    return {**out, "payment": payments_admin.detail(db, r.payment_id)}
+
+
 @router.get("/invoices/{invoice_id}.pdf")
 def admin_invoice_pdf(invoice_id: str, _: Super, db: DB):
     from fastapi.responses import Response
@@ -447,7 +475,8 @@ async def cashfree_webhook(request: Request, db: DB):
     if not isinstance(evt, dict):
         return JSONResponse({"error": "invalid payload"}, status_code=400)
     data = evt.get("data") if isinstance(evt.get("data"), dict) else {}
-    ref = data.get("link_id") or (data.get("order") or {}).get("order_id")
+    refund = data.get("refund") if isinstance(data.get("refund"), dict) else {}
+    ref = data.get("link_id") or (data.get("order") or {}).get("order_id") or refund.get("refund_id")
     event_id = request.headers.get("x-idempotency-key") or f"{evt.get('type')}:{ref}:{ts}"
     _store(db, "cashfree", event_id, str(evt.get("type", "")), evt)
     return {"received": True}

@@ -374,6 +374,7 @@ Change values in `.env.production`, then restart (step 14, "Change a setting").
 | Customer campaign email (Amazon SES or Brevo) | see docs/DEPLOYMENT.md section 3 | Platform emails keep using Gmail. |
 | Push notifications (installable app on phones and desktops) | `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY`, `WEB_PUSH_SUBJECT` | See "Push notifications" below. |
 | Email replies in the inbox (reply detection, stop-on-reply) | `INBOUND_EMAIL_DOMAIN`, `INBOUND_EMAIL_WEBHOOK_SECRET`, optional `INBOUND_EMAIL_SNS_TOPIC_ARN` | See "Email replies (inbound domain)" below. |
+| Google Calendar sync for booking pages | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | See "Google Calendar (booking pages)" below. Without them the Calendar card and host calendar badges are hidden. |
 
 ### Email replies (inbound domain)
 
@@ -387,6 +388,30 @@ When a lead replies to an email Lead Orbit sent (campaign, workflow email, one-o
 3. Restart, send yourself a one-off email from a contact (with your own address), reply to it, and check it appears in the inbox within a few seconds. Out-of-office replies, bounces and spam are recorded but never shown as replies.
 
 Without `INBOUND_EMAIL_DOMAIN` nothing changes: replies go to each sender's own Reply-To as before.
+
+### Google Calendar (booking pages)
+
+Each booking page host can connect their own Google Calendar under **Account > Calendar**. Their busy times are then left out of their booking pages' free slots (read with Google's FreeBusy API, cached for 3 minutes; if Google can't be reached, only Lead Orbit bookings count), and each booking with them is added to the calendar they choose, moved when the visitor reschedules and deleted when it is cancelled. Google is told not to email the visitor (Lead Orbit already sends the confirmation). One Google Cloud OAuth client serves everyone:
+
+1. **Project.** [console.cloud.google.com](https://console.cloud.google.com) > create a project (e.g. "Lead Orbit"). **APIs & Services > Library** > enable **Google Calendar API**.
+2. **OAuth consent screen** (Google Auth Platform > Branding / Audience / Data access):
+   - App name **Lead Orbit**, support email, logo, app home page `https://lead.vashynova.tech`, privacy policy and terms URLs, authorized domain `vashynova.tech` (verify it in Search Console if asked).
+   - Audience: **External**. While testing, add your own Google accounts as test users (testing-mode grants expire after 7 days; hosts then see "Needs reconnecting").
+   - Data access (scopes), exactly these:
+     - `openid`, `.../auth/userinfo.email` (shows which Google account is connected),
+     - `https://www.googleapis.com/auth/calendar.events` (create, move and delete the booking's event; not calendar settings or sharing),
+     - `https://www.googleapis.com/auth/calendar.freebusy` (only busy/free blocks: Lead Orbit never sees event titles, guests or descriptions),
+     - `https://www.googleapis.com/auth/calendar.calendarlist.readonly` (the names of the host's calendars, for "Add new bookings to").
+3. **Credentials > Create credentials > OAuth client ID**, type **Web application**, name "Lead Orbit web". **Authorized redirect URIs**, exactly (it is `BACKEND_PUBLIC_URL` + the path, so `BACKEND_PUBLIC_URL` must be `https://lead.vashynova.tech`):
+   ```
+   https://lead.vashynova.tech/api/v1/integrations/google-calendar/oauth/callback
+   ```
+   For local development add `http://localhost:8010/api/v1/integrations/google-calendar/oauth/callback` (your `BACKEND_PUBLIC_URL` plus the same path). No JavaScript origins are needed.
+4. Copy the client ID and secret into `.env.production` as `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` and restart. `ENCRYPTION_KEY` encrypts the saved Google tokens (never change it). `COOKIE_SECURE=true` (required in production anyway) keeps the short-lived connect cookie on HTTPS.
+5. **Verification.** `calendar.events`, `calendar.freebusy` and `calendar.calendarlist.readonly` are *sensitive* scopes: until Google verifies the app, only test users can connect (others see "Google hasn't verified this app", and an unverified app is capped at 100 users). Before opening it to customers: Audience > **Publish app**, then submit for verification (Data access > Prepare for verification): the privacy policy must say what calendar data is used for, and Google asks for a short demo video of the connect flow and why each scope is needed (the reasons above). Sensitive scopes need no third-party security assessment (only *restricted* scopes do). Verification usually takes a few days to a few weeks.
+6. Check: Account > Calendar > **Connect Google Calendar**, approve, and you land back on the Account page with "Connected" and your Google address. Open one of your booking pages: a time you're busy in Google is no longer offered. Book a slot: the event appears in your calendar within seconds (the Celery worker adds it; failures are retried for about half an hour and never affect the booking).
+
+If someone removes Lead Orbit's access in their Google account (or the grant expires), Lead Orbit marks their calendar "Needs reconnecting", tells them once (notification and "Leads" alert email), and keeps taking bookings from Lead Orbit's own calendar until they reconnect. **Disconnect** revokes the grant at Google; events already added stay in the calendar.
 
 ### Push notifications
 

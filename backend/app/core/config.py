@@ -318,6 +318,14 @@ class Settings(BaseSettings):
     SLACK_CLIENT_ID: str | None = None
     SLACK_CLIENT_SECRET: str | None = None
     SLACK_SIGNING_SECRET: str | None = None
+    # Google Calendar sync for booking pages (each host connects their own Google account; OAuth 2.0 web client).
+    # Without both values the feature is hidden. Redirect URI to register in Google Cloud:
+    # <BACKEND_PUBLIC_URL>/api/v1/integrations/google-calendar/oauth/callback (docs/SERVER_SETUP.md).
+    GOOGLE_OAUTH_CLIENT_ID: str | None = None
+    GOOGLE_OAUTH_CLIENT_SECRET: str | None = None
+    # How long a host's Google busy times are reused before asking Google again (seconds).
+    CALENDAR_BUSY_CACHE_SECONDS: int = 180
+    GOOGLE_API_TIMEOUT_SECONDS: float = 8.0
     # Days a released number rests before it goes back to the pool, and the grace period for unpaid rent.
     NUMBER_QUARANTINE_DAYS: int = 7
     NUMBER_RENEWAL_GRACE_DAYS: int = 7

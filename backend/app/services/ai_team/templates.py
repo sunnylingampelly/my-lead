@@ -7,6 +7,8 @@ from app.models import Contact
 
 EVENTS = {
     "form_submitted": "A lead form is submitted",
+    "lead_received": "A lead arrives from a lead source",
+    "booking_created": "Someone books an appointment",
     "chat_lead_captured": "The chatbot captures a lead",
     "chat_conversation_closed": "A chat conversation ends",
     "ai_call_completed": "An AI call is completed",
@@ -19,7 +21,8 @@ EVENTS = {
 }
 # Filters each event understands (also used to validate an agent's trigger).
 EVENT_FILTERS = {
-    "form_submitted": ("form_id",), "chat_lead_captured": ("bot_id",), "chat_conversation_closed": ("bot_id",),
+    "form_submitted": ("form_id",), "lead_received": (), "booking_created": (), "chat_lead_captured": ("bot_id",),
+    "chat_conversation_closed": ("bot_id",),
     "ai_call_completed": ("interest",), "deal_stage_changed": ("pipeline_id", "stage_id"),
     "deal_rotting": ("pipeline_id",), "contact_created": (), "campaign_completed": ("failed_only",),
     "low_balance": (), "score_reached": (),

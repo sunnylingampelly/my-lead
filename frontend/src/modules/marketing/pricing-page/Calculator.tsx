@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import { Bot, BrainCircuit, Mail, PhoneCall, TrendingDown, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AnimatedNumber } from '../components/AnimatedNumber'
-import { channelSoon, comparePlans, findPlan, money, moneyTotal, percent, type Currency, type PublicPricing, type RateKey, type Volumes } from '../pricing'
+import { channelSoon, soonWhere, comparePlans, findPlan, money, moneyTotal, percent, type Currency, type PublicPricing, type RateKey, type Volumes } from '../pricing'
 
 type Field = { key: keyof Volumes; label: string; unit: string; icon: LucideIcon; max: number; step: number; rate: RateKey; approx?: boolean }
 
@@ -113,7 +113,7 @@ export function Calculator({ data, currency }: { data: PublicPricing | undefined
                 data
                   ? `${f.approx ? '≈ ' : ''}${money(data.rates[f.rate], currency)} each on Starter${f.approx ? ' (metered)' : ''}${
                       f.key === 'aiMinutes' && channelSoon(data, 'voice')
-                        ? ' · coming soon in the UAE'
+                        ? ` · coming soon in ${soonWhere(data)}`
                         : ''
                     }`
                   : '…'

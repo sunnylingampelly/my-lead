@@ -7,6 +7,9 @@ change (the app, the public API, forms, lead sources, automation, imports throug
                      owner, custom fields, consent) or a tag was added; lead-score recalculation alone does not count
 * deal.created / deal.stage_changed / deal.won / deal.lost / form.submitted / lead.received
                    - the CRM event log rows the CRM, forms and lead sources already write (crm_events)
+* booking.created / booking.rescheduled / booking.cancelled
+                   - a new Booking row (one with rescheduled_from_id is the new time of a moved booking), or a
+                     booking whose status changed to cancelled (by the visitor or the team)
 
 They are only sent once the transaction commits (nothing is sent for a rolled-back change), and only for
 applications that have an enabled webhook endpoint: everything else costs one indexed query after the commit.
@@ -17,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core.logging import get_logger
 from app.models import Contact, ContactTag, CrmEvent, Deal
+from app.models.booking import Booking
 from app.models.developers import WebhookEndpoint
 from app.utils.time import utcnow
 
@@ -66,12 +70,21 @@ def _collect(session: Session, _flush_context) -> None:
                 _add(session, ("crm", obj.id), {"type": CRM_KINDS[obj.kind], "application_id": obj.application_id,
                                                 "contact_id": obj.contact_id,
                                                 "deal_id": obj.deal_id, "data": dict(obj.data or {})})
+            elif isinstance(obj, Booking):
+                kind = "booking.rescheduled" if obj.rescheduled_from_id else "booking.created"
+                _add(session, (kind, obj.id), {"type": kind, "application_id": obj.application_id,
+                                               "contact_id": obj.contact_id, "booking_id": obj.id})
         for obj in session.new:
             if isinstance(obj, ContactTag) and obj.contact_id:
                 _contact_event(session, "contact.updated", obj.contact_id, obj.application_id)
         for obj in session.dirty:
             if isinstance(obj, Contact) and _contact_changed(obj):
                 _contact_event(session, "contact.updated", obj.id, obj.application_id)
+            elif isinstance(obj, Booking) and obj.status == "cancelled" and (
+                    inspect(obj).attrs["status"].history.has_changes()):
+                _add(session, ("booking.cancelled", obj.id), {"type": "booking.cancelled",
+                                                              "application_id": obj.application_id,
+                                                              "contact_id": obj.contact_id, "booking_id": obj.id})
     except Exception:  # noqa: BLE001 - webhooks must never break the change itself
         log.exception("webhook_collect_failed")
 
@@ -141,6 +154,18 @@ def build_data(db: Session, ev: dict) -> dict | None:
                 "submission": {"id": sub.id, "values": sub.values or {}, "page_url": sub.page_url,
                                "utm": sub.utm or {}, "created_at": sub.created_at.isoformat()},
                 "contact": c}
+    if kind.startswith("booking."):
+        b = db.get(Booking, ev.get("booking_id") or "")
+        if b is None or b.application_id != ev["application_id"]:
+            return None
+        if contact is None and b.contact_id:  # linked after the booking row was first written
+            linked = db.get(Contact, b.contact_id)
+            visible = linked is not None and linked.application_id == b.application_id
+            c = serializers.contact(linked) if visible else None
+        out = {"booking": serializers.booking(db, b), "contact": c}
+        if kind == "booking.rescheduled":
+            out["previous_booking_id"] = b.rescheduled_from_id
+        return out
     if kind == "lead.received":
         from app.models.lead_sources import LeadSource
 

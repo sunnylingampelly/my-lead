@@ -1,0 +1,74 @@
+import { BellRing, CalendarCheck, FileCheck2, Inbox, Languages, PlugZap, Sparkles, Smartphone } from 'lucide-react'
+import { Accent } from '../components/GradientText'
+import { Stagger, StaggerItem } from '../components/Reveal'
+import { Section, SectionHeading } from '../components/Section'
+
+/** What makes Lead Orbit fit Indian sales teams. Every item here exists in the product today. */
+const ITEMS = [
+  {
+    icon: PlugZap,
+    title: 'Leads from portals and ads',
+    text: 'A webhook URL per source for JustDial, 99acres, MagicBricks, Housing.com, Google Ads lead forms, Zapier and Make. IndiaMART by push or automatic pull.',
+  },
+  {
+    icon: Languages,
+    title: 'A chatbot that speaks Hinglish',
+    text: 'Replies in Hindi, Hinglish, Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati or Punjabi, or in whatever the visitor writes. Cap its AI spend each month.',
+  },
+  {
+    icon: CalendarCheck,
+    title: 'Booking pages',
+    text: 'Site visits, counselling sessions or appointments: leads pick a slot, get reminders, and cancel or reschedule on their own.',
+  },
+  {
+    icon: Inbox,
+    title: 'One inbox, no awkward follow-ups',
+    text: 'Website chats and email replies in one unified inbox. Workflows stop following up the moment a lead replies.',
+  },
+  {
+    icon: Sparkles,
+    title: 'Write with AI',
+    text: 'Subject lines, rewrites and first drafts in English, Hindi or Hinglish. On Pro, A/B test subject lines and send the winner automatically.',
+  },
+  {
+    icon: BellRing,
+    title: 'Instant replies and alerts',
+    text: 'Every form enquiry can get an automatic reply email, and your team gets email alerts and push notifications for new and hot leads.',
+  },
+  {
+    icon: Smartphone,
+    title: 'An app for the field',
+    text: 'Install Lead Orbit on your phone like an app, and move deals on a touch-friendly board. On Pro, sales reps see only their own leads.',
+  },
+  {
+    icon: FileCheck2,
+    title: 'DPDP-ready consent',
+    text: 'Consent checkboxes on forms, a consent record for every opt-in, and a “Manage my data” page where people can see, download or erase their data.',
+  },
+]
+
+export function Highlights() {
+  return (
+    <Section id="highlights" labelledBy="highlights-title">
+      <SectionHeading
+        id="highlights-title"
+        eyebrow="Built for how India sells"
+        title={
+          <>
+            Every enquiry, <Accent>wherever it comes from.</Accent>
+          </>
+        }
+        lead="Portals, ads and your website: Lead Orbit brings the leads in, answers in your customers’ language and keeps your team on top of every follow-up."
+      />
+      <Stagger className="mt-16 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" gap={0.05}>
+        {ITEMS.map(({ icon: Icon, title, text }) => (
+          <StaggerItem key={title} className="rounded-2xl border bg-card p-5 shadow-card">
+            <Icon className="mb-4 size-5 text-primary" aria-hidden />
+            <h3 className="font-semibold">{title}</h3>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</p>
+          </StaggerItem>
+        ))}
+      </Stagger>
+    </Section>
+  )
+}

@@ -15,7 +15,17 @@ import { ApplicationForm } from '@/modules/applications/ApplicationForm'
 import { FullPageSpinner } from '@/components/page'
 import { browserCountry, OTHER_COUNTRIES, PRIMARY_COUNTRIES } from '@/lib/regions'
 
-const INDUSTRIES = ['E-commerce', 'Education', 'Financial services', 'Healthcare', 'Real estate', 'SaaS', 'Travel', 'Other']
+/** The industries the "What do you sell?" setup packs cover (stored as the label; the server maps it to a pack). */
+const INDUSTRIES = [
+  'Real estate',
+  'Education / coaching',
+  'Clinic / healthcare',
+  'Agency / consulting',
+  'B2B manufacturing / exporter',
+  'Local services',
+  'E-commerce / D2C',
+  'Other',
+]
 
 const orgSchema = z.object({
   name: z.string().trim().min(2, 'At least 2 characters').max(120),
@@ -153,7 +163,8 @@ export function CreateApplicationPage() {
             await qc.invalidateQueries({ queryKey: qk.orgs })
             if (user) setUser({ ...user, last_organization_id: org.id, last_application_id: app.id })
             toast.success(`${app.name} is ready`)
-            navigate(`/apps/${app.id}`, { replace: true })
+            // The first application continues to "What do you sell?" (the industry setup pack); later ones open directly.
+            navigate(first ? `/apps/${app.id}/onboarding` : `/apps/${app.id}`, { replace: true })
           }}
         />
       )}

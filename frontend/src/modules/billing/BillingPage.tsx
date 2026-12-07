@@ -696,8 +696,22 @@ function PaymentsCard({ scope, currency }: { scope: BillingScope; currency: stri
                         <div className="text-xs text-muted-foreground">{[p.method_detail, `via ${PROVIDER_NAME[p.provider] ?? p.provider}`].filter(Boolean).join(' · ')}</div>
                       </TD>
                       <TD className="text-right tabular-nums">{formatMoney(p.amount, currency)}</TD>
-                      <TD className="text-right font-medium tabular-nums">{formatMoney(p.gross_amount, currency)}</TD>
+                      <TD className="text-right font-medium tabular-nums">
+                        {formatMoney(p.gross_amount, currency)}
+                        {(p.refunds ?? []).map((r) => (
+                          <div key={r.id} className={cn('text-xs font-normal', r.status === 'failed' ? 'text-muted-foreground line-through' : 'text-warning-strong')} data-testid="payment-refund">
+                            −{formatMoney(r.amount, currency)} {r.status === 'success' ? 'refunded' : r.status === 'pending' ? 'refund in progress' : 'refund failed'}
+                          </div>
+                        ))}
+                      </TD>
                       <TD>
+                        {(p.refunds ?? []).map((r) =>
+                          r.document ? (
+                            <Button key={r.id} variant="ghost" size="sm" onClick={() => downloadFile(billingApi.invoicePdfUrl(orgId, r.document!.id), `${r.document!.number}.pdf`)} aria-label={`Download ${r.document.label} ${r.document.number}`}>
+                              <Download /> {r.document.number}
+                            </Button>
+                          ) : null,
+                        )}
                         {p.invoice_id ? (
                           <Button variant="ghost" size="sm" onClick={() => downloadFile(billingApi.invoicePdfUrl(orgId, p.invoice_id!), `${p.invoice_number ?? 'invoice'}.pdf`)}>
                             <Download /> {p.invoice_number}

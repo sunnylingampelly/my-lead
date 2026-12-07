@@ -1,8 +1,10 @@
-"""Booking page emails: the visitor's confirmation / cancellation, and the 24-hour and 1-hour reminders (beat)."""
+"""Booking page emails: the visitor's confirmation / cancellation, and the 24-hour and 1-hour reminders (beat); and the
+booking's event in the host's Google Calendar."""
 from sqlalchemy.exc import OperationalError
 
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
+from app.services.calendar.google import GoogleUnavailable
 from app.workers.celery_app import celery_app
 
 log = get_logger(__name__)
@@ -15,6 +17,16 @@ def send_booking_email(booking_id: str, kind: str) -> bool:
 
     with SessionLocal() as db:
         return emails.send(db, booking_id, kind)
+
+
+@celery_app.task(name="app.tasks.booking.sync_calendar_event", autoretry_for=(OperationalError, GoogleUnavailable),
+                 retry_backoff=30, retry_backoff_max=1800, retry_jitter=True, max_retries=6)
+def sync_calendar_event(booking_id: str) -> str:
+    """Create, move or delete the booking's event in the host's Google Calendar (services/calendar/events.py)."""
+    from app.services.calendar import events
+
+    with SessionLocal() as db:
+        return events.sync(db, booking_id)
 
 
 @celery_app.task(name="app.tasks.booking.booking_reminders")

@@ -2,8 +2,9 @@
 
 Rules, in order: the host's weekly hours (or that day's override: a host-specific override wins over a page-wide
 one; an override with no ranges closes the day), the slot interval, the minimum notice, the max days ahead (counted in
-the application's timezone), the page's max bookings per day, and the host's other bookings on any page (with this
-page's buffers before and after the new booking). A slot is free when at least one host is free.
+the application's timezone), the page's max bookings per day, and the host's other bookings on any page and busy
+times in their connected Google Calendar (with this page's buffers before and after the new booking). A slot is
+free when at least one host is free.
 
 Availability is wall-clock time in the application's timezone; slots are UTC datetimes. Times that don't exist on
 a daylight-saving change day are skipped. `compute()` is pure so it can be tested without a database."""
@@ -103,20 +104,30 @@ def compute(page: BookingPage, tz: ZoneInfo, now: datetime, first_day: date, las
 def load_busy(db: Session, hosts: Iterable[str], start: datetime, end: datetime, *, exclude_id: str | None = None,
               lock: bool = False) -> dict[str, list[tuple[datetime, datetime]]]:
     """Every holding booking of these hosts (on any page) overlapping start..end, padded a day each side for
-    buffers. `lock` makes it a locking read, which sees the latest committed rows (not the transaction's
-    snapshot): used while booking."""
+    buffers, plus the busy times in the hosts' connected Google Calendars. `lock` makes it a locking read, which
+    sees the latest committed rows (not the transaction's snapshot): used while booking.
+
+    Google busy times that Lead Orbit bookings cover are dropped: those bookings' own calendar events would
+    otherwise block the time twice, and the booking being rescheduled (`exclude_id`) would still block its old
+    time through its event."""
+    from app.services.calendar import busy as calendar_busy
+
     hosts = list(hosts)
     if not hosts:
         return {}
+    lo, hi = start - timedelta(days=1), end + timedelta(days=1)
     q = select(Booking.host_id, Booking.start_at, Booking.end_at, Booking.id).where(
-        Booking.host_id.in_(hosts), Booking.status.in_(HOLDING),
-        Booking.start_at < end + timedelta(days=1), Booking.end_at > start - timedelta(days=1))
+        Booking.host_id.in_(hosts), Booking.status.in_(HOLDING), Booking.start_at < hi, Booking.end_at > lo)
     if lock:
         q = q.with_for_update()
     out: dict[str, list[tuple[datetime, datetime]]] = {}
+    own: dict[str, list[tuple[datetime, datetime]]] = {}
     for h, s, e, bid in db.execute(q):
+        own.setdefault(h, []).append((s, e))
         if bid != exclude_id:
             out.setdefault(h, []).append((s, e))
+    for h, intervals in calendar_busy.for_hosts(hosts, lo, hi, cached_only=lock).items():
+        out.setdefault(h, []).extend(calendar_busy.subtract(intervals, own.get(h, [])))
     return out
 
 

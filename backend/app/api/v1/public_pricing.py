@@ -16,6 +16,12 @@ router = APIRouter(prefix="/public", tags=["Public"])
 MARKET_FOR_CURRENCY = {"INR": "IN", "AED": "AE", "USD": "US"}
 
 
+def _voice_open(market: str) -> bool:
+    if market == "AE":
+        return bool(settings.VOICE_UAE_ENABLED)
+    return market in {c.upper() for c in settings.VOICE_LIVE_COUNTRIES}
+
+
 @router.get("/pricing")
 def public_pricing(response: Response, currency: Literal["INR", "AED", "USD"] = Query("INR")) -> dict:
     home = MARKET_FOR_CURRENCY[currency]
@@ -34,9 +40,12 @@ def public_pricing(response: Response, currency: Literal["INR", "AED", "USD"] = 
         "gst_rate": float(settings.GST_RATE) if currency == "INR" and settings.GST_REGISTERED else None,
         # UAE: sold to VAT-registered businesses only, reverse charge (no UAE VAT on our invoice).
         "reverse_charge": uae,
-        # Channels open in this market (UAE calls are "coming soon" behind a settings flag). SMS is not offered.
-        "channels": {"voice": settings.VOICE_UAE_ENABLED if uae else True},
+        # Channels open in this market: live AI calls only go to VOICE_LIVE_COUNTRIES (US at launch); UAE calls are
+        # also behind VOICE_UAE_ENABLED. Anything else shows "coming soon". SMS is not offered.
+        "channels": {"voice": _voice_open(home)},
         "plans": [_plan_card(p, currency) for p in plans.PLANS.values()],
+        # Pro-only capabilities (plans.FEATURES), so the comparison table lists exactly what the plans gate.
+        "pro_features": [{"key": k, "label": v} for k, v in plans.FEATURES.items()],
         "rates": rates,
         "topup_min": float(settings.TOPUP_MIN[currency]),
     }

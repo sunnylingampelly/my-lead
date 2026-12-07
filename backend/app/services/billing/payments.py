@@ -196,26 +196,41 @@ def _org_payment(db: Session, ctx, payment_id: str) -> Payment:
 
 
 def get_payment(db: Session, ctx, payment_id: str) -> dict:
+    from app.services.billing import refunds
+
     ctx.require(Perm.BILLING_READ)
-    return out(_org_payment(db, ctx, payment_id))
+    p = _org_payment(db, ctx, payment_id)
+    return out(p, refunds.for_payments(db, [p.id]).get(p.id, []))
 
 
-def out(p: Payment) -> dict:
+def out(p: Payment, refund_rows: list[dict] | None = None) -> dict:
+    """A payment as the customer sees it. With `refund_rows` (refunds.for_payments), its refunds too."""
     m = p.meta or {}
-    return {"id": p.id, "provider": p.provider, "amount": float(p.amount), "tax_amount": float(p.tax_amount or 0),
-            "gross_amount": float(gross(p)), "currency": p.currency, "status": p.status,
-            "paid_at": p.paid_at.isoformat() if p.paid_at else None, "failure_reason": p.failure_reason,
-            "invoice_id": m.get("invoice_id"), "invoice_number": m.get("invoice_number"),
-            "method_label": m.get("method_label"), "method_detail": m.get("method_detail"),
-            "provider_payment_id": m.get("provider_payment_id"), "created_at": p.created_at.isoformat()}
+    o = {"id": p.id, "provider": p.provider, "amount": float(p.amount), "tax_amount": float(p.tax_amount or 0),
+         "gross_amount": float(gross(p)), "currency": p.currency, "status": p.status,
+         "paid_at": p.paid_at.isoformat() if p.paid_at else None, "failure_reason": p.failure_reason,
+         "invoice_id": m.get("invoice_id"), "invoice_number": m.get("invoice_number"),
+         "method_label": m.get("method_label"), "method_detail": m.get("method_detail"),
+         "provider_payment_id": m.get("provider_payment_id"), "created_at": p.created_at.isoformat()}
+    if refund_rows is not None:
+        from app.services.billing import refunds
+
+        o["refunds"] = [{k: v for k, v in r.items() if k not in ("allow_negative", "refund_reference")}
+                        for r in refund_rows]
+        o["refunded_amount"] = refunds.refunded_of(refund_rows)
+    return o
 
 
 def list_payments(db: Session, ctx, params: PageParams) -> Page:
+    from app.services.billing import refunds
+
     ctx.require(Perm.BILLING_READ)
     q = select(Payment).where(Payment.organization_id == ctx.organization_id)
     total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
-    rows = db.scalars(q.order_by(Payment.created_at.desc()).offset(params.offset).limit(params.page_size))
-    return Page(items=[out(p) for p in rows], total=total, page=params.page, page_size=params.page_size)
+    rows = list(db.scalars(q.order_by(Payment.created_at.desc()).offset(params.offset).limit(params.page_size)))
+    refs = refunds.for_payments(db, [p.id for p in rows])
+    return Page(items=[out(p, refs.get(p.id, [])) for p in rows], total=total, page=params.page,
+                page_size=params.page_size)
 
 
 def mark_paid(db: Session, payment_id: str | None, provider: str, provider_ref: str | None, paid_minor: int | None,
@@ -267,12 +282,15 @@ def mark_failed(db: Session, provider: str, provider_ref: str | None, payment_id
 
 
 def send_issued_invoices(db: Session) -> None:
-    """After the commit: email the invoices issued in this session's transaction (in the background)."""
-    from app.tasks.payments import send_invoice_email
+    """After the commit: email the invoices, credit notes and refund receipts issued in this session's transaction
+    (in the background)."""
+    from app.tasks.payments import send_invoice_email, send_refund_email
     from app.workers.dispatch import dispatch
 
     for invoice_id in db.info.pop("issued_invoices", []):
         dispatch(send_invoice_email, invoice_id)
+    for refund_id in db.info.pop("issued_refund_docs", []):
+        dispatch(send_refund_email, refund_id)
 
 
 # ------------------------------------------------------------------ asking Razorpay

@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { CheckCircle2, Clock, GitMerge, Globe2, Mail, MapPin, Pencil, Phone, Plus, Send, ShieldAlert, Trash2, XCircle } from 'lucide-react'
+import { CalendarDays, CheckCircle2, Clock, GitMerge, Globe2, Mail, MapPin, Pencil, Phone, Plus, Send, ShieldAlert, Trash2, XCircle } from 'lucide-react'
 import { audienceApi, aqk, useAttributes, useContact } from '@/api/audience'
+import { bookingApi, bkk } from '@/api/booking'
 import { ApiError, errorMessage } from '@/api/client'
 import { crmApi } from '@/api/crm'
 import { EmptyState, ErrorState, FullPageSpinner, PageHeader } from '@/components/page'
@@ -18,6 +19,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { countryFlag, countryName } from '@/lib/regions'
 import { cn, formatDate, formatDateTime, timeAgo } from '@/lib/utils'
 import type { Channel, ContactDetail } from '@/types/audience'
+import type { Booking, BookingStatus } from '@/types/booking'
 import { ContactCrmPanel } from '../crm/ContactCrmPanel'
 import { AddTagDialog, AddToListDialog, QuickActions, ReachChips, reachFromEligibility, WorkflowsCard } from '../crm/connect'
 import { KIND_META } from '../crm/format'
@@ -63,6 +65,83 @@ function CampaignHistory({ appId, contactId }: { appId: string; contactId: strin
         )
       })}
     </ol>
+  )
+}
+
+const BOOKING_STATUS: Record<BookingStatus, { label: string; variant: 'success' | 'secondary' | 'warning' | 'destructive' | 'default' }> = {
+  confirmed: { label: 'Confirmed', variant: 'success' },
+  completed: { label: 'Completed', variant: 'default' },
+  no_show: { label: 'No-show', variant: 'warning' },
+  cancelled: { label: 'Cancelled', variant: 'destructive' },
+  rescheduled: { label: 'Rescheduled', variant: 'secondary' },
+}
+
+/** The contact's appointments from booking pages: upcoming first, then past ones (sales reps see only what they may). */
+function BookingsCard({ appId, contactId, linkable, className }: { appId: string; contactId: string; linkable: boolean; className?: string }) {
+  const q = useQuery({
+    queryKey: bkk.list(appId, { when: 'all', contact_id: contactId }),
+    queryFn: () => bookingApi(appId).bookings({ when: 'all', contact_id: contactId }),
+  })
+  const now = Date.now()
+  const rows = q.data ?? []
+  const upcoming = rows.filter((b) => new Date(b.end_at).getTime() >= now).sort((a, b) => a.start_at.localeCompare(b.start_at))
+  const past = rows.filter((b) => new Date(b.end_at).getTime() < now)
+  const item = (b: Booking) => {
+    const st = BOOKING_STATUS[b.status] ?? BOOKING_STATUS.confirmed
+    const title = (
+      <>
+        <span className="font-medium">{b.page_name ?? 'Booking'}</span>
+        <span className="text-muted-foreground"> · {formatDateTime(b.start_at)}</span>
+      </>
+    )
+    return (
+      <li key={b.id} className="flex items-start justify-between gap-3 py-2.5 text-sm" data-testid="contact-booking">
+        <div className="min-w-0">
+          {linkable ? (
+            <Link to={`/apps/${appId}/bookings?booking=${b.id}`} className="hover:underline">
+              {title}
+            </Link>
+          ) : (
+            title
+          )}
+          <div className="text-xs text-muted-foreground">
+            {b.host_name ? `With ${b.host_name}` : 'No host'}
+            {b.cancel_reason && ` · ${b.cancel_reason}`}
+          </div>
+        </div>
+        <Badge variant={st.variant} className="shrink-0">
+          {st.label}
+        </Badge>
+      </li>
+    )
+  }
+  return (
+    <Card className={className} data-testid="contact-bookings">
+      <CardHeader>
+        <CardTitle>Bookings</CardTitle>
+        <CardDescription>Appointments this contact booked through your booking pages.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {q.isLoading ? (
+          <p className="text-sm text-muted-foreground">Loading…</p>
+        ) : q.isError ? (
+          <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        ) : !rows.length ? (
+          <EmptyState icon={CalendarDays} title="No bookings" description="When this contact books a meeting on one of your booking pages, it shows up here." className="py-6" />
+        ) : (
+          <div className="grid gap-6 sm:grid-cols-2">
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Upcoming</h3>
+              {upcoming.length ? <ul className="divide-y">{upcoming.map(item)}</ul> : <p className="py-2.5 text-sm text-muted-foreground">Nothing scheduled.</p>}
+            </div>
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Past</h3>
+              {past.length ? <ul className="divide-y">{past.slice(0, 10).map(item)}</ul> : <p className="py-2.5 text-sm text-muted-foreground">No past bookings.</p>}
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -414,6 +493,7 @@ export function ContactProfilePage() {
               </CardContent>
             </Card>
             <WorkflowsCard appId={appId} contactIds={[c.id]} className="lg:col-span-3" />
+            {(can('forms.read') || can('crm.read')) && <BookingsCard appId={appId} contactId={c.id} linkable={can('forms.read')} className="lg:col-span-3" />}
           </div>
         </TabsContent>
 

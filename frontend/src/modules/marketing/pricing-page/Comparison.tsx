@@ -8,10 +8,15 @@ const LIMITS: { key: LimitKey; label: string }[] = [
   { key: 'members', label: 'Team members' },
   { key: 'contacts', label: 'Contacts' },
   { key: 'lead_forms', label: 'Lead forms' },
-  { key: 'lead_sources', label: 'Lead sources (JustDial, IndiaMART, Google Ads…)' },
+  { key: 'lead_sources', label: 'Lead sources (JustDial, IndiaMART, 99acres, Google Ads…)' },
+  { key: 'pipelines', label: 'Deal pipelines' },
+  { key: 'workflows', label: 'Automation workflows' },
+  { key: 'booking_pages', label: 'Booking pages' },
+  { key: 'contact_fields', label: 'Custom contact fields' },
   { key: 'chatbots', label: 'Website chatbots' },
+  { key: 'knowledge_sources', label: 'Chatbot knowledge sources' },
   { key: 'chat_seats', label: 'Live-chat agents' },
-  { key: 'voice_agents', label: 'AI calling agents' },
+  { key: 'voice_agents', label: 'AI calling agents (live for US numbers)' },
 ]
 
 /** AI Team features: pay per use on both plans, with a daily fair-use limit. */
@@ -21,15 +26,19 @@ const AI_FEATURES: { key: LimitKey; label: string }[] = [
 ]
 
 const BOTH = [
-  'Email campaigns and AI calling agents',
-  'AI chatbot and shared live-chat inbox',
-  'CRM, pipelines and tasks',
-  'Automation journeys',
-  'Analytics for every channel',
-  'AI Team: Slack approvals and the automation AI step',
+  'Email campaigns, one-off emails and Write with AI',
+  'Lead sources: webhooks for JustDial, 99acres, MagicBricks, Housing.com, Google Ads, Zapier and Make; IndiaMART push and pull',
+  'Form auto-reply, consent checkboxes and DPDP consent records',
+  'A “Manage my data” page for your contacts',
+  'AI chatbot in Hindi, Hinglish, 8 more Indian languages or auto, with a monthly spend cap',
+  'Unified inbox for chats and email replies; follow-ups stop on reply',
+  'Booking pages with reminders, cancel and reschedule',
+  'CRM: deal fields, contact merge, tasks and a touch-friendly deals board',
+  'Email alerts, push notifications and an installable app',
+  'Analytics for every channel, with lead-source attribution',
   'Simulation mode before going live',
-  'TRAI, TCPA, UAE TDRA, consent and opt-out tools',
-  'Two-factor sign-in and audit log',
+  'TCPA, TRAI and UAE TDRA rules, consent and opt-out tools',
+  'Two-factor sign-in',
 ]
 
 const yes = (
@@ -39,7 +48,14 @@ const yes = (
   </>
 )
 
-/** Starter vs Pro, every number from the API. Column headers stick below the site header. */
+const no = (
+  <>
+    <Minus className="size-4 text-muted-foreground" aria-hidden />
+    <span className="sr-only">Not included</span>
+  </>
+)
+
+/** Starter vs Pro, every number and Pro feature from the API. Column headers stick below the site header. */
 export function Comparison({ data, currency }: { data: PublicPricing | undefined; currency: Currency }) {
   const starter = findPlan(data, 'starter')
   const pro = findPlan(data, 'pro')
@@ -96,6 +112,17 @@ export function Comparison({ data, currency }: { data: PublicPricing | undefined
         },
       ],
     },
+    ...(data?.pro_features?.length
+      ? [
+          {
+            title: 'Pro features',
+            rows: data.pro_features.map((f) => {
+              const cell = (p: typeof pro) => (!p ? wait : p.includes?.includes(f.key) ? yes : no)
+              return { label: f.label, s: cell(starter), p: cell(pro) }
+            }),
+          },
+        ]
+      : []),
     { title: 'Included on both plans', rows: BOTH.map((label) => ({ label, s: yes, p: yes })) },
   ]
 

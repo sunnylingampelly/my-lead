@@ -34,7 +34,7 @@ export function VoiceDemo({ className, compact }: { className?: string; compact?
           </span>
           <div className="min-w-0 flex-1">
             <div className="truncate text-[13px] font-semibold">Maya (AI) → Priya Nair</div>
-            <div className="truncate text-[11px] text-white/45">Managed number · 160 series · English (India)</div>
+            <div className="truncate text-[11px] text-white/45">Managed number · US call · English (US)</div>
           </div>
           <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums', connected ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/[0.07] text-white/60')}>
             {connected ? clock(t - 1200) : 'Ringing'}

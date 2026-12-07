@@ -1,7 +1,10 @@
 """Application dashboard data. Everything is computed from database records.
 
 The getting-started checklist is derived from real setup records (senders, registrations,
-workflows, deals) and ordered by dependency, so a new user always has a next step."""
+workflows, deals) and ordered by dependency, so a new user always has a next step. Once the application's
+industry is known (chosen in onboarding, or suggested by the organization's signup answer), the checklist adds the
+industry's setup pack, its lead sources and its booking page, in that industry's words. Hiding the checklist is
+stored per user on the server (services/onboarding)."""
 from datetime import timedelta
 
 from sqlalchemy import func, select
@@ -26,6 +29,7 @@ from app.models.sms import SmsDltConfiguration, SmsMessage, SmsSender, SmsTempla
 from app.models.voice import VoiceCall
 from app.services.audience import overview as audience_overview
 from app.services.email import campaigns as email_campaigns
+from app.services.onboarding import service as onboarding_service
 from app.services.tenancy import AppContext
 from app.services.visibility import own_records_only, own_records_user, ownership_scope, visible_ids
 from app.utils.time import utcnow
@@ -172,7 +176,54 @@ def _facts(db: Session, ctx: AppContext) -> dict:
         "deals": _count(db, Deal, Deal.application_id == app_id, *_mine(ctx, Deal)),
         "live_forms": _count(db, LeadForm, LeadForm.application_id == app_id, LeadForm.published_version.is_not(None)),
         "live_chatbots": _live_chatbots(db, app_id),
+        **_industry_facts(db, ctx),
     }
+
+
+def _industry_facts(db: Session, ctx: AppContext) -> dict:
+    from app.models.booking import Booking
+    from app.models.lead_sources import LeadSource
+
+    app_id = ctx.application_id
+    industry = onboarding_service.industry_for(db, app_id, ctx.organization)
+    if not industry:
+        return {"industry": None}
+    return {
+        "industry": industry,
+        "pack_applied": onboarding_service.pack_applied(db, app_id),
+        "lead_sources_receiving": _count(db, LeadSource, LeadSource.application_id == app_id,
+                                         LeadSource.received_count > 0),
+        "bookings": _count(db, Booking, Booking.application_id == app_id),
+    }
+
+
+def _industry_steps(ctx: AppContext, f: dict, items: list[dict], item) -> list[dict]:
+    """The industry's own steps and wording (see services/onboarding/packs.py)."""
+    from app.services.onboarding.packs import INDUSTRIES, PACKS
+
+    industry = f.get("industry")
+    if industry not in PACKS:
+        return items
+    pack, a = PACKS[industry], f"/apps/{ctx.application_id}"
+    terms = pack["terms"]
+    names = [n for _, n in pack["lead_sources"]]
+    sources = ", ".join(names[:-1]) + f" or {names[-1]}" if len(names) > 1 else names[0]
+    by_key = {i["key"]: i for i in items}
+    if "lead_form" in by_key:
+        by_key["lead_form"]["label"] = f"Publish your “{pack['form']['name']}” form"
+    if "first_deal" in by_key:
+        by_key["first_deal"]["label"] = f"Add your first {terms['deal']}"
+    lead_source = item("lead_source", f"Connect {sources}", f["lead_sources_receiving"] > 0, f"{a}/lead-sources",
+                       "Connect", Perm.FORMS_WRITE, detail="Done when the first lead arrives")
+    booking = item("booking_page", f"Get your first {terms['meeting']} booking", f["bookings"] > 0,
+                   f"{a}/bookings", "Share booking page", Perm.FORMS_WRITE, optional=True)
+    out = [item("setup_pack", f"Apply the {INDUSTRIES[industry]} setup pack", f["pack_applied"],
+                f"{a}/onboarding", "Set up", Perm.SETTINGS_WRITE)]
+    for i in items:
+        out.append(i)
+        if i["key"] == "lead_form":
+            out += [lead_source, booking]
+    return out
 
 
 def checklist(db: Session, ctx: AppContext, facts: dict | None = None) -> list[dict]:
@@ -213,7 +264,7 @@ def checklist(db: Session, ctx: AppContext, facts: dict | None = None) -> list[d
     ]
     if not settings.SMS_ENABLED:  # SMS is not offered: no SMS step in the checklist
         items = [i for i in items if i["key"] != "sms_setup"]
-    return items
+    return _industry_steps(ctx, f, items, item)
 
 
 def overview(db: Session, ctx: AppContext) -> dict:
@@ -266,6 +317,9 @@ def overview(db: Session, ctx: AppContext) -> dict:
         "team": {"with_access": org_wide + explicit, "organization_members": facts["org_members"],
                  "pending_invitations": facts["pending_invites"]},
         "checklist": items,
+        "checklist_hidden": onboarding_service.checklist_hidden(db, ctx.user.id if ctx.user else None, app_id),
+        "industry": facts.get("industry"),
+        "sample_data": onboarding_service.sample_present(db, ctx),
         "recent_activity": [
             {"id": log.id, "action": log.action, "summary": log.summary, "actor_name": name,
              "target_type": log.target_type, "target_id": log.target_id,

@@ -189,12 +189,39 @@ def _result(body: WriteRequest, data: dict) -> dict:
     return out
 
 
+def _simulated_topic(body: WriteRequest) -> tuple[str, str | None]:
+    """(what the email is about, its current subject) for the simulation. The editor sends the current email as
+    "Current subject: ...", then the body: that label is never part of a suggestion."""
+    current = None
+    rest: list[str] = []
+    for line in (body.context or "").splitlines():
+        m = re.match(r"\s*current subject\s*:\s*(.*)$", line, flags=re.IGNORECASE)
+        if m and current is None:
+            current = _one_line(m.group(1), MAX_SUBJECT) or None
+        elif line.strip():
+            rest.append(line)
+    topic = _one_line(body.brief or current or " ".join(rest) or "our latest update", 40)
+    topic = re.sub(r"[\s.!?,;:]+$", "", topic) or "our latest update"
+    return topic, current
+
+
+def _simulated_subjects(body: WriteRequest) -> list[str]:
+    """Plausible, generic variants of the topic (benefit, personal, curiosity, urgency, question), never the
+    current subject itself."""
+    topic, current = _simulated_topic(body)
+    low = topic[:1].lower() + topic[1:]
+    ideas = [topic[:1].upper() + topic[1:], f"{{{{first_name}}}}, {low} is here", f"Inside: {low}",
+             f"Last chance for {low}", f"Have you seen {low}?", f"A quick note about {low}", f"New for you: {low}"]
+    taken = (current or "").strip().lower()
+    return [x for x in dict.fromkeys(ideas) if x.strip().lower() != taken][:5]
+
+
 def _simulated(body: WriteRequest) -> dict:
-    """Deterministic stand-in when no AI key is configured (local development and tests)."""
-    topic = _one_line(body.brief or body.context or "our latest update", 40)
+    """Deterministic stand-in when no AI key is configured (local development and tests). The response is flagged
+    `simulated`, so the editor can say these are sample suggestions."""
+    topic = _simulated_topic(body)[0]
     if body.action == "subjects":
-        return {"subjects": [f"{topic}", f"{{{{first_name}}}}, {topic.lower()}", f"Don't miss: {topic}",
-                             f"A quick note about {topic.lower()}", f"Have you seen {topic.lower()}?"]}
+        return {"subjects": _simulated_subjects(body)}
     if body.action == "rewrite":
         text = (body.text or "").strip()
         if body.style == "shorter":

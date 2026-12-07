@@ -9,6 +9,7 @@ import { Reveal } from './components/Reveal'
 import { Section, SectionHeading } from './components/Section'
 import { Bento } from './home/Bento'
 import { Hero } from './home/Hero'
+import { Highlights } from './home/Highlights'
 import { LeadFlow } from './home/LeadFlow'
 import { AiSection, Compliance, PricingTeaser } from './home/Sections'
 import { usePageMeta } from './usePageMeta'
@@ -20,7 +21,15 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Do I need my own phone number for calls?',
-    a: 'No. Lead Orbit places calls from numbers it manages for each country, using the series Indian rules require for promotional and service calls. There is nothing to rent or register. Calls to the UAE are coming soon: UAE rules require calling from your own licensed UAE number.',
+    a: 'No. Lead Orbit places calls from numbers it manages and picks the calling number for you, so there is nothing to rent or register. Live AI calls go to US numbers today. Calls to Indian and UAE numbers are coming soon; you can build and test agents for them in simulation mode meanwhile.',
+  },
+  {
+    q: 'Can I get leads from IndiaMART, JustDial and property portals?',
+    a: 'Yes. Each lead source gets its own webhook URL for JustDial, 99acres, MagicBricks, Housing.com, Google Ads lead forms, Zapier or Make, and IndiaMART leads can be pushed or pulled automatically. Leads land in your CRM with their source, can get an instant auto-reply email and start a workflow.',
+  },
+  {
+    q: 'Does the chatbot speak Hindi and other Indian languages?',
+    a: 'Yes. On auto it replies in the visitor’s own language, or you can fix one per bot: Hindi, Hinglish, Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Arabic and more.',
   },
   {
     q: 'How does the AI learn about my business?',
@@ -36,19 +45,20 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Can my team work together?',
-    a: 'Yes. Invite teammates with roles, keep separate applications for each brand, assign leads automatically and answer website chats together from a shared inbox.',
+    a: 'Yes. Invite teammates with roles, keep separate applications for each brand, and answer chats and email replies together from a unified inbox. Everyone gets email alerts and push notifications from the installable app. On Pro, leads are assigned automatically and the sales rep role shows reps only their own leads, deals and tasks.',
   },
 ]
 
 export function HomePage() {
   usePageMeta(
-    'Lead Orbit · Lead forms, AI chatbot, email, AI calls and CRM',
-    'Capture every lead and follow up on every channel. Lead forms, an AI chatbot, email and AI voice calls, a CRM and automation in one workspace, with compliance for India, the UAE and the US built in.',
+    'Lead Orbit · Lead forms, portal leads, AI chatbot, email and CRM',
+    'Capture every lead and follow up on every channel. Lead forms and leads from IndiaMART, JustDial and property portals, an AI chatbot in Indian languages, email, booking pages, a CRM and automation in one workspace, with compliance for India, the UAE and the US built in.',
   )
   return (
     <>
       <Hero />
       <Bento />
+      <Highlights />
       <LeadFlow />
       <AiSection />
       <Compliance />
