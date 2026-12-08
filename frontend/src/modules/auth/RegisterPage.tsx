@@ -11,6 +11,7 @@ import { authApi, invitationApi } from '@/api/services'
 import { useAuth } from '@/hooks/useAuth'
 import { applyServerErrors, emailSchema, passwordSchema } from '@/lib/forms'
 import { ApiError } from '@/api/client'
+import { GoogleButton } from './GoogleButton'
 
 const schema = z.object({
   full_name: z.string().trim().min(1, 'Your name is required').max(150),
@@ -60,6 +61,10 @@ export function RegisterPage() {
           : 'Start with a free workspace. No card required.'
       }
     >
+      <GoogleButton
+        label="Sign up with Google"
+        next={inviteToken ? `/invite?token=${encodeURIComponent(inviteToken)}` : null}
+      />
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <Field label="Full name" htmlFor="full_name" error={formState.errors.full_name?.message}>
           <Input id="full_name" autoComplete="name" autoFocus {...register('full_name')} aria-invalid={!!formState.errors.full_name} />

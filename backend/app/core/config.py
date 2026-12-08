@@ -374,6 +374,9 @@ class Settings(BaseSettings):
     # <BACKEND_PUBLIC_URL>/api/v1/integrations/google-calendar/oauth/callback (docs/SERVER_SETUP.md).
     GOOGLE_OAUTH_CLIENT_ID: str | None = None
     GOOGLE_OAUTH_CLIENT_SECRET: str | None = None
+    # "Continue with Google" for Lead Orbit accounts (same OAuth client; scopes openid email profile). Register the
+    # redirect URI <BACKEND_PUBLIC_URL>/api/v1/auth/google/callback. Set false to hide the button.
+    GOOGLE_SIGN_IN_ENABLED: bool = True
     # How long a host's Google busy times are reused before asking Google again (seconds).
     CALENDAR_BUSY_CACHE_SECONDS: int = 180
     GOOGLE_API_TIMEOUT_SECONDS: float = 8.0

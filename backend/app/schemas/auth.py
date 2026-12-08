@@ -84,6 +84,8 @@ class UserOut(ORMModel):
     last_application_id: str | None = None
     created_at: datetime
     mfa_enabled: bool = False
+    has_password: bool = True
+    google_linked: bool = False
     # An organization this user owns/administers requires 2FA and it is not set up yet.
     mfa_setup_required: bool = False
     # Platform super-admins without 2FA: the admin area nags them to turn it on.
@@ -166,3 +168,11 @@ class UpdateProfileRequest(BaseModel):
 class UpdateContextRequest(BaseModel):
     organization_id: str | None = Field(default=None, max_length=36)
     application_id: str | None = Field(default=None, max_length=36)
+
+
+class GoogleStartRequest(BaseModel):
+    next: str | None = Field(default=None, max_length=500)
+
+
+class GoogleFinishRequest(BaseModel):
+    ticket: str = Field(min_length=20, max_length=2000)

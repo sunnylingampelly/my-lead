@@ -194,6 +194,9 @@ def login(db: Session, *, email: str, password: str, user_agent: str | None,
         audit_service.record(db, "user.login_failed", actor_user_id=user.id, target_type="user", target_id=user.id,
                              ip_address=ip)
         db.commit()
+        if not user.has_password:
+            raise Unauthorized("This account signs in with Google. Use Continue with Google, or reset your password "
+                               "to set one.", code="GOOGLE_ACCOUNT")
         raise Unauthorized("Incorrect email or password", code="INVALID_CREDENTIALS")
     if not user.is_active:
         raise Forbidden("This account has been suspended", code="ACCOUNT_SUSPENDED")
@@ -346,6 +349,7 @@ def reset_password(db: Session, *, token: str, new_password: str, ip: str | None
         raise ValidationFailed("This reset link is invalid or has expired", code="INVALID_TOKEN")
     record.used_at = utcnow()
     user.password_hash = hash_password(new_password)
+    user.has_password = True
     # Completing a reset proves inbox ownership.
     if user.email_verified_at is None:
         user.email_verified_at = utcnow()
@@ -356,8 +360,16 @@ def reset_password(db: Session, *, token: str, new_password: str, ip: str | None
     return user
 
 
+def require_password_set(user: User) -> None:
+    """Accounts created with Google have no password until one is set through the reset-password email."""
+    if not user.has_password:
+        raise AppError("You sign in with Google and haven't set a password yet. Set one first (Account, Password).",
+                       code="PASSWORD_NOT_SET")
+
+
 def change_password(db: Session, user: User, *, current_password: str, new_password: str,
                     current_session_id: str | None) -> None:
+    require_password_set(user)
     if not verify_password(current_password, user.password_hash):
         raise AppError("Current password is incorrect", code="INVALID_PASSWORD")
     if current_password == new_password:

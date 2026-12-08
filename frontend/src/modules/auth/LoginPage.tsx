@@ -2,7 +2,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { AuthLayout } from '@/layouts/AuthLayout'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import { ApiError, errorMessage } from '@/api/client'
 import type { AuthResponse } from '@/types/api'
 import { useAuth } from '@/hooks/useAuth'
 import { emailSchema } from '@/lib/forms'
+import { GoogleButton, googleErrorMessage, takeGoogleTicket } from './GoogleButton'
 
 const schema = z.object({ email: emailSchema, password: z.string().min(1, 'Password is required') })
 type Values = z.infer<typeof schema>
@@ -21,8 +22,9 @@ export function LoginPage() {
   const { acceptAuth } = useAuth()
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(() => googleErrorMessage(params.get('google_error')))
   const [mfaToken, setMfaToken] = useState<string | null>(null)
+  const [googleBusy, setGoogleBusy] = useState(() => window.location.hash.includes('google='))
   const { register, handleSubmit, formState } = useForm<Values>({ resolver: zodResolver(schema) })
 
   const finish = (res: AuthResponse) => {
@@ -31,6 +33,21 @@ export function LoginPage() {
     const next = res.user.mfa_setup_required ? '/account?setup=1' : params.get('next') || '/'
     navigate(next, { replace: true })
   }
+
+  // Back from Google: trade the one-time ticket for a session (or the two-step challenge).
+  useEffect(() => {
+    const ticket = takeGoogleTicket()
+    if (!ticket) return
+    authApi
+      .googleFinish(ticket)
+      .then((res) => {
+        if ('mfa_required' in res) setMfaToken(res.mfa_token)
+        else finish(res)
+      })
+      .catch((e) => setError(errorMessage(e)))
+      .finally(() => setGoogleBusy(false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null)
@@ -53,8 +70,19 @@ export function LoginPage() {
     )
   }
 
+  if (googleBusy) {
+    return (
+      <AuthLayout title="Signing you in" subtitle="Finishing sign-in with Google.">
+        <div className="flex justify-center py-6" data-testid="google-finishing">
+          <div className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        </div>
+      </AuthLayout>
+    )
+  }
+
   return (
     <AuthLayout title="Welcome back" subtitle="Sign in to your workspace.">
+      <GoogleButton next={params.get('next')} />
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {error && (
           <div role="alert" className="flex items-start gap-2 rounded-md border border-danger-border bg-danger-soft p-3 text-sm text-danger-strong">

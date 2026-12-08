@@ -1,13 +1,16 @@
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi.responses import RedirectResponse
 
 from app.api.deps import DB, CurrentUser, ip_of
 from app.core.config import settings
-from app.core.errors import Unauthorized
+from app.core.errors import NotFound, Unauthorized
 from app.core.rate_limit import rate_limit
 from app.schemas.auth import (
     AuthResponse,
     CodeRequest,
     EmailRequest,
+    GoogleFinishRequest,
+    GoogleStartRequest,
     LoginRequest,
     MfaChallengeOut,
     MfaLoginRequest,
@@ -17,7 +20,7 @@ from app.schemas.auth import (
     UserOut,
 )
 from app.schemas.common import Message
-from app.services import auth_service, invitation_service, mfa_service
+from app.services import auth_service, google_login, invitation_service, mfa_service
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -166,3 +169,58 @@ def reset_password(body: ResetPasswordRequest, request: Request, response: Respo
     auth_service.send_password_changed_email(user, via_reset=True, ip=ip_of(request))
     _clear_refresh_cookie(response)
     return Message(message="Password updated. Please sign in with your new password.")
+
+
+
+# ------------------------------------------------------------------ Continue with Google
+
+
+def _clear_google_cookie(response: Response) -> None:
+    response.delete_cookie(google_login.COOKIE, path=google_login.cookie_path(), secure=settings.COOKIE_SECURE,
+                           httponly=True, samesite="lax")
+
+
+@router.get("/providers")
+def providers() -> dict:
+    """Which extra sign-in methods the login and sign-up pages should offer."""
+    return {"google": google_login.enabled()}
+
+
+@router.post("/google/start", dependencies=[Depends(rate_limit("google_start", 20))])
+def google_start(body: GoogleStartRequest, response: Response) -> dict:
+    """Begin "Continue with Google": returns Google's URL for the browser to open. Works for new and existing
+    accounts alike."""
+    if not google_login.enabled():
+        raise NotFound("Sign in with Google isn't available", code="GOOGLE_SIGNIN_DISABLED")
+    url, browser = google_login.start(body.next)
+    # Lax, not Strict: Google's redirect back to /callback is a cross-site top-level navigation.
+    response.set_cookie(google_login.COOKIE, browser, max_age=google_login.STATE_TTL, path=google_login.cookie_path(),
+                        httponly=True, secure=settings.COOKIE_SECURE, samesite="lax")
+    return {"url": url}
+
+
+@router.get("/google/callback", include_in_schema=False)
+def google_callback(request: Request, db: DB, code: str | None = Query(None, max_length=4000),
+                    state: str | None = Query(None, max_length=4000), error: str | None = Query(None, max_length=200)):
+    url = google_login.callback(db, code=code, state=state, error=error,
+                                browser=request.cookies.get(google_login.COOKIE), ip=ip_of(request))
+    resp = RedirectResponse(url, status_code=302)
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    if "google_error=" in url:
+        _clear_google_cookie(resp)
+    return resp
+
+
+@router.post("/google/finish", response_model=AuthResponse | MfaChallengeOut,
+             dependencies=[Depends(rate_limit("google_finish", 20))])
+def google_finish(body: GoogleFinishRequest, request: Request, response: Response, db: DB):
+    """Last step: the ticket from the URL fragment (with the cookie set by /google/start) opens the session, or
+    returns the two-step challenge like /auth/login."""
+    issued = google_login.finish(db, ticket=body.ticket, browser=request.cookies.get(google_login.COOKIE),
+                                 user_agent=request.headers.get("user-agent"), ip=ip_of(request))
+    db.commit()
+    _clear_google_cookie(response)
+    if isinstance(issued, auth_service.MfaChallenge):
+        return MfaChallengeOut(mfa_token=issued.token, expires_in=mfa_service.CHALLENGE_TTL_SECONDS)
+    return _auth_response(response, issued, db)

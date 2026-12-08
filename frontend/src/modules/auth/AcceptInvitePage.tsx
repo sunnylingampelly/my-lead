@@ -10,6 +10,7 @@ import { invitationApi } from '@/api/services'
 import { errorMessage } from '@/api/client'
 import { useAuth } from '@/hooks/useAuth'
 import { formatDate } from '@/lib/utils'
+import { GoogleButton } from './GoogleButton'
 
 export function AcceptInvitePage() {
   const [params] = useSearchParams()
@@ -61,6 +62,7 @@ export function AcceptInvitePage() {
           )}
           {valid && status === 'anonymous' && (
             <div className="flex flex-col gap-2">
+              <GoogleButton next={here} label={`Continue with Google as ${inv.email}`} />
               {inv.account_exists ? (
                 <Button asChild>
                   <Link to={`/login?next=${encodeURIComponent(here)}`}>Sign in to accept</Link>
