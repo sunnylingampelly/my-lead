@@ -22,11 +22,16 @@ test('prospects: a search finds and researches companies, verify an email, add o
   // A search: what they do, where, and who to reach.
   await page.getByTestId('new-search').click()
   const dlg = page.getByRole('dialog')
-  await dlg.getByLabel('Search name').fill('Pune dentists')
+  // Tap a business type and a city; the summary and the button follow.
+  await expect(dlg.getByTestId('start-search')).toBeDisabled()
   await dlg.getByLabel('What do they do?').fill('dentist')
-  await dlg.getByLabel('City 1').fill('Pune')
-  await dlg.getByLabel('Country 1').selectOption('IN')
-  await dlg.getByLabel('Companies per run').selectOption('10')
+  await dlg.getByLabel('What do they do?').press('Enter')
+  await dlg.getByRole('group', { name: 'Country' }).getByRole('button', { name: 'India' }).click()
+  await dlg.getByTestId('city-suggestions').getByRole('button', { name: 'Pune' }).click()
+  await dlg.getByTestId('amount-10').click()
+  await expect(dlg.getByTestId('search-summary')).toContainText('Pune, India')
+  await dlg.getByRole('button', { name: 'More options' }).click()
+  await dlg.getByLabel('Search name').fill('Pune dentists')
   await expect(dlg.getByTestId('search-estimate')).toContainText('nothing is charged')
   await dlg.getByTestId('start-search').click()
 
