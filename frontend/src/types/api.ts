@@ -20,6 +20,9 @@ export interface User {
   last_application_id: string | null
   created_at: string
   mfa_enabled?: boolean
+  /** False for accounts created with Google until a password is set. */
+  has_password?: boolean
+  google_linked?: boolean
   /** An organization this user owns/administers requires two-factor and it isn't set up yet. */
   mfa_setup_required?: boolean
   /** Platform super-admins without two-factor. */

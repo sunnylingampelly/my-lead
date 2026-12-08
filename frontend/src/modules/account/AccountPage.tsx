@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -5,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Laptop, LogOut } from 'lucide-react'
 import { qk, useSessions } from '@/api/queries'
-import { userApi } from '@/api/services'
+import { authApi, userApi } from '@/api/services'
 import { errorMessage } from '@/api/client'
 import { ErrorState, LoadingRows, PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
@@ -94,6 +95,9 @@ export function AccountPage() {
 
         <TwoFactorCard />
 
+        {user.has_password === false ? (
+          <SetPasswordCard email={user.email} />
+        ) : (
         <form
           noValidate
           onSubmit={pw.handleSubmit(async (v) => {
@@ -131,6 +135,7 @@ export function AccountPage() {
             </CardFooter>
           </Card>
         </form>
+        )}
 
         <Card>
           <CardHeader>
@@ -178,5 +183,42 @@ export function AccountPage() {
         </Card>
       </div>
     </>
+  )
+}
+
+/** Accounts created with Google have no password: one is set through the same email link as a reset. */
+function SetPasswordCard({ email }: { email: string }) {
+  const [sending, setSending] = useState(false)
+  const [sent, setSent] = useState(false)
+  return (
+    <Card data-testid="set-password">
+      <CardHeader>
+        <CardTitle>Password</CardTitle>
+        <CardDescription>
+          You sign in with Google. Set a password if you'd also like to sign in with your email address and a password.
+        </CardDescription>
+      </CardHeader>
+      <CardFooter className="flex flex-wrap items-center gap-3">
+        <Button
+          variant="outline"
+          loading={sending}
+          disabled={sent}
+          onClick={async () => {
+            setSending(true)
+            try {
+              await authApi.forgotPassword(email)
+              setSent(true)
+            } catch (e) {
+              toast.error(errorMessage(e))
+            } finally {
+              setSending(false)
+            }
+          }}
+        >
+          Email me a link to set a password
+        </Button>
+        {sent && <span className="text-sm text-muted-foreground">We sent the link to {email}.</span>}
+      </CardFooter>
+    </Card>
   )
 }

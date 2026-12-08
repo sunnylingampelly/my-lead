@@ -185,6 +185,9 @@ def enable(db: Session, user: User, code: str, *, current_session_id: str | None
 def regenerate_recovery_codes(db: Session, user: User, password: str, *, ip: str | None) -> list[str]:
     if not user.mfa_enabled:
         raise ValidationFailed("Turn on two-factor authentication first", code="MFA_NOT_ENABLED")
+    from app.services.auth_service import require_password_set
+
+    require_password_set(user)
     if not verify_password(password, user.password_hash):
         raise AppError("Current password is incorrect", code="INVALID_PASSWORD")
     codes = _issue_recovery_codes(db, user)
@@ -196,6 +199,9 @@ def regenerate_recovery_codes(db: Session, user: User, password: str, *, ip: str
 def disable(db: Session, user: User, password: str, code: str, *, ip: str | None) -> None:
     if not user.mfa_enabled:
         raise ValidationFailed("Two-factor authentication is not on", code="MFA_NOT_ENABLED")
+    from app.services.auth_service import require_password_set
+
+    require_password_set(user)
     if not verify_password(password, user.password_hash):
         raise AppError("Current password is incorrect", code="INVALID_PASSWORD")
     if org_requires_mfa(db, user):

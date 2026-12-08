@@ -480,6 +480,19 @@ One Microsoft Entra app serves every customer (any organisation and personal Mic
 
 If a password change, a security policy or the user removes the app, the refresh fails: the mailbox is set to "Sign-in failed", its sequences stop sending from it, and its owners are told once to **Reconnect** (the same account must sign in). **Remove** deletes Lead Orbit's tokens; Microsoft has no API to withdraw a user's consent, so the page tells the user to remove Lead Orbit at myapps.microsoft.com (work or school) or account.live.com/consent/Manage (personal).
 
+#### Continue with Google (signing in to Lead Orbit)
+
+The login, sign-up and invitation pages show **Continue with Google** when `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` are set (the same client as Google Calendar below). Set `GOOGLE_SIGN_IN_ENABLED=false` to hide the button.
+
+1. **Credentials** > your "Lead Orbit web" client > add an **Authorized redirect URI**:
+   ```
+   https://leadorbit.si/api/v1/auth/google/callback
+   ```
+   (locally `http://localhost:8010/api/v1/auth/google/callback`).
+2. **Data access**: the scopes are `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile`. These are *non-sensitive*: they need no verification, but while the app's publishing status is **Testing** only listed test users can sign in. Publish the app ("In production") for everyone.
+
+A Google account signs in to the Lead Orbit account with the same email address (and is linked to it from then on), or creates a new, already-verified account without a password. Its owner can set one later from **Account > Password** (it emails a link). Two-step verification still applies. If the matching account's email was never verified, linking it resets its password and two-step settings and signs out its sessions, because someone else may have registered that address first.
+
 #### Sign in with Google (Gmail send-only)
 
 Uses the **same Google OAuth client as Google Calendar** below (set that up first):

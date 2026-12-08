@@ -369,6 +369,25 @@ def mfa_changed_email(full_name: str, enabled: bool, settings_url: str, ip: str 
                    f"Review: {settings_url}", "Wasn't you? Change your password right away and contact us."))
 
 
+def google_linked_email(full_name: str, settings_url: str, ip: str | None = None,
+                        at: datetime | None = None) -> RenderedEmail:
+    name = _first(full_name)
+    app = settings.APP_NAME
+    rows = [("When", _when(at))] + ([("IP address", ip)] if ip else [])
+    lead = (f"You can now sign in to {app} with Google, using this email address. Your password (if you set one) "
+            "still works too.")
+    body = p(f"Hi {escape(name)},") + p(escape(lead)) + details_table(rows)
+    return RenderedEmail(
+        subject=f"Google sign-in was linked to your {app} account",
+        html=render(title="Google sign-in linked", body_html=body, cta=("Review security settings", settings_url),
+                    show_link=False, preheader="If this was you, no action is needed.",
+                    after_html=note_box("<strong>Wasn't you?</strong> Change your password right away and contact us.",
+                                        "warning"),
+                    footer="We send this notice for your security whenever sign-in settings change."),
+        text=_text(f"Hi {name},", lead, f"When: {_when(at)}" + (f"\nIP address: {ip}" if ip else ""),
+                   f"Review: {settings_url}", "Wasn't you? Change your password right away and contact us."))
+
+
 def invitation_email(org_name: str, inviter_name: str, role_label: str, url: str) -> RenderedEmail:
     app = settings.APP_NAME
     days = settings.INVITATION_TTL_DAYS

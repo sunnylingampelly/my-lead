@@ -48,6 +48,10 @@ export const authApi = {
   forgotPassword: (email: string) => data(http.post<{ message: string }>('/auth/forgot-password', { email })),
   resetPassword: (token: string, new_password: string) =>
     data(http.post<{ message: string }>('/auth/reset-password', { token, new_password })),
+  providers: () => data(http.get<{ google: boolean }>('/auth/providers')),
+  googleStart: (next?: string) => data(http.post<{ url: string }>('/auth/google/start', { next })),
+  googleFinish: (ticket: string) =>
+    data(http.post<AuthResponse | MfaChallenge>('/auth/google/finish', { ticket })),
 }
 
 export const userApi = {

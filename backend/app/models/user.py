@@ -37,6 +37,11 @@ class User(TimestampMixin, SoftDeleteMixin, Base):
     email_alert_prefs: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Push alerts per category, same keys and default (on) as email_alert_prefs. See app.services.web_push.
     push_alert_prefs: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # "Continue with Google": the linked Google account's stable subject id (never matched by email after linking).
+    google_sub: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True)
+    google_linked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # False for accounts created with Google until a password is set (password_hash is then an unusable random hash).
+    has_password: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="1")
 
     sessions: Mapped[list["UserSession"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
@@ -47,6 +52,10 @@ class User(TimestampMixin, SoftDeleteMixin, Base):
     @property
     def mfa_enabled(self) -> bool:
         return self.mfa_enabled_at is not None and bool(self.mfa_secret)
+
+    @property
+    def google_linked(self) -> bool:
+        return bool(self.google_sub)
 
 
 class UserRecoveryCode(Base):
