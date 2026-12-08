@@ -136,3 +136,32 @@ test('prospects: the live progress panel shows each stage of a search', async ({
   await panel.getByRole('button', { name: 'Dismiss' }).first().click()
   await expect(panel).toHaveCount(0)
 })
+
+test('prospects: describe the search in your own words and the form fills in', async ({ page }) => {
+  test.setTimeout(90_000)
+  const email = uniqueEmail('prompt')
+  await registerAndVerify(page, 'Priya Prompt', email)
+  await createOrgAndApp(page, 'Prompt Co', 'Prompt Sales')
+  makePro(email)
+  await page.reload()
+
+  await navTo(page, 'Prospects')
+  await page.getByTestId('new-search').click()
+  const dlg = page.getByRole('dialog')
+  await dlg.getByLabel("Describe who you're looking for").fill('Dentists and clinics in Pune and Mumbai, reach the owner, 25 companies')
+  await dlg.getByTestId('fill-from-prompt').click()
+  await expect(dlg.getByTestId('prompt-result')).toContainText('Filled in for free')
+  const summary = dlg.getByTestId('search-summary')
+  await expect(summary).toContainText('Dentist and Clinic')
+  await expect(summary).toContainText('Pune and Mumbai (India)')
+  await expect(summary).toContainText('Reach the Owner')
+  await expect(summary).toContainText('Up to 25 companies')
+  await expect(dlg.getByRole('button', { name: 'Dentists & clinics' })).toHaveAttribute('aria-pressed', 'true')
+
+  // Something it can't place: it says what's missing instead of guessing.
+  await dlg.getByLabel("Describe who you're looking for").fill('bakeries')
+  await dlg.getByLabel("Describe who you're looking for").press('Enter')
+  await expect(dlg.getByTestId('prompt-result')).toContainText("couldn't find a city")
+  await dlg.getByTestId('start-search').click()
+  await expect(page.getByTestId('prospect-row').first()).toBeVisible({ timeout: 30_000 })
+})

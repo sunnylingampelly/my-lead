@@ -208,11 +208,26 @@ export type SearchInput = {
   run_now?: boolean
 }
 
+/** The New search form, filled from a sentence (POST /understand). Nothing is searched. */
+export interface UnderstoodSearch {
+  keywords: string[]
+  locations: { city: string; country: ProspectCountry }[]
+  titles: string[]
+  count: number | null
+  size: CompanySize | null
+  hiring: string[]
+  schedule: 'daily' | 'weekly' | null
+  method: 'rules' | 'ai'
+  charged: { amount: number; currency: string } | null
+  missing: ('keywords' | 'locations')[]
+}
+
 export const prospectsApi = (appId: string) => {
   const b = `/apps/${appId}/prospects`
   return {
     meta: () => data(http.get<ProspectsMeta>(`${b}/meta`)),
     searches: () => data(http.get<ProspectSearch[]>(`${b}/searches`)),
+    understand: (text: string) => data(http.post<UnderstoodSearch>(`${b}/understand`, { text })),
     createSearch: (body: SearchInput) => data(http.post<ProspectSearch>(`${b}/searches`, body)),
     updateSearch: (id: string, body: Partial<SearchInput> & { status?: 'active' | 'paused' }) => data(http.patch<ProspectSearch>(`${b}/searches/${id}`, body)),
     deleteSearch: (id: string) => http.delete(`${b}/searches/${id}`),

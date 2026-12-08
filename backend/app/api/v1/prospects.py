@@ -8,8 +8,8 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from app.api.deps import DB, AppCtx, not_own_records_role
 from app.core.permissions import Perm
 from app.models.prospects import ProspectCompany
-from app.schemas.prospects import Erase, ExcludeCompany, ExclusionCreate, SearchCreate, SearchUpdate
-from app.services.prospects import service
+from app.schemas.prospects import Erase, ExcludeCompany, ExclusionCreate, SearchCreate, SearchPrompt, SearchUpdate
+from app.services.prospects import service, understand
 from app.tasks.prospects import run_search_task
 
 # Prospecting spends the wallet and finds new companies for the whole team: not for sales reps.
@@ -19,6 +19,14 @@ router = APIRouter(prefix="/apps/{app_id}/prospects", tags=["Prospects"], depend
 @router.get("/meta")
 def prospects_meta(ctx: AppCtx, db: DB):
     return service.meta(db, ctx)
+
+
+@router.post("/understand")
+def understand_prompt(body: SearchPrompt, ctx: AppCtx, db: DB):
+    """Fill the New search form from a sentence. Searches nothing; may charge a small AI fee (see the service)."""
+    out = understand.understand(db, ctx, body.text)
+    db.commit()
+    return out
 
 
 @router.get("/searches")
