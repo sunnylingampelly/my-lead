@@ -77,16 +77,17 @@ http.interceptors.request.use((config) => {
 export function refreshSession(): Promise<AuthResponse | null> {
   if (!refreshPromise && !accessToken && sessionHintSaysSignedOut()) return Promise.resolve(null)
   if (!refreshPromise) {
-    refreshPromise = axios
-      .post<AuthResponse>('/api/v1/auth/refresh', null, { withCredentials: true })
+    refreshPromise = whileUpdating(() => axios.post<AuthResponse>('/api/v1/auth/refresh', null, { withCredentials: true }))
       .then((r) => {
         accessToken = r.data.access_token
         setSessionHint(true)
         return r.data
       })
-      .catch(() => {
+      .catch((e: AxiosError) => {
         accessToken = null
-        setSessionHint(false)
+        // Only a real "no" from the server signs this browser out; a deploy or a network blip must not.
+        const s = e.response?.status ?? 0
+        if (s === 400 || s === 401 || s === 403) setSessionHint(false)
         return null
       })
       .finally(() => {
@@ -98,10 +99,41 @@ export function refreshSession(): Promise<AuthResponse | null> {
 
 const NO_RETRY = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout']
 
+// ------------------------------------------------------------------ deploys
+
+/** The web server answers 503 UPDATING (or a bare 502) while the backend restarts during a deploy. */
+function isUpdating(e: AxiosError): boolean {
+  const status = e.response?.status ?? 0
+  const code = (e.response?.data as { error?: { code?: string } } | undefined)?.error?.code
+  return (status === 503 && code === 'UPDATING') || (status === 502 && !code)
+}
+const UPDATE_WAITS_MS = [1000, 2000, 3000, 3000, 3000, 4000, 4000, 5000] // about 25 seconds in all
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Run `fn`, waiting out a deploy: retried only while the server says it is updating, never for other errors. */
+async function whileUpdating<T>(fn: () => Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn()
+    } catch (e) {
+      if (!(e instanceof AxiosError) || !isUpdating(e) || i >= UPDATE_WAITS_MS.length) throw e
+      await sleep(UPDATE_WAITS_MS[i])
+    }
+  }
+}
+
 http.interceptors.response.use(
   (r) => r,
   async (error: AxiosError<{ error?: { code: string; message: string; details?: unknown } }>) => {
-    const cfg = error.config as (AxiosRequestConfig & { _retried?: boolean }) | undefined
+    const cfg = error.config as (AxiosRequestConfig & { _retried?: boolean; _waits?: number }) | undefined
+    // A deploy is under way: wait and send reads again. Changes (POST, PATCH...) are not repeated, because the
+    // server may already have done them; they get the clear "being updated" message instead.
+    const method = (cfg?.method ?? 'get').toLowerCase()
+    if (cfg && isUpdating(error) && (method === 'get' || method === 'head') && (cfg._waits ?? 0) < UPDATE_WAITS_MS.length) {
+      await sleep(UPDATE_WAITS_MS[cfg._waits ?? 0])
+      cfg._waits = (cfg._waits ?? 0) + 1
+      return http(cfg)
+    }
     const status = error.response?.status ?? 0
     const code = error.response?.data?.error?.code
     if (

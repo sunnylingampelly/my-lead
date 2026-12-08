@@ -267,4 +267,24 @@ test('policy pages: contact, terms, refunds and privacy, linked from the footer'
 
   await page.goto('/privacy-policy')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy policy')
+  // Google's review reads this: the Gmail scope, what it is used for, and the Limited Use statement.
+  const mail = page.getByRole('heading', { name: '6. Gmail and Microsoft mailboxes (Outreach)' }).locator('..')
+  await expect(mail).toContainText('gmail.send')
+  await expect(mail).toContainText('Limited Use requirements')
+})
+
+test('the app waits out a deploy instead of showing an error', async ({ page }) => {
+  // The web server answers 503 UPDATING while the backend restarts; reads are retried until it is back.
+  let calls = 0
+  await page.route('**/api/v1/public/pricing**', async (route) => {
+    calls += 1
+    if (calls <= 2) {
+      await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'UPDATING', message: 'Lead Orbit is being updated.' } }) })
+    } else {
+      await route.continue()
+    }
+  })
+  await page.goto('/pricing')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect.poll(() => calls, { timeout: 15_000 }).toBeGreaterThanOrEqual(3)
 })
