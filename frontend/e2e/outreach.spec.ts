@@ -25,10 +25,21 @@ test('outreach: sequence with AI draft, add prospects from results, launch needs
   const rows = page.getByTestId('prospect-row')
   await expect(rows.first()).toBeVisible({ timeout: 30_000 })
 
-  // Mailboxes: provider presets fill the servers and explain the app password.
+  // Mailboxes: the connect choices; provider presets fill the servers and explain the app password.
   await page.getByTestId('mailboxes-tab').click()
   await expect(page).toHaveURL(/tab=mailboxes/)
+  // Three ways to connect: Microsoft, Google (send-only, replies through Lead Orbit), or an app password. Sign-in is
+  // not clicked: it would leave for Microsoft or Google. An option the server isn't set up for says so.
   await page.getByTestId('connect-mailbox').first().click()
+  const chooser = page.getByTestId('connect-chooser')
+  await expect(chooser.getByTestId('connect-microsoft')).toContainText('Sign in with Microsoft')
+  await expect(chooser.getByTestId('connect-google')).toContainText('Sign in with Google')
+  await expect(chooser.getByTestId('connect-google')).toContainText('Replies are tracked through Lead Orbit and forwarded to your Gmail')
+  for (const id of ['connect-microsoft', 'connect-google']) {
+    const opt = chooser.getByTestId(id)
+    if (await opt.getByRole('button', { name: 'Sign in' }).isDisabled()) await expect(opt.getByTestId('connect-hint')).toContainText(/not set up/i)
+  }
+  await chooser.getByTestId('connect-password').getByRole('button', { name: 'Set up' }).click()
   const mb = page.getByRole('dialog')
   await expect(mb.getByTestId('preset-help')).toContainText(/app password/i)
   await mb.getByLabel('Provider').selectOption('zoho_in')

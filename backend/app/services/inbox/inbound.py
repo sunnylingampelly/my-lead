@@ -139,6 +139,20 @@ def match(db: Session, p: Parsed) -> tuple[EmailMessage | None, str | None]:
     return None, None
 
 
+def _outreach_sent(db: Session, p: Parsed):
+    """The outreach email a signed Reply-To token in the recipients points at (the same token format: the id is an
+    outreach_messages id instead of an email_messages id)."""
+    from app.models.outreach import OutreachMessage
+
+    for addr in p.recipients:
+        mid = read_token(addr)
+        if mid and db.get(EmailMessage, mid) is None:
+            om = db.get(OutreachMessage, mid)
+            if om is not None:
+                return om
+    return None
+
+
 def _contact_for(db: Session, m: EmailMessage) -> Contact | None:
     if m.contact_id:
         c = db.get(Contact, m.contact_id)
@@ -196,6 +210,11 @@ def process(db: Session, inbound_id: str) -> str:
     if row.status != "received":
         return row.status
     p = Parsed.from_dict(row.parsed)
+    sent = _outreach_sent(db, p)
+    if sent is not None:  # a reply to cold email from a send-only (Gmail sign-in) mailbox: Outreach handles it
+        from app.services.outreach.replies import process_inbound
+
+        return process_inbound(db, row, p, sent)
     row.kind = classify(p)
     m, how = match(db, p)
     if m is None:

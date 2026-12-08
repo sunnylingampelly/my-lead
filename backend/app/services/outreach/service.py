@@ -92,8 +92,19 @@ def meta(db: Session, ctx: AppContext) -> dict:
                             "by": who.full_name if who else None, "version": ack.version if ack else None},
         "statement": ACK_STATEMENT, "legal_note": LEGAL_NOTE, "tracking_note": NO_TRACKING_NOTE,
         "ai_simulated": not llm.configured(),
+        "oauth": oauth_meta(),
         "skip_reasons": dnc.REASONS,
     }
+
+
+def oauth_meta() -> dict:
+    from app.services.outreach import oauth_api
+    from app.services.outreach.channels import inbound_ready
+
+    return {"microsoft": {"available": oauth_api.microsoft_configured(),
+                          "admin_consent_url": oauth_api.admin_consent_url()},
+            "google": {"available": oauth_api.google_configured()},
+            "inbound_ready": inbound_ready()}
 
 
 # ------------------------------------------------------------------ mailboxes
@@ -118,12 +129,33 @@ def sent_24h(db: Session, mailbox_ids: list[str], now=None) -> dict[str, int]:
     return {k: int(v) for k, v in rows}
 
 
+def default_from_name(email: str) -> str:
+    local = email.split("@")[0].replace(".", " ").replace("_", " ").replace("-", " ")
+    return " ".join(w.capitalize() for w in local.split()) or email
+
+
+def reply_tracking(mb: OutreachMailbox) -> str:
+    """mailbox: Lead Orbit reads the mailbox; inbound: replies come through the inbound domain (send-only Gmail);
+    missing: a send-only mailbox while the platform has no inbound domain (it can't send)."""
+    from app.services.outreach.channels import inbound_ready, reads_replies
+
+    if reads_replies(mb):
+        return "mailbox"
+    return "inbound" if inbound_ready() else "missing"
+
+
 def mailbox_out(mb: OutreachMailbox, sent: int = 0) -> dict:
     now = utcnow()
+    oauth_mb = mb.auth_type in ("google", "microsoft")
     return {"id": mb.id, "email": mb.email, "from_name": mb.from_name, "provider": mb.provider,
+            "auth_type": mb.auth_type, "account": mb.oauth_account if oauth_mb else None,
+            "connected_at": mb.oauth_connected_at if oauth_mb else None,
+            "needs_reconnect": bool(oauth_mb and mb.status == "error" and mb.paused_reason in ("auth", "imap")),
+            "reply_tracking": reply_tracking(mb), "forward_replies": bool(mb.forward_replies),
             "smtp_host": mb.smtp_host, "smtp_port": mb.smtp_port, "smtp_security": mb.smtp_security,
             "imap_host": mb.imap_host, "imap_port": mb.imap_port, "imap_security": mb.imap_security,
-            "username": mb.username, "has_password": bool(mb.password_enc), "daily_cap": mb.daily_cap,
+            "username": mb.username, "has_password": bool(mb.password_enc),
+            "has_oauth": bool(mb.oauth_refresh_enc), "daily_cap": mb.daily_cap,
             "cap_today": schedule.daily_cap(mb, now), "sent_24h": sent, "warmup": mb.warmup,
             "warmup_started_at": mb.warmup_started_at, "min_delay_seconds": mb.min_delay_seconds,
             "max_delay_seconds": mb.max_delay_seconds, "signature": mb.signature, "footer": mb.footer,
@@ -212,6 +244,12 @@ def update_mailbox(db: Session, ctx: AppContext, mailbox_id: str, body: MailboxU
     server_keys = ("smtp_host", "smtp_port", "smtp_security", "imap_host", "imap_port", "imap_security", "username",
                    "password")
     changed_server = any(data.get(k) is not None for k in server_keys)
+    signed_in = mb.auth_type in ("google", "microsoft")
+    if signed_in and (changed_server or data.get("provider") is not None):
+        raise ValidationFailed("This mailbox is signed in with Microsoft or Google: it has no server settings or "
+                               "password. Reconnect it to change the account.", code="OAUTH_MAILBOX")
+    if data.get("forward_replies") is not None:
+        mb.forward_replies = data["forward_replies"]
     for k in ("from_name", "provider", "daily_cap", "min_delay_seconds", "max_delay_seconds", *server_keys[:-1]):
         if data.get(k) is not None:
             setattr(mb, k, data[k].strip() if isinstance(data[k], str) else data[k])
@@ -238,6 +276,14 @@ def update_mailbox(db: Session, ctx: AppContext, mailbox_id: str, body: MailboxU
     if data.get("status") == "paused":
         mb.status, mb.paused_reason = "paused", "manual"
     elif data.get("status") == "active" and mb.status != "active":
+        if signed_in and mb.status == "error":
+            from app.services.outreach import channels
+
+            result = channels.test(db, mb)
+            mb.last_tested_at = utcnow()
+            if not result["smtp"]["ok"]:
+                raise ValidationFailed(result["smtp"]["error"] or "Reconnect this mailbox", code="RECONNECT_REQUIRED",
+                                       details=result)
         mb.status, mb.paused_reason, mb.last_error = "active", None, None
     return mb, result
 
@@ -246,7 +292,9 @@ def test_mailbox(db: Session, ctx: AppContext, mailbox_id: str) -> dict:
     ctx.require(Perm.SETTINGS_WRITE)
     _gate(db, ctx)
     mb = _mailbox(db, ctx, mailbox_id)
-    result = run_test(config(mb), mb.provider)
+    from app.services.outreach import channels
+
+    result = channels.test(db, mb)
     mb.last_tested_at = utcnow()
     if result["ok"] and mb.status == "error":
         mb.status, mb.paused_reason, mb.last_error = "active", None, None
@@ -256,14 +304,21 @@ def test_mailbox(db: Session, ctx: AppContext, mailbox_id: str) -> dict:
     return result
 
 
-def delete_mailbox(db: Session, ctx: AppContext, mailbox_id: str) -> None:
+def delete_mailbox(db: Session, ctx: AppContext, mailbox_id: str) -> str | None:
+    """Remove a mailbox; a signed-in one gives its access back (revoked at Google). Returns a note for the person."""
+    from app.services.outreach import oauth
+
     ctx.require(Perm.SETTINGS_WRITE)
     mb = _mailbox(db, ctx, mailbox_id)
+    note = oauth.disconnect(db, mb) if mb.auth_type in ("google", "microsoft") else None
     for s in db.scalars(select(OutreachSequence).where(OutreachSequence.application_id == ctx.application_id)):
         if mb.id in (s.mailbox_ids or []):
             s.mailbox_ids = [x for x in s.mailbox_ids if x != mb.id]
-    _audit(db, ctx, "outreach_mailbox.deleted", "outreach_mailbox", mb.id, f"Removed mailbox {mb.email}")
+    how = {"google": " (signed in with Google)", "microsoft": " (signed in with Microsoft)"}.get(mb.auth_type, "")
+    _audit(db, ctx, "outreach_mailbox.deleted" if not how else "outreach_mailbox.disconnected", "outreach_mailbox",
+           mb.id, f"Removed mailbox {mb.email}{how}")
     db.delete(mb)
+    return note
 
 
 # ------------------------------------------------------------------ sequences
@@ -410,6 +465,13 @@ def _launch_checks(db: Session, s: OutreachSequence) -> list[OutreachMailbox]:
     mbs = list(db.scalars(select(OutreachMailbox).where(OutreachMailbox.id.in_(s.mailbox_ids or []))))
     if not mbs:
         raise ValidationFailed("Choose at least one mailbox to send from", code="NO_MAILBOX")
+    from app.services.outreach.channels import inbound_ready
+
+    blind = [m.email for m in mbs if m.auth_type == "google" and not inbound_ready()]
+    if blind:
+        from app.services.outreach.presets import NO_INBOUND
+
+        raise ValidationFailed(f"{NO_INBOUND} ({', '.join(blind)})", code="NO_INBOUND")
     missing = [m.email for m in mbs if not _footer(s, m)]
     if missing:
         raise ValidationFailed("Add your postal address (the footer) to the sequence or to every mailbox: "

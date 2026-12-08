@@ -339,7 +339,9 @@ def test_rotation_caps_and_spacing(oa):
     assert len(second) == 2
     assert run_tick(now + timedelta(minutes=14)) == []  # both mailboxes hit their cap of 2 in 24 hours
     assert len(oa.mail.sent) == 4
-    later = run_tick(now + timedelta(hours=25))
+    with SessionLocal() as db:  # 25 hours later (inside the send window, whatever the time of day the suite runs)
+        later_at = schedule.next_window_start(db.get(OutreachSequence, s["id"]), now + timedelta(hours=25))
+    later = run_tick(later_at)
     assert len(later) == 2
     listed = {m["email"]: m for m in oa.get(f"{oa.o}/mailboxes").json()}
     assert listed["sales@acme.example"]["cap_today"] == 2

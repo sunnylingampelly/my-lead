@@ -4,11 +4,13 @@ Sending and reading replies run as Celery tasks on the "prospects" queue. The pu
 RFC 8058 one-click target live under /public/outreach/unsubscribe/{token}."""
 import html
 
-from fastapi import APIRouter, Depends, Query, Request, status
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.api.deps import DB, AppCtx, ip_of, not_own_records_role
-from app.core.rate_limit import rate_limit
+from app.core.config import settings
+from app.core.permissions import Perm
+from app.core.rate_limit import hit_key, rate_limit
 from app.models import Application, ApplicationSettings, Organization
 from app.models.outreach import OutreachEnrollment, OutreachMailbox
 from app.schemas.outreach import (
@@ -19,14 +21,16 @@ from app.schemas.outreach import (
     MailboxCreate,
     MailboxTest,
     MailboxUpdate,
+    OAuthStart,
     SequenceCreate,
     SequenceUpdate,
 )
-from app.services.outreach import service
+from app.services.outreach import oauth, service
 from app.utils.contact_normalize import mask_email
 
 router = APIRouter(prefix="/apps/{app_id}/outreach", tags=["Outreach"], dependencies=[Depends(not_own_records_role)])
 public = APIRouter(tags=["Public outreach"])
+oauth_public = APIRouter(prefix="/integrations/outreach", tags=["Public outreach"])
 
 
 @router.get("/meta")
@@ -73,6 +77,38 @@ def test_mailbox(mailbox_id: str, ctx: AppCtx, db: DB):
 def delete_mailbox(mailbox_id: str, ctx: AppCtx, db: DB):
     service.delete_mailbox(db, ctx, mailbox_id)
     db.commit()
+
+
+@router.post("/mailboxes/oauth/{provider}/start")
+def oauth_start(provider: str, body: OAuthStart, request: Request, response: Response, ctx: AppCtx, db: DB):
+    """Start "Sign in with Microsoft / Google" for a mailbox: returns the consent URL to open in this browser tab.
+    With mailbox_id, reconnects that mailbox (the same account must sign in)."""
+    ctx.require(Perm.SETTINGS_WRITE)
+    service._gate(db, ctx)
+    hit_key(f"outreach_oauth:{ctx.user.id if ctx.user else 'x'}", 20, 600)
+    url, browser = oauth.start(db, ctx, provider, getattr(request.state, "session_id", None), body.mailbox_id)
+    db.commit()
+    response.set_cookie(oauth.BROWSER_COOKIE, browser, max_age=oauth.STATE_TTL, path=oauth.cookie_path(),
+                        secure=settings.COOKIE_SECURE, httponly=True, samesite="lax")
+    return {"url": url}
+
+
+@oauth_public.get("/{provider}/oauth/callback", include_in_schema=False)
+def oauth_callback(provider: str, request: Request, db: DB, code: str | None = Query(None, max_length=4000),
+                   state: str | None = Query(None, max_length=2000), error: str | None = Query(None, max_length=100),
+                   error_description: str | None = Query(None, max_length=2000),
+                   admin_consent: str | None = Query(None, max_length=10),
+                   tenant: str | None = Query(None, max_length=64)):
+    """Microsoft or Google send the browser here after the consent screen. The signed, single-use state names the
+    user, the application and their login session; the cookie set by /start proves it is the same browser. Always
+    redirects to our own frontend."""
+    url = oauth.callback(db, provider, code=code, state=state, error=error, error_description=error_description,
+                         browser_secret=request.cookies.get(oauth.BROWSER_COOKIE), admin_consent=admin_consent,
+                         tenant=tenant)
+    resp = RedirectResponse(url, status_code=302)
+    resp.delete_cookie(oauth.BROWSER_COOKIE, path=oauth.cookie_path(), secure=settings.COOKIE_SECURE, httponly=True,
+                       samesite="lax")
+    return resp
 
 
 # ------------------------------------------------------------------ sequences

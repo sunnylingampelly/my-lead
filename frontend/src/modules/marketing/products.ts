@@ -653,7 +653,7 @@ export const PRODUCTS: Product[] = [
       },
       {
         title: 'Cold email sequences from your own mailbox',
-        text: 'Write a short first email and a few follow-ups, or draft them with AI, then add prospects to the sequence. Emails go out from your own Gmail, Google Workspace, Zoho, Outlook or other mailbox, a few at a time, inside the hours you choose, and stop as soon as someone replies.',
+        text: 'Write a short first email and a few follow-ups, or draft them with AI, then add prospects to the sequence. Sign in with Microsoft or Google, or any mailbox with an app password: emails go out from your own Outlook, Microsoft 365, Gmail, Google Workspace, Zoho or other mailbox, a few at a time, inside the hours you choose, and stop as soon as someone replies.',
         bullets: [
           'Daily limits, warm-up and random gaps between emails',
           'Review first emails before they go, with an optional AI personal line',
@@ -687,7 +687,7 @@ export const PRODUCTS: Product[] = [
       { q: 'Where does the data come from?', a: 'From open data such as OpenStreetMap and Wikidata, and from each business’s own public website. No paid data providers are used.' },
       { q: 'Will it make up contact details?', a: 'No. Every value comes from a page you can open. Anything not found is shown as “Not Found”. The only inferred values are email pattern guesses, which are always labelled.' },
       { q: 'How much does it cost?', a: 'It is included in Pro. Each new company found and researched has a small wallet charge; you never pay twice for the same company, and email checks are free.' },
-      { q: 'Can I email prospects from Lead Orbit?', a: 'Yes, with cold email sequences sent from your own mailbox (connected with an app password). Lead Orbit keeps to daily limits and your sending hours, adds your postal address and an unsubscribe link, and stops for anyone who replies, unsubscribes or bounces. You confirm once that your outreach follows the law that applies to you, such as India’s DPDP Act.' },
+      { q: 'Can I email prospects from Lead Orbit?', a: 'Yes, with cold email sequences sent from your own mailbox. Sign in with Microsoft or Google, or any mailbox with an app password. Lead Orbit keeps to daily limits and your sending hours, adds your postal address and an unsubscribe link, and stops for anyone who replies, unsubscribes or bounces. You confirm once that your outreach follows the law that applies to you, such as India’s DPDP Act.' },
     ],
   },
   {

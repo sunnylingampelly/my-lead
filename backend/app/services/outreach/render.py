@@ -133,19 +133,23 @@ def compose_html(body: str, signature: str | None, footer: str | None, unsub: st
 
 def build_message(*, from_email: str, from_name: str, to_email: str, subject: str, body: str,
                   signature: str | None, footer: str | None, enrollment_id: str, message_id: str,
-                  in_reply_to: str | None = None, references: list[str] | None = None) -> EmailMessage:
+                  in_reply_to: str | None = None, references: list[str] | None = None,
+                  reply_to: str | None = None) -> EmailMessage:
     unsub = unsubscribe_url(enrollment_id)
     msg = EmailMessage()
     msg["From"] = formataddr((from_name, from_email))
     msg["To"] = to_email
+    if reply_to:  # send-only mailboxes (Gmail sign-in): replies come back through Lead Orbit's inbound domain
+        msg["Reply-To"] = formataddr((from_name, reply_to))
     msg["Subject"] = subject
     msg["Date"] = formatdate(localtime=False)
     msg["Message-ID"] = message_id
     if in_reply_to:
         msg["In-Reply-To"] = in_reply_to
         msg["References"] = " ".join(references or [in_reply_to])
-    # One-click unsubscribe (RFC 8058) and a mailto fallback that lands in this mailbox (read over IMAP).
-    msg["List-Unsubscribe"] = f"<{unsub}>, <mailto:{from_email}?subject=unsubscribe>"
+    # One-click unsubscribe (RFC 8058) and a mailto fallback that lands where Lead Orbit reads replies (the mailbox,
+    # or the inbound domain for send-only mailboxes).
+    msg["List-Unsubscribe"] = f"<{unsub}>, <mailto:{reply_to or from_email}?subject=unsubscribe>"
     msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     msg.set_content(compose_text(body, signature, footer, unsub))
     msg.add_alternative(compose_html(body, signature, footer, unsub), subtype="html")

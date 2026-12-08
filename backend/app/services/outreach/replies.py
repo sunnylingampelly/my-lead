@@ -1,4 +1,8 @@
-"""Reading replies and bounces from the customer's mailboxes over IMAP (every few minutes, queue "prospects").
+"""Reading replies and bounces from the customer's mailboxes (every few minutes, queue "prospects"): over IMAP
+(app-password mailboxes) or Microsoft Graph ("Sign in with Microsoft"). "Sign in with Google" mailboxes are send
+only: their emails carry a Reply-To on the platform's inbound email domain, and replies arrive through the inbound
+webhooks (process_inbound(), called from inbox/inbound.py), go through the same handling below, and a copy is
+forwarded to the mailbox's Gmail address. All three routes share one classifier (process_parsed()).
 
 Only mail that answers our outreach is kept: a message is matched by In-Reply-To / References to a Message-ID we
 sent, or (fallback) by its sender being an address enrolled in a live sequence on that mailbox; bounces by the
@@ -34,7 +38,7 @@ from app.models.outreach import (
 from app.services.inbox.inbound import SUBJECT_PREFIX
 from app.services.inbox.parsing import Parsed, classify, from_mime, strip_quoted
 from app.services.notification_service import notify
-from app.services.outreach import ai, dnc, sender, transport
+from app.services.outreach import ai, channels, dnc, sender, transport
 from app.services.outreach.presets import explain
 from app.utils.time import as_utc, utcnow
 
@@ -48,7 +52,8 @@ ADDR_RE = re.compile(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+")
 
 
 def due_mailboxes(db: Session, now) -> list[str]:
-    rows = db.scalars(select(OutreachMailbox).where(OutreachMailbox.status.in_(("active", "paused")))).all()
+    rows = db.scalars(select(OutreachMailbox).where(OutreachMailbox.status.in_(("active", "paused")),
+                                                    OutreachMailbox.auth_type.in_(("password", "microsoft")))).all()
     return [m.id for m in rows if m.last_checked_at is None or as_utc(m.last_checked_at) <= now - POLL_EVERY
             + timedelta(seconds=30)]
 
@@ -72,35 +77,39 @@ def poll_all(now=None) -> dict:
 
 
 def poll_mailbox(db: Session, mailbox_id: str, now=None) -> int:
-    """Read new INBOX messages of one mailbox (commits). Returns how many matched our outreach."""
-    from app.services.outreach.service import config
-
+    """Read new inbox messages of one mailbox (commits). Returns how many matched our outreach."""
     now = now or utcnow()
     mb = db.scalar(select(OutreachMailbox).where(OutreachMailbox.id == mailbox_id).with_for_update(skip_locked=True))
-    if mb is None:
+    if mb is None or not channels.reads_replies(mb):
         return 0
     try:
-        res = transport.fetch_new(config(mb), mb.imap_uidvalidity, mb.imap_last_uid)
+        items, mark = channels.fetch(db, mb, now)
     except transport.TransportError as exc:
+        if exc.kind == "revoked":
+            db.commit()  # the mailbox was paused and its owners told
+            mb = db.get(OutreachMailbox, mailbox_id)
         mb.last_checked_at = now
-        msg = explain(exc.kind, mb.provider, "imap")
-        if exc.kind in ("auth", "app_password", "auth_disabled", "imap_disabled"):
+        msg = explain(exc.kind, mb.provider, "imap", auth_type=mb.auth_type)
+        if exc.kind in ("auth", "app_password", "auth_disabled", "imap_disabled", "scope", "consent"):
             sender.pause_mailbox(db, mb, "imap", msg)
         else:
             mb.last_error = msg[:500]
         db.commit()
         return 0
+    db.commit()  # a refreshed access token
     matched = 0
-    for uid, raw in res.messages:
+    for item in items:
         try:
-            if process_raw(db, mb, f"{res.uidvalidity}:{uid}", raw, now):
+            if process_parsed(db, mb, item.uid_key, item.parsed, now):
                 matched += 1
             db.commit()
         except Exception:  # noqa: BLE001 - one bad message must not block the mailbox
             db.rollback()
-            log.exception("outreach_reply_failed", mailbox_id=mailbox_id, uid=uid)
+            log.exception("outreach_reply_failed", mailbox_id=mailbox_id, uid=item.uid_key)
         mb = db.get(OutreachMailbox, mailbox_id)
-    mb.imap_uidvalidity, mb.imap_last_uid, mb.last_checked_at = res.uidvalidity, res.last_uid, now
+    for k, v in mark.items():
+        setattr(mb, k, v)
+    mb.last_checked_at = now
     db.commit()
     return matched
 
@@ -165,18 +174,25 @@ def _bounce_enrollment(db: Session, mb: OutreachMailbox, p: Parsed) -> tuple[Out
 
 
 def process_raw(db: Session, mb: OutreachMailbox, uid_key: str, raw: bytes, now=None) -> bool:
-    """Classify and apply one message from the mailbox. True when it concerned our outreach."""
+    """Classify and apply one raw message read from the mailbox. True when it concerned our outreach."""
+    return process_parsed(db, mb, uid_key, from_mime(raw), now)
+
+
+def process_parsed(db: Session, mb: OutreachMailbox, uid_key: str, p: Parsed, now=None,
+                   sent: OutreachMessage | None = None) -> bool:
+    """Classify and apply one message (from IMAP, Graph or the inbound route). `sent` is the email it answers when
+    that is already known (the signed Reply-To token). True when it concerned our outreach."""
     now = now or utcnow()
     if db.scalar(select(OutreachReply.id).where(OutreachReply.mailbox_id == mb.id, OutreachReply.uid_key == uid_key)):
         return False
-    p = from_mime(raw)
     if p.from_email == mb.email:
         return False  # our own copy
     kind = classify(p)
     if kind == "spam":
         return False
     if kind == "bounce":
-        e, m = _bounce_enrollment(db, mb, p)
+        e, m = (db.get(OutreachEnrollment, sent.enrollment_id), sent) if sent is not None else (
+            _bounce_enrollment(db, mb, p))
         if e is None:
             return False
         _record(db, mb, uid_key, e, m, "bounce", None, p, None, now)
@@ -187,7 +203,7 @@ def process_raw(db: Session, mb: OutreachMailbox, uid_key: str, raw: bytes, now=
             sender.bounce(db, e, "Bounced", domain_gone=sender._domain_gone(p.text))
         sender.check_bounce_rate(db, mb)
         return True
-    m = match_sent(db, mb, p)
+    m = sent or match_sent(db, mb, p)
     e = db.get(OutreachEnrollment, m.enrollment_id) if m is not None else _enrollment_by_from(db, mb, p.from_email)
     if e is None:
         return False  # not about our outreach: the customer's other mail stays private
@@ -329,6 +345,63 @@ def inbox_thread(db: Session, mb: OutreachMailbox, e: OutreachEnrollment, m: Out
     return t
 
 
+# ------------------------------------------------------------------ the inbound route (send-only Gmail mailboxes)
+
+
+def process_inbound(db: Session, row, p: Parsed, sent: OutreachMessage) -> str:
+    """A reply to an outreach email, routed back through the inbound domain by its signed Reply-To token (does not
+    commit). Returns the inbound row's new status."""
+    mb = db.get(OutreachMailbox, sent.mailbox_id) if sent.mailbox_id else None
+    row.organization_id, row.application_id, row.matched_by = sent.organization_id, sent.application_id, "outreach"
+    row.kind = classify(p)
+    if mb is None or mb.application_id != sent.application_id:
+        return _inbound_done(row, "ignored", "The mailbox this outreach email was sent from was removed")
+    uid_key = f"in:{row.id}"
+    matched = process_parsed(db, mb, uid_key, p, utcnow(), sent=sent)
+    r = db.scalar(select(OutreachReply).where(OutreachReply.mailbox_id == mb.id, OutreachReply.uid_key == uid_key))
+    if not matched or r is None:
+        return _inbound_done(row, "ignored", "Not a reply to this outreach email")
+    row.thread_id = r.thread_id
+    e = db.get(OutreachEnrollment, sent.enrollment_id)
+    row.contact_id = e.contact_id if e is not None else None
+    if r.kind == "reply":
+        forward_copy(db, mb, r, p)
+        return _inbound_done(row, "replied")
+    return _inbound_done(row, "ignored", "Automatic reply (out of office)" if r.kind == "auto_reply" else "Bounce")
+
+
+def _inbound_done(row, status: str, error: str | None = None) -> str:
+    row.status, row.error, row.processed_at = status, (error or None) and error[:500], utcnow()
+    return status
+
+
+def forward_copy(db: Session, mb: OutreachMailbox, r: OutreachReply, p: Parsed) -> bool:
+    """Email a copy of a reply to the (send-only) mailbox's own address, so the person sees it in Gmail too. Sent with
+    the platform's email (mail to our own customer), Reply-To the prospect: replying in Gmail answers them."""
+    from html import escape
+
+    from app.services.mail_templates import RenderedEmail, _layout
+    from app.services.notifications import enqueue_system_email
+
+    if mb.auth_type != "google" or not mb.forward_replies:
+        return False
+    name = p.from_name or p.from_email or "a prospect"
+    who = f"{p.from_name} <{p.from_email}>" if p.from_name and p.from_email else name
+    subject = f"Reply from {name}: {p.subject or '(no subject)'}"[:250]
+    link = f"{settings.FRONTEND_URL.rstrip('/')}/apps/{mb.application_id}/chat/inbox" + (
+        f"?e={r.thread_id}" if r.thread_id else "")
+    text_body = (p.text or r.body or "").strip()[:20_000]
+    intro = (f"{who} replied to your outreach email. Reply to this email to answer them from your Gmail, or answer "
+             "from Lead Orbit's inbox (then their next replies are tracked too).")
+    html = _layout(f"Reply from {name}"[:120],
+                   f'<p>{escape(intro)}</p><p style="white-space:pre-wrap">{escape(text_body)}</p>',
+                   "Open in Lead Orbit", link)
+    text = f"{intro}\n\n{text_body}\n\nOpen in Lead Orbit: {link}"
+    return enqueue_system_email("outreach_reply_forward", mb.email, mb.from_name,
+                                RenderedEmail(subject=subject, html=html, text=text),
+                                idempotency_key=f"outreach-forward:{r.id}", reply_to=p.from_email or None)
+
+
 def _notify(db: Session, e: OutreachEnrollment, t: EmailThread, body: str, label: str) -> None:
     s = db.get(OutreachSequence, e.sequence_id)
     who = e.email
@@ -347,7 +420,7 @@ def _notify(db: Session, e: OutreachEnrollment, t: EmailThread, body: str, label
 def send_inbox_reply(db: Session, t: EmailThread, body: str, user) -> dict:
     """Answer an outreach reply from the unified inbox, through the same mailbox, threaded (commits nothing)."""
     from app.core.errors import ValidationFailed
-    from app.services.outreach.service import config
+    from app.services.inbox.inbound import reply_address
 
     mb = db.get(OutreachMailbox, t.outreach_mailbox_id)
     if mb is None or mb.application_id != t.application_id:
@@ -376,11 +449,19 @@ def send_inbox_reply(db: Session, t: EmailThread, body: str, user) -> dict:
     if refs:
         msg["In-Reply-To"] = refs[-1]
         msg["References"] = " ".join(refs[-20:])
+    if mb.auth_type == "google":  # keep the conversation coming back through Lead Orbit
+        last_sent = db.scalar(select(OutreachReply.message_id).where(
+            OutreachReply.thread_id == t.id, OutreachReply.message_id.is_not(None))
+            .order_by(OutreachReply.received_at.desc()).limit(1))
+        token_to = reply_address(last_sent) if last_sent else None
+        if token_to:
+            msg["Reply-To"] = formataddr((mb.from_name, token_to))
     text = body.strip() + (f"\n\n{mb.signature.strip()}" if mb.signature else "")
     msg.set_content(text)
     try:
-        transport.send(config(mb), msg)
+        channels.send(db, mb, msg)
     except transport.TransportError as exc:
-        raise ValidationFailed(explain(exc.kind, mb.provider, "smtp"), code="SEND_FAILED") from exc
+        raise ValidationFailed(explain(exc.kind, mb.provider, "smtp", auth_type=mb.auth_type),
+                               code="SEND_FAILED") from exc
     return {"to": to, "subject": subject, "message_id": msg_id, "from_email": mb.email, "from_name": mb.from_name}
 

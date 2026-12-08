@@ -1,5 +1,5 @@
-/** Outreach: cold email sequences to prospects, sent only from your own mailboxes (SMTP + IMAP with an app
- * password), with caps, warm-up, send windows, review before sending, unsubscribe and do-not-contact. */
+/** Outreach: cold email sequences to prospects, sent only from your own mailboxes (signed in with Microsoft or Google,
+ * or SMTP + IMAP with an app password), with caps, warm-up, send windows, review before sending, unsubscribe and do-not-contact. */
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { http } from './client'
 
@@ -31,21 +31,38 @@ export interface OutreachMeta {
   tracking_note: string
   ai_simulated: boolean
   skip_reasons: Record<string, string>
+  oauth: {
+    microsoft: { available: boolean; admin_consent_url: string | null }
+    google: { available: boolean }
+    inbound_ready: boolean
+  }
 }
+
+export type MailboxAuth = 'password' | 'microsoft' | 'google'
 
 export interface Mailbox {
   id: string
   email: string
   from_name: string
   provider: MailboxProvider
-  smtp_host: string
-  smtp_port: number
-  smtp_security: Security
-  imap_host: string
-  imap_port: number
-  imap_security: Security
-  username: string
+  auth_type: MailboxAuth
+  /** The account signed in with Microsoft or Google (the From address). */
+  account: string | null
+  connected_at: string | null
+  needs_reconnect: boolean
+  /** mailbox: read by Lead Orbit; inbound: through the platform's inbound domain; missing: can't be tracked. */
+  reply_tracking: 'mailbox' | 'inbound' | 'missing'
+  forward_replies: boolean
+  /** Server settings: only for app-password mailboxes (null when signed in with Microsoft or Google). */
+  smtp_host: string | null
+  smtp_port: number | null
+  smtp_security: Security | null
+  imap_host: string | null
+  imap_port: number | null
+  imap_security: Security | null
+  username: string | null
   has_password: boolean
+  has_oauth: boolean
   daily_cap: number
   cap_today: number
   sent_24h: number
@@ -209,7 +226,9 @@ export const outreachApi = (appId: string) => {
     mailboxes: () => data(http.get<Mailbox[]>(`${b}/mailboxes`)),
     testSettings: (body: MailboxInput) => data(http.post<TestResult>(`${b}/mailboxes/test`, body)),
     createMailbox: (body: MailboxInput & { skip_test?: boolean }) => data(http.post<Mailbox>(`${b}/mailboxes`, body)),
-    updateMailbox: (id: string, body: Partial<MailboxInput> & { status?: 'active' | 'paused' }) => data(http.patch<Mailbox & { test: TestResult | null }>(`${b}/mailboxes/${id}`, body)),
+    oauthStart: (provider: 'microsoft' | 'google', mailboxId?: string) =>
+      data(http.post<{ url: string }>(`${b}/mailboxes/oauth/${provider}/start`, { mailbox_id: mailboxId ?? null })),
+    updateMailbox: (id: string, body: Partial<MailboxInput> & { status?: 'active' | 'paused'; forward_replies?: boolean }) => data(http.patch<Mailbox & { test: TestResult | null }>(`${b}/mailboxes/${id}`, body)),
     testMailbox: (id: string) => data(http.post<TestResult>(`${b}/mailboxes/${id}/test`)),
     deleteMailbox: (id: string) => http.delete(`${b}/mailboxes/${id}`),
     sequences: () => data(http.get<Sequence[]>(`${b}/sequences`)),

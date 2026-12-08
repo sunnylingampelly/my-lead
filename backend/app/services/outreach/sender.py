@@ -25,7 +25,7 @@ from app.core.logging import get_logger
 from app.models import OrganizationMember
 from app.models.outreach import OutreachEnrollment, OutreachMailbox, OutreachMessage, OutreachSequence
 from app.services.notification_service import notify
-from app.services.outreach import dnc, render, schedule, transport
+from app.services.outreach import channels, dnc, render, schedule, transport
 from app.services.outreach.presets import explain
 from app.utils.time import as_utc, utcnow
 
@@ -78,6 +78,8 @@ def check_bounce_rate(db: Session, mb: OutreachMailbox) -> None:
 def _usable(mb: OutreachMailbox, sent: dict[str, int], now) -> bool:
     if mb.status != "active":
         return False
+    if mb.auth_type == "google" and not channels.inbound_ready():
+        return False  # replies to a send-only Gmail could never be seen
     if mb.next_send_at is not None and as_utc(mb.next_send_at) > now:
         return False
     return sent.get(mb.id, 0) < schedule.daily_cap(mb, now)
@@ -165,6 +167,12 @@ def _message_id_domain(mb: OutreachMailbox) -> str:
     return mb.email.split("@")[-1]
 
 
+def _gmail_thread(db: Session, e: OutreachEnrollment) -> str | None:
+    return db.scalar(select(OutreachMessage.provider_thread_id).where(
+        OutreachMessage.enrollment_id == e.id, OutreachMessage.status == "sent",
+        OutreachMessage.provider_thread_id.is_not(None)).order_by(OutreachMessage.step).limit(1))
+
+
 def _thread_refs(db: Session, e: OutreachEnrollment) -> list[str]:
     return [x for x in db.scalars(select(OutreachMessage.message_id_header).where(
         OutreachMessage.enrollment_id == e.id, OutreachMessage.status.in_(("sent",)),
@@ -181,7 +189,10 @@ def _drop(db: Session, m: OutreachMessage, e: OutreachEnrollment | None, retry_a
 def send_message(db: Session, message_id: str, now=None) -> str:
     """Send one ledger row (commits). Returns what happened."""
     from app.services.billing import plans
-    from app.services.outreach.service import _footer, config, missing_now, step_template, values
+    from app.services.inbox.inbound import reply_address
+    from app.services.outreach import oauth
+    from app.services.outreach.presets import NO_INBOUND
+    from app.services.outreach.service import _footer, missing_now, step_template, values
 
     now = now or utcnow()
     m = db.scalar(select(OutreachMessage).where(OutreachMessage.id == message_id).with_for_update())
@@ -221,19 +232,41 @@ def send_message(db: Session, message_id: str, now=None) -> str:
         db.commit()
         return "needs_attention"
 
+    reply_to = None
+    if mb.auth_type == "google":
+        # Lead Orbit can't read a send-only Gmail: replies come back through the inbound email domain.
+        reply_to = reply_address(m.id) if channels.inbound_ready() else None
+        if not reply_to:
+            _drop(db, m, e, retry_at=now + RETRY_AFTER)
+            mb.last_error = NO_INBOUND[:500]
+            db.commit()
+            return "waiting"
+    if mb.auth_type in ("google", "microsoft"):
+        try:  # a fresh access token now, so the send itself rarely has to refresh (and a rotated token is kept)
+            oauth.access_token(db, mb)
+        except oauth.MailboxRevoked:
+            _drop(db, m, e, retry_at=now + RETRY_AFTER)
+            db.commit()
+            return "mailbox_error"
+        except oauth.OAuthError as exc:
+            db.rollback()
+            return _failed(db, m.id, transport.TransportError(exc.kind, exc.detail, "login"), now)
+
     subject_t, body_t = step_template(s, e, m.step)
     d = render.draft(subject_t, body_t, values(db, e, mb))
     refs = _thread_refs(db, e) if m.step > 0 else []
+    thread = _gmail_thread(db, e) if m.step > 0 and mb.auth_type == "google" else None
     msg_id = transport.make_message_id(_message_id_domain(mb))
     msg = render.build_message(from_email=mb.email, from_name=mb.from_name, to_email=e.email, subject=d.subject,
                                body=d.text, signature=mb.signature, footer=footer, enrollment_id=e.id,
-                               message_id=msg_id, in_reply_to=refs[-1] if refs else None, references=refs)
+                               message_id=msg_id, in_reply_to=refs[-1] if refs else None, references=refs,
+                               reply_to=reply_to)
     m.status, m.subject, m.body_text, m.message_id_header = "sending", d.subject[:500], d.text, msg_id
-    cfg = config(mb)
     db.commit()  # point of no return: from here this row is never sent again
 
     try:
-        transport.send(cfg, msg)
+        mb = db.get(OutreachMailbox, m.mailbox_id)
+        result = channels.send(db, mb, msg, thread_id=thread)
     except transport.TransportError as exc:
         return _failed(db, m.id, exc, now)
     m = db.get(OutreachMessage, m.id)
@@ -241,6 +274,10 @@ def send_message(db: Session, message_id: str, now=None) -> str:
     s = db.get(OutreachSequence, m.sequence_id)
     mb = db.get(OutreachMailbox, m.mailbox_id)
     m.status, m.sent_at = "sent", now
+    if result.message_id:
+        m.message_id_header = result.message_id[:255]
+    if result.thread_id:
+        m.provider_thread_id = result.thread_id[:255]
     mb.last_sent_at = now
     if e is not None:
         e.last_sent_at = now
@@ -255,12 +292,16 @@ def send_message(db: Session, message_id: str, now=None) -> str:
 
 
 def _failed(db: Session, message_id: str, exc: transport.TransportError, now) -> str:
-    db.rollback()
+    # A revoked grant already paused the mailbox (and notified): keep that before going back to the row.
+    if exc.kind == "revoked":
+        db.commit()
+    else:
+        db.rollback()
     m = db.scalar(select(OutreachMessage).where(OutreachMessage.id == message_id).with_for_update())
     e = db.scalar(select(OutreachEnrollment).where(OutreachEnrollment.id == m.enrollment_id).with_for_update())
     mb = db.get(OutreachMailbox, m.mailbox_id) if m.mailbox_id else None
     provider = mb.provider if mb else "custom"
-    text = explain(exc.kind, provider, "smtp")
+    text = explain(exc.kind, provider, "smtp", auth_type=mb.auth_type if mb else None)
     log.info("outreach_send_failed", message_id=m.id, kind=exc.kind, stage=exc.stage)
     if exc.kind == "rejected":
         m.status, m.error, m.bounced_at = "bounced", f"Refused by the recipient's server: {exc.detail}"[:500], now
@@ -270,14 +311,14 @@ def _failed(db: Session, message_id: str, exc: transport.TransportError, now) ->
             check_bounce_rate(db, mb)
         db.commit()
         return "bounced"
-    if exc.stage == "login" and exc.kind in ("connect", "tls", "blocked", "other"):
+    if exc.stage == "login" and exc.kind in ("connect", "tls", "blocked", "other", "limit"):
         # Nothing was handed over: try again later.
         _drop(db, m, e, retry_at=now + RETRY_AFTER)
         if mb is not None:
             mb.last_error = text[:500]
         db.commit()
         return "retry"
-    if exc.kind in ("auth", "app_password", "auth_disabled", "sender"):
+    if exc.kind in ("auth", "app_password", "auth_disabled", "sender", "revoked", "consent", "scope"):
         if exc.stage == "login":
             _drop(db, m, e, retry_at=now + RETRY_AFTER)
         else:

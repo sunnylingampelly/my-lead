@@ -79,6 +79,7 @@ from app.models.outreach import (
     OutreachEnrollment,
     OutreachMailbox,
     OutreachMessage,
+    OutreachOAuthState,
     OutreachReply,
     OutreachSequence,
 )
@@ -125,6 +126,7 @@ __all__ = [
     "OutreachEnrollment",
     "OutreachMailbox",
     "OutreachMessage",
+    "OutreachOAuthState",
     "OutreachReply",
     "OutreachSequence",
     "ProspectCompany",
