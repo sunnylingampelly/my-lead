@@ -332,6 +332,15 @@ class Settings(BaseSettings):
     OUTREACH_NETWORK_TIMEOUT_SECONDS: float = 20.0
     OUTREACH_SEND_BATCH: int = 50  # enrollments considered per tick
     OUTREACH_DNC_DOMAIN_ON_DOMAIN_BOUNCE: bool = True  # "domain not found" bounces put the whole domain on DNC
+    # "Sign in with Microsoft" mailboxes (Microsoft Graph, delegated OAuth 2.0; Azure app registration, see
+    # docs/SERVER_SETUP.md). Redirect URI: BACKEND_PUBLIC_URL + /api/v1/integrations/outreach/microsoft/oauth/callback.
+    # "Sign in with Google" mailboxes reuse GOOGLE_OAUTH_CLIENT_ID/SECRET (send-only, gmail.send) with the redirect URI
+    # BACKEND_PUBLIC_URL + /api/v1/integrations/outreach/google/oauth/callback.
+    MICROSOFT_OAUTH_CLIENT_ID: str | None = None
+    MICROSOFT_OAUTH_CLIENT_SECRET: str | None = None
+    MICROSOFT_OAUTH_TENANT: str = "common"  # common = work/school and personal accounts
+    OUTREACH_OAUTH_TIMEOUT_SECONDS: float = 20.0
+    OUTREACH_GRAPH_POLL_LIMIT: int = 100  # inbox messages read per mailbox per poll
     # AI: OpenRouter is the platform's only AI provider (one key for the AI Team, the website chatbot and AI calling
     # agents; the Responses API at AI_BASE_URL). Model settings are OpenRouter model ids. Without OPENROUTER_API_KEY
     # everything works in a deterministic, clearly labelled simulation mode. Fair-use daily limits: billing/plans.py.

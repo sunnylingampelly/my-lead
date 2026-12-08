@@ -1,12 +1,16 @@
-/** Mailboxes for cold email: your own addresses, connected with SMTP + IMAP and an app password. Lead Orbit sends
- * each email from the mailbox itself (never from a shared sending service) and reads replies and bounces over IMAP. */
-import { useState } from 'react'
+/** Mailboxes for cold email: your own addresses. Sign in with Microsoft (sending and replies through Microsoft Graph),
+ * sign in with Google (send-only: replies come back through Lead Orbit's inbound address and are forwarded to Gmail), or
+ * connect any provider with SMTP + IMAP and an app password. Each email is sent from the mailbox itself (never from a
+ * shared sending service). */
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { AlertTriangle, CheckCircle2, Inbox, Mail, Pause, Pencil, Play, Plus, RefreshCw, Trash2, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Copy, Inbox, KeyRound, Link2, Mail, Pause, Pencil, Play, Plus, RefreshCw, Trash2, XCircle } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import {
   type Mailbox,
+  type MailboxAuth,
   type MailboxInput,
   type MailboxPreset,
   type MailboxProvider,
@@ -34,6 +38,41 @@ const STATUS: Record<Mailbox['status'], { label: string; variant: 'success' | 'w
   error: { label: 'Sign-in failed', variant: 'destructive' },
 }
 
+const AUTH_LABEL: Record<MailboxAuth, string> = { password: 'App password', microsoft: 'Microsoft', google: 'Google' }
+type OAuthProvider = 'microsoft' | 'google'
+const PROVIDER_LABEL: Record<OAuthProvider, string> = { microsoft: 'Microsoft', google: 'Google' }
+
+/** What the sign-in callback sent back (?mailbox_oauth=...). */
+function oauthResultMessage(result: string, provider: OAuthProvider, account: string | null): { ok: boolean; text: string } {
+  const who = PROVIDER_LABEL[provider] ?? 'Microsoft or Google'
+  switch (result) {
+    case 'connected':
+      return { ok: true, text: `${account ?? 'Mailbox'} connected with ${who}` }
+    case 'reconnected':
+      return { ok: true, text: `${account ?? 'Mailbox'} reconnected` }
+    case 'admin_consented':
+      return { ok: true, text: 'Your administrator approved Lead Orbit. Now sign in with Microsoft.' }
+    case 'cancelled':
+      return { ok: false, text: 'Sign-in was cancelled. Nothing was connected.' }
+    case 'invalid_state':
+      return { ok: false, text: 'The sign-in expired or was finished in another browser. Please try again.' }
+    case 'missing_scopes':
+      return { ok: false, text: `Some permissions weren't allowed. Sign in with ${who} again and allow everything Lead Orbit asks for.` }
+    case 'admin_consent':
+      return { ok: false, text: 'Your organisation needs an administrator to approve Lead Orbit first. See "Need admin approval?" below.' }
+    case 'wrong_account':
+      return { ok: false, text: `You signed in as ${account ?? 'another account'}, which isn't this mailbox. Reconnect with the same account.` }
+    case 'no_email':
+      return { ok: false, text: `That ${who} account has no email address to send from.` }
+    case 'forbidden':
+      return { ok: false, text: "You don't have permission to connect mailboxes in this app." }
+    case 'plan':
+      return { ok: false, text: 'Outreach is part of the Pro plan.' }
+    default:
+      return { ok: false, text: `Signing in with ${who} didn't work. Please try again.` }
+  }
+}
+
 export function MailboxesTab({ appId }: { appId: string }) {
   const { can } = useWorkspace()
   const manage = can('settings.write')
@@ -41,10 +80,45 @@ export function MailboxesTab({ appId }: { appId: string }) {
   const meta = useOutreachMeta(appId)
   const q = useMailboxes(appId)
   const [editing, setEditing] = useState<Mailbox | 'new' | null>(null)
+  const [choosing, setChoosing] = useState(false)
+  const [adminHelp, setAdminHelp] = useState(false)
   const [deleting, setDeleting] = useState<Mailbox | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const api = outreachApi(appId)
   const refresh = () => qc.invalidateQueries({ queryKey: oqk.mailboxes(appId) })
+
+  // Back from "Sign in with Microsoft / Google": show the result once, then drop it from the address.
+  const [params, setParams] = useSearchParams()
+  const shown = useRef<string | null>(null)
+  useEffect(() => {
+    const result = params.get('mailbox_oauth')
+    if (!result) return
+    const key = params.toString()
+    if (shown.current !== key) {
+      shown.current = key
+      const provider = (params.get('provider') === 'google' ? 'google' : 'microsoft') as OAuthProvider
+      const m = oauthResultMessage(result, provider, params.get('account'))
+      if (m.ok) toast.success(m.text)
+      else toast.error(m.text, { duration: 10000 })
+      if (result === 'admin_consent') setAdminHelp(true)
+      void qc.invalidateQueries({ queryKey: oqk.mailboxes(appId) })
+    }
+    const n = new URLSearchParams(params)
+    for (const k of ['mailbox_oauth', 'provider', 'account']) n.delete(k)
+    setParams(n, { replace: true })
+  }, [params, setParams, qc, appId])
+
+  /** Sends this browser tab to Microsoft or Google; it comes back to this page. */
+  const signIn = async (provider: OAuthProvider, mailboxId?: string) => {
+    setBusy(mailboxId ?? provider)
+    try {
+      const { url } = await api.oauthStart(provider, mailboxId)
+      window.location.assign(url)
+    } catch (e) {
+      toast.error(errorMessage(e))
+      setBusy(null)
+    }
+  }
 
   const act = async (id: string, fn: () => Promise<unknown>, done?: string) => {
     setBusy(id)
@@ -61,23 +135,28 @@ export function MailboxesTab({ appId }: { appId: string }) {
   const test = (m: Mailbox) =>
     act(m.id, async () => {
       const r = await api.testMailbox(m.id)
-      if (r.ok) toast.success('Sending and reading both work')
-      else toast.error([r.smtp.ok ? null : `Sending: ${r.smtp.error}`, r.imap.ok ? null : `Reading: ${r.imap.error}`].filter(Boolean).join(' '))
+      const l = testLabels(m.auth_type)
+      if (r.ok) toast.success(m.auth_type === 'google' ? 'Sending and reply tracking both work' : 'Sending and reading both work')
+      else toast.error([r.smtp.ok ? null : `${l.send}: ${r.smtp.error}`, r.imap.ok ? null : `${l.read}: ${r.imap.error}`].filter(Boolean).join(' '))
     })
+  const oauth = meta.data?.oauth
 
   return (
     <>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Cold emails are sent from your own mailboxes, one at a time, with a daily limit and random gaps between emails. Replies and bounces are read
-          from the same mailbox. Connect with an app password; signing in with Google or Microsoft is coming later.
+          Cold emails are sent from your own mailboxes, one at a time, with a daily limit and random gaps between emails. Sign in with Microsoft or
+          Google, or connect any mailbox with an app password.
         </p>
         {manage && (
-          <Button onClick={() => setEditing('new')} data-testid="connect-mailbox">
+          <Button onClick={() => setChoosing(true)} data-testid="connect-mailbox">
             <Plus /> Connect mailbox
           </Button>
         )}
       </div>
+      {adminHelp && oauth?.microsoft.admin_consent_url && (
+        <AdminConsentHelp url={oauth.microsoft.admin_consent_url} className="mb-3" onClose={() => setAdminHelp(false)} />
+      )}
       {q.isLoading || meta.isLoading ? (
         <LoadingRows rows={3} />
       ) : q.isError ? (
@@ -87,7 +166,7 @@ export function MailboxesTab({ appId }: { appId: string }) {
           icon={Inbox}
           title="No mailboxes yet"
           description="Connect a Gmail, Google Workspace, Zoho, Outlook, Hostinger, GoDaddy or other mailbox to send sequences from it."
-          action={manage ? <Button onClick={() => setEditing('new')}><Plus /> Connect mailbox</Button> : undefined}
+          action={manage ? <Button onClick={() => setChoosing(true)}><Plus /> Connect mailbox</Button> : undefined}
         />
       ) : (
         <div className="grid gap-3 md:grid-cols-2" data-testid="mailboxes">
@@ -100,12 +179,29 @@ export function MailboxesTab({ appId }: { appId: string }) {
                     <span className="truncate font-medium">{m.email}</span>
                     <Badge variant={STATUS[m.status].variant}>{STATUS[m.status].label}</Badge>
                   </div>
-                  <div className="mt-0.5 text-xs text-muted-foreground">
-                    {m.from_name} · {meta.data?.presets.find((p) => p.key === m.provider)?.label ?? m.provider}
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <Badge variant={m.auth_type === 'password' ? 'secondary' : 'outline'} data-testid="mailbox-auth">
+                      {m.auth_type === 'password' ? <KeyRound className="size-3" /> : <Link2 className="size-3" />}
+                      {m.auth_type === 'password' ? AUTH_LABEL.password : `Signed in with ${AUTH_LABEL[m.auth_type]}`}
+                    </Badge>
+                    {m.reply_tracking === 'missing' && (
+                      <Badge variant="warning" title="The platform's inbound email domain isn't set up" data-testid="reply-tracking-missing">
+                        <AlertTriangle className="size-3" /> Reply tracking unavailable
+                      </Badge>
+                    )}
+                    <span>
+                      {m.from_name}
+                      {m.auth_type === 'password' && ` · ${meta.data?.presets.find((p) => p.key === m.provider)?.label ?? m.provider}`}
+                    </span>
                   </div>
                 </div>
                 {manage && (
                   <div className="flex shrink-0 gap-1">
+                    {m.auth_type !== 'password' && (m.needs_reconnect || m.status === 'error') && (
+                      <Button size="sm" variant="outline" disabled={!!busy} loading={busy === m.id} onClick={() => signIn(m.auth_type as OAuthProvider, m.id)} data-testid="reconnect-mailbox">
+                        Reconnect
+                      </Button>
+                    )}
                     <Button size="icon" variant="ghost" title="Test connection" aria-label="Test connection" disabled={busy === m.id} onClick={() => test(m)}>
                       <RefreshCw className={busy === m.id ? 'animate-spin' : undefined} />
                     </Button>
@@ -146,25 +242,187 @@ export function MailboxesTab({ appId }: { appId: string }) {
                 </div>
                 <div>
                   <dt className="text-muted-foreground">Replies checked</dt>
-                  <dd className="font-medium">{m.last_checked_at ? timeAgo(m.last_checked_at) : 'Not yet'}</dd>
+                  <dd className="font-medium">
+                    {m.auth_type === 'google' ? (m.reply_tracking === 'inbound' ? 'Through Lead Orbit' : 'Not available') : m.last_checked_at ? timeAgo(m.last_checked_at) : 'Not yet'}
+                  </dd>
                 </div>
               </dl>
+              {m.auth_type === 'google' && (
+                <div className="mt-3 space-y-2 border-t pt-3 text-xs text-muted-foreground" data-testid="gmail-notes">
+                  {m.reply_tracking === 'missing' ? (
+                    <p className="text-warning-strong">
+                      Reply tracking for Gmail needs the platform's inbound email domain, so sequences can't send from this mailbox yet. Ask your Lead
+                      Orbit admin, or connect this Gmail with an app password instead.
+                    </p>
+                  ) : (
+                    <p>Replies come back through Lead Orbit. Bounces go to your Gmail and aren't seen here.</p>
+                  )}
+                  <label className="flex items-center gap-2 text-foreground">
+                    <Checkbox
+                      checked={m.forward_replies}
+                      disabled={!manage || busy === m.id}
+                      onChange={(e) =>
+                        act(m.id, () => api.updateMailbox(m.id, { forward_replies: e.target.checked }), e.target.checked ? 'Replies will be forwarded to your Gmail' : 'Replies stay in Lead Orbit only')
+                      }
+                      data-testid="forward-replies"
+                    />
+                    Forward a copy of each reply to {m.email}
+                  </label>
+                </div>
+              )}
             </Card>
           ))}
         </div>
+      )}
+      {choosing && meta.data && (
+        <ConnectChooser
+          meta={meta.data}
+          busy={busy}
+          onClose={() => setChoosing(false)}
+          onSignIn={(p) => signIn(p)}
+          onPassword={() => {
+            setChoosing(false)
+            setEditing('new')
+          }}
+        />
       )}
       {editing && meta.data && <MailboxDialog appId={appId} meta={meta.data} mailbox={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={`Remove ${deleting?.email ?? 'mailbox'}?`}
-        description="Sequences stop sending from it. Prospects waiting for it move to another mailbox of the sequence, or wait until you add one."
+        description={[
+          'Sequences stop sending from it. Prospects waiting for it move to another mailbox of the sequence, or wait until you add one.',
+          deleting?.auth_type === 'google' ? "Lead Orbit's access to this Google account is given back." : null,
+          deleting?.auth_type === 'microsoft'
+            ? 'Lead Orbit deletes its sign-in. To remove the app from your Microsoft account too, open myapps.microsoft.com (work or school) or account.live.com/consent/Manage (personal) and remove Lead Orbit.'
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' ')}
         confirmLabel="Remove"
         destructive
         loading={busy === deleting?.id}
         onConfirm={() => deleting && act(deleting.id, () => api.deleteMailbox(deleting.id), 'Mailbox removed').then(() => setDeleting(null))}
       />
     </>
+  )
+}
+
+function testLabels(auth: MailboxAuth): { send: string; read: string } {
+  if (auth === 'microsoft') return { send: 'Sending (Microsoft)', read: 'Reading replies (Microsoft)' }
+  if (auth === 'google') return { send: 'Sending (Gmail)', read: 'Reply tracking (through Lead Orbit)' }
+  return { send: 'Sending (SMTP)', read: 'Reading replies (IMAP)' }
+}
+
+/** Shown when a work account says "Need admin approval": the link an IT admin opens once for the organisation. */
+function AdminConsentHelp({ url, className, onClose }: { url: string; className?: string; onClose?: () => void }) {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url)
+      toast.success('Link copied')
+    } catch {
+      toast.error('Copy failed: select the link and copy it')
+    }
+  }
+  return (
+    <div className={`rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-xs text-warning-strong ${className ?? ''}`} data-testid="admin-consent-help">
+      <p className="font-medium">Need admin approval?</p>
+      <p className="mt-0.5">
+        Some organisations only let an administrator approve new apps. Send this link to your Microsoft 365 admin. They open it once and approve
+        Lead Orbit for everyone, then you can sign in.
+      </p>
+      <div className="mt-1.5 flex items-center gap-2">
+        <code className="min-w-0 flex-1 truncate rounded bg-background/70 px-1.5 py-0.5 text-foreground">{url}</code>
+        <Button size="sm" variant="outline" onClick={copy}>
+          <Copy /> Copy link
+        </Button>
+        {onClose && (
+          <Button size="sm" variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** The three ways to connect a mailbox. Sign-in options the server isn't set up for are shown disabled with a hint. */
+function ConnectChooser({ meta, busy, onClose, onSignIn, onPassword }: {
+  meta: OutreachMeta
+  busy: string | null
+  onClose: () => void
+  onSignIn: (p: OAuthProvider) => void
+  onPassword: () => void
+}) {
+  const o = meta.oauth
+  const notSetUp = "Not set up on this Lead Orbit server yet. Ask your Lead Orbit admin, or use an app password."
+  const option = (p: {
+    id: string
+    title: string
+    sub: string
+    note?: string
+    warn?: string | null
+    disabled?: boolean
+    hint?: string | null
+    onClick: () => void
+    loading?: boolean
+  }) => (
+    <div className="rounded-lg border p-3" data-testid={`connect-${p.id}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="font-medium">{p.title}</div>
+          <div className="text-xs text-muted-foreground">{p.sub}</div>
+          {p.note && <div className="mt-1 text-xs text-muted-foreground">{p.note}</div>}
+          {p.warn && <div className="mt-1 text-xs text-warning-strong">{p.warn}</div>}
+          {p.hint && <div className="mt-1 text-xs text-muted-foreground" data-testid="connect-hint">{p.hint}</div>}
+        </div>
+        <Button className="shrink-0" variant={p.disabled ? 'outline' : 'default'} disabled={p.disabled || !!busy} loading={p.loading} onClick={p.onClick}>
+          {p.id === 'password' ? 'Set up' : 'Sign in'}
+        </Button>
+      </div>
+    </div>
+  )
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-xl" data-testid="connect-chooser">
+        <DialogHeader>
+          <DialogTitle>Connect a mailbox</DialogTitle>
+          <DialogDescription>Emails are sent from this mailbox itself. Lead Orbit never sees your password when you sign in.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          {option({
+            id: 'microsoft',
+            title: 'Sign in with Microsoft',
+            sub: 'Outlook, Hotmail and Microsoft 365. Sends and reads replies and bounces.',
+            disabled: !o.microsoft.available,
+            hint: o.microsoft.available ? null : notSetUp,
+            loading: busy === 'microsoft',
+            onClick: () => onSignIn('microsoft'),
+          })}
+          {o.microsoft.available && o.microsoft.admin_consent_url && <AdminConsentHelp url={o.microsoft.admin_consent_url} />}
+          {option({
+            id: 'google',
+            title: 'Sign in with Google',
+            sub: 'Gmail and Google Workspace. Send-only permission.',
+            note: 'Replies are tracked through Lead Orbit and forwarded to your Gmail. Bounces stay in your Gmail.',
+            warn: o.google.available && !o.inbound_ready
+              ? "Reply tracking for Gmail isn't set up on this server, so sequences can't send from a Gmail signed in this way yet. Use an app password instead, or ask your Lead Orbit admin."
+              : null,
+            disabled: !o.google.available,
+            hint: o.google.available ? null : notSetUp,
+            loading: busy === 'google',
+            onClick: () => onSignIn('google'),
+          })}
+          {option({
+            id: 'password',
+            title: 'Use an app password (any provider)',
+            sub: 'Gmail, Zoho, Outlook, Hostinger, GoDaddy or any mailbox with SMTP and IMAP.',
+            onClick: onPassword,
+          })}
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -184,12 +442,12 @@ function MailboxDialog({ appId, meta, mailbox, onClose }: { appId: string; meta:
           username: mailbox.username,
           password: '',
           from_name: mailbox.from_name,
-          smtp_host: mailbox.smtp_host,
-          smtp_port: mailbox.smtp_port,
-          smtp_security: mailbox.smtp_security,
-          imap_host: mailbox.imap_host,
-          imap_port: mailbox.imap_port,
-          imap_security: mailbox.imap_security,
+          smtp_host: mailbox.smtp_host ?? '',
+          smtp_port: mailbox.smtp_port ?? 465,
+          smtp_security: mailbox.smtp_security ?? 'ssl',
+          imap_host: mailbox.imap_host ?? '',
+          imap_port: mailbox.imap_port ?? 993,
+          imap_security: mailbox.imap_security ?? 'ssl',
           daily_cap: mailbox.daily_cap,
           warmup: mailbox.warmup,
           min_delay_seconds: mailbox.min_delay_seconds,
@@ -221,10 +479,24 @@ function MailboxDialog({ appId, meta, mailbox, onClose }: { appId: string; meta:
   const preset = meta.presets.find((p) => p.key === f.provider)
   const custom = f.provider === 'custom'
   const L = meta.limits
+  /** Signed in with Microsoft or Google: no provider, server or password settings. */
+  const signedIn = !!mailbox && mailbox.auth_type !== 'password'
   const payload = (): MailboxInput => ({ ...f, username: f.username?.trim() || null, signature: f.signature?.trim() || null, footer: f.footer?.trim() || null })
+  const signedInPayload = (): Partial<MailboxInput> => {
+    const p = payload()
+    return {
+      from_name: p.from_name,
+      daily_cap: p.daily_cap,
+      warmup: p.warmup,
+      min_delay_seconds: p.min_delay_seconds,
+      max_delay_seconds: p.max_delay_seconds,
+      signature: p.signature,
+      footer: p.footer,
+    }
+  }
 
   const test = async () => {
-    if (mailbox && !f.password) {
+    if (mailbox && (signedIn || !f.password)) {
       // Saved password: test the saved settings.
       setBusy('test')
       try {
@@ -249,7 +521,7 @@ function MailboxDialog({ appId, meta, mailbox, onClose }: { appId: string; meta:
     setBusy('save')
     try {
       if (mailbox) {
-        const body: Partial<MailboxInput> = payload()
+        const body: Partial<MailboxInput> = signedIn ? signedInPayload() : payload()
         if (!f.password) delete body.password
         const r = await api.updateMailbox(mailbox.id, body)
         if (r.test && !r.test.ok) {
@@ -281,9 +553,19 @@ function MailboxDialog({ appId, meta, mailbox, onClose }: { appId: string; meta:
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{mailbox ? `Edit ${mailbox.email}` : 'Connect a mailbox'}</DialogTitle>
-          <DialogDescription>Sending uses SMTP and replies are read with IMAP. Your password is stored encrypted and never shown again.</DialogDescription>
+          <DialogDescription>
+            {signedIn
+              ? `Signed in with ${AUTH_LABEL[mailbox.auth_type]} as ${mailbox.account ?? mailbox.email}. To use another account, remove this mailbox and sign in again.`
+              : 'Sending uses SMTP and replies are read with IMAP. Your password is stored encrypted and never shown again.'}
+          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
+          {signedIn ? (
+            <Field label="Email address" htmlFor="mb-email">
+              <Input id="mb-email" value={f.email} disabled />
+            </Field>
+          ) : (
+          <>
           <Field label="Provider" htmlFor="mb-provider" className="sm:col-span-2">
             <Select
               id="mb-provider"
@@ -304,9 +586,13 @@ function MailboxDialog({ appId, meta, mailbox, onClose }: { appId: string; meta:
           <Field label="Email address" htmlFor="mb-email">
             <Input id="mb-email" type="email" autoComplete="off" value={f.email} disabled={!!mailbox} onChange={(e) => set({ email: e.target.value })} placeholder="you@yourcompany.com" />
           </Field>
+          </>
+          )}
           <Field label="Sender name" htmlFor="mb-name">
             <Input id="mb-name" value={f.from_name} maxLength={120} onChange={(e) => set({ from_name: e.target.value })} placeholder="Priya from Acme" />
           </Field>
+          {!signedIn && (
+          <>
           <Field label="App password" htmlFor="mb-pass" hint={mailbox ? 'Leave empty to keep the saved password.' : 'An app password, not your normal sign-in password.'}>
             <PasswordInput id="mb-pass" autoComplete="new-password" value={f.password} onChange={(e) => set({ password: e.target.value })} />
           </Field>
@@ -347,6 +633,8 @@ function MailboxDialog({ appId, meta, mailbox, onClose }: { appId: string; meta:
               Servers: {f.smtp_host}:{f.smtp_port} (sending) and {f.imap_host}:{f.imap_port} (replies).
             </p>
           )}
+          </>
+          )}
           <Field label="Daily limit" htmlFor="mb-cap" hint={`Up to ${L.max_daily_cap} a day. ${L.default_daily_cap} is a safe start for a new address.`}>
             <Input id="mb-cap" type="number" min={1} max={L.max_daily_cap} value={f.daily_cap} onChange={(e) => set({ daily_cap: Math.max(1, Math.min(L.max_daily_cap, Number(e.target.value) || 1)) })} />
           </Field>
@@ -384,7 +672,7 @@ function MailboxDialog({ appId, meta, mailbox, onClose }: { appId: string; meta:
             <Textarea id="mb-footer" rows={2} maxLength={1000} value={f.footer ?? ''} onChange={(e) => set({ footer: e.target.value })} placeholder={'Acme Pvt Ltd, 12 MG Road, Bengaluru 560001, India'} />
           </Field>
         </div>
-        {result && <TestResultView result={result} />}
+        {result && <TestResultView result={result} auth={mailbox?.auth_type ?? 'password'} />}
         <DialogFooter>
           <Button variant="outline" onClick={test} disabled={!!busy || !f.email || (!mailbox && !f.password)} loading={busy === 'test'} data-testid="test-mailbox">
             Test connection
@@ -398,7 +686,8 @@ function MailboxDialog({ appId, meta, mailbox, onClose }: { appId: string; meta:
   )
 }
 
-function TestResultView({ result }: { result: TestResult }) {
+function TestResultView({ result, auth }: { result: TestResult; auth: MailboxAuth }) {
+  const l = testLabels(auth)
   const row = (label: string, r: TestResult['smtp']) => (
     <div className="flex gap-2 text-sm">
       {r.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success-strong" /> : <XCircle className="mt-0.5 size-4 shrink-0 text-destructive" />}
@@ -411,8 +700,8 @@ function TestResultView({ result }: { result: TestResult }) {
   )
   return (
     <div className="space-y-2 rounded-md border bg-muted/40 p-3" data-testid="mailbox-test-result">
-      {row('Sending (SMTP)', result.smtp)}
-      {row('Reading replies (IMAP)', result.imap)}
+      {row(l.send, result.smtp)}
+      {row(l.read, result.imap)}
     </div>
   )
 }

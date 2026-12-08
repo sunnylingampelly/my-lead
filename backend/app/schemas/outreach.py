@@ -89,6 +89,7 @@ class MailboxUpdate(BaseModel):
     signature: str | None = Field(default=None, max_length=2000)
     footer: str | None = Field(default=None, max_length=1000)
     status: Literal["active", "paused"] | None = None
+    forward_replies: bool | None = None  # Google sign-in mailboxes: a copy of each reply to the Gmail address
 
     @field_validator("smtp_host", "imap_host")
     @classmethod
@@ -174,3 +175,7 @@ class EnrollmentUpdate(BaseModel):
 
 class ApproveAll(BaseModel):
     enrollment_ids: list[str] | None = Field(default=None, max_length=1000)  # None = everyone waiting
+
+
+class OAuthStart(BaseModel):
+    mailbox_id: str | None = Field(default=None, max_length=36)  # reconnect this mailbox (same account)

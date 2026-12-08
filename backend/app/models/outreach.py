@@ -28,14 +28,32 @@ class OutreachMailbox(TenantMixin, TimestampMixin, Base):
     email: Mapped[str] = mapped_column(String(254), nullable=False)
     from_name: Mapped[str] = mapped_column(String(120), nullable=False)
     provider: Mapped[str] = mapped_column(String(20), nullable=False, default="custom")  # preset key
-    smtp_host: Mapped[str] = mapped_column(String(253), nullable=False)
-    smtp_port: Mapped[int] = mapped_column(Integer, nullable=False)
-    smtp_security: Mapped[str] = mapped_column(String(8), nullable=False, default="ssl")  # ssl|starttls
-    imap_host: Mapped[str] = mapped_column(String(253), nullable=False)
-    imap_port: Mapped[int] = mapped_column(Integer, nullable=False)
-    imap_security: Mapped[str] = mapped_column(String(8), nullable=False, default="ssl")  # ssl|starttls
-    username: Mapped[str] = mapped_column(String(254), nullable=False)
-    password_enc: Mapped[str] = mapped_column(Text, nullable=False)  # crypto.encrypt_str; never returned
+    # password: SMTP + IMAP with an app password; microsoft: Microsoft Graph (send + read replies) with OAuth;
+    # google: the Gmail API, send only (gmail.send), replies routed through the inbound email domain.
+    auth_type: Mapped[str] = mapped_column(String(10), nullable=False, default="password")
+    # Server settings and the password: only for auth_type "password".
+    smtp_host: Mapped[str | None] = mapped_column(String(253), nullable=True)
+    smtp_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    smtp_security: Mapped[str | None] = mapped_column(String(8), nullable=True, default="ssl")  # ssl|starttls
+    imap_host: Mapped[str | None] = mapped_column(String(253), nullable=True)
+    imap_port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    imap_security: Mapped[str | None] = mapped_column(String(8), nullable=True, default="ssl")  # ssl|starttls
+    username: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    password_enc: Mapped[str | None] = mapped_column(Text, nullable=True)  # crypto.encrypt_str; never returned
+    # OAuth mailboxes: encrypted tokens (never returned), what was granted and which account it is. The account's
+    # address is always the From address.
+    oauth_refresh_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    oauth_access_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    oauth_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    oauth_scopes: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    oauth_account: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    oauth_subject: Mapped[str | None] = mapped_column(String(255), nullable=True)  # Google sub / Microsoft oid
+    oauth_tenant: Mapped[str | None] = mapped_column(String(64), nullable=True)  # Microsoft tid
+    oauth_connected_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # Microsoft Graph inbox polling: {"since": ISO time, "ids": [message ids already seen at that time]}.
+    poll_cursor: Mapped[dict | None] = mapped_column(JSONText(), nullable=True)
+    # Google sign-in mailboxes: email a copy of each reply to the mailbox's own address (via platform email).
+    forward_replies: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     daily_cap: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
     warmup: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     warmup_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
@@ -152,6 +170,8 @@ class OutreachMessage(TenantMixin, Base):
     subject: Mapped[str | None] = mapped_column(String(500), nullable=True)
     body_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     message_id_header: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Gmail API: the Gmail thread of the first email, so follow-ups stay in one thread in the sender's Sent mail.
+    provider_thread_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(10), nullable=False, default="queued")  # queued|sending|sent|failed|bounced
     error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
@@ -170,7 +190,8 @@ class OutreachReply(TenantMixin, Base):
 
     id: Mapped[str] = uuid_pk()
     mailbox_id: Mapped[str] = mapped_column(ForeignKey("outreach_mailboxes.id", ondelete="CASCADE"), nullable=False)
-    uid_key: Mapped[str] = mapped_column(String(60), nullable=False)  # "<uidvalidity>:<uid>"
+    # IMAP "<uidvalidity>:<uid>", Graph "g:<hash of the message id>", inbound route "in:<inbound email id>"
+    uid_key: Mapped[str] = mapped_column(String(60), nullable=False)
     enrollment_id: Mapped[str | None] = mapped_column(ForeignKey("outreach_enrollments.id", ondelete="SET NULL"),
                                                       nullable=True)
     message_id: Mapped[str | None] = mapped_column(ForeignKey("outreach_messages.id", ondelete="SET NULL"),
@@ -184,3 +205,24 @@ class OutreachReply(TenantMixin, Base):
     message_id_header: Mapped[str | None] = mapped_column(String(500), nullable=True)
     thread_id: Mapped[str | None] = mapped_column(ForeignKey("email_threads.id", ondelete="SET NULL"), nullable=True)
     received_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class OutreachOAuthState(Base):
+    """One "Sign in with Microsoft / Google" attempt for a mailbox: the nonce in the signed state (single use, ten
+    minutes), bound to the user's login session and to the browser that started it (cookie hash), with the PKCE
+    code verifier (encrypted; it never leaves the server)."""
+
+    __tablename__ = "outreach_oauth_states"
+    __table_args__ = (Index("ix_outreach_oauth_states_expires", "expires_at"),)
+
+    id: Mapped[str] = uuid_pk()
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    application_id: Mapped[str] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), nullable=False)
+    provider: Mapped[str] = mapped_column(String(10), nullable=False)  # google|microsoft
+    mailbox_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # reconnecting this mailbox
+    session_family_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    browser_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    code_verifier_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)

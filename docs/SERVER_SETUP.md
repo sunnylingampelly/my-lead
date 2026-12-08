@@ -376,6 +376,7 @@ Change values in `.env.production`, then restart (step 14, "Change a setting").
 | Push notifications (installable app on phones and desktops) | `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY`, `WEB_PUSH_SUBJECT` | See "Push notifications" below. |
 | Email replies in the inbox (reply detection, stop-on-reply) | `INBOUND_EMAIL_DOMAIN`, `INBOUND_EMAIL_WEBHOOK_SECRET`, optional `INBOUND_EMAIL_SNS_TOPIC_ARN` | See "Email replies (inbound domain)" below. |
 | Google Calendar sync for booking pages | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | See "Google Calendar (booking pages)" below. Without them the Calendar card and host calendar badges are hidden. |
+| Outreach: "Sign in with Microsoft" mailboxes | `MICROSOFT_OAUTH_CLIENT_ID`, `MICROSOFT_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_TENANT` (default `common`) | See "Cold email (Outreach)" below. "Sign in with Google" reuses the Google client above (plus `gmail.send`) and needs the inbound domain. |
 
 ### Prospects (free open-data prospect finder)
 
@@ -435,16 +436,70 @@ then rebuild and set `PROSPECT_RENDER_JS=true`. Without it, such sites are read 
 
 ### Cold email (Outreach)
 
-Outreach sends short cold email sequences to prospects (Prospects > Sequences). It is a Pro feature and needs **no new settings**: every email is sent from the **customer's own mailbox** over SMTP and replies are read from the same mailbox over IMAP. It never uses Amazon SES, the campaign engine or the platform's system email, so cold email can't hurt your own sending reputation.
+Outreach sends short cold email sequences to prospects (Prospects > Sequences). It is a Pro feature. Every email is sent from the **customer's own mailbox**, connected in one of three ways:
+
+- **Sign in with Microsoft** (Outlook.com, Hotmail, Microsoft 365): sends and reads replies and bounces through Microsoft Graph. Needs the Azure app below.
+- **Sign in with Google** (Gmail, Google Workspace): **send-only** (`gmail.send`); replies come back through the platform's inbound email domain and a copy is forwarded to the customer's Gmail. Needs the Google client below **and** the [inbound domain](#email-replies-inbound-domain).
+- **App password** (any provider): SMTP for sending and IMAP for replies. Needs no settings at all.
+
+It never uses Amazon SES, the campaign engine or the platform's system email for cold email, so cold email can't hurt your own sending reputation.
 
 What has to be true on the server:
 
 - **Outbound ports 465 and 587 (SMTP) and 993 (IMAP) must be open** from the worker container. Some hosts block outbound mail ports on new accounts (on AWS EC2 only port 25 is throttled, which Outreach does not need; ask your host if 465/587 are blocked). The app refuses mail servers on private or local addresses.
 - **The `prospects` Celery queue must be served** (the compose worker already listens on it) and the **scheduler** must run: `outreach-tick` every minute (plans and sends due emails one at a time) and `outreach-poll-mailboxes` every 5 minutes (reads new replies and bounces).
-- `ENCRYPTION_KEY` must stay the same forever: mailbox passwords are stored encrypted with it.
+- `ENCRYPTION_KEY` must stay the same forever: mailbox passwords and Microsoft / Google tokens are stored encrypted with it.
+- For sign-in: `BACKEND_PUBLIC_URL` must be the public HTTPS address (`https://leadorbit.si`), `FRONTEND_URL` the app address (the browser is only ever sent back there) and `COOKIE_SECURE=true`. Signed-in mailboxes need outbound HTTPS to `login.microsoftonline.com`, `graph.microsoft.com`, `oauth2.googleapis.com`, `openidconnect.googleapis.com` and `gmail.googleapis.com`.
 - Optional: `OPENROUTER_API_KEY` for AI drafts, personal lines and reply sorting (metered from the wallet; without it a free simulation answers).
 
-How customers connect a mailbox: Prospects > Mailboxes > Connect mailbox, choose the provider (Gmail / Google Workspace, Zoho Mail India or global, Outlook / Microsoft 365, Hostinger, GoDaddy or Custom), and paste an **app password** (Gmail and Google Workspace: turn on 2-Step Verification, then create one at myaccount.google.com/apppasswords; Zoho: Security > App passwords, and turn on IMAP access in Zoho Mail settings; Microsoft 365: the tenant admin must allow "Authenticated SMTP" and IMAP for the mailbox, which many tenants switch off). **Test connection** checks sending and reading separately and explains what failed. Signing in with Google or Microsoft (OAuth) is not available yet.
+How customers connect a mailbox: Prospects > Mailboxes > Connect mailbox, choose the provider (Gmail / Google Workspace, Zoho Mail India or global, Outlook / Microsoft 365, Hostinger, GoDaddy or Custom), and paste an **app password** (Gmail and Google Workspace: turn on 2-Step Verification, then create one at myaccount.google.com/apppasswords; Zoho: Security > App passwords, and turn on IMAP access in Zoho Mail settings; Microsoft 365: the tenant admin must allow "Authenticated SMTP" and IMAP for the mailbox, which many tenants switch off). **Test connection** checks sending and reading separately and explains what failed. Or they choose **Sign in with Microsoft** / **Sign in with Google**, approve, and land back on Prospects > Mailboxes with the account connected (the signed-in address is always the From address). An option the server isn't set up for is shown disabled with a hint.
+
+#### Sign in with Microsoft (Azure app registration)
+
+One Microsoft Entra app serves every customer (any organisation and personal Microsoft accounts):
+
+1. [entra.microsoft.com](https://entra.microsoft.com) (or portal.azure.com) > **App registrations > New registration**. Name **Lead Orbit**. Supported account types: **Accounts in any organizational directory and personal Microsoft accounts** (multi-tenant + personal). Redirect URI: platform **Web**, exactly:
+   ```
+   https://leadorbit.si/api/v1/integrations/outreach/microsoft/oauth/callback
+   ```
+   For local development add `http://localhost:8010/api/v1/integrations/outreach/microsoft/oauth/callback` (your `BACKEND_PUBLIC_URL` plus the same path) under Authentication > Web.
+2. **Certificates & secrets > New client secret** (24 months). Copy the **value** at once (it is shown only once) and put a calendar reminder to renew it before it expires; when it expires every Microsoft mailbox stops until you set a new one.
+3. **API permissions > Add a permission > Microsoft Graph > Delegated permissions**: `openid`, `email`, `offline_access`, `User.Read`, `Mail.Send`, `Mail.Read`. Nothing else: no `Mail.ReadWrite`, no application permissions. Lead Orbit only reads the inbox (replies and bounces since the mailbox was connected; the first check only notes where the inbox ends) and never changes, moves or deletes mail.
+4. **Branding & properties**: name, logo, home page `https://leadorbit.si`, terms `https://leadorbit.si/terms`, privacy `https://leadorbit.si/privacy-policy`, and the publisher domain `leadorbit.si`.
+5. **Publisher verification** (Branding & properties > "Add MPN ID to verify publisher"): join the **Microsoft AI Cloud Partner Program** (free) with the same company, then enter the Partner ID here. Why: since November 2020 users of most work and school tenants **cannot consent to multi-tenant apps from unverified publishers**; they get "Need admin approval" and the consent screen shows the app as unverified. A verified publisher shows a blue badge and lets users approve `Mail.Send` / `Mail.Read` themselves (where their admin allows user consent).
+6. `.env.production`:
+   ```
+   MICROSOFT_OAUTH_CLIENT_ID=<Application (client) ID>
+   MICROSOFT_OAUTH_CLIENT_SECRET=<client secret value>
+   MICROSOFT_OAUTH_TENANT=common
+   ```
+   Restart. `common` lets every organisation and personal account sign in (a single tenant ID restricts it to one organisation).
+7. Check: Prospects > Mailboxes > Connect mailbox > **Sign in with Microsoft**, approve, and the mailbox appears as "Signed in with Microsoft". Test connection checks sending and reading.
+
+**"Need admin approval"** (AADSTS65001 / 90094): the customer's organisation lets only administrators approve apps. The Mailboxes page shows a link for their IT admin (`https://login.microsoftonline.com/organizations/adminconsent?client_id=...&redirect_uri=...`, which grants the permissions listed in step 3, so keep that list exact); the admin opens it once, approves for the whole organisation, and then anyone there can sign in.
+
+If a password change, a security policy or the user removes the app, the refresh fails: the mailbox is set to "Sign-in failed", its sequences stop sending from it, and its owners are told once to **Reconnect** (the same account must sign in). **Remove** deletes Lead Orbit's tokens; Microsoft has no API to withdraw a user's consent, so the page tells the user to remove Lead Orbit at myapps.microsoft.com (work or school) or account.live.com/consent/Manage (personal).
+
+#### Sign in with Google (Gmail send-only)
+
+Uses the **same Google OAuth client as Google Calendar** below (set that up first):
+
+1. **APIs & Services > Library** > enable **Gmail API**.
+2. **Data access** > add exactly one more scope: `https://www.googleapis.com/auth/gmail.send` (send only). Never add `gmail.readonly`, `gmail.modify` or `https://mail.google.com/`: those are *restricted* scopes that require a paid third-party security assessment (CASA) every year. Lead Orbit asks for `gmail.send` only when a customer connects a mailbox (incremental consent), so an existing Calendar connection is not affected.
+3. **Credentials** > your "Lead Orbit web" client > add a second **Authorized redirect URI**:
+   ```
+   https://leadorbit.si/api/v1/integrations/outreach/google/oauth/callback
+   ```
+   (locally `http://localhost:8010/api/v1/integrations/outreach/google/oauth/callback`). No new environment variables: `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` are reused.
+4. **Verification.** `gmail.send` is a *sensitive* scope (like the Calendar scopes): until Google verifies the app only test users can connect. Add it to the same verification request (explain "send the user's own cold email sequences from their Gmail" and show it in the demo video). No security assessment (CASA) is needed for sensitive scopes.
+
+**Gmail reply tracking needs the inbound domain.** Because Lead Orbit can't read a send-only Gmail, every email from a Google-signed-in mailbox carries `Reply-To: r+<signed token>@<INBOUND_EMAIL_DOMAIN>`. Replies arrive through the [inbound domain](#email-replies-inbound-domain) pipeline and go through the same flow as other Outreach replies (the sequence stops for that address everywhere, Chat > Inbox, the automation trigger, CRM rules, AI sorting, unsubscribe requests to do-not-contact). A copy of each reply is emailed to the mailbox's Gmail (through the platform's system email, `Reply-To` the prospect, subject "Reply from <prospect>: <subject>"); customers can turn that off per mailbox. Answering from Lead Orbit's inbox sends from the Gmail, through Gmail's API. Limits to explain to customers:
+
+- Without `INBOUND_EMAIL_DOMAIN` a Gmail can still be signed in, but sequences refuse to launch or resume with it ("Reply tracking for Gmail needs the platform's inbound email domain...") and the mailbox shows a warning. Customers can connect the same Gmail with an app password instead.
+- **Bounces are not seen**: they go to the customer's Gmail. Lead Orbit still pauses the mailbox when Gmail refuses to send (sending limit, revoked access).
+- A reply sent to the Gmail address directly (ignoring Reply-To) isn't tracked.
+
+**Remove** revokes Lead Orbit's Google grant, unless the same Google account is also connected for Google Calendar or another mailbox (revoking would disconnect those too).
 
 Safety rules built in (tunable in `.env.production`, defaults shown):
 

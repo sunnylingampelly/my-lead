@@ -65,8 +65,48 @@ APP_PASSWORD_HINT = {
 }
 
 
-def explain(kind: str, provider: str, protocol: str) -> str:
+NO_INBOUND = ("Reply tracking for Gmail needs the platform's inbound email domain. Ask your Lead Orbit admin, or "
+              "connect this Gmail with an app password instead.")
+
+
+def _explain_oauth(kind: str, auth_type: str, protocol: str) -> str | None:
+    who = "Microsoft" if auth_type == "microsoft" else "Google"
+    what = "Sending" if protocol == "smtp" else "Reading replies"
+    if kind == "revoked":
+        return (f"Reconnect your {who} mailbox: Lead Orbit's access was removed or has expired (a changed password, "
+                "a security policy or the app was removed from the account).")
+    if kind == "consent":
+        return ("Your organisation requires an administrator to approve Lead Orbit. Ask your IT admin to approve it "
+                "once (they can use the admin approval link on the Mailboxes page), then sign in again.")
+    if kind == "scope":
+        return (f"{what} isn't allowed: a permission wasn't granted when you signed in. Reconnect and allow every "
+                "permission Lead Orbit asks for.")
+    if kind == "limit":
+        return f"{who} is limiting how fast this mailbox can send right now. Lead Orbit tries again later."
+    if kind in ("auth", "expired_token"):
+        return f"{who} refused Lead Orbit's access to this mailbox. Reconnect it."
+    if kind == "auth_disabled":
+        return (f"This {who} account can't send or read mail through the API (for example the mailbox has no "
+                "licence or the service is turned off). Ask your email admin.")
+    if kind == "sender":
+        return f"{who} refused to send as this address. The From address must be the account you signed in with."
+    if kind == "connect":
+        return f"Couldn't reach {who}. Lead Orbit tries again later."
+    if kind == "no_inbound":
+        return NO_INBOUND
+    return None
+
+
+def explain(kind: str, provider: str, protocol: str, auth_type: str | None = None) -> str:
     """A message a person can act on, for a TransportError kind."""
+    if auth_type in ("microsoft", "google"):
+        text = _explain_oauth(kind, auth_type, protocol)
+        if text:
+            return text
+    if kind == "no_inbound":
+        return NO_INBOUND
+    if kind in ("revoked", "consent", "scope", "limit"):
+        return _explain_oauth(kind, "microsoft" if provider == "outlook" else "google", protocol) or ""
     proto = protocol.upper()
     hint = APP_PASSWORD_HINT.get(provider, "If your provider uses two-step sign-in, create an app password.")
     if kind == "app_password":
