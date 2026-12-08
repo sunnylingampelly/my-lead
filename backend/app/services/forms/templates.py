@@ -17,6 +17,13 @@ def _opts(*labels) -> list[dict]:
 
 NAME = [_f("first_name", "first_name", "First name", required=True, width="half"),
         _f("last_name", "last_name", "Last name", width="half")]
+
+
+def _look(color: str, **extra) -> dict:
+    """A template's starting design: accent and button in one colour, plus layout and copy."""
+    return {"primary_color": color, "button_color": color, "radius": 12, **extra}
+
+
 CONSENT = _f("consent", "consent", "I agree to receive marketing emails. I can unsubscribe at any time.",
              consent_channels=["email"])
 
@@ -27,7 +34,8 @@ TEMPLATES: dict[str, dict] = {
                 "description": "Tips, news and offers. No spam, unsubscribe any time.",
                 "fields": [_f("first_name", "first_name", "First name"),
                            _f("email", "email", "Email", required=True, placeholder="you@example.com")],
-                "design": {"button_text": "Subscribe"},
+                "design": _look("#7c3aed", button_text="Subscribe", radius=14,
+                                highlights=["One useful email a week", "Unsubscribe in one click"]),
                 "success": {"message_html": "<p><strong>You're subscribed!</strong> Check your inbox.</p>"},
                 "display": {"mode": "popup", "trigger": "scroll", "scroll_percent": 40},
                 "settings": {"subscribe_on_submit": ["email"], "source": "Newsletter form",
@@ -43,7 +51,9 @@ TEMPLATES: dict[str, dict] = {
                            _f("message", "textarea", "How can we help?", required=True,
                               map_to={"kind": "none", "key": ""}),
                            CONSENT],
-                "design": {"button_text": "Send message"},
+                "design": _look("#4f46e5", button_text="Send message", layout="split",
+                                highlights=["A reply within one working day", "A real person reads every message",
+                                            "We only use your details to answer you"]),
                 "settings": {"source": "Contact form"}},
     },
     "demo": {
@@ -56,7 +66,10 @@ TEMPLATES: dict[str, dict] = {
                            _f("team_size", "select", "Team size", width="half",
                               options=_opts("1-10", "11-50", "51-200", "201-1000", "1000+")),
                            _f("notes", "textarea", "What would you like to see?")],
-                "design": {"button_text": "Request demo"},
+                "design": _look("#0284c7", button_text="Request demo", layout="split",
+                                highlights=["A 30-minute walkthrough for your team", "Your use case, not a slideshow",
+                                            "No commitment"],
+                                trust_text="We'll reply within one working day."),
                 "settings": {"source": "Demo request", "create_deal": True, "deal_title": "Demo: {name}"}},
     },
     "event": {
@@ -73,7 +86,7 @@ TEMPLATES: dict[str, dict] = {
                            _f("dietary", "text", "Dietary requirements", step=1,
                               condition={"field": "attendance", "op": "equals", "value": "In person"}),
                            CONSENT],
-                "design": {"button_text": "Register"},
+                "design": _look("#ea580c", button_text="Register", radius=16, page_background="mesh"),
                 "settings": {"source": "Event registration"}},
     },
     "guide": {
@@ -81,7 +94,8 @@ TEMPLATES: dict[str, dict] = {
         "def": {"title": "Get the free guide", "description": "Enter your email and we'll take you to the download.",
                 "fields": [_f("first_name", "first_name", "First name"),
                            _f("email", "email", "Email", required=True)],
-                "design": {"button_text": "Download now"},
+                "design": _look("#059669", button_text="Download now", layout="split",
+                                highlights=["A practical checklist you can use today", "Free, instant download"]),
                 "success": {"mode": "both", "redirect_url": "https://example.com/guide.pdf", "redirect_delay": 2,
                             "message_html": "<p><strong>Thanks!</strong> Your download is starting…</p>"},
                 "settings": {"subscribe_on_submit": ["email"], "source": "Guide download",
@@ -96,7 +110,8 @@ TEMPLATES: dict[str, dict] = {
                               options=_opts("Morning", "Afternoon", "Evening")),
                            _f("consent", "consent", "I agree to be contacted by phone about my request.",
                               required=True, consent_channels=["voice"])],
-                "design": {"button_text": "Call me back"},
+                "design": _look("#e11d48", button_text="Call me back",
+                                trust_text="We call during business hours only."),
                 "display": {"mode": "floating", "button_label": "Request a call"},
                 "settings": {"source": "Callback request"}},
     },
@@ -113,4 +128,9 @@ def definition(key: str | None) -> dict:
 
 
 def listing() -> list[dict]:
-    return [{"key": k, "name": t["name"], "description": t["description"]} for k, t in TEMPLATES.items()]
+    out = []
+    for k, t in TEMPLATES.items():
+        design = t["def"].get("design") or {}
+        out.append({"key": k, "name": t["name"], "description": t["description"],
+                    "accent": design.get("primary_color", "#4f46e5"), "layout": design.get("layout", "card")})
+    return out

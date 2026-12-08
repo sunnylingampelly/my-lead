@@ -174,6 +174,30 @@ def test_embed_page_escapes_definition(fa):
     assert "&lt;script&gt;" in html
 
 
+def test_layouts_highlights_and_trust_line(fa):
+    a = fa
+    templates = {t["key"]: t for t in a.get(f"{a.f}/templates").json()}
+    assert templates["contact"]["layout"] == "split" and templates["contact"]["accent"].startswith("#")
+    form = _create(a)  # contact: split, with selling points
+    assert form["draft"]["design"]["layout"] == "split" and len(form["draft"]["design"]["highlights"]) == 3
+    _update_draft(a, form, lambda d: d["design"].update(
+        highlights=["Fast <b>reply</b>", "", "Line" + chr(10) + "break"], trust_text="We reply <i>fast</i>."))
+    _publish(a, form)
+    html = a.client.get(f"/embed/f/{form['public_id']}").text
+    assert 'class="sc-split"' in html and "sc-layout-split" in html and 'class="sc-aside"' in html
+    assert "Fast &lt;b&gt;reply&lt;/b&gt;" in html and "Line break" in html and html.count("<li ") == 2
+    assert "We reply &lt;i&gt;fast&lt;/i&gt;." in html and "sc-success-icon" in html
+    # Split with nothing to say in its panel falls back to a card; minimal and outline fields are classes.
+    _update_draft(a, form, lambda d: (d.update(title="", description=""),
+                                      d["design"].update(highlights=[], field_style="outline")))
+    _publish(a, form)
+    html = a.client.get(f"/embed/f/{form['public_id']}").text
+    assert "sc-layout-card" in html and 'class="sc-split"' not in html and "sc-fields-outline" in html
+    bad = a.patch(f"{a.f}/{form['id']}", json={"draft": {**form["draft"], "design": {
+        **form["draft"]["design"], "layout": "fancy"}}})
+    assert bad.status_code == 422
+
+
 # ------------------------------------------------------------------ submissions
 
 def test_submit_happy_path_is_fully_connected(fa):

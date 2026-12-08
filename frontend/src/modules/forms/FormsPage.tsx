@@ -34,6 +34,7 @@ import { formatCount } from '@/lib/regions'
 import { cn, timeAgo } from '@/lib/utils'
 import type { FormListItem, FormStatus } from '@/types/forms'
 import { STATUS_META } from './meta'
+import { FormThumb } from './Thumb'
 
 const TEMPLATE_ICON: Record<string, LucideIcon> = {
   newsletter: Mail,
@@ -274,7 +275,7 @@ function NewFormDialog({ open, onOpenChange, atLimit, limit }: { open: boolean; 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>New lead form</DialogTitle>
           <DialogDescription>Pick a starting point. You can change every field, the design and what happens after submit.</DialogDescription>
@@ -290,29 +291,32 @@ function NewFormDialog({ open, onOpenChange, atLimit, limit }: { open: boolean; 
             for unlimited forms, or delete a form you no longer use.
           </div>
         )}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Template">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Template">
           {templates.isLoading
-            ? Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[72px]" />)
+            ? Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[168px]" />)
             : templates.data?.map((t) => {
                 const Icon = TEMPLATE_ICON[t.key] ?? FilePlus2
+                const on = template === t.key
                 return (
                   <button
                     key={t.key}
                     type="button"
                     role="radio"
-                    aria-checked={template === t.key}
+                    aria-checked={on}
+                    aria-label={`${t.name}. ${t.description}`}
                     onClick={() => setTemplate(t.key)}
                     className={cn(
-                      'flex items-start gap-3 rounded-lg border p-3 text-left transition hover:border-primary/50',
-                      template === t.key && 'border-primary bg-accent/50 ring-1 ring-primary',
+                      'group flex flex-col overflow-hidden rounded-xl border bg-card text-left transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md',
+                      on && 'border-primary shadow-md ring-2 ring-primary/30',
                     )}
                   >
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-primary">
-                      <Icon className="size-4" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium">{t.name}</span>
-                      <span className="block text-xs text-muted-foreground">{t.description}</span>
+                    <FormThumb layout={t.layout} accent={t.accent} className="rounded-none" />
+                    <span className="flex min-w-0 items-start gap-2 p-3">
+                      <Icon className="mt-0.5 size-4 shrink-0" style={{ color: t.accent }} />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium leading-tight">{t.name}</span>
+                        <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">{t.description}</span>
+                      </span>
                     </span>
                   </button>
                 )
