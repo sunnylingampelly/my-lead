@@ -110,6 +110,11 @@ class FormStep(Strict):
     title: str = Field("", max_length=120)
 
 
+def _one_line(v) -> str:
+    """No line breaks or tabs; spaces are left alone (a trailing one may be mid-typing)."""
+    return " ".join(str(v or "").splitlines()).expandtabs(1)
+
+
 class FormDesign(Strict):
     theme: Literal["light", "dark"] = "light"
     primary_color: str = Field("#4f46e5", pattern=HEX)
@@ -124,11 +129,33 @@ class FormDesign(Strict):
     label_position: Literal["top", "left", "hidden"] = "top"
     max_width: int = Field(560, ge=280, le=1000)
     show_title: bool = True
+    # card: one card; split: a brand panel (title, description, highlights) beside the form on wide screens;
+    # minimal: no card, the form sits straight on the page.
+    layout: Literal["card", "split", "minimal"] = "card"
+    # soft: tinted fields; outline: white fields with a border.
+    field_style: Literal["soft", "outline"] = "soft"
+    # The hosted page's backdrop: glow (accent glow at the top), mesh (soft multi-colour) or plain.
+    page_background: Literal["glow", "mesh", "plain"] = "glow"
+    # Short selling points shown with ticks under the description (or in the split panel).
+    highlights: list[str] = Field(default_factory=list, max_length=4)
+    # A reassurance line under the button ("We reply within one working day.").
+    trust_text: str = Field("", max_length=140)
 
     @field_validator("font")
     @classmethod
     def _font(cls, v):
         return v if v in FONTS else "system"
+
+    @field_validator("highlights")
+    @classmethod
+    def _highlights(cls, v):
+        out = [_one_line(x)[:100] for x in v or []]
+        return out[:4]  # empty rows are kept while being typed; the form skips them
+
+    @field_validator("trust_text")
+    @classmethod
+    def _trust(cls, v):
+        return _one_line(v)
 
 
 class FormSuccess(Strict):
@@ -367,6 +394,8 @@ class TemplateOut(BaseModel):
     key: str
     name: str
     description: str
+    accent: str = "#4f46e5"
+    layout: str = "card"
 
 
 # ------------------------------------------------------------------ public API

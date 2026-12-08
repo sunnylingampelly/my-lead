@@ -92,7 +92,15 @@ export interface FormDesign {
   label_position: 'top' | 'left' | 'hidden'
   max_width: number
   show_title: boolean
+  /** card | split (brand panel beside the form) | minimal (no card). Older forms may not have it: card. */
+  layout?: FormLayout
+  field_style?: 'soft' | 'outline'
+  page_background?: 'glow' | 'mesh' | 'plain'
+  highlights?: string[]
+  trust_text?: string
 }
+
+export type FormLayout = 'card' | 'split' | 'minimal'
 
 export interface FormSuccess {
   mode: 'message' | 'redirect' | 'both'
@@ -282,6 +290,8 @@ export interface TemplateOut {
   key: string
   name: string
   description: string
+  accent?: string
+  layout?: FormLayout
 }
 
 export interface FormsMeta {

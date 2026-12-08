@@ -186,7 +186,9 @@
       if (res.pending_confirmation) {
         var p = document.createElement('p')
         p.textContent = 'Please check your inbox and click the link to confirm.'
-        succ.insertBefore(p, succ.firstChild ? succ.firstChild.nextSibling : null)
+        var body = succ.querySelector('.sc-success-body')
+        if (body) body.appendChild(p)
+        else succ.insertBefore(p, succ.firstChild ? succ.firstChild.nextSibling : null)
       }
       succ.focus()
     }

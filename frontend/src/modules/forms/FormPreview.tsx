@@ -1,8 +1,10 @@
 /** Live preview of a form draft, rendered the way the embed renders it. */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { Check, Lock } from 'lucide-react'
 import { CountryFlag } from '@/components/CountryFlag'
 import { ALL_COUNTRIES } from '@/lib/regions'
 import type { FormDefinition, FormField, FormsMeta } from '@/types/forms'
+import { cn } from '@/lib/utils'
 import { conditionPasses, fontStack, googleFontUrl, sanitizeHtml } from './meta'
 
 type Values = Record<string, unknown>
@@ -71,27 +73,60 @@ export function FormPreview({
   const visible = def.fields.filter((f) => f.type !== 'hidden' && Math.min(f.step, last) === step && conditionPasses(f, allValues))
   const set = (id: string, v: unknown) => setValues((s) => ({ ...s, [id]: v }))
 
+  const layout = d.layout ?? 'card'
+  const highlights = (d.highlights ?? []).filter((h) => h.trim())
+  const hasHeading = d.show_title && !!(def.title || def.description)
+  const split = layout === 'split' && (hasHeading || highlights.length > 0)
+  const sideBySide = split && !narrow && width >= 640
+  const line = dark ? 'rgba(148,163,184,.24)' : `color-mix(in srgb, ${d.text_color} 12%, transparent)`
   const vars = {
     '--sc-primary': d.primary_color,
     '--sc-radius': `${d.radius}px`,
     fontFamily: d.use_site_font ? 'inherit' : fontStack(d.font),
-    background: d.background_color,
+    background: layout === 'minimal' ? 'transparent' : d.background_color,
     color: d.text_color,
-    borderRadius: Math.min(d.radius + 4, 28),
-    maxWidth: d.max_width,
+    borderRadius: Math.max(Math.min(d.radius + 6, 28), 14),
   } as CSSProperties
   const inputStyle: CSSProperties = {
-    borderRadius: d.radius,
-    border: `1px solid ${dark ? 'rgba(255,255,255,.22)' : 'rgba(15,23,42,.18)'}`,
-    background: dark ? 'rgba(255,255,255,.06)' : '#ffffff',
+    borderRadius: Math.round(d.radius * 0.85),
+    border: `1.5px solid ${line}`,
+    background: d.field_style === 'outline' ? d.background_color : `color-mix(in srgb, ${dark ? '#ffffff' : d.text_color} ${dark ? 5 : 3}%, ${d.background_color})`,
     color: d.text_color,
     width: '100%',
     minWidth: 0,
-    padding: '9px 11px',
+    minHeight: 44,
+    padding: '10px 13px',
     fontSize: 14,
     outlineColor: d.primary_color,
     fontFamily: 'inherit',
   }
+  const tick = (onPanel: boolean) => (
+    <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full" style={onPanel ? { background: 'rgba(255,255,255,.2)', color: '#fff' } : { background: `${d.primary_color}1f`, color: d.primary_color }}>
+      <Check className="size-3" strokeWidth={3} />
+    </span>
+  )
+  const highlightList = (onPanel: boolean) =>
+    highlights.length > 0 && (
+      <ul className="mb-5 mt-1 space-y-2.5">
+        {highlights.map((h, i) => (
+          <li key={i} className="flex items-start gap-2.5 text-sm" style={onPanel ? { color: '#fff' } : undefined}>
+            {tick(onPanel)}
+            <span>{h}</span>
+          </li>
+        ))}
+      </ul>
+    )
+  const heading = (onPanel: boolean) =>
+    hasHeading && (
+      <div className="mb-4">
+        {def.title && <h2 className={onPanel ? 'text-2xl font-bold leading-tight tracking-tight text-white' : 'text-2xl font-bold leading-tight tracking-tight'}>{def.title}</h2>}
+        {def.description && (
+          <p className="mt-2 whitespace-pre-line text-sm leading-relaxed" style={{ color: onPanel ? 'rgba(255,255,255,.85)' : undefined, opacity: onPanel ? 1 : 0.68 }}>
+            {def.description}
+          </p>
+        )}
+      </div>
+    )
   const muted: CSSProperties = { opacity: 0.7, fontSize: 12 }
 
   const onSubmit = (e: FormEvent) => {
@@ -104,99 +139,136 @@ export function FormPreview({
   const success = showSuccess || submitted
   const countries = meta?.countries?.length ? meta.countries : ALL_COUNTRIES
 
+  const body = success ? (
+    <div className="py-4 text-center">
+      <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-full" style={{ background: `${d.primary_color}1f`, color: d.primary_color, boxShadow: `0 0 0 8px ${d.primary_color}0f` }}>
+        <Check className="size-7" strokeWidth={3} />
+      </div>
+      <div className="sc-preview-success text-[15px] leading-relaxed [&_a]:underline [&_p]:my-2 [&_strong]:block [&_strong]:text-lg [&_strong]:tracking-tight" dangerouslySetInnerHTML={{ __html: sanitizeHtml(def.success.message_html) }} />
+      {def.success.mode !== 'message' && def.success.redirect_url && (
+        <p style={muted} className="mt-3">
+          {def.success.mode === 'redirect' ? 'Visitors go straight to' : `Then redirects after ${def.success.redirect_delay}s to`} <span className="break-all">{def.success.redirect_url}</span>
+        </p>
+      )}
+      {submitted && !showSuccess && (
+        <button
+          type="button"
+          className="mt-4 text-xs underline"
+          style={{ color: d.primary_color }}
+          onClick={() => {
+            setSubmitted(false)
+            setStepIdx(0)
+            setValues({})
+          }}
+        >
+          Start over
+        </button>
+      )}
+    </div>
+  ) : (
+    <form ref={formRef} onSubmit={onSubmit} noValidate={false} aria-label="Form preview">
+      {!split && heading(false)}
+      {!split && highlightList(false)}
+      {steps.length > 1 && (
+        <div className="mb-4">
+          <div className="mb-1.5 flex justify-between gap-2" style={muted}>
+            <span className="truncate">{steps[step]?.title || `Step ${step + 1}`}</span>
+            <span className="shrink-0">
+              {step + 1} / {steps.length}
+            </span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full" style={{ background: line }}>
+            <div className="h-full rounded-full transition-all" style={{ width: `${((step + 1) / steps.length) * 100}%`, background: d.primary_color }} />
+          </div>
+        </div>
+      )}
+      <div className={narrow ? 'grid grid-cols-1 gap-3.5' : 'grid grid-cols-2 gap-3.5'}>
+        {visible.length === 0 && <p style={muted} className="col-span-full">No fields on this step yet.</p>}
+        {visible.map((f) => (
+          <div
+            key={f.id}
+            className={`${narrow || f.width === 'full' || d.label_position === 'left' ? 'col-span-full' : ''} min-w-0 rounded-md transition ${selectedId === f.id ? 'outline outline-2 outline-offset-4' : ''}`}
+            style={selectedId === f.id ? { outlineColor: d.primary_color } : undefined}
+            onClickCapture={() => onSelect?.(f.id)}
+          >
+            <PreviewField key={f.default_country ?? ''} f={f} value={valueOf(f)} onChange={(v) => set(f.id, v)} inputStyle={inputStyle} labelPos={narrow && d.label_position === 'left' ? 'top' : d.label_position} primary={d.primary_color} countries={countries} defaultCountry={meta?.default_country ?? null} />
+          </div>
+        ))}
+      </div>
+      {def.settings.subscribe_on_submit.length > 0 && def.settings.consent_text && step === last && (
+        <p className="mt-3" style={muted}>
+          {def.settings.consent_text}
+        </p>
+      )}
+      <div className="mt-5 flex items-center gap-2">
+        {step > 0 && (
+          <button type="button" onClick={() => setStepIdx(step - 1)} className="px-4 py-2.5 text-sm font-medium" style={{ ...inputStyle, width: 'auto', padding: '10px 16px' }}>
+            Back
+          </button>
+        )}
+        <button
+          type="submit"
+          className="group flex-1 px-4 py-3 text-sm font-semibold transition hover:-translate-y-px hover:brightness-105"
+          style={{
+            background: `linear-gradient(180deg, color-mix(in srgb, ${d.button_color} 86%, #fff), ${d.button_color})`,
+            color: d.button_text_color,
+            borderRadius: Math.round(d.radius * 0.85),
+            boxShadow: `0 8px 20px -8px ${d.button_color}b3, inset 0 1px 0 rgba(255,255,255,.22)`,
+          }}
+        >
+          {step < last ? 'Next' : d.button_text || 'Submit'}
+          <span aria-hidden className="ml-2 inline-block transition group-hover:translate-x-0.5">→</span>
+        </button>
+      </div>
+      {d.trust_text && step === last && (
+        <p className="mt-3 flex items-center justify-center gap-1.5 text-center" style={muted}>
+          <Lock className="size-3.5 shrink-0" />
+          {d.trust_text}
+        </p>
+      )}
+    </form>
+  )
+
+  const brand = (meta?.branding ?? false) && (
+    <p className="mt-4 text-center" style={{ ...muted, fontSize: 11 }}>
+      Powered by <strong>Lead Orbit</strong>
+    </p>
+  )
+  const maxWidth = device === 'mobile' ? Math.min(d.max_width, 360) : split && sideBySide ? d.max_width + 420 : d.max_width
+
   return (
     <div ref={ref} className="w-full min-w-0">
-      <div
-        className="mx-auto w-full p-5 shadow-card ring-1 ring-black/5 transition-all sm:p-6"
-        style={{ ...vars, maxWidth: device === 'mobile' ? Math.min(d.max_width, 360) : d.max_width }}
-        data-testid="form-preview"
-      >
-        {success ? (
-          <div>
-            <div className="sc-preview-success text-[15px] leading-relaxed [&_a]:underline [&_p]:my-2" dangerouslySetInnerHTML={{ __html: sanitizeHtml(def.success.message_html) }} />
-            {def.success.mode !== 'message' && def.success.redirect_url && (
-              <p style={muted} className="mt-3">
-                {def.success.mode === 'redirect' ? 'Visitors go straight to' : `Then redirects after ${def.success.redirect_delay}s to`} <span className="break-all">{def.success.redirect_url}</span>
-              </p>
-            )}
-            {submitted && !showSuccess && (
-              <button
-                type="button"
-                className="mt-4 text-xs underline"
-                style={{ color: d.primary_color }}
-                onClick={() => {
-                  setSubmitted(false)
-                  setStepIdx(0)
-                  setValues({})
-                }}
-              >
-                Start over
-              </button>
-            )}
+      {split ? (
+        <div
+          className={cn('mx-auto w-full overflow-hidden shadow-card ring-1 ring-black/5 transition-all', sideBySide && 'grid grid-cols-[minmax(0,.92fr)_minmax(0,1.08fr)]')}
+          style={{ ...vars, maxWidth }}
+          data-testid="form-preview"
+          data-layout="split"
+        >
+          <div
+            className="relative flex flex-col justify-center overflow-hidden p-6"
+            style={{ background: `radial-gradient(320px 240px at 110% -10%, rgba(255,255,255,.22), transparent 60%), linear-gradient(155deg, color-mix(in srgb, ${d.primary_color} 92%, #fff), ${d.primary_color} 45%, color-mix(in srgb, ${d.primary_color} 62%, #000))` }}
+          >
+            {heading(true)}
+            {highlightList(true)}
           </div>
-        ) : (
-          <form ref={formRef} onSubmit={onSubmit} noValidate={false} aria-label="Form preview">
-            {d.show_title && (def.title || def.description) && (
-              <div className="mb-4">
-                {def.title && <h2 className="text-xl font-semibold leading-tight">{def.title}</h2>}
-                {def.description && <p className="mt-1.5 whitespace-pre-line text-sm" style={{ opacity: 0.8 }}>{def.description}</p>}
-              </div>
-            )}
-            {steps.length > 1 && (
-              <div className="mb-4">
-                <div className="mb-1.5 flex justify-between gap-2" style={muted}>
-                  <span className="truncate">{steps[step]?.title || `Step ${step + 1}`}</span>
-                  <span className="shrink-0">
-                    {step + 1} / {steps.length}
-                  </span>
-                </div>
-                <div className="h-1.5 overflow-hidden rounded-full" style={{ background: dark ? 'rgba(255,255,255,.15)' : 'rgba(15,23,42,.08)' }}>
-                  <div className="h-full rounded-full transition-all" style={{ width: `${((step + 1) / steps.length) * 100}%`, background: d.primary_color }} />
-                </div>
-              </div>
-            )}
-            <div className={narrow ? 'grid grid-cols-1 gap-3.5' : 'grid grid-cols-2 gap-3.5'}>
-              {visible.length === 0 && <p style={muted} className="col-span-full">No fields on this step yet.</p>}
-              {visible.map((f) => (
-                <div
-                  key={f.id}
-                  className={`${narrow || f.width === 'full' || d.label_position === 'left' ? 'col-span-full' : ''} min-w-0 rounded-md transition ${
-                    selectedId === f.id ? 'outline outline-2 outline-offset-4' : ''
-                  }`}
-                  style={selectedId === f.id ? { outlineColor: d.primary_color } : undefined}
-                  onClickCapture={() => onSelect?.(f.id)}
-                >
-                  <PreviewField key={f.default_country ?? ''} f={f}value={valueOf(f)} onChange={(v) => set(f.id, v)} inputStyle={inputStyle} labelPos={narrow && d.label_position === 'left' ? 'top' : d.label_position} primary={d.primary_color} countries={countries} defaultCountry={meta?.default_country ?? null} />
-                </div>
-              ))}
-            </div>
-            {def.settings.subscribe_on_submit.length > 0 && def.settings.consent_text && step === last && (
-              <p className="mt-3" style={muted}>
-                {def.settings.consent_text}
-              </p>
-            )}
-            <div className="mt-5 flex items-center gap-2">
-              {step > 0 && (
-                <button type="button" onClick={() => setStepIdx(step - 1)} className="px-4 py-2.5 text-sm font-medium" style={{ ...inputStyle, width: 'auto', padding: '10px 16px' }}>
-                  Back
-                </button>
-              )}
-              <button
-                type="submit"
-                className="flex-1 px-4 py-2.5 text-sm font-semibold transition hover:opacity-90"
-                style={{ background: d.button_color, color: d.button_text_color, borderRadius: d.radius }}
-              >
-                {step < last ? 'Next' : d.button_text || 'Submit'}
-              </button>
-            </div>
-          </form>
-        )}
-        {(meta?.branding ?? false) && (
-          <p className="mt-4 text-center" style={{ ...muted, fontSize: 11 }}>
-            Powered by <strong>Lead Orbit</strong>
-          </p>
-        )}
-      </div>
+          <div className="p-5 sm:p-6">
+            {body}
+            {brand}
+          </div>
+        </div>
+      ) : (
+        <div
+          className={cn('relative mx-auto w-full overflow-hidden transition-all', layout === 'minimal' ? 'p-1' : 'p-5 shadow-card ring-1 ring-black/5 sm:p-6')}
+          style={{ ...vars, maxWidth }}
+          data-testid="form-preview"
+          data-layout={layout}
+        >
+          {layout === 'card' && <span aria-hidden className="absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(90deg, ${d.primary_color}, color-mix(in srgb, ${d.primary_color} 45%, #fff))` }} />}
+          {body}
+          {brand}
+        </div>
+      )}
     </div>
   )
 }
@@ -276,12 +348,21 @@ function PreviewField({
     case 'checkboxes': {
       const arr = Array.isArray(value) ? (value as string[]) : []
       control = (
-        <div role={f.type === 'radio' ? 'radiogroup' : 'group'} aria-labelledby={`${id}_l`} className="space-y-1.5">
+        <div role={f.type === 'radio' ? 'radiogroup' : 'group'} aria-labelledby={`${id}_l`} className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
           {f.options.map((o, i) => {
             const v = o.value || o.label
             const oid = `${id}_${i}`
             return (
-              <label key={oid} htmlFor={oid} className="flex items-center gap-2 text-sm">
+              <label
+                key={oid}
+                htmlFor={oid}
+                className="flex cursor-pointer items-center gap-2.5 text-sm font-medium transition"
+                style={{
+                  ...inputStyle,
+                  minHeight: 0,
+                  ...((f.type === 'radio' ? str === v : arr.includes(v)) ? { borderColor: primary, background: `color-mix(in srgb, ${primary} 8%, transparent)` } : {}),
+                }}
+              >
                 <input
                   id={oid}
                   type={f.type === 'radio' ? 'radio' : 'checkbox'}
@@ -340,7 +421,7 @@ function PreviewField({
   }
 
   const labelEl = (
-    <label id={`${id}_l`} htmlFor={f.type === 'radio' || f.type === 'checkboxes' ? undefined : id} className={labelPos === 'hidden' ? 'sr-only' : 'mb-1.5 block text-sm font-medium'}>
+    <label id={`${id}_l`} htmlFor={f.type === 'radio' || f.type === 'checkboxes' ? undefined : id} className={labelPos === 'hidden' ? 'sr-only' : 'mb-1.5 block text-[13px] font-semibold'}>
       {label}
       {req}
     </label>

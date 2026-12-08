@@ -146,6 +146,21 @@ def _field_html(f: dict, countries: list[dict], default_country: str | None, not
     return f'<div {attrs}>{label}<div class="sc-control">{control}</div>{help_}{err}</div>'
 
 
+CHECK_SVG = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" '
+             'stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>')
+LOCK_SVG = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+            'stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/>'
+            '<path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>')
+
+
+def _highlights(des: dict) -> str:
+    items = [x for x in (des.get("highlights") or []) if x]
+    if not items:
+        return ""
+    return ('<ul class="sc-highlights">' + "".join(
+        f'<li dir="auto"><span class="sc-tick">{CHECK_SVG}</span><span>{e(x)}</span></li>' for x in items) + "</ul>")
+
+
 def form_html(form, *, hosted: bool, branding: bool, countries: list[dict], default_country: str | None,
               site_font: str | None = None, iid: str = "", mode: str = "inline", privacy: dict | None = None) -> str:
     d = form.published
@@ -185,6 +200,13 @@ def form_html(form, *, hosted: bool, branding: bool, countries: list[dict], defa
         a = (f' <a href="{e(privacy["url"])}" target="_blank" rel="noopener noreferrer">Privacy notice</a>'
              if privacy.get("url") else "")
         notice = f'<p class="sc-consent-text sc-privacy" dir="auto">{e(privacy.get("text"))}{a}</p>'
+    layout = des.get("layout") or "card"
+    highlights = _highlights(des)
+    # The split panel needs something to say; with no title, description or highlights it is a plain card.
+    if layout == "split" and not (title or desc or highlights):
+        layout = "card"
+    trust = (f'<p class="sc-trust" dir="auto">{LOCK_SVG}<span>{e(des.get("trust_text"))}</span></p>'
+             if des.get("trust_text") else "")
     brand = (f'<p class="sc-brand"><a href="{e(settings.FRONTEND_URL)}" target="_blank" rel="noopener">'
              f'Powered by {e(settings.APP_NAME)}</a></p>' if branding else "")
     nav = ('<button type="button" class="sc-btn sc-btn-secondary sc-back" hidden>Back</button>'
@@ -202,7 +224,8 @@ def form_html(form, *, hosted: bool, branding: bool, countries: list[dict], defa
     _, css_v = asset("form.css")
     _, js_v = asset("form.js")
     font_family = _safe_family(site_font)
-    body_cls = (f'sc-theme-{e(des["theme"])} sc-labels-{e(des["label_position"])}'
+    body_cls = (f'sc-theme-{e(des["theme"])} sc-labels-{e(des["label_position"])} sc-layout-{e(layout)}'
+                f' sc-fields-{e(des.get("field_style") or "soft")} sc-bg-{e(des.get("page_background") or "glow")}'
                 + (" sc-hosted" if hosted else " sc-embedded"))
     title_text = d.get("title") or form.name
     head_meta = ""
@@ -215,6 +238,28 @@ def form_html(form, *, hosted: bool, branding: bool, countries: list[dict], defa
                      f'<meta name="twitter:card" content="summary"><meta name="twitter:title" content="{e(title_text)}">'
                      f'<meta name="twitter:description" content="{e(desc_text)}"><link rel="canonical" href="{e(url)}">')
     success = sanitize_html(d["success"]["message_html"]) if d["success"]["mode"] != "redirect" else ""
+    success_icon = f'<div class="sc-success-icon" aria-hidden="true">{CHECK_SVG}</div>'
+    split = layout == "split"
+    heading = f'<div id="sc-heading" class="sc-heading">{title}{desc}{"" if split else highlights}</div>'
+    form_el = (
+        f'<form class="sc-form" id="sc-form" novalidate data-sc-form aria-labelledby="sc-heading">'
+        f'{"" if split else heading}{progress}'
+        '<div class="sc-summary" id="sc-summary" role="alert" aria-live="assertive"></div>'
+        + "".join(step_html) + "".join(hidden)
+        + '<div class="sc-hp" aria-hidden="true"><label for="sc_website">Leave this field empty</label>'
+          '<input type="text" id="sc_website" name="sc_website" tabindex="-1" autocomplete="off"></div>'
+        + turnstile + consent_text + notice
+        + f'<div class="sc-actions">{nav}<button type="submit" class="sc-btn sc-submit"'
+        + (" hidden" if multi else "") + f'><span>{e(des["button_text"])}</span></button></div>'
+        + trust + '<p class="sc-status" id="sc-status" role="status" aria-live="polite"></p>'
+        + brand + '</form>'
+        f'<div class="sc-success" data-sc-success hidden role="status" tabindex="-1" dir="auto">{success_icon}'
+        f'<div class="sc-success-body">{success}</div>{brand}</div>')
+    if split:
+        body = (f'<div class="sc-split"><aside class="sc-aside">{heading}{highlights}</aside>'
+                f'<div class="sc-main">{form_el}</div></div>')
+    else:
+        body = form_el
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -222,19 +267,7 @@ def form_html(form, *, hosted: bool, branding: bool, countries: list[dict], defa
         '<meta name="robots" content="' + ("index,follow" if hosted else "noindex") + '">'
         f'<link rel="stylesheet" href="/embed/forms-assets/form.css?v={css_v}">{_font_link(des["font"])}'
         f'<style>{_style(des, font_family)}</style></head>'
-        f'<body class="{body_cls}"><main class="sc-wrap">'
-        f'<form class="sc-form" id="sc-form" novalidate data-sc-form aria-labelledby="sc-heading">'
-        f'<div id="sc-heading">{title}{desc}</div>{progress}'
-        '<div class="sc-summary" id="sc-summary" role="alert" aria-live="assertive"></div>'
-        + "".join(step_html) + "".join(hidden)
-        + '<div class="sc-hp" aria-hidden="true"><label for="sc_website">Leave this field empty</label>'
-          '<input type="text" id="sc_website" name="sc_website" tabindex="-1" autocomplete="off"></div>'
-        + turnstile + consent_text + notice
-        + f'<div class="sc-actions">{nav}<button type="submit" class="sc-btn sc-submit"'
-        + (" hidden" if multi else "") + f'>{e(des["button_text"])}</button></div>'
-        + '<p class="sc-status" id="sc-status" role="status" aria-live="polite"></p>'
-        + brand + '</form>'
-        f'<div class="sc-success" data-sc-success hidden role="status" tabindex="-1" dir="auto">{success}{brand}</div>'
+        f'<body class="{body_cls}"><main class="sc-wrap">{body}'
         f'</main><script type="application/json" id="sc-config">{json_for_script(config)}</script>'
         f'<script src="/embed/forms-assets/form.js?v={js_v}" defer></script></body></html>'
     )
@@ -248,6 +281,7 @@ def message_page(title: str, message: str, status_ok: bool = True) -> str:
             f'<title>{e(title)}</title><link rel="stylesheet" href="/embed/forms-assets/form.css?v={v}">'
             '<style>:root{--sc-primary:#4f46e5;--sc-bg:#ffffff;--sc-text:#0f172a;--sc-radius:12px;'
             "--sc-font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--sc-maxw:520px}</style></head>"
-            '<body class="sc-hosted sc-theme-light"><main class="sc-wrap"><div class="sc-form sc-message">'
+            '<body class="sc-hosted sc-theme-light sc-layout-card sc-bg-glow"><main class="sc-wrap">'
+            '<div class="sc-form sc-message">'
             f'<div class="sc-message-icon" aria-hidden="true">{icon}</div><h1 class="sc-title">{e(title)}</h1>'
             f'<p class="sc-desc">{e(message)}</p></div></main></body></html>')
