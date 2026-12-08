@@ -49,3 +49,9 @@ export const CITIES: Record<ProspectCountry, string[]> = {
   AE: ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman', 'Ras Al Khaimah'],
   US: ['New York', 'Los Angeles', 'Chicago', 'Houston', 'Austin', 'San Francisco', 'Miami', 'Seattle'],
 }
+
+export const PROMPT_EXAMPLES = [
+  'CA firms in Bengaluru with 11-50 employees',
+  'Restaurants in Dubai and Sharjah, reach the owner',
+  'Marketing agencies in Hyderabad hiring for sales, 25 companies',
+]

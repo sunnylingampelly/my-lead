@@ -3,26 +3,17 @@
 import { type KeyboardEvent, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import {
-  Building2,
-  ChevronDown,
-  MapPin,
-  Plus,
-  Radar,
-  Sparkles,
-  UserRound,
-  X,
-} from 'lucide-react'
+import { Building2, CheckCircle2, ChevronDown, CircleAlert, Loader2, MapPin, Plus, Radar, Sparkles, UserRound, Wand2, X } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import { type CompanySize, pqk, type ProspectCountry, prospectsApi, type ProspectsMeta, type SearchInput } from '@/api/prospects'
 import { Checkbox } from '@/components/audience'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, Input, Select } from '@/components/ui/form-controls'
+import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
-import { AMOUNTS, CITIES, COUNTRY, INDUSTRIES, SIZES } from './searchOptions'
+import { AMOUNTS, CITIES, COUNTRY, INDUSTRIES, PROMPT_EXAMPLES, SIZES } from './searchOptions'
 
 type Loc = { city: string; country: ProspectCountry }
 
@@ -88,6 +79,43 @@ export function NewSearchDialog({ appId, meta, preset, onClose }: { appId: strin
   const [size, setSize] = useState<CompanySize | ''>('')
   const [autoVerify, setAutoVerify] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [prompt, setPrompt] = useState('')
+  const [reading, setReading] = useState(false)
+  const [readNote, setReadNote] = useState<{ text: string; warn: boolean } | null>(null)
+
+  // "Describe it": the server reads the sentence (free rules, AI only for what they miss) and the form is filled.
+  const fillFromPrompt = async () => {
+    const text = prompt.trim()
+    if (!text || reading) return
+    setReading(true)
+    try {
+      const r = await prospectsApi(appId).understand(text)
+      if (r.keywords.length) setKeywords(r.keywords.slice(0, 20))
+      if (r.locations.length) {
+        setLocations(r.locations.slice(0, 10))
+        setCountry(r.locations[0].country)
+      }
+      if (r.titles.length) setTitles(r.titles)
+      if (r.count) setMax(AMOUNTS.find((a) => a >= r.count!) ?? 200)
+      if (r.size) setSize(r.size)
+      if (r.hiring.length) setHiring(r.hiring.join(', '))
+      if (r.schedule) setSchedule(r.schedule)
+      if (r.size || r.hiring.length || r.schedule) setMore(true)
+      setKwText('')
+      setCityText('')
+      const gaps = r.missing.map((m) => (m === 'keywords' ? 'the type of business' : 'a city')).join(' and ')
+      const how = r.method === 'ai' ? `Read with AI${r.charged ? ` (${formatMoney(r.charged.amount, r.charged.currency)} from your wallet)` : ''}` : 'Filled in for free'
+      setReadNote(
+        gaps
+          ? { text: `${how}. We couldn't find ${gaps}: pick it below.`, warn: true }
+          : { text: `${how}. Check the details below, then press Find companies.`, warn: false },
+      )
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setReading(false)
+    }
+  }
 
   const split = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
   // Text still in a box counts too: nobody should lose a keyword or city for not pressing Enter.
@@ -156,6 +184,47 @@ export function NewSearchDialog({ appId, meta, preset, onClose }: { appId: strin
         </DialogHeader>
         <div className="grid md:grid-cols-[1fr_320px]">
           <div className="max-h-[70vh] space-y-7 overflow-y-auto px-6 py-5">
+            <section className="rounded-xl border border-primary/25 bg-gradient-to-br from-accent/70 via-card to-card p-4" data-testid="search-prompt">
+              <label htmlFor="ps-prompt" className="flex items-center gap-2 text-sm font-semibold">
+                <Sparkles className="size-4 text-primary" /> Describe who you're looking for
+              </label>
+              <p className="mt-0.5 text-xs text-muted-foreground">Write it the way you'd say it. We fill in the form below for you to check.</p>
+              <Textarea
+                id="ps-prompt"
+                rows={2}
+                maxLength={600}
+                className="mt-2.5 resize-none bg-background"
+                placeholder="e.g. Dentists and clinics in Pune and Mumbai, reach the owner, 25 companies"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault()
+                    void fillFromPrompt()
+                  }
+                }}
+              />
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <Button size="sm" onClick={() => void fillFromPrompt()} disabled={!prompt.trim() || reading} data-testid="fill-from-prompt">
+                  {reading ? <Loader2 className="animate-spin" /> : <Wand2 />} {reading ? 'Reading…' : 'Fill the form'}
+                </Button>
+                {!prompt &&
+                  PROMPT_EXAMPLES.map((ex) => (
+                    <button key={ex} type="button" onClick={() => setPrompt(ex)} className="rounded-full border bg-card px-2.5 py-1 text-[11px] text-muted-foreground transition hover:border-primary/40 hover:text-foreground">
+                      {ex}
+                    </button>
+                  ))}
+              </div>
+              {readNote && (
+                <p className={cn('mt-2.5 flex items-start gap-1.5 text-xs', readNote.warn ? 'text-warning-strong' : 'text-success-strong')} role="status" data-testid="prompt-result">
+                  {readNote.warn ? <CircleAlert className="mt-px size-3.5 shrink-0" /> : <CheckCircle2 className="mt-px size-3.5 shrink-0" />}
+                  {readNote.text}
+                </p>
+              )}
+            </section>
+            <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <span className="h-px flex-1 bg-border" /> or choose step by step <span className="h-px flex-1 bg-border" />
+            </div>
             <Step n={1} title="What kind of business?" hint="Tap one or more, or type your own.">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="industry-grid">
                 {INDUSTRIES.map((ind) => {

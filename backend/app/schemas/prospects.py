@@ -46,6 +46,10 @@ class SearchCreate(BaseModel):
     _src = field_validator("source", mode="before")(classmethod(lambda cls, v: _source(v)))
 
 
+class SearchPrompt(BaseModel):
+    text: str = Field(min_length=1, max_length=600)
+
+
 class SearchUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     criteria: Criteria | None = None
