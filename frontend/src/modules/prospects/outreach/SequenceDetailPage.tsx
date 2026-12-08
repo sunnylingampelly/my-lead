@@ -155,7 +155,12 @@ export function SequenceDetailPage() {
         <StatCard label="Interested" value={st.interested} icon={ThumbsUp} hint="Positive replies" tone="success" />
         <StatCard label="Bounced · unsubscribed" value={`${st.bounced} · ${st.unsubscribed}`} icon={UserX} hint="Added to do not contact" tone="warning" />
       </div>
-      <p className="mb-5 text-xs text-muted-foreground">{meta.data.tracking_note}</p>
+      <p className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <span>{meta.data.tracking_note}</span>
+        <Link to={`/apps/${appId}/prospects?tab=results&sequence=${s.id}`} className="font-medium text-primary hover:underline" data-testid="sequence-results-link">
+          See results by day and by step →
+        </Link>
+      </p>
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="emails">Emails</TabsTrigger>

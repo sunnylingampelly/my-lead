@@ -61,6 +61,7 @@ import { cn, timeAgo } from '@/lib/utils'
 import { downloadFile } from '@/lib/download'
 import { ENROLLMENT_STATUS } from '@/api/outreach'
 import { MailboxesTab } from './outreach/MailboxesTab'
+import { ResultsTab } from './outreach/ResultsTab'
 import { AddToSequenceDialog, SequencesTab } from './outreach/SequencesTab'
 import { NewSearchDialog, QuickStart } from './NewSearchDialog'
 import { COUNTRY } from './searchOptions'
@@ -169,7 +170,7 @@ function FitScore({ score }: { score: number }) {
 
 // ------------------------------------------------------------------ page
 
-const TABS = ['companies', 'searches', 'sequences', 'mailboxes', 'exclusions']
+const TABS = ['companies', 'searches', 'sequences', 'results', 'mailboxes', 'exclusions']
 
 export function ProspectsPage() {
   const { app, can } = useWorkspace()
@@ -247,6 +248,7 @@ export function ProspectsPage() {
           <TabsTrigger value="companies">Companies</TabsTrigger>
           <TabsTrigger value="searches">Searches</TabsTrigger>
           <TabsTrigger value="sequences" data-testid="sequences-tab">Sequences</TabsTrigger>
+          <TabsTrigger value="results" data-testid="results-tab">Results</TabsTrigger>
           <TabsTrigger value="mailboxes" data-testid="mailboxes-tab">Mailboxes</TabsTrigger>
           <TabsTrigger value="exclusions">Do not contact</TabsTrigger>
         </TabsList>
@@ -258,6 +260,9 @@ export function ProspectsPage() {
         </TabsContent>
         <TabsContent value="sequences" className="mt-4">
           <SequencesTab appId={appId} write={write} />
+        </TabsContent>
+        <TabsContent value="results" className="mt-4">
+          <ResultsTab appId={appId} initialSequence={params.get('sequence') ?? undefined} />
         </TabsContent>
         <TabsContent value="mailboxes" className="mt-4">
           <MailboxesTab appId={appId} />

@@ -219,10 +219,45 @@ export interface AddInput {
   dry_run?: boolean
 }
 
+export interface ResultTotals {
+  sent: number
+  contacted: number
+  replied: number
+  reply_rate: number
+  interested: number
+  not_interested: number
+  unsubscribe_requests: number
+  other_replies: number
+  out_of_office: number
+  bounced: number
+  bounce_rate: number
+  unsubscribed: number
+  unsubscribe_rate: number
+}
+
+/** GET /outreach/results: counted from what was really sent and received. Opens are not tracked. */
+export interface OutreachResults {
+  days: number
+  from: string
+  to: string
+  timezone: string
+  sequence: { id: string; name: string } | null
+  totals: ResultTotals
+  previous: ResultTotals | null
+  daily: { date: string; sent: number; replies: number }[]
+  steps: { step: number; subject: string | null; sent: number; replied: number; bounced: number; reply_rate: number }[]
+  best_step: number | null
+  sequences: ({ id: string; name: string; status: Sequence['status']; steps: number } & ResultTotals)[]
+  mailboxes: { id: string; email: string; auth_type: string; status: string; daily_cap: number; sent: number; bounced: number; bounce_rate: number; replied: number; health: 'new' | 'good' | 'warning' | 'serious' }[]
+  recent_replies: { id: string; received_at: string; classification: string; subject: string | null; thread_id: string | null; name: string | null; company: string | null; sequence: string | null }[]
+  opens_tracked: false
+}
+
 export const outreachApi = (appId: string) => {
   const b = `/apps/${appId}/outreach`
   return {
     meta: () => data(http.get<OutreachMeta>(`${b}/meta`)),
+    results: (days: number, sequenceId?: string) => data(http.get<OutreachResults>(`${b}/results`, { params: { days, sequence_id: sequenceId || undefined } })),
     mailboxes: () => data(http.get<Mailbox[]>(`${b}/mailboxes`)),
     testSettings: (body: MailboxInput) => data(http.post<TestResult>(`${b}/mailboxes/test`, body)),
     createMailbox: (body: MailboxInput & { skip_test?: boolean }) => data(http.post<Mailbox>(`${b}/mailboxes`, body)),
@@ -259,6 +294,7 @@ export const outreachApi = (appId: string) => {
 export const oqk = {
   all: (appId: string) => ['outreach', appId] as const,
   meta: (appId: string) => ['outreach', appId, 'meta'] as const,
+  results: (appId: string, days: number, sequenceId: string) => ['outreach', appId, 'results', days, sequenceId] as const,
   mailboxes: (appId: string) => ['outreach', appId, 'mailboxes'] as const,
   sequences: (appId: string) => ['outreach', appId, 'sequences'] as const,
   sequence: (appId: string, id: string) => ['outreach', appId, 'sequence', id] as const,
@@ -267,6 +303,8 @@ export const oqk = {
   enrollment: (appId: string, id: string) => ['outreach', appId, 'enrollment', id] as const,
 }
 
+export const useOutreachResults = (appId: string, days: number, sequenceId: string) =>
+  useQuery({ queryKey: oqk.results(appId, days, sequenceId), queryFn: () => outreachApi(appId).results(days, sequenceId), placeholderData: keepPreviousData, refetchInterval: 60_000 })
 export const useOutreachMeta = (appId: string) => useQuery({ queryKey: oqk.meta(appId), queryFn: () => outreachApi(appId).meta() })
 export const useMailboxes = (appId: string) => useQuery({ queryKey: oqk.mailboxes(appId), queryFn: () => outreachApi(appId).mailboxes() })
 export const useSequences = (appId: string) => useQuery({ queryKey: oqk.sequences(appId), queryFn: () => outreachApi(appId).sequences() })

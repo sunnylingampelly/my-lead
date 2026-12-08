@@ -103,3 +103,65 @@ test('outreach: sequence with AI draft, add prospects from results, launch needs
   await expect(page.getByTestId('launch-sequence')).toBeVisible()
   expect(errors()).toEqual([])
 })
+
+test('outreach results: empty at first, then the numbers, steps, mailboxes and a sequence filter', async ({ page }) => {
+  test.setTimeout(120_000)
+  const email = uniqueEmail('results')
+  await registerAndVerify(page, 'Rita Results', email)
+  await createOrgAndApp(page, 'Result Co', 'Result Sales')
+  makePro(email)
+  await page.reload()
+  const errors = watchErrors(page)
+
+  await navTo(page, 'Prospects')
+  await page.getByTestId('results-tab').click()
+  await expect(page).toHaveURL(/tab=results/)
+  await expect(page.getByText('No results yet')).toBeVisible()
+
+  // A period with activity, played back from the network layer (sending needs a real mailbox).
+  const totals = { sent: 120, contacted: 80, replied: 9, reply_rate: 0.1125, interested: 4, not_interested: 3, unsubscribe_requests: 1, other_replies: 1, out_of_office: 2, bounced: 2, bounce_rate: 0.0167, unsubscribed: 1, unsubscribe_rate: 0.0125 }
+  const asked: string[] = []
+  await page.route('**/outreach/results**', async (route) => {
+    const url = new URL(route.request().url())
+    asked.push(url.search)
+    const one = url.searchParams.get('sequence_id')
+    await route.fulfill({
+      json: {
+        days: Number(url.searchParams.get('days')), from: '2026-11-09', to: '2026-12-08', timezone: 'Asia/Kolkata',
+        sequence: one ? { id: one, name: 'Pune dentists' } : null,
+        totals, previous: { ...totals, sent: 100, reply_rate: 0.08 },
+        daily: Array.from({ length: 30 }, (_, i) => ({ date: new Date(Date.UTC(2026, 10, 9 + i)).toISOString().slice(0, 10), sent: i % 7 === 5 ? 0 : 5, replies: i % 9 === 0 ? 1 : 0 })),
+        steps: [
+          { step: 1, subject: 'Quick question, {{company}}', sent: 80, replied: 3, bounced: 2, reply_rate: 0.0375 },
+          { step: 2, subject: null, sent: 40, replied: 6, bounced: 0, reply_rate: 0.15 },
+        ],
+        best_step: 2,
+        sequences: [{ id: 'seq1', name: 'Pune dentists', status: 'active', steps: 2, ...totals }],
+        mailboxes: [{ id: 'mb1', email: 'sales@acme.example', auth_type: 'google', status: 'active', daily_cap: 30, sent: 120, bounced: 2, bounce_rate: 0.0167, replied: 9, health: 'good' }],
+        recent_replies: [{ id: 'r1', received_at: new Date().toISOString(), classification: 'interested', subject: 'Re: Quick question', thread_id: null, name: 'Asha Rao', company: 'Smile Dental', sequence: 'Pune dentists' }],
+        opens_tracked: false,
+      },
+    })
+  })
+  await page.reload()
+  await page.getByTestId('results-tab').click()
+  const kpis = page.getByTestId('results-kpis')
+  await expect(kpis).toContainText('120')
+  await expect(kpis).toContainText('11%')
+  await expect(kpis).toContainText('3.3 pts')
+  await expect(page.getByTestId('results-step')).toHaveCount(2)
+  await expect(page.getByTestId('results-step').nth(1)).toContainText('Best')
+  await expect(page.getByTestId('results-mailboxes')).toContainText('Healthy')
+  await expect(page.getByTestId('results-recent')).toContainText('Smile Dental')
+  await expect(page.getByTestId('results-mix')).toContainText('2 out-of-office auto-replies are not counted')
+
+  // Table view of the chart, then a period and a sequence.
+  await page.getByTestId('results-daily').getByRole('button', { name: 'View as table' }).click()
+  await expect(page.getByTestId('results-daily').locator('tbody tr')).toHaveCount(30)
+  await page.getByRole('group', { name: 'Period' }).getByRole('button', { name: '90 days' }).click()
+  await expect.poll(() => asked.some((s) => s.includes('days=90'))).toBe(true)
+  await page.getByTestId('results-sequence').getByRole('button', { name: 'Pune dentists' }).click()
+  await expect.poll(() => asked.some((s) => s.includes('sequence_id=seq1'))).toBe(true)
+  await expect(page.getByTestId('results-sequences')).toHaveCount(0)
+  expect(errors()).toEqual([])
+})

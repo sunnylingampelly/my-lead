@@ -25,7 +25,7 @@ from app.schemas.outreach import (
     SequenceCreate,
     SequenceUpdate,
 )
-from app.services.outreach import oauth, service
+from app.services.outreach import oauth, results, service
 from app.utils.contact_normalize import mask_email
 
 router = APIRouter(prefix="/apps/{app_id}/outreach", tags=["Outreach"], dependencies=[Depends(not_own_records_role)])
@@ -112,6 +112,12 @@ def oauth_callback(provider: str, request: Request, db: DB, code: str | None = Q
 
 
 # ------------------------------------------------------------------ sequences
+
+
+@router.get("/results")
+def outreach_results(ctx: AppCtx, db: DB, days: int = Query(30, ge=0, le=90), sequence_id: str | None = None):
+    """Results for a period (7, 30, 90 days, or 0 for all time), for every sequence or one."""
+    return results.results(db, ctx, days, sequence_id)
 
 
 @router.get("/sequences")
