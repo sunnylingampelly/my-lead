@@ -415,7 +415,7 @@ export function PrivacyPolicyPage() {
             'Cashfree Payments (payments and refunds);',
             'Telnyx (AI phone calls, where you use them);',
             'OpenRouter and the AI model providers it routes to (AI replies, drafts and summaries), called without asking them to store your data;',
-            'Google (Calendar) and Slack, only if you connect them.',
+            'Google (Calendar and Gmail), Microsoft (Outlook and Microsoft 365) and Slack, only if you connect them.',
           ]}
         />
         <p>We may also disclose data when the law requires it, or to protect the rights and safety of our users and the public.</p>
@@ -446,26 +446,59 @@ export function PrivacyPolicyPage() {
           , including the Limited Use requirements.
         </p>
       </Part>
-      <Part title="6. Cookies">
+      <Part title="6. Gmail and Microsoft mailboxes (Outreach)">
+        <p>
+          Customers on the Pro plan can connect their own work mailbox to send their cold email sequences from it, by signing in with Google or
+          Microsoft. Connecting a mailbox is always your choice and you can disconnect it at any time.
+        </p>
+        <p>
+          <strong>Gmail.</strong> We ask Google only for permission to send email (the <code>gmail.send</code> scope), plus your email address. Lead
+          Orbit uses it only to send the emails of your Outreach sequences, and the replies you write in Lead Orbit’s inbox, from your Gmail
+          address: emails you wrote or approved, to the people you chose. We cannot read, search, change or delete anything in your Gmail mailbox.
+          So that replies can be tracked, these emails carry a reply-to address at Lead Orbit; replies arrive in your Lead Orbit inbox and, unless
+          you turn it off, a copy is forwarded to your Gmail.
+        </p>
+        <p>
+          <strong>Microsoft.</strong> We ask Microsoft for permission to send email as you and to read your mailbox (Mail.Send, Mail.Read), plus your
+          basic profile. Lead Orbit uses them only to send your Outreach emails and the replies you write in Lead Orbit, and to find the replies and
+          bounces to emails it sent, so sequences stop when someone answers and replies appear in your Lead Orbit inbox. Other messages in your
+          mailbox are not copied or kept.
+        </p>
+        <p>
+          Access tokens are stored encrypted and used only for these features. We do not sell this data, share it with others, use it for
+          advertising, or use it to train AI models, and no person at Lead Orbit reads it except where you ask us to for support, for security, or
+          where the law requires. When you disconnect a mailbox we delete its tokens and, for Google, also revoke our access unless the same Google
+          account is still connected to Lead Orbit for something else, such as Calendar; you can also remove
+          Lead Orbit’s access from your Google or Microsoft account settings at any time.
+        </p>
+        <p>
+          Lead Orbit’s use and transfer of information received from Google APIs to any other app will adhere to the{' '}
+          <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer" className="font-medium text-primary underline-offset-4 hover:underline">
+            Google API Services User Data Policy
+          </a>
+          , including the Limited Use requirements.
+        </p>
+      </Part>
+      <Part title="7. Cookies">
         <p>
           We use only essential cookies and browser storage, to keep you signed in, remember your settings and protect against attacks. We do not use
           advertising or third-party tracking cookies.
         </p>
       </Part>
-      <Part title="7. How long we keep it">
+      <Part title="8. How long we keep it">
         <p>
           We keep account data while your account is active. After an account is closed we delete or anonymize its data within 90 days, except
           billing and tax records, which we keep for as long as Indian law requires (usually 8 years). Customers can delete their contacts and data at
           any time.
         </p>
       </Part>
-      <Part title="8. Security">
+      <Part title="9. Security">
         <p>
           Data is encrypted in transit, access is limited to people who need it, sign-in supports two-factor authentication, and sensitive actions
           are recorded in an audit log. No system is perfectly secure, so we will tell you and the authorities about a breach as the law requires.
         </p>
       </Part>
-      <Part title="9. Your rights">
+      <Part title="10. Your rights">
         <p>Under the Digital Personal Data Protection Act, 2023 and other laws that apply to you, you can:</p>
         <List
           items={[
@@ -481,13 +514,13 @@ export function PrivacyPolicyPage() {
           responsible for your data. You can use the “Manage my data” link in their emails, or write to us and we will pass your request on.
         </p>
       </Part>
-      <Part title="10. Grievances and contact">
+      <Part title="11. Grievances and contact">
         <p>
           Send privacy requests and grievances to <A to={`mailto:${email}`}>{email}</A> with the subject “Privacy request”. We acknowledge requests
           within 7 days and resolve them within 30 days.
         </p>
       </Part>
-      <Part title="11. Changes">
+      <Part title="12. Changes">
         <p>We may update this policy. We will tell you about important changes by email or in the app before they take effect.</p>
       </Part>
     </LegalShell>
