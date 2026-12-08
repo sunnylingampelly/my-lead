@@ -1,7 +1,7 @@
 /** Prospects: find companies that fit your ideal customer from free open data (OpenStreetMap, Wikidata, GeoNames,
  * Overture), read their public websites politely, see who decides and how to reach them (every value with its
  * source), then add the best ones to the CRM. Missing values show as "Not Found"; nothing is invented. */
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -27,23 +27,18 @@ import {
   Star,
   Trash2,
   UserRound,
-  X,
 } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import {
   type CompanyFilters,
-  type CompanySize,
   type EmailStatus,
   type FieldSource,
   pqk,
   type ProspectCompany,
-  type ProspectCountry,
   type ProspectFact,
   type ProspectSearch,
   prospectsApi,
   searchPending,
-  type ProspectsMeta,
-  type SearchInput,
   useExclusions,
   useProspectCompanies,
   useProspectCompany,
@@ -54,8 +49,8 @@ import { Checkbox, Pagination, StatCard } from '@/components/audience'
 import { EmptyState, ErrorState, LoadingRows, PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, Input, Select } from '@/components/ui/form-controls'
+import { ConfirmDialog } from '@/components/ui/dialog'
+import { Input, Select } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
 import { Sheet } from '@/components/ui/sheet'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
@@ -63,14 +58,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip } from '@/components/ui/tooltip'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn, timeAgo } from '@/lib/utils'
-import { formatMoney } from '@/lib/money'
 import { downloadFile } from '@/lib/download'
 import { ENROLLMENT_STATUS } from '@/api/outreach'
 import { MailboxesTab } from './outreach/MailboxesTab'
 import { AddToSequenceDialog, SequencesTab } from './outreach/SequencesTab'
+import { NewSearchDialog, QuickStart } from './NewSearchDialog'
+import { COUNTRY } from './searchOptions'
 import { SearchProgress } from './SearchProgress'
 
-const COUNTRY: Record<ProspectCountry, string> = { IN: 'India', AE: 'UAE', US: 'United States' }
 
 // Free checks only (syntax, disposable list, mail servers): no mailbox is ever probed, so the best is "Domain OK".
 const EMAIL_BADGE: Record<EmailStatus, { label: string; variant: 'success' | 'warning' | 'secondary' | 'destructive'; hint: string }> = {
@@ -119,7 +114,6 @@ const SOURCE_NAME: Record<string, string> = {
   workable: 'Workable job board',
 }
 
-const SIZES: CompanySize[] = ['1-10', '11-50', '51-200', '201-1000', '1000+']
 
 function sourceText(fs: { source: string; url?: string | null; method?: string | null; at?: string | null; found_at?: string | null }) {
   const when = fs.at ?? fs.found_at
@@ -218,7 +212,7 @@ export function ProspectsPage() {
       },
       { replace: true },
     )
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<string[] | null>(null)
   const c = meta.data?.counts
 
   return (
@@ -228,7 +222,7 @@ export function ProspectsPage() {
         description="Find companies that fit your ideal customer, learn about them from their websites, and reach the person who decides."
         actions={
           write && (
-            <Button onClick={() => setCreating(true)} data-testid="new-search">
+            <Button onClick={() => setCreating([])} data-testid="new-search">
               <Plus /> New search
             </Button>
           )
@@ -257,10 +251,10 @@ export function ProspectsPage() {
           <TabsTrigger value="exclusions">Do not contact</TabsTrigger>
         </TabsList>
         <TabsContent value="companies" className="mt-4">
-          <CompaniesTab appId={appId} searches={searches.data ?? []} busy={busy} write={write} onNew={() => setCreating(true)} />
+          <CompaniesTab appId={appId} searches={searches.data ?? []} busy={busy} write={write} onNew={(k) => setCreating(k ?? [])} />
         </TabsContent>
         <TabsContent value="searches" className="mt-4">
-          <SearchesTab appId={appId} write={write} onNew={() => setCreating(true)} onRun={watch} />
+          <SearchesTab appId={appId} write={write} onNew={() => setCreating([])} onRun={watch} />
         </TabsContent>
         <TabsContent value="sequences" className="mt-4">
           <SequencesTab appId={appId} write={write} />
@@ -276,8 +270,9 @@ export function ProspectsPage() {
         <NewSearchDialog
           appId={appId}
           meta={meta.data}
+          preset={creating}
           onClose={(created) => {
-            setCreating(false)
+            setCreating(null)
             if (created) {
               setTab('companies')
               watch()
@@ -291,7 +286,7 @@ export function ProspectsPage() {
 
 // ------------------------------------------------------------------ companies
 
-function CompaniesTab({ appId, searches, busy, write, onNew }: { appId: string; searches: ProspectSearch[]; busy: boolean; write: boolean; onNew: () => void }) {
+function CompaniesTab({ appId, searches, busy, write, onNew }: { appId: string; searches: ProspectSearch[]; busy: boolean; write: boolean; onNew: (keywords?: string[]) => void }) {
   const { can } = useWorkspace()
   const canExport = can('audience.export')
   const [f, setF] = useState<CompanyFilters>({ page: 1, page_size: 25 })
@@ -384,8 +379,8 @@ function CompaniesTab({ appId, searches, busy, write, onNew }: { appId: string; 
         <EmptyState
           icon={Radar}
           title={searches.length ? 'No companies match' : 'Find your first prospects'}
-          description={searches.length ? 'Try other filters, or run a search again.' : 'Describe your ideal customer (what they do and where) and Lead Orbit finds matching companies, who runs them and how to reach them.'}
-          action={write && !searches.length ? <Button onClick={onNew}><Plus /> New search</Button> : undefined}
+          description={searches.length ? 'Try other filters, or run a search again.' : 'Who do you sell to? Pick a business type to start. Lead Orbit finds matching companies, who runs them and how to reach them.'}
+          action={write && !searches.length ? <QuickStart onPick={(k) => onNew(k)} /> : undefined}
         />
       ) : (
         <Card className="overflow-hidden">
@@ -892,189 +887,6 @@ function SearchesTab({ appId, write, onNew, onRun }: { appId: string; write: boo
         onConfirm={() => del && act(() => api.deleteSearch(del.id), 'Search deleted').then(() => setDel(null))}
       />
     </div>
-  )
-}
-
-// ------------------------------------------------------------------ new search
-
-function NewSearchDialog({ appId, meta, onClose }: { appId: string; meta: ProspectsMeta; onClose: (created: boolean) => void }) {
-  const qc = useQueryClient()
-  const { app } = useWorkspace()
-  const home = (['IN', 'AE', 'US'].includes(app?.default_country ?? '') ? app!.default_country : 'IN') as ProspectCountry
-  const [name, setName] = useState('')
-  const [keywords, setKeywords] = useState('')
-  const [locations, setLocations] = useState<{ city: string; country: ProspectCountry }[]>([{ city: '', country: home }])
-  const [titles, setTitles] = useState<string[]>(['Founder', 'Owner', 'CEO'])
-  const [hiring, setHiring] = useState('')
-  const [max, setMax] = useState(50)
-  const [schedule, setSchedule] = useState<SearchInput['schedule']>('manual')
-  const [source, setSource] = useState<SearchInput['source']>('auto')
-  const [size, setSize] = useState<CompanySize | ''>('')
-  const [autoVerify, setAutoVerify] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
-  const kw = list(keywords)
-  const locs = locations.filter((l) => l.city.trim())
-  const valid = name.trim() && kw.length > 0 && locs.length > 0
-  const estimate = useMemo(() => max * meta.prices.company, [max, meta.prices])
-
-  const save = async () => {
-    setSaving(true)
-    try {
-      await prospectsApi(appId).createSearch({
-        name: name.trim(),
-        criteria: { keywords: kw, locations: locs.map((l) => ({ city: l.city.trim(), country: l.country })), size: size || null, titles, hiring: list(hiring) },
-        source,
-        max_per_run: max,
-        schedule,
-        auto_verify: autoVerify,
-        run_now: true,
-      })
-      await qc.invalidateQueries({ queryKey: pqk.all(appId) })
-      toast.success('Search started. Companies appear as they are found.')
-      onClose(true)
-    } catch (e) {
-      toast.error(errorMessage(e))
-      setSaving(false)
-    }
-  }
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose(false)}>
-      <DialogContent className="max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>New prospect search</DialogTitle>
-          <DialogDescription>Describe your ideal customer. Lead Orbit finds matching companies in free open data, reads their public websites and finds who to contact.</DialogDescription>
-        </DialogHeader>
-        <div className="grid max-h-[60vh] gap-4 overflow-y-auto pr-1">
-          <Field label="Search name" htmlFor="ps-name">
-            <Input id="ps-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Dentists in Pune" maxLength={120} />
-          </Field>
-          <Field label="What do they do?" htmlFor="ps-kw" hint="Business types or keywords, separated by commas, e.g. dentist, dental clinic. Common types match OpenStreetMap categories; other words search business names.">
-            <Input id="ps-kw" value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="dentist, dental clinic" />
-          </Field>
-          <div>
-            <div className="mb-1.5 text-sm font-medium">Where?</div>
-            <p className="mb-1.5 text-xs text-muted-foreground">Each city is looked up on OpenStreetMap; companies inside its boundary are searched.</p>
-            <div className="space-y-2">
-              {locations.map((l, i) => (
-                <div key={i} className="flex gap-2">
-                  <Input aria-label={`City ${i + 1}`} value={l.city} placeholder="City, e.g. Pune" onChange={(e) => setLocations((ls) => ls.map((x, j) => (j === i ? { ...x, city: e.target.value } : x)))} />
-                  <Select aria-label={`Country ${i + 1}`} className="w-44" value={l.country} onChange={(e) => setLocations((ls) => ls.map((x, j) => (j === i ? { ...x, country: e.target.value as ProspectCountry } : x)))}>
-                    {(Object.keys(COUNTRY) as ProspectCountry[]).map((k) => (
-                      <option key={k} value={k}>
-                        {COUNTRY[k]}
-                      </option>
-                    ))}
-                  </Select>
-                  {locations.length > 1 && (
-                    <Button variant="ghost" size="icon" aria-label="Remove location" onClick={() => setLocations((ls) => ls.filter((_, j) => j !== i))}>
-                      <X />
-                    </Button>
-                  )}
-                </div>
-              ))}
-              {locations.length < 10 && (
-                <Button variant="outline" size="sm" onClick={() => setLocations((ls) => [...ls, { city: '', country: home }])}>
-                  <Plus /> Add a city
-                </Button>
-              )}
-            </div>
-          </div>
-          <div>
-            <div className="mb-1.5 text-sm font-medium">Who do you want to reach?</div>
-            <p className="mb-1.5 text-xs text-muted-foreground">People with these titles on the company’s public team pages rank first. Names are never guessed.</p>
-            <div className="flex flex-wrap gap-1.5">
-              {meta.title_presets.map((t) => {
-                const on = titles.includes(t)
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setTitles((x) => (on ? x.filter((y) => y !== t) : [...x, t]))}
-                    className={cn('rounded-full border px-2.5 py-1 text-xs transition', on ? 'border-primary bg-accent text-accent-foreground' : 'hover:bg-muted')}
-                  >
-                    {t}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-          <Field label="Hiring for (optional)" htmlFor="ps-hiring" hint="Rank companies higher when their website lists open roles for these, e.g. marketing, sales">
-            <Input id="ps-hiring" value={hiring} onChange={(e) => setHiring(e.target.value)} placeholder="marketing, sales" />
-          </Field>
-          <Field label="Company size (optional)" htmlFor="ps-size" hint="Uses published head counts (Wikidata, the company’s site). Most small businesses don’t publish one: they are kept and scored lower, not dropped.">
-            <Select id="ps-size" value={size} onChange={(e) => setSize(e.target.value as CompanySize | '')}>
-              <option value="">Any size</option>
-              {SIZES.map((x) => (
-                <option key={x} value={x}>
-                  {x} employees
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Companies per run" htmlFor="ps-max">
-              <Select id="ps-max" value={String(max)} onChange={(e) => setMax(Number(e.target.value))}>
-                {[10, 25, 50, 100, 200].map((n) => (
-                  <option key={n} value={n}>
-                    Up to {n}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Run" htmlFor="ps-schedule">
-              <Select id="ps-schedule" value={schedule} onChange={(e) => setSchedule(e.target.value as SearchInput['schedule'])}>
-                <option value="manual">When I click Run</option>
-                <option value="daily">Every day</option>
-                <option value="weekly">Every week</option>
-              </Select>
-            </Field>
-            <Field label="Data source" htmlFor="ps-source">
-              <Select id="ps-source" value={source} onChange={(e) => setSource(e.target.value as SearchInput['source'])}>
-                <option value="auto">All free sources</option>
-                <option value="osm">OpenStreetMap</option>
-                <option value="wikidata" disabled={meta.live && !meta.sources.wikidata}>
-                  Wikidata (larger companies)
-                </option>
-                <option value="overture" disabled={meta.live && !meta.sources.overture}>
-                  Overture Maps (local copy){meta.live && !meta.sources.overture ? ': not imported' : ''}
-                </option>
-              </Select>
-            </Field>
-          </div>
-          <label className="flex items-start gap-2 text-sm">
-            <Checkbox checked={autoVerify} onChange={(e) => setAutoVerify(e.target.checked)} aria-label="Check emails automatically" />
-            <span>
-              Check every email found automatically (free)
-              <span className="block text-xs text-muted-foreground">Syntax, disposable providers and the domain’s mail servers. Mailboxes are never probed.</span>
-            </span>
-          </label>
-          <div className="rounded-md bg-muted/50 px-3 py-2 text-sm" data-testid="search-estimate">
-            {meta.live ? (
-              <>
-                Up to <strong>{formatMoney(estimate, meta.currency)}</strong> per run ({formatMoney(meta.prices.company, meta.currency)} per new company), paid from
-                your wallet. Email checks are free.
-              </>
-            ) : (
-              <>Sample data: made-up companies, nothing is charged.</>
-            )}
-          </div>
-          <p className="text-[11px] text-muted-foreground" data-testid="search-attribution">
-            Data: {meta.attribution.join(' · ')}. Websites are read politely (robots.txt respected, public pages only).
-          </p>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onClose(false)}>
-            Cancel
-          </Button>
-          <Button disabled={!valid || saving} onClick={save} data-testid="start-search">
-            <Radar /> {saving ? 'Starting…' : 'Find companies'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }
 
