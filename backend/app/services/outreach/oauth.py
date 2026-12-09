@@ -243,6 +243,14 @@ def _connect(db: Session, ctx, provider: str, tok: dict, mailbox_id: str | None,
                                                      OutreachMailbox.email == email))
     action = "outreach_mailbox.reconnected" if mb is not None else "outreach_mailbox.connected"
     if mb is None:
+        from app.core.errors import ValidationFailed
+        from app.services.outreach.service import check_mailbox_limit
+
+        try:
+            check_mailbox_limit(db, ctx.organization_id)
+        except ValidationFailed:
+            _revoke_quietly(provider, refresh_token)
+            return _back(app_id, provider, "plan_limit")
         mb = OutreachMailbox(organization_id=ctx.organization_id, application_id=app_id, email=email,
                              from_name=(name or default_from_name(email))[:120],
                              daily_cap=settings.OUTREACH_DEFAULT_DAILY_CAP, warmup=True, warmup_started_at=now,

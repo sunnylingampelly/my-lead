@@ -4,7 +4,7 @@ import { channelSoon, findPlan, soonWhere, money, planRate, percent, type Curren
 const RATES: { key: RateKey; icon: LucideIcon; label: string; unit: string; approx?: RateKey }[] = [
   { key: 'email', icon: Mail, label: 'Email', unit: 'per email' },
   { key: 'voice_ai_minute', icon: PhoneCall, label: 'AI calling agent', unit: 'per started minute' },
-  { key: 'chat_reply', icon: Bot, label: 'AI chatbot', unit: 'per AI reply' },
+  { key: 'chat_reply', icon: Bot, label: 'AI chatbot', unit: 'per AI reply, from (about 3× the AI cost)' },
   // Metered: shown as the typical charge, with the minimum ("from") in the unit line.
   { key: 'ai_assistant_message_typical', icon: BrainCircuit, label: 'AI Assistant', unit: 'per simple question, typically', approx: 'ai_assistant_message_from' },
   { key: 'ai_agent_run_typical', icon: BrainCircuit, label: 'AI agent run', unit: 'per typical run', approx: 'ai_agent_run_from' },

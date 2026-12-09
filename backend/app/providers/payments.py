@@ -363,3 +363,71 @@ def verify_razorpay(secret: str, header: str, body: bytes) -> bool:
 
 def razorpay_signature(secret: str, body: bytes) -> str:
     return hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+
+
+# ------------------------------------------------------------------ Cashfree UPI AutoPay (on-demand subscriptions)
+
+def _cf_post(client_id: str, secret: str, env: str, version: str, path: str, payload: dict,
+             idempotency_key: str | None = None) -> dict:
+    headers = _cf_headers(client_id, secret, version)
+    if idempotency_key:
+        headers["x-idempotency-key"] = idempotency_key
+    try:
+        r = httpx.post(f"{cashfree_base(env)}/{path}", json=payload, headers=headers, timeout=20)
+    except httpx.HTTPError as exc:
+        raise PaymentError(f"Cashfree is unreachable ({type(exc).__name__})") from exc
+    body = _cf_body(r)
+    if r.status_code >= 400:
+        raise PaymentError(body.get("message") or f"Cashfree returned {r.status_code}", status=r.status_code)
+    return body
+
+
+def cashfree_create_mandate(client_id: str, secret: str, *, env: str, version: str, subscription_id: str,
+                            max_amount: Decimal, email: str, phone: str, name: str | None, return_url: str,
+                            expires_at: str, plan_name: str) -> dict:
+    """POST /pg/subscriptions: an ON_DEMAND UPI mandate up to `max_amount` per debit. The customer approves it in
+    their UPI app through Cashfree's checkout (subscriptionsCheckout with the returned subscription_session_id).
+    The ₹1 authorisation is refunded."""
+    payload = {
+        "subscription_id": subscription_id,
+        "customer_details": {k: v for k, v in (("customer_email", email), ("customer_phone", phone),
+                                                ("customer_name", (name or "")[:100] or None)) if v},
+        "plan_details": {"plan_name": plan_name[:40], "plan_type": "ON_DEMAND", "plan_max_amount": float(max_amount),
+                         "plan_currency": "INR", "plan_note": "Wallet top-ups"},
+        "authorization_details": {"authorization_amount": 1, "authorization_amount_refund": True,
+                                  "payment_methods": ["upi"]},
+        "subscription_meta": {"return_url": return_url},
+        "subscription_expiry_time": expires_at,
+        "subscription_tags": {"subscription_id": subscription_id},
+    }
+    body = _cf_post(client_id, secret, env, version, "subscriptions", payload, idempotency_key=subscription_id)
+    if not body.get("subscription_session_id"):
+        raise PaymentError(body.get("message") or "Cashfree did not return a session")
+    return body
+
+
+def cashfree_fetch_mandate(client_id: str, secret: str, env: str, version: str, subscription_id: str) -> dict:
+    """subscription_status: INITIALIZED | BANK_APPROVAL_PENDING | ACTIVE | ON_HOLD | CUSTOMER_PAUSED | LINK_EXPIRED |
+    CANCELLED | CUSTOMER_CANCELLED | EXPIRED | COMPLETED | CARD_EXPIRED."""
+    return _cf_get(client_id, secret, env, version, f"subscriptions/{subscription_id}")
+
+
+def cashfree_mandate_payments(client_id: str, secret: str, env: str, version: str, subscription_id: str) -> list:
+    """Every payment of a subscription (payment_id is ours; payment_status SUCCESS | FAILED | PENDING | ...)."""
+    out = _cf_get(client_id, secret, env, version, f"subscriptions/{subscription_id}/payments")
+    return out if isinstance(out, list) else []
+
+
+def cashfree_charge_mandate(client_id: str, secret: str, *, env: str, version: str, subscription_id: str,
+                            payment_id: str, amount: Decimal, schedule_date: str, remarks: str) -> dict:
+    """POST /pg/subscriptions/pay (CHARGE). Cashfree sends the UPI pre-debit notification and debits at least 24
+    hours later, on `schedule_date` (1 to 14 days ahead)."""
+    payload = {"subscription_id": subscription_id, "payment_id": payment_id, "payment_type": "CHARGE",
+               "payment_amount": float(amount), "payment_schedule_date": schedule_date,
+               "payment_remarks": remarks[:100]}
+    return _cf_post(client_id, secret, env, version, "subscriptions/pay", payload, idempotency_key=payment_id)
+
+
+def cashfree_cancel_mandate(client_id: str, secret: str, env: str, version: str, subscription_id: str) -> dict:
+    return _cf_post(client_id, secret, env, version, f"subscriptions/{subscription_id}/manage",
+                    {"subscription_id": subscription_id, "action": "CANCEL"})

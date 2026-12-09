@@ -140,3 +140,32 @@ class PaymentRefund(TimestampMixin, Base):
     processed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     meta: Mapped[dict] = mapped_column("metadata", JSON, nullable=False, default=dict)
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
+class PaymentMandate(TimestampMixin, Base):
+    """A UPI AutoPay mandate (Cashfree on-demand subscription): lets Lead Orbit top up the wallet without the
+    customer paying by hand, for a Pro renewal the wallet cannot cover and when the balance falls below a level
+    they choose. Each debit is an ordinary Payment, credited only once Cashfree's API confirms it."""
+
+    __tablename__ = "payment_mandates"
+    __table_args__ = (UniqueConstraint("provider", "subscription_ref", name="uq_payment_mandates_ref"),
+                      Index("ix_payment_mandates_org", "organization_id", "status"))
+
+    id: Mapped[str] = uuid_pk()
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    provider: Mapped[str] = mapped_column(String(20), nullable=False, default="cashfree")
+    subscription_ref: Mapped[str] = mapped_column(String(128), nullable=False)  # our subscription_id at Cashfree
+    provider_id: Mapped[str | None] = mapped_column(String(128), nullable=True)  # cf_subscription_id
+    # pending (waiting for the customer / bank) | active | on_hold | cancelled | failed | expired
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
+    max_amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)  # largest single debit (incl. GST)
+    auto_renew: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    auto_recharge: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    recharge_below: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    recharge_amount: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)  # wallet credit, excl. GST
+    activated_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    last_charge_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    meta: Mapped[dict] = mapped_column("metadata", JSON, nullable=False, default=dict)
+    created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

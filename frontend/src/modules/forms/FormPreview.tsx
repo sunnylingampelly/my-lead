@@ -401,6 +401,26 @@ function PreviewField({
         </div>
       )
       break
+    case 'file':
+      control = <input id={id} type="file" disabled style={{ ...inputStyle, cursor: 'not-allowed' }} />
+      break
+    case 'signature':
+      control = (
+        <div id={id} style={{ ...inputStyle, height: 110, borderStyle: 'dashed', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: 0.7 }}>
+          Draw your signature here
+        </div>
+      )
+      break
+    case 'payment':
+      control = (
+        <div id={id} style={{ ...inputStyle, display: 'grid', gap: 6, fontSize: 13 }}>
+          <span>
+            Pay {f.amount ? <strong>₹{f.amount}</strong> : 'any amount'} to {f.payee_name || f.upi_id || 'your UPI ID'} by UPI (QR code and UPI apps)
+          </span>
+          <span style={{ opacity: 0.7 }}>Then enter the UPI transaction reference (UTR)</span>
+        </div>
+      )
+      break
     default: {
       const type = f.type === 'email' ? 'email' : f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'
       control = (

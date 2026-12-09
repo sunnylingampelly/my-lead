@@ -6,6 +6,9 @@ mailboxes; do-not-contact, suppression and one live sequence per address; guesse
 allows them; a footer with the sender's postal address before launch. No open tracking (pixels hurt cold email
 deliverability), so stats count sends, replies, bounces and unsubscribes.
 """
+import hashlib
+import re
+
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -63,6 +66,57 @@ def _gate(db: Session, ctx: AppContext) -> None:
     plans.require_feature(db, ctx.organization_id, "prospects")
 
 
+def plan_limits(db: Session, organization_id: str) -> dict | None:
+    """Starter's cold outbound allowance and what's left (None on Pro: no caps)."""
+    from app.services.billing import plans
+    from app.services.prospects.engine import month_room
+
+    caps = {k: plans.limit(db, organization_id, k) for k in
+            ("outreach_mailboxes", "outreach_sequences", "outreach_emails_per_day", "prospects_per_month")}
+    if all(v is None for v in caps.values()):
+        return None
+    return {"mailboxes": caps["outreach_mailboxes"], "sequences": caps["outreach_sequences"],
+            "emails_per_day": caps["outreach_emails_per_day"], "emails_left_today": org_room_today(db, organization_id),
+            "prospects_per_month": caps["prospects_per_month"], "prospects_left": month_room(db, organization_id)}
+
+
+def check_mailbox_limit(db: Session, organization_id: str) -> None:
+    """Before connecting one more mailbox (Starter: 1)."""
+    from app.services.billing import plans
+
+    used = db.scalar(select(func.count(OutreachMailbox.id)).where(
+        OutreachMailbox.organization_id == organization_id)) or 0
+    plans.check_limit(db, organization_id, "outreach_mailboxes", used)
+
+
+def check_sequence_limit(db: Session, s: OutreachSequence) -> None:
+    """Before (re)starting a sequence: how many may run at once (Starter: 1)."""
+    from app.services.billing import plans
+
+    used = db.scalar(select(func.count(OutreachSequence.id)).where(
+        OutreachSequence.organization_id == s.organization_id, OutreachSequence.status == "active",
+        OutreachSequence.id != s.id)) or 0
+    plans.check_limit(db, s.organization_id, "outreach_sequences", used)
+
+
+def org_room_today(db: Session, organization_id: str, now=None) -> int | None:
+    """Cold emails the plan still allows in the last 24 hours across the organization; None = no plan cap."""
+    from datetime import timedelta
+
+    from app.services.billing import plans
+
+    cap = plans.limit(db, organization_id, "outreach_emails_per_day")
+    if cap is None:
+        return None
+    since = (now or utcnow()) - timedelta(hours=24)
+    used = db.scalar(select(func.count(OutreachMessage.id)).where(
+        OutreachMessage.organization_id == organization_id,
+        OutreachMessage.status.in_(("queued", "sending", "sent", "bounced")),
+        or_(OutreachMessage.sent_at >= since,
+            OutreachMessage.sent_at.is_(None) & (OutreachMessage.created_at >= since)))) or 0
+    return max(cap - used, 0)
+
+
 # ------------------------------------------------------------------ meta
 
 
@@ -92,6 +146,7 @@ def meta(db: Session, ctx: AppContext) -> dict:
                             "by": who.full_name if who else None, "version": ack.version if ack else None},
         "statement": ACK_STATEMENT, "legal_note": LEGAL_NOTE, "tracking_note": NO_TRACKING_NOTE,
         "ai_simulated": not llm.configured(),
+        "plan_limits": plan_limits(db, ctx.organization_id),
         "oauth": oauth_meta(),
         "skip_reasons": dnc.REASONS,
     }
@@ -164,6 +219,18 @@ def mailbox_out(mb: OutreachMailbox, sent: int = 0) -> dict:
             "created_at": mb.created_at}
 
 
+def mailbox_dns(db: Session, ctx: AppContext, mailbox_id: str, selector: str | None = None,
+                force: bool = False) -> dict:
+    """Domain health of a mailbox: SPF, DKIM, DMARC and MX for the domain it sends from."""
+    from app.services.outreach import dns
+
+    mb = _mailbox(db, ctx, mailbox_id)
+    sel = (selector or "").strip().lower() or None
+    if sel and not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,62}", sel):
+        raise ValidationFailed("Enter a DKIM selector like 'google' or 'selector1'.", code="INVALID_SELECTOR")
+    return {"mailbox_id": mb.id, **dns.check(mb.email, mb.provider, mb.auth_type, mb.smtp_host, sel, force)}
+
+
 def _mailbox(db: Session, ctx: AppContext, mailbox_id: str) -> OutreachMailbox:
     mb = db.get(OutreachMailbox, mailbox_id)
     if mb is None or mb.application_id != ctx.application_id:
@@ -213,6 +280,7 @@ def create_mailbox(db: Session, ctx: AppContext, body: MailboxCreate) -> Outreac
     if db.scalar(select(OutreachMailbox.id).where(OutreachMailbox.application_id == ctx.application_id,
                                                   OutreachMailbox.email == email)):
         raise Conflict("This mailbox is already connected", code="MAILBOX_EXISTS")
+    check_mailbox_limit(db, ctx.organization_id)
     cfg = _cfg_from(body)
     now = utcnow()
     result = None
@@ -386,10 +454,16 @@ def _apply_settings(db: Session, ctx: AppContext, s: OutreachSequence, data: dic
         steps = []
         for i, st in enumerate(data["steps"]):
             issues = render.template_issues(st["subject"], st["body"])
+            subject_b = " ".join((st.get("subject_b") or "").split())
+            if not issues and subject_b:
+                issues = render.template_issues(subject_b, st["body"])
             if issues:
                 raise ValidationFailed(f"Step {i + 1}: {issues[0]}", code="TEMPLATE_INVALID", details={"step": i})
-            steps.append({"subject": " ".join(st["subject"].split()), "body": st["body"].replace("\r\n", "\n").strip(),
-                          "delay_days": 0 if i == 0 else int(st["delay_days"])})
+            row = {"subject": " ".join(st["subject"].split()), "body": st["body"].replace("\r\n", "\n").strip(),
+                   "delay_days": 0 if i == 0 else int(st["delay_days"])}
+            if subject_b and subject_b != row["subject"]:
+                row["subject_b"] = subject_b  # A/B test of the subject line
+            steps.append(row)
         s.steps = steps
     if data.get("mailbox_ids") is not None:
         ids = list(dict.fromkeys(data["mailbox_ids"]))
@@ -502,6 +576,7 @@ def launch(db: Session, ctx: AppContext, sequence_id: str, acknowledge: bool, ip
         else:
             _audit(db, ctx, "outreach.compliance_acknowledged", "application", ctx.application_id,
                    f"Accepted the cold email statement (version {ACK_VERSION})")
+    check_sequence_limit(db, s)
     s.status = "active"
     s.launched_at = s.launched_at or utcnow()
     s.launched_by_id = ctx.user.id if ctx.user else None
@@ -521,6 +596,7 @@ def set_status(db: Session, ctx: AppContext, sequence_id: str, status: str) -> O
             raise ValidationFailed("Launch the sequence first", code="NOT_LAUNCHED")
         _gate(db, ctx)
         _launch_checks(db, s)
+        check_sequence_limit(db, s)
         s.status = "active"
         rearm_waiting(db, s)
     return s
@@ -548,13 +624,33 @@ def values(db: Session, e: OutreachEnrollment, mb: OutreachMailbox | None) -> di
             "sender_name": mb.from_name if mb else "", "personal_line": e.personal_line or ""}
 
 
+def step_variant(s: OutreachSequence, e: OutreachEnrollment, step: int) -> str | None:
+    """"A" or "B" when this step's subject is A/B tested and not edited for this person. The same person always
+    gets the same variant, and people split about half and half."""
+    steps = s.steps or []
+    if step >= len(steps) or not (steps[step].get("subject_b") or "").strip():
+        return None
+    if ((e.overrides or {}).get(str(step)) or {}).get("subject") is not None:
+        return None
+    digest = hashlib.sha256(f"{s.id}:{e.id}:{step}".encode()).digest()
+    return "B" if digest[0] & 1 else "A"
+
+
+def _subject_of(s: OutreachSequence, e: OutreachEnrollment, step: int) -> str:
+    ov = (e.overrides or {}).get(str(step)) or {}
+    if ov.get("subject") is not None:
+        return ov["subject"]
+    st = (s.steps or [])[step]
+    return (st.get("subject_b") if step_variant(s, e, step) == "B" else st.get("subject")) or ""
+
+
 def step_template(s: OutreachSequence, e: OutreachEnrollment, step: int) -> tuple[str, str]:
     st = (s.steps or [])[step]
     ov = (e.overrides or {}).get(str(step)) or {}
-    subject = ov.get("subject") if ov.get("subject") is not None else st.get("subject") or ""
+    subject = _subject_of(s, e, step)
     body = ov.get("body") if ov.get("body") is not None else st.get("body") or ""
     if step > 0 and not subject.strip():
-        first = ((e.overrides or {}).get("0") or {}).get("subject") or (s.steps or [{}])[0].get("subject") or ""
+        first = _subject_of(s, e, 0) if s.steps else ""
         subject = first if first.lower().startswith("re:") else f"Re: {first}"
     return subject, body
 

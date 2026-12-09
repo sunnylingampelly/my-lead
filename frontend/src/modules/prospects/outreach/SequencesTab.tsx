@@ -16,14 +16,25 @@ import { Field, Input, Select } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { timeAgo } from '@/lib/utils'
+import { useWorkspace } from '@/hooks/useWorkspace'
 
 const pct = (n: number) => `${Math.round(n * 1000) / 10}%`
 
 export function SequencesTab({ appId, write }: { appId: string; write: boolean }) {
   const q = useSequences(appId)
+  const meta = useOutreachMeta(appId)
+  const lim = meta.data?.plan_limits
+  const { org } = useWorkspace()
   const [creating, setCreating] = useState(false)
   return (
     <>
+      {lim && (
+        <div className="mb-3 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-sm" data-testid="starter-outbound">
+          <strong>Trying cold outbound on Starter:</strong> {lim.mailboxes} mailbox, {lim.sequences} active sequence, {lim.emails_per_day} cold emails a day
+          ({lim.emails_left_today ?? 0} left today) and {lim.prospects_per_month} new prospects a month ({lim.prospects_left ?? 0} left).{' '}
+          {org && <a href={`/orgs/${org.id}/billing`} className="font-medium text-primary underline-offset-4 hover:underline">Upgrade to Pro</a>} for no limits.
+        </div>
+      )}
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-sm text-muted-foreground">
           A sequence is a short series of plain emails (a first email and a few follow-ups) sent from your mailboxes. It stops for anyone who

@@ -228,13 +228,33 @@ class Settings(BaseSettings):
     # Release tag for error reports (e.g. a git SHA or version). Defaults to the app version.
     SENTRY_RELEASE: str | None = None
     SENTRY_TRACES_SAMPLE_RATE: float = 0.0
-    # Where scripts/backup_db.py writes backups; the admin System settings show the newest one.
+    # Where backups are written (the Docker `backup` service, or scripts/backup_db.py); admin shows the newest one.
     BACKUP_DIR: str | None = None
+    # Off-site copies: the worker uploads every finished backup to s3://<BACKUP_S3_BUCKET or S3_BUCKET>/<prefix>
+    # (server-side encrypted) and keeps the newest of each of the last N days and weeks there.
+    BACKUP_S3_BUCKET: str | None = None
+    BACKUP_S3_PREFIX: str = "backups/"
+    BACKUP_OFFSITE_KEEP_DAILY: int = 30
+    BACKUP_OFFSITE_KEEP_WEEKLY: int = 12
+    # A database backup older than this raises an alert and fails /api/v1/health/deep.
+    BACKUP_MAX_AGE_HOURS: int = 26
+    # Operations alerts (API crashes, failed background jobs, stalled scheduler, late or failed backups) are
+    # emailed to these addresses; empty means every active platform super-admin.
+    OPS_ALERTS_ENABLED: bool = True
+    OPS_ALERT_EMAILS: list[str] = []
+    # The same alert (same kind and place) is emailed at most once per this many minutes.
+    OPS_ALERT_THROTTLE_MINUTES: int = 60
+    # Background jobs count as stalled when the worker's heartbeat (written every minute) is older than this.
+    OPS_HEARTBEAT_STALE_MINUTES: int = 10
     # Simulation-mode test top-ups only; live payments need a payment provider (Phase 8).
     TEST_TOPUP_MAX: dict = {"INR": 100000, "USD": 1000, "AED": 3700}
     # Real (Stripe / Razorpay) top-ups: smallest and largest amount per checkout, in the wallet currency.
     TOPUP_MIN: dict = {"INR": 500, "AED": 50, "USD": 10}
     TOPUP_MAX: dict = {"INR": 500000, "AED": 37000, "USD": 10000}
+    # UPI AutoPay (Cashfree on-demand mandate, INR): the largest single debit incl. GST. 15,000 is the UPI limit
+    # without the customer entering their PIN; raise it only once Cashfree has enabled higher limits.
+    AUTOPAY_MAX_INR: int = 15000
+    AUTOPAY_RENEW_DAYS_BEFORE: int = 3  # top up this many days before a Pro renewal the wallet cannot cover
     VOICE_MAX_CONCURRENT_CALLS: int = 10
     # Price per started minute of an answered call, by country: Telnyx cost + CALL_MARKUP_PERCENT (owner's
     # decision, 26 Nov 2026). Calls are excluded from plan discounts (NO_DISCOUNT_CHANNELS), so a discounted
@@ -250,15 +270,16 @@ class Settings(BaseSettings):
     # test chats and simulated calls use an offline responder. The fast model keeps calls quick and cheap.
     AI_AGENT_MODEL: str = "openai/gpt-6-luna"
     AI_AGENT_EFFORT: str = "low"  # reasoning effort for live turns (latency matters on a phone call); "" = omit
-    # Website chatbots (live chat). Each AI reply is charged per reply by the app's default country (usage
-    # discounts apply); human live chat and simulated replies (no OPENROUTER_API_KEY) are free.
+    # Website chatbots (live chat). Each AI reply is metered like the AI Team: the model's token cost x AI_MARKUP,
+    # at least `per_reply` (the minimum, by the app's default country), then usage discounts. Human live chat and
+    # simulated replies (no OPENROUTER_API_KEY) are free.
     CHAT_AI_MODEL: str = "openai/gpt-6-luna"
     CHAT_AI_EFFORT: str = "low"
     CHAT_AI_PRICING: dict = {
-        "IN": {"currency": "INR", "per_reply": 4.0},
-        "US": {"currency": "USD", "per_reply": 0.06},
-        "AE": {"currency": "AED", "per_reply": 0.22},
-        "default": {"currency": "USD", "per_reply": 0.06},
+        "IN": {"currency": "INR", "per_reply": 1.0},
+        "US": {"currency": "USD", "per_reply": 0.01},
+        "AE": {"currency": "AED", "per_reply": 0.05},
+        "default": {"currency": "USD", "per_reply": 0.01},
     }
     # Knowledge up to this size goes whole into the (cached) system prompt; above it, the best chunks are
     # retrieved per question with MariaDB FULLTEXT search.

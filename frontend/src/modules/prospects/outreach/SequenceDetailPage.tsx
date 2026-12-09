@@ -208,7 +208,7 @@ function StepsEditor({ appId, seq, meta, write }: { appId: string; seq: Sequence
   const [saving, setSaving] = useState(false)
   const [drafting, setDrafting] = useState<number | null>(null)
   const [previewing, setPreviewing] = useState(false)
-  const focused = useRef<{ el: HTMLInputElement | HTMLTextAreaElement; step: number; field: 'subject' | 'body' } | null>(null)
+  const focused = useRef<{ el: HTMLInputElement | HTMLTextAreaElement; step: number; field: 'subject' | 'subject_b' | 'body' } | null>(null)
   useEffect(() => {
     if (!dirty) setSteps(seq.steps.length ? seq.steps : [{ subject: '', body: '', delay_days: 0 }])
   }, [seq.steps, dirty])
@@ -332,6 +332,42 @@ function StepsEditor({ appId, seq, meta, write }: { appId: string; seq: Sequence
                 onChange={(e) => update(i, { subject: e.target.value })}
               />
             </Field>
+            {st.subject_b !== undefined ? (
+              <Field
+                label="Subject B (A/B test)"
+                htmlFor={`step-${i}-subject-b`}
+                hint="Half the people get this subject instead. Results compare the reply rate of each and mark the winner."
+              >
+                <div className="flex gap-2">
+                  <Input
+                    id={`step-${i}-subject-b`}
+                    data-testid={`step-${i}-subject-b`}
+                    maxLength={300}
+                    disabled={!write}
+                    value={st.subject_b}
+                    placeholder="Idea for {{company}}"
+                    onFocus={(e) => (focused.current = { el: e.currentTarget, step: i, field: 'subject_b' })}
+                    onChange={(e) => update(i, { subject_b: e.target.value })}
+                  />
+                  {write && (
+                    <Button variant="ghost" size="sm" onClick={() => update(i, { subject_b: undefined })}>
+                      Stop test
+                    </Button>
+                  )}
+                </div>
+              </Field>
+            ) : (
+              write && (
+                <button
+                  type="button"
+                  className="text-xs font-medium text-primary hover:underline"
+                  data-testid={`ab-step-${i}`}
+                  onClick={() => update(i, { subject_b: '' })}
+                >
+                  + A/B test the subject
+                </button>
+              )
+            )}
             <Field label="Email" htmlFor={`step-${i}-body`}>
               <Textarea
                 id={`step-${i}-body`}

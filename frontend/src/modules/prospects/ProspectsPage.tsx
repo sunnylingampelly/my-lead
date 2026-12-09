@@ -861,7 +861,7 @@ function SearchesTab({ appId, write, onNew, onRun }: { appId: string; write: boo
                     </span>
                   )
                 : run
-                  ? `${run.status === 'no_credit' ? 'Stopped: wallet empty' : run.status === 'failed' ? `Failed${run.error ? `: ${run.error}` : ''}` : `Last run found ${run.new_companies} new`} · ${timeAgo(run.started_at)}${run.simulated ? ' · simulated' : ''}`
+                  ? `${run.status === 'no_credit' ? 'Stopped: wallet empty' : run.status === 'plan_limit' ? 'Stopped: the Starter plan allows 100 new prospects a month' : run.status === 'failed' ? `Failed${run.error ? `: ${run.error}` : ''}` : `Last run found ${run.new_companies} new`} · ${timeAgo(run.started_at)}${run.simulated ? ' · simulated' : ''}`
                   : 'Not run yet'}
               {' · '}
               {s.companies_found} companies in total

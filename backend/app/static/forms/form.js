@@ -47,7 +47,86 @@
     else if (UTM.indexOf(h.kind) >= 0) el.value = utm[h.kind] || ''
   })
 
+  // File uploads: each file is uploaded when chosen; the submission carries the returned token.
+  var uploads = {}
+  function upload(f, el) {
+    var status = document.getElementById('u_' + f.id)
+    var file = el.files && el.files[0]
+    uploads[f.id] = { busy: false, token: null }
+    setError(f, '')
+    if (!file) { if (status) status.textContent = ''; return }
+    var max = Number(el.getAttribute('data-max-mb') || 10) * 1024 * 1024
+    if (file.size > max) { setError(f, 'Files can be at most ' + (max / 1048576) + ' MB'); el.value = ''; return }
+    var fd = new FormData()
+    fd.append('field', f.id)
+    fd.append('render_token', cfg.token)
+    fd.append('file', file)
+    uploads[f.id].busy = true
+    if (status) status.textContent = 'Uploading ' + file.name + '…'
+    resize()
+    fetch(cfg.api + '/upload', { method: 'POST', body: fd, credentials: 'omit' }).then(function (r) {
+      return r.json().catch(function () { return {} }).then(function (b) { return { ok: r.ok, body: b } })
+    }).then(function (r) {
+      uploads[f.id].busy = false
+      if (r.ok && r.body.token) {
+        uploads[f.id].token = r.body.token
+        if (status) status.textContent = 'Attached: ' + r.body.name
+      } else {
+        el.value = ''
+        if (status) status.textContent = ''
+        setError(f, (r.body.error && r.body.error.message) || 'The upload failed. Try again.')
+      }
+      resize()
+    }).catch(function () {
+      uploads[f.id].busy = false
+      el.value = ''
+      if (status) status.textContent = ''
+      setError(f, 'The upload failed. Check your connection and try again.')
+    })
+  }
+  cfg.fields.forEach(function (f) {
+    if (f.type !== 'file') return
+    var el = document.getElementById('f_' + f.id)
+    if (el) el.addEventListener('change', function () { upload(f, el) })
+  })
+
+  // Signature pads: draw with a finger, pen or mouse; the PNG goes into the hidden input.
+  cfg.fields.forEach(function (f) {
+    if (f.type !== 'signature') return
+    var c = document.getElementById('s_' + f.id)
+    var out = document.getElementById('f_' + f.id)
+    if (!c || !out) return
+    var ctx = c.getContext('2d')
+    var drawing = false
+    var last = null
+    ctx.lineWidth = 2.5
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = getComputedStyle(document.body).color || '#0f172a'
+    function pos(ev) { var r = c.getBoundingClientRect(); return { x: (ev.clientX - r.left) * (c.width / r.width), y: (ev.clientY - r.top) * (c.height / r.height) } }
+    c.addEventListener('pointerdown', function (ev) { drawing = true; last = pos(ev); c.setPointerCapture(ev.pointerId); markStarted(); ev.preventDefault() })
+    c.addEventListener('pointermove', function (ev) {
+      if (!drawing) return
+      var p = pos(ev)
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke()
+      last = p
+      ev.preventDefault()
+    })
+    function end() { if (!drawing) return; drawing = false; out.value = c.toDataURL('image/png'); setError(f, '') }
+    c.addEventListener('pointerup', end)
+    c.addEventListener('pointercancel', end)
+    var clear = form.querySelector('[data-clear="' + f.id + '"]')
+    if (clear) clear.addEventListener('click', function () { ctx.clearRect(0, 0, c.width, c.height); out.value = '' })
+  })
+
   function value(f) {
+    if (f.type === 'file') return (uploads[f.id] && uploads[f.id].token) || null
+    if (f.type === 'payment') {
+      var ref = document.getElementById('f_' + f.id)
+      var amt = document.getElementById('a_' + f.id)
+      var r = ref ? ref.value.trim() : ''
+      return r ? { reference: r, amount: amt ? amt.value.trim() : null } : null
+    }
     var els = inputs(f.id)
     if (!els.length) return null
     if (f.type === 'checkboxes') { var out = []; els.forEach(function (e) { if (e.checked) out.push(e.value) }); return out }
@@ -100,6 +179,7 @@
   function check(f) {
     var w = wrap(f.id)
     if (f.type === 'hidden' || (w && w.hidden)) return ''
+    if (f.type === 'file' && uploads[f.id] && uploads[f.id].busy) return 'Wait for the upload to finish'
     var v = value(f)
     var empty = v === null || v === '' || v === false || (Array.isArray(v) && !v.length)
     if (empty) return f.required ? (f.type === 'consent' ? 'Please tick this box to continue' : 'This field is required') : ''

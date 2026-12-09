@@ -61,6 +61,29 @@ def effective_settings(_: Admin):
     return admin.effective_settings()
 
 
+@router.post("/ops/backup-now")
+def backup_now(me: Super, db: DB):
+    """Ask the backup service for a run now (it picks the request up within a minute)."""
+    from app.services import audit_service
+    from app.services.ops import backups
+
+    ok = backups.request_backup_now()
+    audit_service.record(db, "platform.backup_requested", actor_user_id=me.id, target_type="platform", target_id=None)
+    db.commit()
+    return {"requested": ok}
+
+
+@router.post("/ops/test-alert")
+def test_alert(me: Super):
+    """Send a test operations alert to every alert recipient."""
+    from app.services.ops import alerts
+
+    to = alerts.recipients()
+    alerts.alert("test", "Test alert", "This is a test of Lead Orbit's operations alerts. No action is needed.",
+                 rows=[("Sent by", me.full_name)], severity="info", force=True)
+    return {"recipients": len(to)}
+
+
 @router.get("/organizations")
 def organizations(_: Admin, db: DB, paging: Paging, search: str | None = Query(None, max_length=100),
                   status: str | None = Query(None, max_length=20)):
@@ -422,29 +445,52 @@ async def stripe_webhook(request: Request, db: DB):
 def cashfree_checkout(payment_id: str, db: DB):
     """Opens Cashfree's standard checkout for a pending order: Cashfree's script takes the payment session id
     (orders have no plain redirect URL). Paid or closed payments go straight back to Billing."""
-    import html
-    import secrets
-
-    from fastapi.responses import HTMLResponse, RedirectResponse
+    from fastapi.responses import RedirectResponse
 
     page = payments.cashfree_checkout_page(db, payment_id)
     if page is None:
         raise NotFound("Payment not found")
     if page["status"] != "pending":
         return RedirectResponse(page["back"], status_code=303)
+    return _cashfree_page(page, 'Cashfree({mode: d.mode}).checkout({paymentSessionId: d.session, redirectTarget: "_self"});',
+                          "Opening Cashfree checkout", "Opening the secure Cashfree checkout")
+
+
+@public.get("/public/pay/cashfree-autopay/{mandate_id}", include_in_schema=False)
+def cashfree_autopay_checkout(mandate_id: str, db: DB):
+    """Opens Cashfree's subscription checkout, where the customer approves the UPI AutoPay mandate in their UPI app."""
+    from fastapi.responses import RedirectResponse
+
+    from app.services.billing import autopay
+
+    page = autopay.checkout_page(db, mandate_id)
+    if page is None:
+        raise NotFound("Mandate not found")
+    if page["status"] != "pending":
+        return RedirectResponse(page["back"], status_code=303)
+    call = 'Cashfree({mode: d.mode}).subscriptionsCheckout({subsSessionId: d.session, redirectTarget: "_self"});'
+    return _cashfree_page(page, call, "Set up UPI AutoPay", "Opening the secure Cashfree page to approve UPI AutoPay")
+
+
+def _cashfree_page(page: dict, call: str, title: str, opening: str):
+    import html
+    import secrets
+
+    from fastapi.responses import HTMLResponse
+
     nonce = secrets.token_urlsafe(16)
     data = html.escape(json.dumps({"session": page["session"], "mode": page["mode"], "back": page["back"]}))
     body = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Opening Cashfree checkout</title>
+<title>{title}</title>
 <style>body{{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;color:#334155}}
-a{{color:#4f46e5}}</style></head><body><main id="m" data-pay="{data}"><p>Opening the secure Cashfree checkout&hellip;</p>
+a{{color:#4f46e5}}</style></head><body><main id="m" data-pay="{data}"><p>{opening}&hellip;</p>
 <p><small>Nothing happening? <a id="back" href="#">Go back to Billing</a></small></p></main>
 <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
 <script nonce="{nonce}">
 var d = JSON.parse(document.getElementById("m").dataset.pay);
 document.getElementById("back").href = d.back;
-try {{ Cashfree({{mode: d.mode}}).checkout({{paymentSessionId: d.session, redirectTarget: "_self"}}); }}
+try {{ {call} }}
 catch (e) {{ document.querySelector("p").textContent = "The Cashfree checkout could not be opened. Go back and try again."; }}
 </script></body></html>"""
     csp = (f"default-src 'self' https://*.cashfree.com; script-src 'nonce-{nonce}' https://sdk.cashfree.com "
@@ -476,7 +522,9 @@ async def cashfree_webhook(request: Request, db: DB):
         return JSONResponse({"error": "invalid payload"}, status_code=400)
     data = evt.get("data") if isinstance(evt.get("data"), dict) else {}
     refund = data.get("refund") if isinstance(data.get("refund"), dict) else {}
-    ref = data.get("link_id") or (data.get("order") or {}).get("order_id") or refund.get("refund_id")
+    sub = data.get("subscription_details") if isinstance(data.get("subscription_details"), dict) else {}
+    ref = (data.get("link_id") or (data.get("order") or {}).get("order_id") or refund.get("refund_id")
+           or data.get("payment_id") or data.get("subscription_id") or sub.get("subscription_id"))
     event_id = request.headers.get("x-idempotency-key") or f"{evt.get('type')}:{ref}:{ts}"
     _store(db, "cashfree", event_id, str(evt.get("type", "")), evt)
     return {"received": True}

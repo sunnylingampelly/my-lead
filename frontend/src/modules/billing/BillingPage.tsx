@@ -7,6 +7,7 @@ import { CalendarClock, Check, CheckCircle2, CreditCard, Download, FlaskConical,
 import { billingApi, type BillingScope, bqk, type PlanKey, useBilling, useBillingProfile, usePlan, useTransactions } from '@/api/billing'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BillingDetailsCard, GstBreakdown, InvoicesCard, StatementsCard } from './TaxDocuments'
+import { AutopayCard } from './AutopayCard'
 import { errorMessage } from '@/api/client'
 import { EmptyState, ErrorState, LoadingRows, PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
@@ -843,6 +844,7 @@ export function BillingPage() {
             </div>
           )}
           <PlanSection orgId={orgKey} gst={s.gst !== false} onAddCredit={!s.can_manage ? null : s.test_mode ? () => setTopUp(true) : options.data?.provider ? () => setPay(true) : null} />
+          {!s.test_mode && s.currency === 'INR' && <AutopayCard orgId={orgKey} canManage={s.can_manage} />}
           {wantsTopUp && !s.can_manage && (
             <p className="rounded-lg border border-warning-border bg-warning-soft px-4 py-3 text-sm text-warning-strong">Only owners and admins can add credit. Ask one of them to top up the wallet.</p>
           )}
@@ -964,7 +966,7 @@ export function BillingPage() {
                   <TH>Recipients / app in</TH>
                   <TH className="text-right">Email</TH>
                   <TH className="text-right">AI call (per started minute)</TH>
-                  <TH className="text-right">Chatbot (per AI reply)</TH>
+                  <TH className="text-right">Chatbot (per AI reply, from)</TH>
                 </TR>
               </THead>
               <TBody>

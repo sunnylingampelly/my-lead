@@ -1,7 +1,8 @@
 """Chatbot billing: each AI reply is charged from the wallet right away, once per message (idempotent).
 
-* Price: settings.CHAT_AI_PRICING by the application's default country, converted to the wallet currency and
-  multiplied by the plan's usage multiplier (Pro: 20% off).
+* Price: metered like the AI Team: the reply's token cost (settings.CHAT_AI_MODEL) x AI_MARKUP, converted to the
+  wallet currency, at least the minimum in settings.CHAT_AI_PRICING for the application's default country, then
+  the plan's usage multiplier (Pro: 20% off). The minimum is what's shown as the price "from".
 * Before generating a reply we check the wallet can pay for it. If it can't, the bot stops answering with AI
   and offers the lead form / a human instead; owners are told at most once a day per bot.
 * Human live chat and simulated replies (no OPENROUTER_API_KEY) are free.
@@ -28,32 +29,44 @@ def price_row(country: str | None) -> dict:
     return settings.CHAT_AI_PRICING.get((country or "").upper()) or settings.CHAT_AI_PRICING["default"]
 
 
-def reply_price(db: Session, bot: ChatBot, wallet=None) -> tuple[Decimal, dict]:
-    """(price of one AI reply in the wallet currency after the plan discount, the list price row)."""
+def reply_price(db: Session, bot: ChatBot, wallet=None, usage: dict | None = None) -> tuple[Decimal, dict, Decimal]:
+    """(price of one AI reply in the wallet currency after the plan discount, the minimum price row, model cost
+    in USD). Without `usage` (before replying) it is the minimum."""
+    from app.services.ai_team.metering import call_cost
+
     app = db.get(Application, bot.application_id)
     row = price_row(app.default_country if app else None)
     w = wallet or wl.get_wallet(db, bot.organization_id)
-    amount = wl.dec(wl.convert(row["per_reply"], row["currency"], w.currency) * plans.usage_multiplier(
-        db, bot.organization_id))
-    return amount, row
+    floor = wl.convert(row["per_reply"], row["currency"], w.currency)
+    cost = Decimal(0)
+    if usage:
+        cost = call_cost(settings.CHAT_AI_MODEL, int(usage.get("input") or 0), int(usage.get("cache_read") or 0),
+                         int(usage.get("output") or 0))
+    metered = wl.convert(cost * Decimal(str(settings.AI_MARKUP)), "USD", w.currency)
+    amount = wl.dec(max(Decimal(str(floor)), Decimal(str(metered))) * plans.usage_multiplier(db, bot.organization_id))
+    return amount, row, cost
 
 
 def can_afford(db: Session, bot: ChatBot) -> bool:
     w = wl.get_wallet(db, bot.organization_id)
-    amount, _ = reply_price(db, bot, w)
+    amount, _, _ = reply_price(db, bot, w)
     return wl.available(db, w) >= amount
 
 
-def charge_reply(db: Session, bot: ChatBot, conversation_id: str, message_id: str):
+def charge_reply(db: Session, bot: ChatBot, conversation_id: str, message_id: str, usage: dict | None = None):
     """Debit one AI reply. Returns the ledger entry, or None if this message was already charged."""
     w = wl.get_wallet(db, bot.organization_id)
-    amount, row = reply_price(db, bot, w)
+    amount, row, cost = reply_price(db, bot, w, usage)
     if amount <= 0:
         return None
     return wl.post(db, w, "usage", -amount, description=f"AI chat reply · {bot.name}"[:255],
                    idempotency_key=f"chat:{message_id}", application_id=bot.application_id, channel="chat",
                    reference_type="chat_message", reference_id=message_id,
-                   meta={"units": 1, "original_amount": row["per_reply"], "original_currency": row["currency"],
+                   meta={"units": 1, "minimum": row["per_reply"], "minimum_currency": row["currency"],
+                         "cost_usd": float(cost), "markup": settings.AI_MARKUP,
+                         "input_tokens": int((usage or {}).get("input") or 0),
+                         "cached_tokens": int((usage or {}).get("cache_read") or 0),
+                         "output_tokens": int((usage or {}).get("output") or 0),
                          "bot_id": bot.id, "conversation_id": conversation_id})
 
 

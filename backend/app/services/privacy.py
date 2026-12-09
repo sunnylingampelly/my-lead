@@ -499,8 +499,13 @@ def _erase_chat(db: Session, ctx: AppContext, s: _Subject, counts: dict) -> None
 
 
 def _erase_forms(db: Session, ctx: AppContext, s: _Subject, counts: dict) -> None:
-    ids = [sub.id for sub in _form_submissions(db, ctx, s)]
+    subs = _form_submissions(db, ctx, s)
+    ids = [sub.id for sub in subs]
     if ids:
+        from app.services.forms.files import delete_files
+
+        for sub in subs:
+            delete_files(sub.values)  # uploaded files and signatures go too
         _bump(counts, "form_submissions", db.execute(update(LeadFormSubmission).where(
             LeadFormSubmission.id.in_(ids)).values(contact_id=None, values={}, page_url=None, referrer=None, utm={},
                                                    ip_hash=None, user_agent=None)).rowcount)

@@ -231,7 +231,33 @@ function Steps({ r }: { r: OutreachResults }) {
                       </Badge>
                     )}
                   </div>
-                  {s.subject && <div className="max-w-[280px] truncate text-xs text-muted-foreground">{s.subject}</div>}
+                  {s.subject && (
+                    <div className="max-w-[280px] truncate text-xs text-muted-foreground">
+                      {s.variants ? 'A: ' : ''}
+                      {s.subject}
+                    </div>
+                  )}
+                  {s.variants && s.subject_b && <div className="max-w-[280px] truncate text-xs text-muted-foreground">B: {s.subject_b}</div>}
+                  {s.variants && (
+                    <div className="mt-1.5 space-y-0.5" data-testid="results-ab">
+                      {s.variants.map((v) => (
+                        <div key={v.variant} className="flex items-center gap-1.5 text-xs">
+                          <span className="font-medium">{v.variant}</span>
+                          <span className="text-muted-foreground">
+                            {num(v.sent)} sent · {num(v.replied)} replied · {pct(v.reply_rate)}
+                          </span>
+                          {v.winner && (
+                            <Badge variant="success" className="gap-1">
+                              <Trophy className="size-3" /> Winner
+                            </Badge>
+                          )}
+                        </div>
+                      ))}
+                      {!s.variants.some((v) => v.winner) && (
+                        <div className="text-xs text-muted-foreground">A winner is marked once each subject has sent 10 emails.</div>
+                      )}
+                    </div>
+                  )}
                 </TD>
                 <TD className="text-right tabular-nums">{num(s.sent)}</TD>
                 <TD className="text-right tabular-nums">{num(s.replied)}</TD>

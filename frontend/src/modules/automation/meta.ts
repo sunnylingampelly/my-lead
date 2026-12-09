@@ -1,4 +1,4 @@
-import { Ban, Bot, ClipboardCheck, Clock, Flag, Flame, GitBranch, Handshake, Mail, MessagesSquare, PhoneCall, Sparkles, Split, UserCog, Zap } from 'lucide-react'
+import { Ban, Bot, ClipboardCheck, Clock, Flag, Flame, GitBranch, Handshake, Mail, MessagesSquare, PhoneCall, Sparkles, Split, UserCog, Webhook, Zap } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { SlackLogo } from '@/components/SlackLogo'
 import type { FlowEdge, FlowNode, NodeType, WorkflowGraph } from '@/api/automation'
@@ -26,6 +26,7 @@ export const NODE_META: Record<NodeType, NodeMeta> = {
   crm_action: { label: 'CRM action', description: 'Deals, tasks, owner, lifecycle', icon: Handshake, tone: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300', group: 'CRM', outputs: [null] },
   ai_step: { label: 'AI step', description: 'Classify, extract or write with AI', icon: Sparkles, tone: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300', group: 'AI', outputs: [null] },
   slack_message: { label: 'Send to Slack', description: 'Post to a Slack channel', icon: SlackLogo, tone: 'bg-purple-100 text-purple-800 dark:bg-purple-500/15 dark:text-purple-300', group: 'AI', outputs: [null] },
+  webhook: { label: 'Send to a webhook', description: 'Post the contact to another app (Pro)', icon: Webhook, tone: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300', group: 'CRM', outputs: [null] },
   end: { label: 'End', description: 'Finish the journey', icon: Flag, tone: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-500/20 dark:text-zinc-300', group: 'Flow', outputs: [] },
 }
 
@@ -38,6 +39,7 @@ export const TRIGGER_LABEL: Record<string, string> = {
   added_to_list: 'Added to a list',
   tag_added: 'Tag is added',
   segment_entered: 'Enters a segment',
+  date_reached: 'A date is reached',
   form_submitted: 'Form is submitted',
   lead_received: 'Lead arrives from a lead source',
   booking_created: 'Appointment is booked',
@@ -123,6 +125,7 @@ export const DEFAULT_DATA: Record<NodeType, Record<string, unknown>> = {
   crm_action: { action: 'create_task', title: 'Follow up with {{name}}', task_type: 'follow_up', priority: 'normal', due_in_hours: 24 },
   ai_step: { mode: 'classify', prompt: '', categories: ['pricing', 'support', 'other'], output_field: '' },
   slack_message: { message: 'New lead: {{contact.first_name}} {{contact.last_name}} ({{contact.email}})' },
+  webhook: { url: '' },
   end: {},
 }
 

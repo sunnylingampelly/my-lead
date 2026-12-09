@@ -2,7 +2,7 @@
 
 No authentication: the form's public id identifies it, and every request is rate limited, checked
 against the form's allowed domains and validated against the published definition."""
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, File, Form, Request, Response, UploadFile, status
 
 from app.api.deps import DB
 from app.core.rate_limit import client_ip
@@ -30,6 +30,30 @@ def form_event(public_id: str, body: EventIn, request: Request, db: DB):
     svc.track_event(db, f, body.type, client_ip(request))
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/upload")
+async def upload_file(public_id: str, request: Request, db: DB, field: str = Form(..., max_length=40),
+                      render_token: str = Form("", max_length=200), file: UploadFile = File(...)):
+    """A file for a file-upload field, before the form is sent. Returns a token the submission carries."""
+    from app.core.errors import RateLimited, ValidationFailed
+    from app.services.forms import files, security
+    from app.utils.contact_normalize import InvalidValue
+
+    f = svc.public_form(db, public_id)
+    ip = client_ip(request)
+    if security.over_limit("upload_ip", f"{ip}:{f.id}") or security.over_limit("upload_form", f.id):
+        raise RateLimited("Too many uploads. Please wait a few minutes and try again.")
+    if security.rendered_at(f.public_id, render_token) is None:
+        raise ValidationFailed("This form has expired. Reload the page and try again.", code="INVALID_TOKEN")
+    fld = next((x for x in f.published["fields"] if x["id"] == field and x["type"] == "file"), None)
+    if fld is None:
+        raise ValidationFailed("Unknown file field", code="INVALID_FIELD")
+    data = await file.read(files.MAX_MB * 1024 * 1024 + 1)
+    try:
+        return files.store_upload(f, fld, file.filename or "file", data)
+    except InvalidValue as exc:
+        raise ValidationFailed(str(exc), code="INVALID_FILE") from exc
 
 
 @router.post("/submit")

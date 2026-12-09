@@ -12,9 +12,11 @@ from urllib.parse import urlparse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 FIELD_TYPES = ("first_name", "last_name", "email", "phone", "text", "textarea", "number", "select", "radio",
-               "checkboxes", "date", "consent", "hidden")
+               "checkboxes", "date", "consent", "hidden", "file", "signature", "payment")
 FieldType = Literal["first_name", "last_name", "email", "phone", "text", "textarea", "number", "select", "radio",
-                    "checkboxes", "date", "consent", "hidden"]
+                    "checkboxes", "date", "consent", "hidden", "file", "signature", "payment"]
+# Field types whose value is a stored file or a payment record: never mapped onto the contact.
+NO_MAP_TYPES = ("file", "signature", "payment")
 # Contact standard fields a form field can map to.
 STANDARD_FIELDS = ("first_name", "last_name", "email", "phone", "company", "city", "state", "country",
                    "postal_code")
@@ -98,6 +100,31 @@ class FormField(Strict):
     min: float | None = None
     max: float | None = None
     max_length: int | None = Field(None, ge=1, le=5000)
+    # file upload
+    max_mb: int = Field(10, ge=1, le=10)
+    # UPI payment (paid straight to the business's own UPI ID)
+    upi_id: str | None = Field(None, max_length=320)
+    payee_name: str = Field("", max_length=50)
+    amount: float | None = Field(None, gt=0, le=100000)
+    payment_note: str = Field("", max_length=50)
+
+    @field_validator("upi_id")
+    @classmethod
+    def _vpa(cls, v):
+        from app.services.forms.files import VPA_RE
+
+        v = (v or "").strip()
+        if not v:
+            return None
+        if not VPA_RE.match(v):
+            raise ValueError("Enter a UPI ID like yourbusiness@okhdfcbank")
+        return v
+
+    @model_validator(mode="after")
+    def _no_map(self):
+        if self.type in NO_MAP_TYPES:
+            self.map_to = FieldMap()
+        return self
 
     @field_validator("privacy_url")
     @classmethod

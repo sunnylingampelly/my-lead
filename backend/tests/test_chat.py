@@ -454,14 +454,23 @@ def test_ai_reply_charges_the_wallet_once_with_the_pro_discount(chat, openai_cha
     r = v.say("How long is the warranty?")
     reply = r.json()["messages"][-1]
     assert reply["body"] == "Our panels carry a 25 year warranty." and reply["meta"]["simulated"] is False
-    # INR 4 (the app is in India) in the wallet's currency, less Pro's 20%.
-    price = wl.dec(wl.convert(Decimal("4.0"), "INR", wl.get_wallet(SessionLocal(), chat.org["id"]).currency)
+    # A short reply costs far less than the minimum: INR 1 (the app is in India) in the wallet's currency, less
+    # Pro's 20%.
+    price = wl.dec(wl.convert(Decimal("1.0"), "INR", wl.get_wallet(SessionLocal(), chat.org["id"]).currency)
                    * Decimal("0.8"))
     assert price > 0 and balance(chat.org["id"]) == before - price
     with SessionLocal() as db:
         tx = db.scalar(select(WalletTransaction).where(WalletTransaction.idempotency_key == f"chat:{reply['id']}"))
         assert tx.channel == "chat" and tx.type == "usage" and tx.reference_id == reply["id"]
+        assert (tx.meta["input_tokens"], tx.meta["cached_tokens"], tx.meta["output_tokens"]) == (1200, 1024, 20)
+        assert tx.meta["cost_usd"] > 0 and tx.meta["markup"] == settings.AI_MARKUP
         b = db.get(ChatBot, bot["id"])
+        # A long reply is metered: token cost x markup once that is above the minimum.
+        big = {"input": 2_000_000, "cache_read": 0, "output": 1_000_000}
+        amount, _, cost = billing.reply_price(db, b, usage=big)
+        w = wl.get_wallet(db, chat.org["id"])
+        assert cost == Decimal("0.7") and amount == wl.dec(
+            wl.convert(cost * Decimal(str(settings.AI_MARKUP)), "USD", w.currency) * Decimal("0.8"))
         assert billing.charge_reply(db, b, v.conv, reply["id"]) is None  # idempotent
         db.commit()
     assert balance(chat.org["id"]) == before - price

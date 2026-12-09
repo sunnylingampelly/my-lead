@@ -14,6 +14,9 @@ export const FIELD_TYPES = [
   'date',
   'consent',
   'hidden',
+  'file',
+  'signature',
+  'payment',
 ] as const
 export type FieldType = (typeof FIELD_TYPES)[number]
 
@@ -71,6 +74,13 @@ export interface FormField {
   min: number | null
   max: number | null
   max_length: number | null
+  /** File upload: largest file in MB (1-10). */
+  max_mb?: number
+  /** UPI payment: the business's UPI ID, shown name, fixed amount (null: the payer enters it) and note. */
+  upi_id?: string | null
+  payee_name?: string
+  amount?: number | null
+  payment_note?: string
 }
 
 export interface FormStep {

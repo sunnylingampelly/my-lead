@@ -12,7 +12,7 @@ from openpyxl import load_workbook
 
 from app.core.config import settings
 from app.core.database import SessionLocal
-from app.models.prospects import ProspectPlace
+from app.models.prospects import ProspectPlace, ProspectSearch
 from app.services.prospects import crawl as cr
 from app.services.prospects import discovery, engine, geo, net, osm, scoring, wikidata
 from app.services.prospects import emails as em
@@ -497,11 +497,21 @@ def test_tenant_isolation_and_sales_reps_are_blocked(pa):
 
 
 @pytest.mark.real_plans
-def test_starter_cannot_search_or_export(pa):
+def test_starter_gets_a_monthly_allowance_of_new_prospects(pa, monkeypatch):
+    from app.services.billing import plans
+
+    monkeypatch.setitem(plans.PLANS[plans.STARTER], "limits",
+                        {**plans.PLANS[plans.STARTER]["limits"], "prospects_per_month": 2})
+    assert engine.month_room(SessionLocal(), pa.org["id"]) == 2
     r = pa.post(f"{pa.p}/searches", json=SEARCH)
-    assert r.status_code == 422 and r.json()["error"]["code"] == "PLAN_FEATURE"
-    r = pa.get(f"{pa.p}/companies/export")
-    assert r.status_code == 422 and r.json()["error"]["details"]["feature"] == "prospects"
+    assert r.status_code == 201, r.text
+    with SessionLocal() as db:
+        assert engine.month_room(db, pa.org["id"]) == 0  # the first run found up to the 2 allowed
+        s = db.get(ProspectSearch, r.json()["id"])
+        run = engine.run_search(db, s)
+        assert run.status == "plan_limit" and "100 new prospects" in run.error
+        db.rollback()
+    assert pa.get(f"{pa.p}/companies/export").status_code == 200
 
 
 def test_overture_import_reads_geojsonseq_and_csv(tmp_path):

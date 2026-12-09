@@ -97,6 +97,9 @@ def delete_submission(db: Session, ctx, form_id: str, sid: str) -> None:
     ctx.require(Perm.FORMS_WRITE)
     f, s = _submission(db, ctx, form_id, sid)
     _audit(db, ctx, "lead_form.submission_deleted", f, f"Deleted a submission of {f.name}", {"submission_id": s.id})
+    from app.services.forms.files import delete_files
+
+    delete_files(s.values)
     db.execute(delete(LeadFormSubmission).where(LeadFormSubmission.id == s.id))
 
 
@@ -105,7 +108,12 @@ TAIL_COLUMNS = ["page_url", "referrer", "utm_source", "utm_medium", "utm_campaig
 
 
 def _cell(v) -> str:
-    if isinstance(v, list):
+    from app.services.forms.files import value_text
+
+    special = value_text(v)
+    if special is not None:
+        v = special
+    elif isinstance(v, list):
         v = "; ".join(str(x) for x in v)
     elif isinstance(v, bool):
         v = "yes" if v else "no"

@@ -6,6 +6,9 @@ import {
   CircleDot,
   EyeOff,
   Hash,
+  IndianRupee,
+  PenLine,
+  Paperclip,
   type LucideIcon,
   Phone,
   ShieldCheck,
@@ -40,7 +43,13 @@ export const FIELD_META: Record<FieldType, { label: string; icon: LucideIcon; gr
   checkboxes: { label: 'Checkboxes', icon: CheckSquare, group: 'Choice' },
   consent: { label: 'Consent', icon: ShieldCheck, group: 'Other' },
   hidden: { label: 'Hidden field', icon: EyeOff, group: 'Other' },
+  file: { label: 'File upload', icon: Paperclip, group: 'Other' },
+  signature: { label: 'Signature', icon: PenLine, group: 'Other' },
+  payment: { label: 'UPI payment', icon: IndianRupee, group: 'Other' },
 }
+
+/** Values are stored on the submission only (files, signatures, payments): never mapped onto the contact. */
+export const NO_MAP_TYPES: FieldType[] = ['file', 'signature', 'payment']
 
 export const CHOICE_TYPES: FieldType[] = ['select', 'radio', 'checkboxes']
 export const CONTACT_TYPES: FieldType[] = ['first_name', 'last_name', 'email', 'phone']
@@ -95,7 +104,18 @@ export function newField(type: FieldType, taken: string[], step: number): FormFi
   const f: FormField = {
     id: nextId(type, taken),
     type,
-    label: type === 'consent' ? 'I agree to receive updates and accept the privacy policy.' : type === 'hidden' ? 'Hidden field' : FIELD_META[type].label,
+    label:
+      type === 'consent'
+        ? 'I agree to receive updates and accept the privacy policy.'
+        : type === 'hidden'
+          ? 'Hidden field'
+          : type === 'file'
+            ? 'Attach a file'
+            : type === 'signature'
+              ? 'Your signature'
+              : type === 'payment'
+                ? 'Payment'
+                : FIELD_META[type].label,
     placeholder: '',
     help: '',
     required: type === 'email',
@@ -117,6 +137,8 @@ export function newField(type: FieldType, taken: string[], step: number): FormFi
     min: null,
     max: null,
     max_length: null,
+    ...(type === 'file' && { max_mb: 10 }),
+    ...(type === 'payment' && { upi_id: null, payee_name: '', amount: null, payment_note: '', required: true }),
   }
   return f
 }

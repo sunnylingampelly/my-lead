@@ -35,7 +35,7 @@ from app.services.audience.normalize import check_identity, coerce_attribute, id
 from app.services.billing import plans
 from app.services.consent_ledger import Evidence
 from app.services.crm.common import record_event, system_ctx
-from app.services.forms import security
+from app.services.forms import files, security
 from app.services.forms.service import confirm_sender, members_with
 from app.services.mail_templates import RenderedEmail
 from app.services.notification_service import notify
@@ -127,7 +127,7 @@ def _hidden_value(f: dict, raw, meta: dict) -> str | None:
 
 
 def validate(defn: dict, raw: dict, meta: dict, default_country: str | None,
-             defs: dict) -> tuple[dict, dict, dict[str, str]]:
+             defs: dict, form_id: str | None = None) -> tuple[dict, dict, dict[str, str]]:
     """Returns (values by field id, phone countries by field id, errors by field id)."""
     raw = raw if isinstance(raw, dict) else {}
     # Conditions are evaluated on the submitted answers (trimmed strings/lists only).
@@ -143,13 +143,22 @@ def validate(defn: dict, raw: dict, meta: dict, default_country: str | None,
             if hv:
                 out[fid] = hv
             continue
-        empty = v is None or v == "" or v == [] or v is False or (isinstance(v, dict) and not v.get("number"))
+        empty = v is None or v == "" or v == [] or v is False or (
+            isinstance(v, dict) and t == "phone" and not v.get("number")) or (
+            isinstance(v, dict) and t == "payment" and not str(v.get("reference") or "").strip())
         if empty:
             if f.get("required"):
                 errors[fid] = "Please tick this box to continue" if t == "consent" else "This field is required"
             continue
         try:
-            out[fid] = _coerce(f, v, default_country, phones)
+            if t == "file":
+                out[fid] = files.coerce_file(form_id, f, v)
+            elif t == "signature":
+                out[fid] = files.coerce_signature(v)
+            elif t == "payment":
+                out[fid] = files.coerce_payment(f, v)
+            else:
+                out[fid] = _coerce(f, v, default_country, phones)
         except InvalidValue as exc:
             errors[fid] = str(exc)
             continue
@@ -314,10 +323,12 @@ def submit(db: Session, form: LeadForm, body, *, ip: str, origin: str | None, us
     app = db.get(Application, form.application_id)
     ctx = system_ctx(db, form.organization_id, form.application_id)
     defs = attr_defs(db, ctx)
-    values, phone_countries, errors = validate(defn, body.values, meta, app.default_country if app else None, defs)
+    values, phone_countries, errors = validate(defn, body.values, meta, app.default_country if app else None, defs,
+                                               form.id)
     if errors:
         raise ValidationFailed("Please check the highlighted fields.", code="INVALID_FIELDS",
                                details={"fields": errors})
+    files.persist(form, defn, values)
     sub.values = values
     if not _store(db, sub):  # lost a race with a concurrent retry of the same client id
         again = db.scalar(select(LeadFormSubmission).where(LeadFormSubmission.form_id == form.id,
@@ -355,6 +366,8 @@ def _contact_input(defn: dict, values: dict, phone_countries: dict) -> tuple[dic
         if f["id"] not in values:
             continue
         v = values[f["id"]]
+        if isinstance(v, dict):
+            continue  # files, signatures and payments stay on the submission
         m = f.get("map_to") or {}
         kind, key = m.get("kind"), m.get("key")
         if kind == "standard" and key:
@@ -554,6 +567,9 @@ def fire_trigger(db: Session, form: LeadForm, sub: LeadFormSubmission) -> None:
 # ------------------------------------------------------------------ notifications and emails
 
 def _value_text(v) -> str:
+    special = files.value_text(v)
+    if special is not None:
+        return special
     if isinstance(v, list):
         return ", ".join(str(x) for x in v)
     if isinstance(v, bool):

@@ -44,7 +44,7 @@ import { CRM_ACTION_LABEL, DEFAULT_DATA, LEAD_PRESETS, type LeadPreset, NODE_MET
 import { RunsPanel, WorkflowStatusBadge } from './RunsPanel'
 
 const nodeTypes = Object.fromEntries(Object.keys(NODE_META).map((k) => [k, FlowNodeCard]))
-const PALETTE: NodeType[] = ['send_email', 'voice_call', 'wait', 'condition', 'split', 'update_contact', 'crm_action', 'ai_step', 'slack_message', 'end']
+const PALETTE: NodeType[] = ['send_email', 'voice_call', 'wait', 'condition', 'split', 'update_contact', 'crm_action', 'ai_step', 'slack_message', 'webhook', 'end']
 const UNTITLED = 'Untitled workflow'
 const HISTORY = 30
 
@@ -85,6 +85,8 @@ function useSummaries(appId: string) {
                   ? name(segments.data, d.segment_id, (s) => s.name)
                   : k === 'unsubscribed'
                     ? ((d.channel as string) || '')
+                    : k === 'date_reached'
+                    ? dateSummary(d)
                     : [name(pipelines.data, d.pipeline_id, (p) => p.name), stage?.name].filter(Boolean).join(' → ')
           return `${TRIGGER_LABEL[k] ?? k}${target ? `: ${target}` : ''}`
         }
@@ -128,12 +130,23 @@ function useSummaries(appId: string) {
         }
         case 'slack_message':
           return d.channel_name ? `#${d.channel_name as string}` : 'Choose a channel'
+        case 'webhook': {
+          const host = String(d.url ?? '').split('/')[2]
+          return host ? `POST to ${host}` : 'Enter a URL'
+        }
         default:
           return 'Journey ends'
       }
     },
     [senders.data, templates.data, agents.data, lists.data, tags.data, segments.data, pipelines.data, team.data, rules.data], // eslint-disable-line react-hooks/exhaustive-deps
   )
+}
+
+function dateSummary(d: Record<string, unknown>): string {
+  if (!d.field) return 'choose a date field'
+  const off = Number(d.offset_days ?? 0)
+  const when = off === 0 ? 'on' : off < 0 ? `${-off}d before` : `${off}d after`
+  return `${String(d.field)} (${when}${d.yearly ? ', yearly' : ''})`
 }
 
 function LeadPresets({ disabled, onPreset, onPicked }: { disabled: boolean; onPreset: (p: LeadPreset) => void; onPicked?: () => void }) {

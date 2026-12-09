@@ -78,4 +78,8 @@ test('super admin: overview, organizations, wallet credit, staff, support access
   await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByTestId('provider-payments-stripe')).toBeVisible()
   await expect(page.getByText('simulation', { exact: true })).toBeVisible()
+  await expect(page.getByTestId('backup-status')).toBeVisible()
+  await expect(page.getByTestId('ops-status')).toContainText('Background jobs')
+  await page.getByTestId('test-alert').click()
+  await expect(page.getByText(/Test alert sent to|No alert recipients/)).toBeVisible()
 })

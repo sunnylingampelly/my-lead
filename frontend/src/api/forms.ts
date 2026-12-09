@@ -41,6 +41,7 @@ export const formsApi = (appId: string) => {
       return `${b}/${id}/submissions/export${qs ? `?${qs}` : ''}`
     },
     markSpam: (id: string, sid: string, spam: boolean) => data(http.post<SubmissionOut>(`${b}/${id}/submissions/${sid}/spam`, { spam })),
+    filePath: (id: string, sid: string, fieldId: string) => `${b}/${id}/submissions/${sid}/files/${fieldId}`,
     deleteSubmission: (id: string, sid: string) => data(http.delete(`${b}/${id}/submissions/${sid}`)),
     analytics: (id: string, days: number) => data(http.get<AnalyticsOut>(`${b}/${id}/analytics`, { params: { days } })),
     autoreplyPreview: (id: string, body: { subject: string; body: string; sender_id: string | null }) =>

@@ -113,6 +113,7 @@ class MailboxUpdate(BaseModel):
 
 class Step(BaseModel):
     subject: str = Field(default="", max_length=300)  # empty on a follow-up: replies in the same thread
+    subject_b: str = Field(default="", max_length=300)  # A/B test: half the people get this subject instead
     body: str = Field(min_length=1, max_length=10_000)
     delay_days: int = Field(default=3, ge=0, le=60)
 

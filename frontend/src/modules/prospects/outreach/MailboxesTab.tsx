@@ -4,13 +4,14 @@
  * shared sending service). */
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { AlertTriangle, CheckCircle2, Copy, Inbox, KeyRound, Link2, Mail, Pause, Pencil, Play, Plus, RefreshCw, Trash2, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronDown, Copy, Inbox, KeyRound, Link2, Mail, Pause, Pencil, Play, Plus, RefreshCw, Trash2, XCircle } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import {
   type Mailbox,
   type MailboxAuth,
+  type MailboxDns,
   type MailboxInput,
   type MailboxPreset,
   type MailboxProvider,
@@ -68,6 +69,8 @@ function oauthResultMessage(result: string, provider: OAuthProvider, account: st
       return { ok: false, text: "You don't have permission to connect mailboxes in this app." }
     case 'plan':
       return { ok: false, text: 'Outreach is part of the Pro plan.' }
+    case 'plan_limit':
+      return { ok: false, text: 'Your Starter plan includes 1 cold email mailbox. Upgrade to Pro to connect more.' }
     default:
       return { ok: false, text: `Signing in with ${who} didn't work. Please try again.` }
   }
@@ -270,6 +273,7 @@ export function MailboxesTab({ appId }: { appId: string }) {
                   </label>
                 </div>
               )}
+              <DomainHealth appId={appId} mailboxId={m.id} />
             </Card>
           ))}
         </div>
@@ -306,6 +310,91 @@ export function MailboxesTab({ appId }: { appId: string }) {
         onConfirm={() => deleting && act(deleting.id, () => api.deleteMailbox(deleting.id), 'Mailbox removed').then(() => setDeleting(null))}
       />
     </>
+  )
+}
+
+const DNS_STATUS: Record<MailboxDns['status'], { label: string; variant: 'success' | 'warning' | 'destructive' | 'secondary' }> = {
+  healthy: { label: 'Domain set up', variant: 'success' },
+  partial: { label: 'Domain partly set up', variant: 'warning' },
+  at_risk: { label: 'Domain not set up', variant: 'destructive' },
+  error: { label: "Couldn't check domain", variant: 'secondary' },
+  free_mail: { label: 'Free email address', variant: 'secondary' },
+  disabled: { label: 'Domain checks off', variant: 'secondary' },
+}
+
+/** SPF, DKIM, DMARC and MX for the domain a mailbox sends from: what is wrong and the record to add. */
+function DomainHealth({ appId, mailboxId }: { appId: string; mailboxId: string }) {
+  const [open, setOpen] = useState(false)
+  const [selector, setSelector] = useState('')
+  const [checking, setChecking] = useState(false)
+  const key = ['outreach', appId, 'mailbox-dns', mailboxId] as const
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: key, queryFn: () => outreachApi(appId).mailboxDns(mailboxId), staleTime: 10 * 60_000 })
+  const recheck = async () => {
+    setChecking(true)
+    try {
+      qc.setQueryData(key, await outreachApi(appId).mailboxDns(mailboxId, { force: true, selector: selector.trim() }))
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setChecking(false)
+    }
+  }
+  const d = q.data
+  if (q.isLoading) return <div className="mt-3 border-t pt-3 text-xs text-muted-foreground">Checking the domain…</div>
+  if (!d || d.status === 'disabled') return null
+  const st = DNS_STATUS[d.status]
+  const copy = (v: string) => navigator.clipboard.writeText(v).then(() => toast.success('Copied'))
+  return (
+    <div className="mt-3 border-t pt-3 text-xs" data-testid="mailbox-dns">
+      <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <Badge variant={st.variant} data-testid="mailbox-dns-status">
+          {st.label}
+        </Badge>
+        <span className="text-muted-foreground">
+          {d.status === 'free_mail' ? `${d.domain} is managed by its provider` : `SPF, DKIM, DMARC and MX for ${d.domain}`}
+        </span>
+        {d.records.length > 0 && <ChevronDown className={`ml-auto size-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />}
+      </button>
+      {d.status === 'free_mail' && (
+        <p className="mt-2 text-muted-foreground">
+          Free addresses (Gmail, Outlook.com, Yahoo) work for small volumes. For cold email, a mailbox on your own domain with SPF, DKIM and DMARC lands in the inbox more
+          often.
+        </p>
+      )}
+      {open && d.records.length > 0 && (
+        <div className="mt-2 space-y-2">
+          {d.records.map((r) => (
+            <div key={r.key} className="rounded-md border p-2" data-testid={`dns-${r.key}`}>
+              <div className="flex items-center gap-1.5">
+                {r.status === 'pass' ? <CheckCircle2 className="size-3.5 text-success" /> : r.status === 'error' ? <AlertTriangle className="size-3.5 text-warning-strong" /> : <XCircle className="size-3.5 text-destructive" />}
+                <span className="font-medium">{r.label}</span>
+                <span className="truncate text-muted-foreground">{r.host}</span>
+              </div>
+              <p className="mt-1 text-muted-foreground">{r.detail}</p>
+              {r.status !== 'pass' && r.expected && (
+                <div className="mt-1 flex items-center gap-1 rounded bg-muted px-2 py-1 font-mono">
+                  <span className="min-w-0 flex-1 break-all">
+                    {r.type} {r.host}: {r.expected}
+                  </span>
+                  <Button size="icon" variant="ghost" className="size-6" aria-label="Copy record" onClick={() => copy(r.expected ?? '')}>
+                    <Copy className="size-3" />
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))}
+          <div className="flex items-center gap-2">
+            <Input className="h-8 max-w-[180px]" placeholder="DKIM selector (optional)" value={selector} onChange={(e) => setSelector(e.target.value)} aria-label="DKIM selector" />
+            <Button size="sm" variant="outline" onClick={recheck} loading={checking} data-testid="dns-recheck">
+              <RefreshCw /> Check again
+            </Button>
+            {d.provider_label && <span className="text-muted-foreground">Provider: {d.provider_label}</span>}
+          </div>
+          <p className="text-muted-foreground">DNS changes can take up to an hour to show. Sending isn't blocked while you fix these.</p>
+        </div>
+      )}
+    </div>
   )
 }
 

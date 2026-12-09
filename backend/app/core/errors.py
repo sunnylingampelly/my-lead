@@ -91,4 +91,11 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception):
         log.exception("unhandled_error", path=request.url.path)
+        try:
+            from app.services.ops.alerts import report_exception
+
+            route = getattr(request.scope.get("route"), "path", None) or request.url.path
+            report_exception("api", exc, f"{request.method} {route}")
+        except Exception:
+            log.exception("ops_alert_failed")
         return JSONResponse(status_code=500, content=_body(request, "INTERNAL_ERROR", "An unexpected error occurred"))

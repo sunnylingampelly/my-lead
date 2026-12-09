@@ -31,7 +31,7 @@ def test_chatbot_monthly_spend_cap_stops_ai_and_notifies_once(chat, openai_chat)
     with SessionLocal() as db:
         from app.models.chat import ChatBot
 
-        price, _ = billing.reply_price(db, db.get(ChatBot, bot["id"]))
+        price, _, _ = billing.reply_price(db, db.get(ChatBot, bot["id"]))
     assert price >= Decimal("0.01")
     r = chat.patch(f"{chat.c}/bots/{bot['id']}", json={"monthly_spend_cap": "0.01"})
     assert r.status_code == 200, r.text

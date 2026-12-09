@@ -68,6 +68,10 @@ def _candidates(db: Session, w: Workflow, trig: dict, since) -> list[tuple[str, 
         stmt = base_query(_ctx(db, w)).where(compile_rules(db, _ctx(db, w), seg.rules)).with_only_columns(
             Contact.id).limit(SCAN_LIMIT)
         return [(r[0], "segment") for r in db.execute(stmt)]
+    if kind == "date_reached":
+        from app.services.automation.extras import date_candidates
+
+        return date_candidates(db, w, d)
     if kind in ENGAGEMENT_TRIGGERS:
         return _engagement_candidates(db, w.application_id, kind, d, since, once)
     if kind in CRM_TRIGGERS:
@@ -183,6 +187,11 @@ def scan_triggers(db: Session) -> int:
         if trig is None:
             continue
         now = utcnow()
+        if data(trig).get("kind") == "date_reached":
+            from app.services.automation.extras import date_due
+
+            if not date_due(db, w, data(trig), now):
+                continue  # not time yet today (the cursor is kept: it records the last scan)
         start = w.activated_at or now
         # Overlap catches rows committed late, but never reaches back before activation.
         since = max(w.trigger_cursor - OVERLAP, start) if w.trigger_cursor else start
@@ -347,6 +356,18 @@ def advance(db: Session, w: Workflow, run: WorkflowRun) -> None:
             outcome, detail = run_slack(db, w.organization_id, data(node), contact)
             _step(db, run, node, outcome, detail)
             nxt = g.next(node["id"])
+        elif t == "webhook":
+            from app.services.automation.extras import run_webhook
+
+            tries = db.scalar(select(func.count()).select_from(WorkflowStep).where(
+                WorkflowStep.run_id == run.id, WorkflowStep.node_id == node["id"],
+                WorkflowStep.outcome == "waiting")) or 0
+            outcome, detail, retry_at = run_webhook(db, w, run, node, contact, tries)
+            _step(db, run, node, outcome, detail)
+            if outcome == "waiting":
+                run.wake_at, run.status = retry_at, "waiting"
+                return None
+            nxt = g.next(node["id"])
         else:
             _step(db, run, node, "skipped", f"Unsupported step {t}")
             nxt = g.next(node["id"])
@@ -462,6 +483,10 @@ def dry_run(db: Session, w: Workflow, graph: dict, contact: Contact) -> list[dic
         elif t == "crm_action":
             step.update(outcome="would_do",
                         detail=preview_action(db, w.organization_id, w.application_id, data(node), contact))
+        elif t == "webhook":
+            from app.services.automation.extras import preview_webhook
+
+            step.update(outcome="would_do", detail=preview_webhook(data(node)))
         elif t in ("ai_step", "slack_message"):
             from app.services.ai_team import workflow_nodes
 

@@ -83,7 +83,7 @@ from app.models.outreach import (
     OutreachReply,
     OutreachSequence,
 )
-from app.models.payment import BillingProfile, Invoice, InvoiceSequence, Payment, PaymentRefund
+from app.models.payment import BillingProfile, Invoice, InvoiceSequence, Payment, PaymentMandate, PaymentRefund
 from app.models.privacy import (
     ConsentEvent,
     PrivacyRequest,
@@ -175,6 +175,7 @@ __all__ = [
     "ScoringRule",
     "SupportGrant",
     "Payment",
+    "PaymentMandate",
     "PaymentRefund",
     "BillingProfile",
     "Invoice",

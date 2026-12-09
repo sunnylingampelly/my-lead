@@ -113,6 +113,22 @@ def _field_html(f: dict, countries: list[dict], default_country: str | None, not
                 f'<p class="sc-consent-link">{link}</p>{help_}{err}</div>' if link else
                 f'<div {attrs}><div class="sc-consent"><input type="checkbox" value="true" {common}>'
                 f'<label for="f_{e(fid)}">{e(f.get("label"))}{star}</label></div>{help_}{err}</div>')
+    if t == "file":
+        from app.services.forms.files import ACCEPT
+
+        mb = int(f.get("max_mb") or 10)
+        control = (f'<input type="file" accept="{ACCEPT}" data-max-mb="{mb}" {common}>'
+                   f'<p class="sc-file-status" id="u_{e(fid)}" aria-live="polite">PDF, images, Word, Excel, '
+                   f'PowerPoint, CSV or text · up to {mb} MB</p>')
+        return f'<div {attrs}>{label}<div class="sc-control">{control}</div>{help_}{err}</div>'
+    if t == "signature":
+        control = (f'<div class="sc-sig"><canvas id="s_{e(fid)}" width="640" height="200" role="img" '
+                   f'aria-label="Signature pad: draw your signature with a finger or the mouse"></canvas>'
+                   f'<button type="button" class="sc-sig-clear" data-clear="{e(fid)}">Clear</button></div>'
+                   f'<input type="hidden" {common}>')
+        return f'<div {attrs}>{label}<div class="sc-control">{control}</div>{help_}{err}</div>'
+    if t == "payment":
+        return _payment_html(f, attrs, label, common, help_, err)
     if t == "textarea":
         ml = f' maxlength="{int(f.get("max_length") or 5000)}"'
         control = f'<textarea rows="4" {common}{ph}{ml}>{e(f.get("default"))}</textarea>'
@@ -144,6 +160,31 @@ def _field_html(f: dict, countries: list[dict], default_country: str | None, not
             extra += f' autocomplete="{AUTOCOMPLETE[t]}"'
         control = f'<input type="{typ}" {common}{ph}{extra} value="{e(f.get("default"))}">'
     return f'<div {attrs}>{label}<div class="sc-control">{control}</div>{help_}{err}</div>'
+
+
+def _payment_html(f: dict, attrs: str, label: str, common: str, help_: str, err: str) -> str:
+    from app.services.forms.files import upi_link, upi_qr_svg
+
+    fid = f["id"]
+    if not f.get("upi_id"):
+        return f'<div {attrs}>{label}<p class="sc-help">Payments are not set up on this form yet.</p>{err}</div>'
+    amount = f.get("amount")
+    to = e(f.get("payee_name") or f["upi_id"])
+    head = (f'<p class="sc-pay-amount">Pay <strong>₹{amount:,.2f}</strong> to {to}</p>' if amount else
+            f'<p class="sc-pay-amount">Pay {to}</p><div class="sc-control"><input type="number" min="1" '
+            f'max="100000" step="0.01" inputmode="decimal" id="a_{e(fid)}" aria-label="Amount in rupees" '
+            f'placeholder="Amount (₹)"></div>')
+    return (f'<div {attrs}>{label}<div class="sc-pay">{head}'
+            f'<div class="sc-pay-qr">{upi_qr_svg(f)}'
+            f'<p>Scan with any UPI app (Google Pay, PhonePe, Paytm, BHIM)'
+            f'{"" if amount else ", enter the amount there,"} or '
+            f'<a class="sc-pay-link" href="{e(upi_link(f))}" data-upi="{e(fid)}">pay with a UPI app on this phone</a>.'
+            f'</p></div>'
+            f'<label class="sc-label" for="f_{e(fid)}">UPI transaction reference (UTR)</label>'
+            f'<div class="sc-control"><input type="text" inputmode="text" autocomplete="off" maxlength="35" '
+            f'placeholder="12-digit reference from your UPI app" {common}></div>'
+            f'<p class="sc-help">Paid straight to {to} via UPI. They confirm it against their bank account.</p>'
+            f'</div>{help_}{err}</div>')
 
 
 CHECK_SVG = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" '

@@ -148,6 +148,10 @@ notified in the app).
 
 ## 7. Database backups
 
+**Production (Docker):** the `backup` service does this nightly, the worker copies backups to S3
+(`BACKUP_S3_BUCKET`) and emails alerts; see docs/SERVER_SETUP.md, Step 13. The scripts below are for
+local or non-Docker installs.
+
 `backend/scripts/backup_db.py` runs `mysqldump --single-transaction --routines --triggers` against the
 database named in `DATABASE_URL`, gzips it to `<BACKUP_DIR>/signalcraft_YYYYmmdd_HHMM.sql.gz`
 (default `backend/var/backups`) and prunes old files, keeping the newest backup of each of the last
