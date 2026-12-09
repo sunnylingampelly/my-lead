@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { CalendarCheck, ExternalLink, MoreHorizontal, Plus } from 'lucide-react'
 import { ApiError, errorMessage } from '@/api/client'
 import { bkk, bookingApi, useBooking, useBookingMeta, useBookingPages, useBookings } from '@/api/booking'
+import { quotesApi } from '@/api/quotes'
 import { EmptyState, ErrorState, LoadingRows, PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -18,7 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn, formatDateTime, timeAgo } from '@/lib/utils'
 import { CopyButton } from '@/modules/forms/ui'
-import type { Booking, BookingFilters, BookingStatus } from '@/types/booking'
+import type { Booking, BookingFilters, BookingPayment, BookingStatus } from '@/types/booking'
 
 const STATUS_META: Record<BookingStatus, { label: string; variant: 'success' | 'secondary' | 'warning' | 'destructive' | 'default' }> = {
   confirmed: { label: 'Confirmed', variant: 'success' },
@@ -245,6 +246,20 @@ function BookingDialog({ id, onClose }: { id: string | null; onClose: () => void
                 <dd className="whitespace-pre-line">{a.value}</dd>
               </div>
             ))}
+            {b.meeting_url && (
+              <>
+                <dt className="text-muted-foreground">Google Meet</dt>
+                <dd className="break-all">
+                  <a href={b.meeting_url} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">{b.meeting_url}</a>
+                </dd>
+              </>
+            )}
+            {b.payment && (
+              <>
+                <dt className="text-muted-foreground">Payment</dt>
+                <dd><BookingPaymentRow payment={b.payment} write={can('crm.write')} /></dd>
+              </>
+            )}
             {b.cancel_reason && (<><dt className="text-muted-foreground">Cancel reason</dt><dd>{b.cancel_reason}</dd></>)}
             <dt className="text-muted-foreground">Booked</dt>
             <dd>{timeAgo(b.created_at)}</dd>
@@ -260,6 +275,56 @@ function BookingDialog({ id, onClose }: { id: string | null; onClose: () => void
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+const PAY_LABEL: Record<BookingPayment['status'], string> = {
+  pending: 'Not paid yet',
+  claimed: 'Reported paid: check your bank',
+  paid: 'Paid',
+  cancelled: 'Cancelled',
+}
+
+function BookingPaymentRow({ payment: p, write }: { payment: BookingPayment; write: boolean }) {
+  const { app } = useWorkspace()
+  const appId = app!.id
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const act = async (action: 'confirm' | 'reject') => {
+    setBusy(true)
+    try {
+      await quotesApi(appId).paymentAction(p.id, action)
+      await qc.invalidateQueries({ queryKey: bkk.all(appId) })
+      toast.success(action === 'confirm' ? 'Payment confirmed' : 'Marked as not received')
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="space-y-1" data-testid="booking-payment">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">₹{p.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+        <Badge variant={p.status === 'paid' ? 'success' : p.status === 'claimed' ? 'warning' : 'secondary'}>{PAY_LABEL[p.status]}</Badge>
+      </div>
+      {p.reference && <p className="text-xs text-muted-foreground">UTR {p.reference}</p>}
+      {(p.status === 'pending' || p.status === 'claimed') && (
+        <div className="flex flex-wrap gap-2">
+          <CopyButton text={p.url} label="Copy payment link" />
+          {write && (
+            <Button size="sm" onClick={() => act('confirm')} loading={busy} data-testid="booking-payment-confirm">
+              Confirm received
+            </Button>
+          )}
+          {write && p.status === 'claimed' && (
+            <Button size="sm" variant="outline" onClick={() => act('reject')} disabled={busy}>
+              Not received
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 

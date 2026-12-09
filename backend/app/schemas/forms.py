@@ -185,12 +185,23 @@ class FormDesign(Strict):
         return _one_line(v)
 
 
+class BookingRoute(Strict):
+    """Send people whose answer to `field` is `value` to a booking page."""
+    field: str = Field(min_length=1, max_length=40)
+    value: str = Field(min_length=1, max_length=200)
+    page_id: str = Field(min_length=1, max_length=36)
+
+
 class FormSuccess(Strict):
     mode: Literal["message", "redirect", "both"] = "message"
     message_html: str = Field("<p><strong>Thank you!</strong> We'll be in touch soon.</p>", max_length=5000)
     redirect_url: str | None = Field(None, max_length=1000)
     pass_values: bool = False
     redirect_delay: int = Field(3, ge=0, le=15)  # seconds, when showing the message and then redirecting
+    # Redirect to a booking page instead of a URL (name, email and phone filled in): the first matching rule's page,
+    # else `booking_page_id`. Round robin on that page picks the host.
+    booking_page_id: str | None = Field(None, max_length=36)
+    booking_rules: list[BookingRoute] = Field(default_factory=list, max_length=20)
 
     @field_validator("redirect_url")
     @classmethod

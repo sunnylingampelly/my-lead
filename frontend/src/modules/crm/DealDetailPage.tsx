@@ -20,6 +20,7 @@ import { money, shortDate } from './format'
 import { RecordActivity } from './Timeline'
 import { QuickActions, ReachChips, WorkflowsCard } from './connect'
 import { DealFieldsCard } from './dealFields'
+import { QuotesCard } from './QuotesCard'
 
 /** Click-to-edit field that saves on blur or Enter. */
 function InlineField({ label, value, display, type = 'text', disabled, onSave, id, ...rest }: { label: string; value: string; display?: React.ReactNode; type?: string; disabled?: boolean; onSave: (v: string) => Promise<void>; id: string; min?: number; max?: number; placeholder?: string }) {
@@ -372,6 +373,8 @@ export function DealDetailPage() {
               )}
             </CardContent>
           </Card>
+
+          <QuotesCard appId={appId} dealId={d.id} contact={d.contact ?? null} writable={writable} manage={can('crm.manage')} />
 
           <WorkflowsCard appId={appId} contactIds={people.map((p) => p.id)} />
 

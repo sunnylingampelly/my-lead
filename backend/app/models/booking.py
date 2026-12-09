@@ -15,13 +15,13 @@ Every table is tenant-scoped.
 """
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.audience import TenantMixin
 from app.models.base import Base, TimestampMixin, UTCDateTime, uuid_pk
 
-LOCATION_TYPES = ("phone", "video", "in_person")
+LOCATION_TYPES = ("phone", "video", "in_person", "google_meet")
 BOOKING_STATUSES = ("confirmed", "cancelled", "rescheduled", "no_show", "completed")
 
 
@@ -43,8 +43,9 @@ class BookingPage(TenantMixin, TimestampMixin, Base):
     duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
     # Minutes between possible start times; NULL = the duration.
     slot_interval_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    location_type: Mapped[str] = mapped_column(String(12), nullable=False, default="phone")  # phone|video|in_person
-    # The video link text or the address; unused for phone (the host calls the number the visitor gives).
+    # phone | video | in_person | google_meet (each booking gets its own Meet link from the host's Google Calendar)
+    location_type: Mapped[str] = mapped_column(String(12), nullable=False, default="phone")
+    # The video link text or the address; unused for phone (the host calls the number the visitor gives) and Meet.
     location_value: Mapped[str | None] = mapped_column(String(500), nullable=True)
     # Ordered user ids. With several hosts, bookings rotate between them (round robin).
     host_ids: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
@@ -66,6 +67,9 @@ class BookingPage(TenantMixin, TimestampMixin, Base):
     confirmation_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     color: Mapped[str] = mapped_column(String(7), nullable=False, default="#4f46e5")
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Paid appointments (INR): the visitor gets a UPI payment link (the application's UPI ID in CRM settings >
+    # Quotes and payments) after booking; the team confirms the payment. NULL = free.
+    price: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
     last_booked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
@@ -110,5 +114,6 @@ class Booking(TenantMixin, TimestampMixin, Base):
     reminder_1h_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     page_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     ip_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # Calendar sync: {"google": {"event_id", "calendar_id", "connection_id", "user_id"}} (services/calendar/events.py).
+    # Calendar sync: {"google": {"event_id", "calendar_id", "connection_id", "user_id"}} (services/calendar/events.py),
+    # and the online meeting made with the event: {"meeting": {"provider": "google_meet", "url"}}.
     external_refs: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)

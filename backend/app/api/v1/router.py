@@ -37,8 +37,10 @@ from app.api.v1 import (
     public_leads,
     public_pricing,
     public_privacy,
+    public_quotes,
     public_sms,
     public_voice,
+    quotes,
     sms,
     users,
     voice,
@@ -58,7 +60,9 @@ api_router.include_router(privacy.router)
 api_router.include_router(dpdp.router)
 api_router.include_router(public_privacy.router)
 api_router.include_router(public_guardian.router)
+api_router.include_router(public_quotes.router)
 api_router.include_router(crm.router)
+api_router.include_router(quotes.router)
 api_router.include_router(forms.router)
 api_router.include_router(lead_sources.router)
 api_router.include_router(booking.router)

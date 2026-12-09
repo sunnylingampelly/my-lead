@@ -104,6 +104,7 @@ from app.models.prospects import (
     ProspectSearch,
     ProspectSignal,
 )
+from app.models.quotes import PaymentRequest, Quote, QuoteSettings
 from app.models.sms import SmsCampaign, SmsDltConfiguration, SmsEvent, SmsInbound, SmsMessage, SmsSender, SmsTemplate
 from app.models.support import SupportGrant
 from app.models.user import EmailVerification, PasswordReset, User, UserRecoveryCode, UserSession
@@ -222,7 +223,10 @@ __all__ = [
     "LeadSourceExternalId",
     "Notification",
     "ConsentEvent",
+    "PaymentRequest",
     "PrivacyBreach",
+    "Quote",
+    "QuoteSettings",
     "PrivacyRequest",
     "PrivacyRequestEvent",
     "PrivacySettings",

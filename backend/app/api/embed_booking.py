@@ -84,8 +84,12 @@ def manage_page(token: str, db: DB):
     except NotFound:
         return _unavailable("Link not valid", "This booking link isn't valid.")
     page = db.get(BookingPage, b.page_id)
+    from app.services.crm.quotes import for_booking, payment_url
+
+    p = for_booking(db, b.id)
+    pay = {"amount": float(p.amount), "url": payment_url(p), "status": p.status} if p is not None else None
     html = render.manage_html(page, b, business=_business(db, b.organization_id),
-                              branding=service.branding(db, b.organization_id))
+                              branding=service.branding(db, b.organization_id), payment=pay)
     return HTMLResponse(html, headers={**HEADERS, "Content-Security-Policy": form_render.csp(None)})
 
 

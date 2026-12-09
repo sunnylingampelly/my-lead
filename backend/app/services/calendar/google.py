@@ -186,13 +186,14 @@ def _event_url(calendar_id: str, event_id: str | None = None) -> str:
 
 
 def insert_event(token: str, calendar_id: str, body: dict) -> dict:
-    return _json(_send("POST", _event_url(calendar_id), headers=_auth(token), params={"sendUpdates": "none"},
-                       json=body))
+    # conferenceDataVersion=1: Google honours conferenceData.createRequest (a Meet link for the event).
+    return _json(_send("POST", _event_url(calendar_id), headers=_auth(token),
+                       params={"sendUpdates": "none", "conferenceDataVersion": 1}, json=body))
 
 
 def patch_event(token: str, calendar_id: str, event_id: str, body: dict) -> dict:
     return _json(_send("PATCH", _event_url(calendar_id, event_id), headers=_auth(token),
-                       params={"sendUpdates": "none"}, json=body))
+                       params={"sendUpdates": "none", "conferenceDataVersion": 1}, json=body))
 
 
 def delete_event(token: str, calendar_id: str, event_id: str) -> None:

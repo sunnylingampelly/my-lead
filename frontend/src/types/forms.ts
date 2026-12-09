@@ -119,6 +119,16 @@ export interface FormSuccess {
   redirect_url: string | null
   pass_values: boolean
   redirect_delay: number
+  /** Send people to a booking page (name, email and phone filled in) instead of redirect_url. */
+  booking_page_id?: string | null
+  /** The first rule whose field answer equals the value picks the page; else booking_page_id. */
+  booking_rules?: BookingRoute[]
+}
+
+export interface BookingRoute {
+  field: string
+  value: string
+  page_id: string
 }
 
 export interface FormDisplay {

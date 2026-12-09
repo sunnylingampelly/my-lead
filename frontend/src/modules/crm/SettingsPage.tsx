@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ArrowDown, ArrowUp, Lock, Pencil, Plus, RefreshCw, Star, Trash2, X } from 'lucide-react'
@@ -18,6 +19,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { ALL_COUNTRIES } from '@/lib/regions'
 import type { AssignmentRule, AssignmentRuleInput, Pipeline, ScoringEvent, ScoringOperator, ScoringRuleInput, StageInput, StageKind } from '@/types/crm'
 import { FIT_FIELD_LABEL, LIFECYCLE_LABEL, LIFECYCLES } from './format'
+import { QuoteSettingsTab } from './QuoteSettingsTab'
 import { DealFieldsTab } from './dealFields'
 
 const useInvalidate = (appId: string) => {
@@ -812,6 +814,7 @@ export function CrmSettingsPage() {
   const { app, can } = useWorkspace()
   const appId = app!.id
   const manage = can('crm.manage')
+  const [params] = useSearchParams()
   return (
     <>
       <PageHeader
@@ -826,13 +829,14 @@ export function CrmSettingsPage() {
           )
         }
       />
-      <Tabs defaultValue="pipelines">
+      <Tabs defaultValue={params.get('tab') ?? 'pipelines'}>
         <TabsList className="overflow-x-auto whitespace-nowrap [scrollbar-width:none]">
           <TabsTrigger value="pipelines">Pipelines</TabsTrigger>
           <TabsTrigger value="lost">Lost reasons</TabsTrigger>
           <TabsTrigger value="fields">Deal fields</TabsTrigger>
           <TabsTrigger value="assignment">Assignment rules</TabsTrigger>
           <TabsTrigger value="scoring">Lead scoring</TabsTrigger>
+          <TabsTrigger value="quotes">Quotes and payments</TabsTrigger>
           <TabsTrigger value="general">General</TabsTrigger>
         </TabsList>
         <TabsContent value="pipelines">
@@ -849,6 +853,9 @@ export function CrmSettingsPage() {
         </TabsContent>
         <TabsContent value="scoring">
           <ScoringTab appId={appId} manage={manage} />
+        </TabsContent>
+        <TabsContent value="quotes">
+          <QuoteSettingsTab appId={appId} manage={manage} />
         </TabsContent>
         <TabsContent value="general">
           <GeneralTab appId={appId} manage={manage} />

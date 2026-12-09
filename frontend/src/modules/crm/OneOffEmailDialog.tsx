@@ -19,12 +19,17 @@ export function OneOffEmailDialog({
   dealId,
   open,
   onOpenChange,
+  initialSubject = '',
+  initialBody = '',
 }: {
   appId: string
   contact: { id: string; name: string; email?: string | null }
   dealId?: string
   open: boolean
   onOpenChange: (o: boolean) => void
+  /** Prefilled message (for example a quote with its link). */
+  initialSubject?: string
+  initialBody?: string
 }) {
   const qc = useQueryClient()
   const opts = useQuery({ queryKey: [...cqk.all(appId), 'one-off-email', contact.id], queryFn: () => crmApi(appId).oneOffEmailOptions(contact.id), enabled: open })
@@ -37,10 +42,10 @@ export function OneOffEmailDialog({
 
   useEffect(() => {
     if (!open) return
-    setSubject('')
-    setBody('')
+    setSubject(initialSubject)
+    setBody(initialBody)
     setErr({})
-  }, [open])
+  }, [open, initialSubject, initialBody])
   const senders = opts.data?.senders ?? []
   const sender = senders.find((s) => s.id === senderId) ?? senders.find((s) => s.is_default) ?? senders[0]
   const blocked = opts.data?.blocked
