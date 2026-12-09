@@ -49,7 +49,7 @@ export interface ProspectSearch {
   next_run_at: string | null
   created_at: string
   last_run: {
-    status: 'running' | 'done' | 'failed' | 'no_credit'
+    status: 'running' | 'done' | 'failed' | 'no_credit' | 'plan_limit'
     source: string
     simulated: boolean
     found: number
