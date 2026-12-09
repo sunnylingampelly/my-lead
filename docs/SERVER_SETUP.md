@@ -607,6 +607,20 @@ On a booking page whose location is **Zoom**, each booking gets its own meeting 
 4. Copy the client ID and secret into `.env.production` as `ZOOM_CLIENT_ID` and `ZOOM_CLIENT_SECRET` and restart.
 5. While the app is in development only your own Zoom account can connect. To let customers connect, submit it for publishing on the Zoom Marketplace (Zoom reviews it; usually a few weeks).
 
+### Lead Orbit Meet (video calls)
+
+Booking pages can use **Video call: Lead Orbit Meet**: every booking gets a browser video room (`/m/<token>`), and the
+team can start meetings from **Meetings**. Audio and video go straight between the two browsers; Lead Orbit only relays
+the set-up messages over the existing WebSocket (`/api/v1/public/meet/ws`, already proxied by nginx). Calls that can't
+connect directly (strict mobile networks, office firewalls) need a relay:
+
+1. Cloudflare dashboard > **Realtime > TURN Server** > Create a TURN key.
+2. Put its id and API token in `.env.production` as `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_API_TOKEN`, and
+   restart. Cloudflare charges $0.05 per GB of relayed traffic (only relayed calls use it).
+3. Check: **Meetings > Past** shows how many connections went through the relay, by network type.
+
+Without these settings calls still work on most networks, but some mobile users won't connect.
+
 ### AI receptionist (inbound calls, US)
 
 Businesses take a dedicated US number under **Voice > AI receptionist**; their AI agent answers calls to it and can book meetings on a booking page. Numbers come from the same pool as outbound caller numbers (Admin > Phone numbers): a taken number is marked "assigned" and is never used for outbound calls, and goes back to the pool when released. Keep a few spare US local numbers in the pool (a business can't take the last one).

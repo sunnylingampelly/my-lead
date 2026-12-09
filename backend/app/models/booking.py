@@ -21,7 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.models.audience import TenantMixin
 from app.models.base import Base, TimestampMixin, UTCDateTime, uuid_pk
 
-LOCATION_TYPES = ("phone", "video", "in_person", "google_meet", "teams", "zoom")
+LOCATION_TYPES = ("phone", "video", "in_person", "google_meet", "teams", "zoom", "orbit_meet")
 BOOKING_STATUSES = ("confirmed", "cancelled", "rescheduled", "no_show", "completed")
 
 
@@ -43,8 +43,9 @@ class BookingPage(TenantMixin, TimestampMixin, Base):
     duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
     # Minutes between possible start times; NULL = the duration.
     slot_interval_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # phone | video | in_person | google_meet | teams | zoom (each booking gets its own Meet / Teams link from the
-    # host's Google / Outlook calendar, or a Zoom meeting from the host's Zoom account)
+    # phone | video | in_person | google_meet | teams | zoom | orbit_meet (each booking gets its own Meet / Teams link
+    # from the host's Google / Outlook calendar, a Zoom meeting from the host's Zoom account, or a Lead Orbit Meet
+    # room: services/meetings/)
     location_type: Mapped[str] = mapped_column(String(12), nullable=False, default="phone")
     # The video link text or the address; unused for phone (the host calls the number the visitor gives) and Meet.
     location_value: Mapped[str | None] = mapped_column(String(500), nullable=True)

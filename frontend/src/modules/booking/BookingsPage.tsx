@@ -248,9 +248,16 @@ function BookingDialog({ id, onClose }: { id: string | null; onClose: () => void
             ))}
             {b.meeting_url && (
               <>
-                <dt className="text-muted-foreground">Google Meet</dt>
+                <dt className="text-muted-foreground">Video call</dt>
                 <dd className="break-all">
                   <a href={b.meeting_url} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">{b.meeting_url}</a>
+                  {b.meeting_url.includes('/m/') && (
+                    <div className="mt-1">
+                      <Button asChild size="sm">
+                        <Link to={`/apps/${appId}/meetings`}>Open in Meetings</Link>
+                      </Button>
+                    </div>
+                  )}
                 </dd>
               </>
             )}

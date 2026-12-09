@@ -208,6 +208,7 @@ function DetailsTab({ draft, set, meta }: { draft: Draft; set: (p: Partial<Draft
           <Field label="Location" htmlFor="bp-loc">
             <Select id="bp-loc" value={draft.location_type} onChange={(e) => set({ location_type: e.target.value as Draft['location_type'] })}>
               <option value="phone">Phone call</option>
+              <option value="orbit_meet">Video call: Lead Orbit Meet (free)</option>
               <option value="video">Video call</option>
               <option value="in_person">In person</option>
               {(meta?.meeting_providers?.google_meet || draft.location_type === 'google_meet') && <option value="google_meet">Google Meet (link per booking)</option>}
@@ -217,6 +218,12 @@ function DetailsTab({ draft, set, meta }: { draft: Draft; set: (p: Partial<Draft
           </Field>
           <ColorField id="bp-color" label="Colour" value={draft.color} onChange={(color) => set({ color })} />
         </div>
+        {draft.location_type === 'orbit_meet' && (
+          <p className="text-sm text-muted-foreground" data-testid="orbit-meet-hint">
+            Each booking gets its own video room. The link is in the confirmation and reminder emails; guests join in their browser with nothing to install. If they don&apos;t
+            show up, the booking is marked a no-show, you get a follow-up task and they get an email to book again.
+          </p>
+        )}
         {(draft.location_type === 'google_meet' || draft.location_type === 'teams' || draft.location_type === 'zoom') && (
           <p className="text-sm text-muted-foreground" data-testid="meet-hint">
             {MEETING_HINT[draft.location_type]} The link is emailed to the visitor and shown on their booking page.{' '}

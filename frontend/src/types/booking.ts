@@ -1,6 +1,6 @@
 /** Booking pages (appointment scheduling) and bookings. */
 
-export type LocationType = 'phone' | 'video' | 'in_person' | 'google_meet' | 'teams' | 'zoom'
+export type LocationType = 'phone' | 'video' | 'in_person' | 'google_meet' | 'teams' | 'zoom' | 'orbit_meet'
 export type BookingStatus = 'confirmed' | 'cancelled' | 'rescheduled' | 'no_show' | 'completed'
 
 export interface TimeRange {

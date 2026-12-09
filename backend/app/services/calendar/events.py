@@ -176,7 +176,7 @@ def _body(db: Session, b: Booking, *, new_meet: bool = False) -> dict:
     rows += ["", f"Open in Lead Orbit: {link}"]
     if page is None or page.location_type == "phone":
         location = f"Phone call: {b.phone}" if b.phone else "Phone call"
-    elif page.location_type in (*MEETING_PROVIDERS, "zoom"):
+    elif page.location_type in (*MEETING_PROVIDERS, "zoom", "orbit_meet"):
         location = (meeting_of(b) or {}).get("url") or LOCATION_LABELS[page.location_type]
     else:
         location = page.location_value or LOCATION_LABELS.get(page.location_type, "")

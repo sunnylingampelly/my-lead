@@ -351,6 +351,11 @@ def when_text(b: Booking, tz_name: str) -> str:
 
 def _after_booking(db: Session, ctx, page: BookingPage, b: Booking, contact: Contact | None,
                    rescheduled_from: Booking | None = None) -> None:
+    if page.location_type == "orbit_meet":  # the room exists before the confirmation email goes out
+        from app.services.meetings import rooms
+
+        b.contact_id = b.contact_id or (contact.id if contact else None)
+        rooms.for_booking(db, page, b, rescheduled_from)
     app_tz = page_tz(db, page)
     when = when_text(b, app_tz)
     verb = "Rescheduled" if rescheduled_from else "Booked"
@@ -416,6 +421,9 @@ def cancel(db: Session, b: Booking, *, by: str, reason: str | None = None, actor
     for p in db.scalars(select(PaymentRequest).where(PaymentRequest.booking_id == b.id,
                                                     PaymentRequest.status == "pending")):
         p.status, p.updated_at = "cancelled", utcnow()  # a reported or confirmed payment stays for the team
+    from app.services.meetings import rooms
+
+    rooms.cancel_for_booking(db, b)
     name = page.name if page else "booking"
     if b.contact_id and db.get(Contact, b.contact_id):
         consent_svc.record_activity(db, system_ctx(db, b.organization_id, b.application_id), b.contact_id,

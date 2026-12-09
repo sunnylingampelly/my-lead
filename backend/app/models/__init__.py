@@ -71,6 +71,7 @@ from app.models.email import (
 from app.models.forms import LeadForm, LeadFormDailyStat, LeadFormSubmission, LeadFormVersion
 from app.models.inbox import EmailThread, EmailThreadMessage, InboundEmail
 from app.models.lead_sources import LeadSource, LeadSourceDelivery, LeadSourceExternalId
+from app.models.meetings import Meeting, MeetingParticipant
 from app.models.notification import EmailAlertSend, Notification, WebPushSubscription
 from app.models.onboarding import ApplicationOnboarding, ChecklistDismissal
 from app.models.organization import (
@@ -238,6 +239,8 @@ __all__ = [
     "PrivacyBreach",
     "Quote",
     "QuoteSettings",
+    "Meeting",
+    "MeetingParticipant",
     "SheetFeed",
     "SheetsConnection",
     "PrivacyRequest",

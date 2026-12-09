@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-LocationType = Literal["phone", "video", "in_person", "google_meet", "teams", "zoom"]
+LocationType = Literal["phone", "video", "in_person", "google_meet", "teams", "zoom", "orbit_meet"]
 BookingStatus = Literal["confirmed", "cancelled", "rescheduled", "no_show", "completed"]
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$|^24:00$")
 _SLUG = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,58}[a-z0-9])$")

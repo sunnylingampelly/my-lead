@@ -372,6 +372,10 @@ class Settings(BaseSettings):
     # Zoom meetings for bookings: a user-managed OAuth app on marketplace.zoom.us (scope meeting:write:meeting and
     # user:read:user; redirect URI BACKEND_PUBLIC_URL + /api/v1/integrations/zoom/oauth/callback). Empty hides Zoom.
     ZOOM_CLIENT_ID: str | None = None
+    # Lead Orbit Meet relay (Cloudflare Realtime TURN, $0.05/GB, only for calls that can't connect directly):
+    # Cloudflare dashboard > Realtime > TURN Server > create a key: its id and API token. Empty = STUN only.
+    CLOUDFLARE_TURN_KEY_ID: str | None = None
+    CLOUDFLARE_TURN_API_TOKEN: str | None = None
     ZOOM_CLIENT_SECRET: str | None = None
     OUTREACH_OAUTH_TIMEOUT_SECONDS: float = 20.0
     OUTREACH_GRAPH_POLL_LIMIT: int = 100  # inbox messages read per mailbox per poll

@@ -38,3 +38,12 @@ def booking_reminders() -> int:
         for booking_id, kind in due:
             emails.send(db, booking_id, kind)
     return len(due)
+
+
+@celery_app.task(name="app.tasks.booking.meeting_sweep")
+def meeting_sweep() -> dict:
+    """Lead Orbit Meet: mark no-shows and record attendance (services/meetings/rooms.py)."""
+    from app.services.meetings import rooms
+
+    with SessionLocal() as db:
+        return rooms.sweep(db)
