@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { createOrgAndApp, navTo, registerAndVerify, uniqueEmail } from './helpers'
+import { createOrgAndApp, makePro, navTo, registerAndVerify, uniqueEmail } from './helpers'
 
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true })
@@ -89,7 +89,8 @@ const appIdOf = (page: Page) => new URL(page.url()).pathname.split('/')[2]!
 
 test('builder keeps edits, lists problems, creates prerequisites inline, tests, enrolls and works on a phone', async ({ page }) => {
   test.setTimeout(360_000)
-  await registerAndVerify(page, 'Uma Usability', uniqueEmail('autoux'))
+  const email = uniqueEmail('autoux')
+  await registerAndVerify(page, 'Uma Usability', email)
   await createOrgAndApp(page, 'Chai UX', 'Chai UX App')
   const appId = appIdOf(page)
 
@@ -168,7 +169,9 @@ test('builder keeps edits, lists problems, creates prerequisites inline, tests, 
   await expect(page.getByRole('dialog').getByRole('link', { name: 'Open task' })).toBeVisible()
   await page.keyboard.press('Escape')
 
-  // Hot-lead starter shows the score threshold where it matters.
+  // Hot-lead starter shows the score threshold where it matters. A third workflow needs Pro (Starter allows 2).
+  makePro(email)
+  await page.reload()
   await navTo(page, 'Automation')
   await page.getByRole('button', { name: 'New workflow' }).first().click()
   await page.getByTestId('starter-hot_lead').click()

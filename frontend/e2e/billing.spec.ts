@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { createOrgAndApp, navTo, registerAndVerify, uniqueEmail } from './helpers'
+import { createOrgAndApp, makePro, navTo, registerAndVerify, uniqueEmail } from './helpers'
 
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true })
@@ -7,7 +7,8 @@ const shot = async (page: Page, name: string) => {
 
 test('wallet with trial credit, test top-up, ledger, and analytics with export', async ({ page }) => {
   test.setTimeout(120_000)
-  await registerAndVerify(page, 'Bina Billing', uniqueEmail('bill'))
+  const email = uniqueEmail('bill')
+  await registerAndVerify(page, 'Bina Billing', email)
   await createOrgAndApp(page, 'Chai Wallet', 'Chai Billing')
 
   // The organization wallet starts with simulation trial credit in INR.
@@ -46,7 +47,9 @@ test('wallet with trial credit, test top-up, ledger, and analytics with export',
   await expect(page.getByTestId('wallet-kpis')).toContainText('₹1,500.00')
 
   // Analytics: nothing has been sent yet, so the page guides the next steps instead of showing zeros;
-  // presets, the custom range and CSV export still work.
+  // presets, the custom range and CSV export still work. Analytics export is a Pro feature.
+  makePro(email)
+  await page.reload()
   await navTo(page, 'Analytics')
   await expect(page.getByTestId('analytics-empty')).toContainText('Nothing to measure in this period yet')
   await expect(page.getByTestId('analytics-empty')).toContainText('Send your first campaign')
