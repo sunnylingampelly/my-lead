@@ -12,11 +12,11 @@ from urllib.parse import urlparse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 FIELD_TYPES = ("first_name", "last_name", "email", "phone", "text", "textarea", "number", "select", "radio",
-               "checkboxes", "date", "consent", "hidden", "file", "signature", "payment")
+               "checkboxes", "date", "consent", "hidden", "file", "signature", "payment", "age_check")
 FieldType = Literal["first_name", "last_name", "email", "phone", "text", "textarea", "number", "select", "radio",
-                    "checkboxes", "date", "consent", "hidden", "file", "signature", "payment"]
-# Field types whose value is a stored file or a payment record: never mapped onto the contact.
-NO_MAP_TYPES = ("file", "signature", "payment")
+                    "checkboxes", "date", "consent", "hidden", "file", "signature", "payment", "age_check"]
+# Field types whose value is a stored file, a payment record or the age check: never mapped onto the contact.
+NO_MAP_TYPES = ("file", "signature", "payment", "age_check")
 # Contact standard fields a form field can map to.
 STANDARD_FIELDS = ("first_name", "last_name", "email", "phone", "company", "city", "state", "country",
                    "postal_code")

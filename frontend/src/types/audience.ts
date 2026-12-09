@@ -52,6 +52,21 @@ export interface ContactDetail extends ContactListItem {
   jurisdiction_name: string
   eligibility: Record<Channel, { eligible: boolean; reasons: string[] }>
   updated_at: string
+  /** Under 18 (DPDP Act s.9): no marketing until a parent or guardian confirms by email. */
+  is_minor?: boolean
+  guardian_email?: string | null
+  guardian_consent_at?: string | null
+  guardian_requested_at?: string | null
+  /** Latest inquiry (form, lead source, chat, booking). */
+  inquiry_at?: string | null
+  /** TRAI: end of the 7-day window for follow-up calls (Indian numbers without call consent only). */
+  inquiry_window_until?: string | null
+}
+
+export interface ContactMinorInput {
+  is_minor: boolean
+  guardian_email?: string | null
+  send_request?: boolean
 }
 
 export interface DuplicateContact {
@@ -99,6 +114,10 @@ export interface ContactFilters {
   owner_id?: string
   lifecycle_stage?: string
   min_lead_score?: number | ''
+  /** Indian numbers without call consent inside the 7-day post-inquiry window. */
+  inquiry_window?: 'open' | 'closing' | ''
+  /** Under 18 and waiting for a parent's consent. */
+  guardian_pending?: boolean | ''
 }
 
 export interface ConsentInput {

@@ -268,6 +268,11 @@ export function FieldInspector({
           </Field>
         )}
         {f.type === 'signature' && <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">Visitors draw their signature with a finger or the mouse. It is saved as an image with the time they signed.</p>}
+        {f.type === 'age_check' && (
+          <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground" data-testid="age-check-help">
+            Visitors say whether they are under 18. If they are, they must give a parent&apos;s or guardian&apos;s email. Lead Orbit emails the parent to confirm consent, and sends no marketing to the child until they agree (DPDP Act, section 9).
+          </p>
+        )}
         {f.type === 'payment' && (
           <div className="space-y-3 rounded-md border p-3" data-testid="payment-settings">
             <p className="text-xs text-muted-foreground">

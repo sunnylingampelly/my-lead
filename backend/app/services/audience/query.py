@@ -1,4 +1,6 @@
 """Shared, tenant-scoped contact queries: filters, search, sorting and channel eligibility."""
+from datetime import timedelta
+
 from sqlalchemy import Select, and_, exists, func, not_, or_, select
 from sqlalchemy.orm import Session
 
@@ -35,12 +37,22 @@ def _not_suppressed(channel: str, hash_col):
     )
 
 
+INQUIRY_WINDOW = timedelta(days=7)  # TRAI TCCCPR: follow-up within 7 days of the customer's inquiry
+
+
+def _not_unconsented_minor():
+    """DPDP Act s.9: a child's (under 18) consent is not valid on its own. Minors get marketing only after a parent
+    or guardian has confirmed (app.services.dpdp.guardian)."""
+    return or_(Contact.is_minor.is_(False), Contact.guardian_consent_at.is_not(None))
+
+
 def eligibility_condition(channel: str):
     """Contacts who may receive marketing on a channel: identifier present, consent given, not
     unsubscribed, not suppressed and not blocked or bounced. Regional rules (written consent in
     the US, DLT in India, quiet hours) are re-checked at send time."""
     if channel == "email":
         return and_(
+            _not_unconsented_minor(),
             Contact.email.is_not(None),
             Contact.email_consent.is_(True),
             Contact.email_unsubscribed_at.is_(None),
@@ -51,6 +63,7 @@ def eligibility_condition(channel: str):
         consent = Contact.sms_consent if channel == "sms" else Contact.voice_consent
         unsub = Contact.sms_unsubscribed_at if channel == "sms" else Contact.voice_unsubscribed_at
         conds = [
+            _not_unconsented_minor(),
             Contact.phone.is_not(None),
             consent.is_(True),
             unsub.is_(None),
@@ -110,6 +123,16 @@ def apply_filters(db: Session, ctx: AppContext, stmt: Select, f: ContactFilters 
         stmt = stmt.where(compile_rules(db, ctx, seg.rules))
     if f.eligible_for:
         stmt = stmt.where(eligibility_condition(f.eligible_for))
+    if f.inquiry_window:
+        from app.utils.time import utcnow
+
+        start = utcnow() - INQUIRY_WINDOW
+        stmt = stmt.where(Contact.phone.is_not(None), Contact.phone_country == "IN",
+                          Contact.voice_consent.is_(False), Contact.inquiry_at >= start)
+        if f.inquiry_window == "closing":
+            stmt = stmt.where(Contact.inquiry_at < start + timedelta(days=2))
+    if f.guardian_pending:
+        stmt = stmt.where(Contact.is_minor.is_(True), Contact.guardian_consent_at.is_(None))
     if f.owner_id == "unassigned":
         stmt = stmt.where(Contact.owner_id.is_(None))
     elif f.owner_id:

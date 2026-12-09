@@ -21,6 +21,7 @@ from app.schemas.audience import (
     ContactIds,
     ContactListItem,
     ContactMergeRequest,
+    ContactMinorIn,
     ContactUpdate,
     ImportMappingRequest,
     ImportOut,
@@ -135,6 +136,20 @@ def delete_contact(contact_id: str, ctx: AppCtx, db: DB):
 def change_consent(contact_id: str, body: ConsentChange, request: Request, ctx: AppCtx, db: DB):
     contacts.change_consent(db, ctx, contact_id, body, ip_of(request))
     db.commit()
+    return contacts.detail(db, ctx, contact_id)
+
+
+@router.put("/contacts/{contact_id}/minor", response_model=ContactDetail)
+def set_minor(contact_id: str, body: ContactMinorIn, ctx: AppCtx, db: DB):
+    """Mark a contact as under 18 (no marketing until a parent or guardian confirms) and optionally email the
+    guardian for consent (DPDP Act s.9)."""
+    from app.services.dpdp import guardian
+    from app.services.notifications import enqueue_system_email
+
+    _, email = guardian.set_minor(db, ctx, contact_id, body.is_minor, body.guardian_email, body.send_request)
+    db.commit()
+    if email:
+        enqueue_system_email(*email)
     return contacts.detail(db, ctx, contact_id)
 
 

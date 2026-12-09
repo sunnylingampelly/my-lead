@@ -95,6 +95,15 @@ class Contact(TenantMixin, TimestampMixin, Base):
     sla_due_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     first_response_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     sla_breached_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # India TRAI: the latest inquiry (form, lead source, chat, booking). Call follow-ups without consent are
+    # allowed for 7 days after it.
+    inquiry_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # DPDP s.9: a child's data needs verifiable consent from a parent or guardian. Until guardian_consent_at is
+    # set, a minor receives no marketing on any channel.
+    is_minor: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
+    guardian_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    guardian_consent_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    guardian_requested_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     tags: Mapped[list["Tag"]] = relationship(secondary="contact_tags", lazy="selectin", viewonly=True)
 

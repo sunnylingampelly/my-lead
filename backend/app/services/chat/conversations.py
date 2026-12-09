@@ -533,7 +533,7 @@ def upsert_contact(db: Session, bot: ChatBot, conv: ChatConversation, visitor: C
                 log.warning("chat_consent_not_recorded", channel=ch)
     if c.lifecycle_stage == "subscriber":
         c.lifecycle_stage = "lead"
-    c.last_activity_at = utcnow()
+    c.last_activity_at = c.inquiry_at = utcnow()  # inquiry_at: TRAI 7-day follow-up window
     first_capture = conv.lead_captured_at is None
     conv.contact_id = c.id
     visitor.contact_id = c.id

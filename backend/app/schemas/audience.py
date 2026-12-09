@@ -218,6 +218,21 @@ class ContactDetail(ContactListItem):
     jurisdiction_name: str
     eligibility: dict[str, Eligibility]
     updated_at: datetime
+    # DPDP s.9: under 18, and the parent/guardian consent by email.
+    is_minor: bool = False
+    guardian_email: str | None = None
+    guardian_consent_at: datetime | None = None
+    guardian_requested_at: datetime | None = None
+    # TRAI (India): follow-up calls without consent are allowed for 7 days after an inquiry. Set only for Indian
+    # numbers without marketing-call consent.
+    inquiry_at: datetime | None = None
+    inquiry_window_until: datetime | None = None
+
+
+class ContactMinorIn(BaseModel):
+    is_minor: bool
+    guardian_email: str | None = Field(default=None, max_length=320)
+    send_request: bool = False
 
 
 class ContactFilters(BaseModel):
@@ -232,6 +247,10 @@ class ContactFilters(BaseModel):
     owner_id: str | None = Field(default=None, max_length=36)
     lifecycle_stage: Lifecycle | None = None
     min_lead_score: int | None = Field(default=None, ge=-100000, le=100000)
+    # Indian numbers without call consent inside the 7-day post-inquiry window ("closing": 2 days or less left).
+    inquiry_window: Literal["open", "closing"] | None = None
+    # Under 18 and still waiting for a parent's or guardian's consent.
+    guardian_pending: bool | None = None
 
 
 class BulkAction(BaseModel):

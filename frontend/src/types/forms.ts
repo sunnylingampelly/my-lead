@@ -17,6 +17,7 @@ export const FIELD_TYPES = [
   'file',
   'signature',
   'payment',
+  'age_check',
 ] as const
 export type FieldType = (typeof FIELD_TYPES)[number]
 

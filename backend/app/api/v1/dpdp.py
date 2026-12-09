@@ -11,6 +11,9 @@ from app.core.errors import NotFound
 from app.core.permissions import Perm
 from app.models import User
 from app.schemas.dpdp import (
+    BreachIn,
+    BreachStepIn,
+    BreachUpdate,
     ConsentEventOut,
     FulfilErasureIn,
     PrivacySettingsUpdate,
@@ -20,7 +23,7 @@ from app.schemas.dpdp import (
 )
 from app.services import consent_ledger as ledger
 from app.services.audience.contacts import get_contact
-from app.services.dpdp import dpa
+from app.services.dpdp import breaches, dpa
 from app.services.dpdp import requests as preq
 from app.services.dpdp import settings as psettings
 
@@ -120,3 +123,36 @@ def dpa_template(ctx: OrgCtx, db: DB):
     return Response(body, media_type="text/markdown; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="lead-orbit-dpa-template.md"',
                              "Cache-Control": "no-store"})
+
+
+# ------------------------------------------------------------------ breach register (Rule 7)
+
+@router.get("/apps/{app_id}/privacy/breaches")
+def list_breaches(ctx: AppCtx, db: DB):
+    return breaches.list_breaches(db, ctx)
+
+
+@router.post("/apps/{app_id}/privacy/breaches", status_code=201)
+def create_breach(body: BreachIn, ctx: AppCtx, db: DB):
+    out = breaches.create(db, ctx, body.model_dump())
+    db.commit()
+    return out
+
+
+@router.get("/apps/{app_id}/privacy/breaches/{breach_id}")
+def get_breach(breach_id: str, ctx: AppCtx, db: DB):
+    return breaches.detail(db, ctx, breach_id)
+
+
+@router.patch("/apps/{app_id}/privacy/breaches/{breach_id}")
+def update_breach(breach_id: str, body: BreachUpdate, ctx: AppCtx, db: DB):
+    out = breaches.update(db, ctx, breach_id, body.model_dump(exclude_unset=True))
+    db.commit()
+    return out
+
+
+@router.post("/apps/{app_id}/privacy/breaches/{breach_id}/steps")
+def breach_step(breach_id: str, body: BreachStepIn, ctx: AppCtx, db: DB):
+    out = breaches.set_step(db, ctx, breach_id, body.step, body.done)
+    db.commit()
+    return out

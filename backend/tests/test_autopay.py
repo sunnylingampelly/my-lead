@@ -257,3 +257,31 @@ def test_approval_page_runs_cashfree_subscription_checkout(ap, india):  # noqa: 
     back = a.client.get(f"/api/v1/public/pay/cashfree-autopay/{mid}", follow_redirects=False)
     assert back.status_code == 303 and back.headers["location"].endswith(f"/billing?autopay={mid}")
     assert a.client.get("/api/v1/public/pay/cashfree-autopay/nope").status_code == 404
+
+
+def test_without_gst_registration_debits_exactly_the_credit_and_issues_a_receipt(ap, api_factory, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "GST_REGISTERED", False)
+    for k in ("SELLER_GSTIN", "SELLER_STATE_CODE", "SELLER_PAN"):
+        monkeypatch.setattr(settings, k, None)
+    a = api_factory().register("ravi@example.com", "Ravi Kumar")
+    a.org = a.post("/organizations", json={"name": "Dosa Co", "country": "IN"}).json()
+    a.b = f"/organizations/{a.org['id']}/billing"  # no billing details: not needed without GST
+    o = a.get(f"{a.b}/autopay").json()
+    assert o["gst"] is False and o["pro_renewal_gross"] == float(plans.plan_price(plans.PRO, "INR"))
+    # 1,900 fits a 2,000 limit when no GST is added.
+    mid = _setup(a, ap, max_amount="2000", recharge_below="100", recharge_amount="1900")
+    assert _run()["recharge"] == 1
+    assert ap.charges[0]["payment_amount"] == 1900.0
+    ap.settle(mid)
+    with SessionLocal() as db:
+        from app.services.billing import payments
+
+        p = db.get(Payment, ap.charges[0]["payment_id"])
+        payments.sync(db, p, force=True)
+        db.commit()
+        assert p.status == "paid" and float(p.tax_amount) == 0
+    inv = a.get(f"{a.b}/invoices").json()["items"][0]
+    assert (inv["tax"], inv["total"], inv["tax_treatment"]) == (0, 1900, "no_gst")
+    assert a.get(a.b).json()["balance"] == 1900

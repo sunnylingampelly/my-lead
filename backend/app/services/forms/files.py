@@ -189,6 +189,8 @@ def value_text(v) -> str | None:
     """Readable text for file, signature and payment values (None = not one of these)."""
     if not isinstance(v, dict):
         return None
+    if v.get("age_check"):
+        return f"Under 18 (parent or guardian: {v.get('guardian_email')})" if v.get("minor") else "18 or older"
     if v.get("signed_at"):
         return f"Signed ({v['signed_at'][:16].replace('T', ' ')} UTC)"
     if v.get("key"):

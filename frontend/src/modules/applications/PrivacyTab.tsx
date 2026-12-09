@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
 import { useWorkspace } from '@/hooks/useWorkspace'
+import { BreachRegisterCard } from './BreachRegister'
 import { downloadFile } from '@/lib/download'
 import { formatDate, formatDateTime } from '@/lib/utils'
 
@@ -22,6 +23,12 @@ const STATUS: Record<RequestStatus, { label: string; variant: 'default' | 'secon
   in_progress: { label: 'In progress', variant: 'default' },
   completed: { label: 'Completed', variant: 'success' },
   rejected: { label: 'Declined', variant: 'secondary' },
+}
+
+const TRAIL: Record<string, string> = {
+  reminder_14d: 'Reminder: due in 14 days',
+  reminder_3d: 'Reminder: due in 3 days',
+  overdue: 'Reminder: overdue',
 }
 
 export function PrivacyTab() {
@@ -33,6 +40,7 @@ export function PrivacyTab() {
       <div className="space-y-6">
         <NoticeCard appId={appId} editable={manage} />
         {manage && <RequestsCard appId={appId} />}
+        {manage && <BreachRegisterCard appId={appId} />}
         {manage && <RetentionCard appId={appId} />}
       </div>
       {manage && (
@@ -248,7 +256,9 @@ function RequestsCard({ appId }: { appId: string }) {
                     <span className="font-medium">{r.kind_label}</span>
                     <span className="text-muted-foreground">{r.subject_label ?? 'Erased person'}</span>
                     <span className={`ml-auto text-xs ${r.overdue ? 'font-semibold text-danger-strong' : 'text-muted-foreground'}`}>
-                      {r.resolved_at ? `Closed ${formatDate(r.resolved_at)}` : `${r.overdue ? 'Overdue since' : 'Due'} ${formatDate(r.due_at)}`}
+                      {r.resolved_at
+                        ? `Closed ${formatDate(r.resolved_at)}`
+                        : `${r.overdue ? 'Overdue since' : 'Due'} ${formatDate(r.due_at)}${r.days_left != null ? ` · ${r.days_left} day${r.days_left === 1 ? '' : 's'} left` : ''}`}
                     </span>
                   </button>
                 </li>
@@ -310,7 +320,7 @@ function RequestDialog({ appId, id, onClose }: { appId: string; id: string; onCl
               <ol className="space-y-1 text-muted-foreground" data-testid="request-trail">
                 {r.events?.map((e) => (
                   <li key={e.id}>
-                    {formatDateTime(e.created_at)} · {e.action.replace('status:', 'Status: ').replace('_', ' ')}
+                    {formatDateTime(e.created_at)} · {TRAIL[e.action] ?? e.action.replace('status:', 'Status: ').replace('_', ' ')}
                     {' · '}{e.actor_type === 'staff' ? e.actor_name ?? 'A former member' : e.actor_type === 'contact' ? 'The person' : 'System'}
                     {e.note && ` · ${e.note}`}
                   </li>

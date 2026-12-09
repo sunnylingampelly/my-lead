@@ -71,6 +71,8 @@ ALERT_TYPES: dict[str, tuple[str, str]] = {
     "email_thread_assigned": ("chat", "Open conversation"),
     "chat_offline_message": ("chat", "Open chat"),
     "privacy_request": ("privacy", "Open request"),
+    "privacy_request_due": ("privacy", "Open request"),
+    "privacy_breach": ("privacy", "Open breach"),
     "low_balance": ("billing", "Add credit"),
     "chat_wallet_empty": ("billing", "Add credit"),
     "chat_spend_cap": ("billing", "Review chatbot"),

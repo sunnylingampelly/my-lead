@@ -129,6 +129,11 @@
     }
     var els = inputs(f.id)
     if (!els.length) return null
+    if (f.type === 'age_check') {
+      var a = null; els.forEach(function (e) { if (e.checked) a = e.value })
+      var g = document.getElementById('g_' + f.id)
+      return a ? { minor: a, guardian_email: g ? g.value.trim() : '' } : null
+    }
     if (f.type === 'checkboxes') { var out = []; els.forEach(function (e) { if (e.checked) out.push(e.value) }); return out }
     if (f.type === 'radio') { var v = null; els.forEach(function (e) { if (e.checked) v = e.value }); return v }
     if (f.type === 'consent') return els[0].checked
@@ -147,7 +152,7 @@
   function matches(c, vals) {
     var v = vals[c.field]
     var want = (c.value || '').trim().toLowerCase()
-    var items = Array.isArray(v) ? v.map(function (x) { return String(x).trim().toLowerCase() }) : v === true ? ['true', 'yes'] : v === undefined || v === null || v === '' || v === false ? [] : [String(typeof v === 'object' ? v.number : v).trim().toLowerCase()]
+    var items = Array.isArray(v) ? v.map(function (x) { return String(x).trim().toLowerCase() }) : v === true ? ['true', 'yes'] : v === undefined || v === null || v === '' || v === false ? [] : [String(typeof v === 'object' ? (v.number || v.minor) : v).trim().toLowerCase()]
     if (c.op === 'is_set') return items.length > 0
     if (c.op === 'is_not_set') return items.length === 0
     if (c.op === 'not_equals') return items.indexOf(want) < 0
@@ -166,6 +171,7 @@
       if (w) w.hidden = !show
       inputs(f.id).forEach(function (el) { el.disabled = !show })
       if (f.type === 'phone') { var cc = document.getElementById('c_' + f.id); if (cc) cc.disabled = !show }
+      if (f.type === 'age_check') { var gw = document.getElementById('gw_' + f.id); var av = value(f); if (gw) gw.hidden = !(show && av && av.minor === 'yes') }
     })
     resize()
   }
@@ -184,6 +190,7 @@
     var empty = v === null || v === '' || v === false || (Array.isArray(v) && !v.length)
     if (empty) return f.required ? (f.type === 'consent' ? 'Please tick this box to continue' : 'This field is required') : ''
     if (f.type === 'email' && !EMAIL.test(v)) return 'Enter a valid email address'
+    if (f.type === 'age_check' && v.minor === 'yes' && !EMAIL.test(v.guardian_email)) return "Enter your parent or guardian's email address"
     if (f.type === 'phone') { var d = v.number.replace(/\D/g, ''); if (d.length < 6 || d.length > 15) return 'Enter a valid phone number' }
     if (f.type === 'number') {
       var n = Number(String(v).replace(/,/g, ''))

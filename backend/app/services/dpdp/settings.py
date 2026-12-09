@@ -118,6 +118,12 @@ def readiness(db: Session, ctx) -> dict:
         PrivacyRequest.due_at < utcnow())) or 0
     open_n = db.scalar(select(func.count()).select_from(PrivacyRequest).where(
         PrivacyRequest.application_id == app_id, PrivacyRequest.status.in_(("open", "in_progress")))) or 0
+    from app.models import Contact
+    from app.services.dpdp import breaches
+
+    late_breaches = breaches.overdue_count(db, app_id)
+    minors_waiting = db.scalar(select(func.count()).select_from(Contact).where(
+        Contact.application_id == app_id, Contact.is_minor.is_(True), Contact.guardian_consent_at.is_(None))) or 0
     items = [
         {"key": "notice", "label": "Publish a privacy notice and add it here",
          "detail": "An itemised description of the personal data you collect, why, and how people can withdraw "
@@ -133,17 +139,27 @@ def readiness(db: Session, ctx) -> dict:
          "detail": "People use it to see, download and correct their data, withdraw consent, ask for erasure and "
                    "raise grievances (Rule 14).", "done": None},
         {"key": "requests", "label": "Answer privacy requests on time",
-         "detail": f"{open_n} open, {overdue} overdue.", "done": overdue == 0},
+         "detail": f"{open_n} open, {overdue} overdue. Lead Orbit reminds your privacy team 14 and 3 days before "
+                   "each is due.", "done": overdue == 0},
         {"key": "retention", "label": "Decide how long you keep inactive leads",
          "detail": "Optional: erase inactive leads automatically after a period, with 48 hours' notice.",
          "done": bool(s.retention_enabled)},
         {"key": "dpa", "label": "Sign a data processing agreement with Lead Orbit",
          "detail": "Download the template and have it reviewed by your lawyer.", "done": None},
         {"key": "breach", "label": "Have a breach plan",
-         "detail": "Tell affected people and the Data Protection Board without delay; a detailed report to the "
-                   "Board within 72 hours (Rule 7).", "done": None},
+         "detail": (f"{late_breaches} breach report(s) to the Board are past the 72 hours. " if late_breaches else "")
+         + "Record any breach in the breach register below: tell affected people and the Data Protection Board "
+           "without delay, and send the Board a detailed report within 72 hours (Rule 7).",
+         "done": False if late_breaches else None},
         {"key": "children", "label": "Don't collect children's data without verifiable parental consent",
-         "detail": "Anyone under 18 is a child under the DPDP Act (section 9, Rule 10).", "done": None},
+         "detail": "Anyone under 18 is a child under the DPDP Act (section 9, Rule 10). Add the Age check field to "
+                   "forms young people fill in: under-18s get no marketing until a parent confirms by email."
+                   + (f" {minors_waiting} contact(s) are waiting for a parent's consent." if minors_waiting else ""),
+         "done": None},
+        {"key": "logs", "label": "Keep processing logs for at least one year",
+         "detail": "Rule 8(3). Lead Orbit keeps the audit log (who did what, when) and the consent history, and "
+                   "never deletes them automatically. Erased contacts keep a consent history without their "
+                   "identity.", "done": True},
     ]
     return {"items": items, "settings": out(s)}
 

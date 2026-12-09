@@ -194,6 +194,8 @@ def eligibility(db: Session, ctx: AppContext, contact: Contact) -> dict[str, dic
             reasons.append(f"Contact is {contact.status}")
         if ch == "voice" and getattr(contact, "dncr_registered", False):
             reasons.append("On the UAE Do Not Call Registry (DNCR)")
+        if getattr(contact, "is_minor", False) and not getattr(contact, "guardian_consent_at", None):
+            reasons.append("Under 18: needs parent/guardian consent")
         out[ch] = {"eligible": not reasons, "reasons": reasons}
     return out
 

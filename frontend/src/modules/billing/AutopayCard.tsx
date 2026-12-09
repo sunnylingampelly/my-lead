@@ -1,6 +1,6 @@
 /** UPI AutoPay: a UPI mandate that tops up the wallet for a Pro renewal the wallet can't cover and when the balance
  * falls below a chosen level. The customer approves it in their UPI app on Cashfree's page; every debit is announced
- * by their UPI app a day before and comes with a GST invoice. */
+ * by their UPI app a day before and comes with an invoice or receipt. */
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -96,7 +96,7 @@ export function AutopayCard({ orgId, canManage }: { orgId: string; canManage: bo
             )}
           </CardTitle>
           <CardDescription>
-            Never run out of credit. Approve once in your UPI app; your UPI app tells you a day before each debit, and every debit comes with a GST invoice.
+            Never run out of credit. Approve once in your UPI app; your UPI app tells you a day before each debit, and every debit comes with {d.gst ? 'a GST invoice' : 'a receipt'}.
           </CardDescription>
         </div>
         {canManage && !m && (
@@ -124,7 +124,7 @@ export function AutopayCard({ orgId, canManage }: { orgId: string; canManage: bo
               <dt className="text-xs text-muted-foreground">Recharge</dt>
               <dd className="font-medium">
                 {m.auto_recharge && m.recharge_amount != null && m.recharge_below != null
-                  ? `Add ${formatMoney(m.recharge_amount, m.currency)} + GST when the balance is below ${formatMoney(m.recharge_below, m.currency)}`
+                  ? `Add ${formatMoney(m.recharge_amount, m.currency)}${d.gst ? ' + GST' : ''} when the balance is below ${formatMoney(m.recharge_below, m.currency)}`
                   : 'Off'}
               </dd>
             </div>
@@ -221,7 +221,7 @@ function AutopayDialog({ orgId, overview, mode, onClose, onSaved }: { orgId: str
       <DialogContent className="max-w-lg" data-testid="autopay-dialog">
         <DialogHeader>
           <DialogTitle>{mode === 'setup' ? 'Set up UPI AutoPay' : 'UPI AutoPay settings'}</DialogTitle>
-          <DialogDescription>Choose when Lead Orbit may top up your wallet. GST is added to each top-up.</DialogDescription>
+          <DialogDescription>Choose when Lead Orbit may top up your wallet.{overview.gst ? ' GST is added to each top-up.' : ''}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           {mode === 'setup' && (
@@ -230,7 +230,7 @@ function AutopayDialog({ orgId, overview, mode, onClose, onSaved }: { orgId: str
                 <Input id="autopay-phone" inputMode="tel" placeholder="98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} />
               </Field>
               <Field
-                label={`Limit per debit (${cur}, including GST)`}
+                label={`Limit per debit (${cur}${overview.gst ? ', including GST' : ''})`}
                 htmlFor="autopay-limit"
                 hint={`Between ${formatMoney(overview.min_topup, cur)} and ${formatMoney(overview.max_limit, cur)}. Lead Orbit never debits more than this at once.`}
               >
@@ -243,7 +243,7 @@ function AutopayDialog({ orgId, overview, mode, onClose, onSaved }: { orgId: str
             <span>
               <span className="font-medium">Cover my Pro renewal</span>
               <span className="block text-xs text-muted-foreground">
-                A few days before Pro renews, if the wallet can’t cover it, the missing amount is added (Pro is {formatMoney(overview.pro_renewal_gross, cur)} a month with GST).
+                A few days before Pro renews, if the wallet can’t cover it, the missing amount is added (Pro is {formatMoney(overview.pro_renewal_gross, cur)} a month{overview.gst ? ' with GST' : ''}).
               </span>
               {tooSmallForRenewal && <span className="block text-xs text-warning-strong">Your limit is below the Pro renewal, so only part of it can be covered.</span>}
             </span>
@@ -257,7 +257,7 @@ function AutopayDialog({ orgId, overview, mode, onClose, onSaved }: { orgId: str
               <Field label={`When the balance is below (${cur})`} htmlFor="autopay-below">
                 <Input id="autopay-below" type="number" min={0} value={below} onChange={(e) => setBelow(e.target.value)} />
               </Field>
-              <Field label={`Add (${cur}, plus GST)`} htmlFor="autopay-amount">
+              <Field label={`Add (${cur}${overview.gst ? ', plus GST' : ''})`} htmlFor="autopay-amount">
                 <Input id="autopay-amount" type="number" min={overview.min_topup} value={amount} onChange={(e) => setAmount(e.target.value)} />
               </Field>
             </div>

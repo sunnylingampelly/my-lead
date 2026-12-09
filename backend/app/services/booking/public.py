@@ -313,7 +313,7 @@ def _upsert_contact(db: Session, ctx, page: BookingPage, who: dict) -> Contact |
             c = _find_conflict(db, ctx, email_key, phone_key)
             if c is None:
                 return None
-    c.last_activity_at = utcnow()
+    c.last_activity_at = c.inquiry_at = utcnow()  # inquiry_at: TRAI 7-day follow-up window
     if created:
         consent_svc.record_activity(db, ctx, c.id, "created", f"Contact created from booking page {page.name}"[:255],
                                     {"source": source, "page_id": page.id})
