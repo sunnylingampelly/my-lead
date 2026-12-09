@@ -55,7 +55,7 @@ def unavailable_reason(currency: str) -> str | None:
         return "UPI AutoPay is available for INR wallets."
     if not settings.payments_live:
         return "Payments are turned off in simulation mode."
-    if not payments.cashfree_ready():
+    if not payments.cashfree_ready() or not settings.AUTOPAY_ENABLED:
         return "UPI AutoPay is not set up on this platform yet."
     return None
 
@@ -183,6 +183,15 @@ def setup(db: Session, ctx, *, phone: str | None, max_amount: Decimal, auto_rene
     except pp.PaymentError as exc:
         m.status, m.meta = "failed", {**m.meta, "error": str(exc)[:255]}
         db.commit()
+        if "profile is inactive" in str(exc).lower():
+            # Cashfree hasn't activated Subscriptions (UPI AutoPay) on the platform's account yet.
+            from app.services.ops import alerts
+
+            alerts.alert("cashfree_autopay_inactive", "Cashfree UPI AutoPay is not active",
+                         "Cashfree answered \"Profile is inactive\" when starting UPI AutoPay: ask Cashfree to "
+                         "activate Subscriptions (UPI AutoPay) on the live account, or set AUTOPAY_ENABLED=false.")
+            raise ValidationFailed("UPI AutoPay isn't available yet. Please top up your wallet with UPI or a card for "
+                                   "now; we've been told.", code="AUTOPAY_UNAVAILABLE") from exc
         raise ValidationFailed(f"UPI AutoPay could not be started: {exc}", code="PAYMENT_PROVIDER_ERROR") from exc
     m.provider_id = str(res.get("cf_subscription_id") or "") or None
     m.meta = {**m.meta, "cf_session": res["subscription_session_id"]}

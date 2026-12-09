@@ -258,6 +258,9 @@ class Settings(BaseSettings):
     # UPI AutoPay (Cashfree on-demand mandate, INR): the largest single debit incl. GST. 15,000 is the UPI limit
     # without the customer entering their PIN; raise it only once Cashfree has enabled higher limits.
     AUTOPAY_MAX_INR: int = 15000
+    # Cashfree Subscriptions (UPI AutoPay) is a separate product Cashfree activates per merchant account. Until it is
+    # active there ("Profile is inactive"), set AUTOPAY_ENABLED=false to hide AutoPay; top-ups still work.
+    AUTOPAY_ENABLED: bool = True
     AUTOPAY_RENEW_DAYS_BEFORE: int = 3  # top up this many days before a Pro renewal the wallet cannot cover
     VOICE_MAX_CONCURRENT_CALLS: int = 10
     # Price per started minute of an answered call, by country: Telnyx cost + CALL_MARKUP_PERCENT (owner's
