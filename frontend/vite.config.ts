@@ -74,7 +74,8 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       // Same-origin API keeps the httpOnly refresh cookie first-party.
       proxy: {
-        '/api': { target, changeOrigin: false },
+        // ws: Lead Orbit Meet's signalling and AI-call relays are WebSockets under /api.
+        '/api': { target, changeOrigin: false, ws: true },
         '/docs': { target },
         // Embeds (lead forms, chat widget) are served by the backend.
         '/embed': { target },

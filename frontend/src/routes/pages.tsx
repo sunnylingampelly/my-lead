@@ -133,3 +133,7 @@ export const AgentDetailPage = named(() => import('@/modules/ai/AgentDetailPage'
 export const ApprovalsPage = named(() => import('@/modules/ai/ApprovalsPage'), 'ApprovalsPage')
 export const IntegrationsPage = named(() => import('@/modules/ai/IntegrationsPage'), 'IntegrationsPage')
 export const DevSlackLogPage = named(() => import('@/modules/dev/DevSlackLogPage'), 'DevSlackLogPage')
+const meet = () => import('@/modules/meet/MeetPages')
+export const PublicMeetPage = named(meet, 'PublicMeetPage')
+export const HostRoomPage = named(meet, 'HostRoomPage')
+export const MeetingsPage = named(meet, 'MeetingsPage')

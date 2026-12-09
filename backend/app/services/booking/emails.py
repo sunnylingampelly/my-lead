@@ -22,7 +22,8 @@ from app.utils.time import utcnow
 
 log = get_logger(__name__)
 # meeting_link: the Google Meet / Teams link, sent once the host's calendar made it (after the confirmation).
-KINDS = ("confirmed", "rescheduled", "cancelled", "reminder_24h", "reminder_1h", "meeting_link")
+# no_show: Lead Orbit Meet saw they never joined; invites them to book a new time.
+KINDS = ("confirmed", "rescheduled", "cancelled", "reminder_24h", "reminder_1h", "meeting_link", "no_show")
 
 
 def manage_url(b: Booking) -> str:
@@ -104,6 +105,18 @@ def render_email(b: Booking, page: BookingPage, business: str, kind: str,
         text = f"Hi {first},\n\nYour booking with {business} has been cancelled.\n\n{page.name}\n{when}\n{where}"
         return RenderedEmail(subject=subject[:200], text=text, html=_layout(
             "Booking cancelled", body, None, None, "Want a new time? Visit the booking page again.", brand=business))
+    if kind == "no_show":
+        from app.services.booking.service import hosted_url
+
+        again = hosted_url(page)
+        subject = f"We missed you: {page.name}"
+        body = (f"<p>Hi {escape(first)},</p><p>We didn't see you at your booking with {escape(business)}.</p>"
+                + detail_rows + "<p>No problem: pick a new time that suits you.</p>")
+        text = (f"Hi {first},\n\nWe didn't see you at your booking with {business}.\n\n{page.name}\n{when}\n\n"
+                f"Pick a new time: {again}")
+        return RenderedEmail(subject=subject[:200], text=text, html=_layout(
+            "We missed you", body, "Book a new time", again, "You get this email because you booked this time.",
+            brand=business))
     if kind == "meeting_link":
         url = meeting_url(b) or ""
         app_name = {"teams": "Microsoft Teams", "zoom": "Zoom"}.get(page.location_type, "Google Meet")
@@ -166,7 +179,7 @@ def send(db: Session, booking_id: str, kind: str) -> bool:
         pay = payment_out(db, p) if p is not None and p.status in ("pending", "claimed") else None
     mail = render_email(b, page, business, kind, pay)
     cancel = kind == "cancelled"
-    attach = () if kind == "reminder_1h" else (
+    attach = () if kind in ("reminder_1h", "no_show") else (
         ("cancel.ics" if cancel else "invite.ics", "text/calendar; charset=utf-8; method="
          + ("CANCEL" if cancel else "REQUEST"),
          ics(b, page, business, host, cancel=cancel, sequence=1 if kind == "meeting_link" else None)),)

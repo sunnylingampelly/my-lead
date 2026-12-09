@@ -19,6 +19,7 @@ import {
   UsersRound,
   Webhook,
   Workflow,
+  Video,
 } from 'lucide-react'
 import type { Application, Organization } from '@/types/api'
 
@@ -75,6 +76,7 @@ export function appNav(app: Application | null): NavItem[] {
           { label: 'Lead forms', icon: ClipboardList, to: `${base}/forms`, shortcut: 'G F' },
           { label: 'Lead sources', icon: Webhook, to: `${base}/lead-sources` },
           { label: 'Bookings', icon: CalendarCheck, to: `${base}/bookings` },
+          { label: 'Meetings', icon: Video, to: `${base}/meetings` },
         ]
       : []),
     ...(can('chat.read')

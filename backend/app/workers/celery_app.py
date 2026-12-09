@@ -120,6 +120,11 @@ celery_app.conf.update(
             "task": "app.tasks.booking.booking_reminders",
             "schedule": crontab(minute="*/5"),
         },
+        # Lead Orbit Meet: no-shows 10 minutes after the start, attendance once a meeting is over.
+        "meeting-sweep": {
+            "task": "app.tasks.booking.meeting_sweep",
+            "schedule": crontab(minute="*/2"),
+        },
         "crm-tick": {
             "task": "app.tasks.crm.crm_tick",
             "schedule": 60.0,

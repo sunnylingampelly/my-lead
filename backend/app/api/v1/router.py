@@ -22,6 +22,7 @@ from app.api.v1 import (
     inbox,
     invitations,
     lead_sources,
+    meetings,
     notifications,
     onboarding,
     organizations,
@@ -72,6 +73,8 @@ api_router.include_router(calendar.router)
 api_router.include_router(calendar.public)
 api_router.include_router(calendar.public_microsoft)
 api_router.include_router(calendar.public_zoom)
+api_router.include_router(meetings.router)
+api_router.include_router(meetings.public)
 api_router.include_router(sheets.router)
 api_router.include_router(sheets.public)
 api_router.include_router(developers.router)

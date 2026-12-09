@@ -1,0 +1,113 @@
+"""Lead Orbit Meet: the team side (/apps/{app_id}/meetings) and the public side guests use without an account
+(/public/meet/...: room info, join, and the signalling WebSocket)."""
+import json
+
+from fastapi import APIRouter, Depends, Query, Request, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field
+
+from app.api.deps import DB, AppCtx
+from app.core.rate_limit import rate_limit
+from app.services.meetings import rooms
+
+router = APIRouter(prefix="/apps/{app_id}/meetings", tags=["Meetings"])
+public = APIRouter(prefix="/public/meet", tags=["Meetings (public)"])
+
+
+class MeetingIn(BaseModel):
+    title: str = Field("", max_length=200)
+    contact_id: str | None = Field(None, max_length=36)
+    minutes: int = Field(30, ge=5, le=240)
+
+
+class JoinIn(BaseModel):
+    name: str = Field("", max_length=160)
+    resume: str | None = Field(None, max_length=200)  # the token from an earlier join, to rejoin as the same person
+
+
+@router.get("")
+def list_meetings(ctx: AppCtx, db: DB, when: str = Query("upcoming", pattern="^(upcoming|past)$")):
+    return rooms.list_meetings(db, ctx, when=when)
+
+
+@router.get("/relay-stats")
+def relay_stats(ctx: AppCtx, db: DB, days: int = Query(30, ge=1, le=365)):
+    """How calls connected (direct vs through the relay), to see what the relay costs."""
+    return rooms.relay_stats(db, ctx, days)
+
+
+@router.post("", status_code=201)
+def create_meeting(body: MeetingIn, ctx: AppCtx, db: DB):
+    m = rooms.create_now(db, ctx, title=body.title, contact_id=body.contact_id, minutes=body.minutes)
+    db.commit()
+    return rooms.meeting_out(db, m)
+
+
+@router.get("/{meeting_id}")
+def get_meeting(meeting_id: str, ctx: AppCtx, db: DB):
+    return rooms.meeting_out(db, rooms.get(db, ctx, meeting_id))
+
+
+@router.post("/{meeting_id}/join")
+def join_as_host(meeting_id: str, body: JoinIn, request: Request, ctx: AppCtx, db: DB):
+    out = rooms.join_host(db, ctx, meeting_id, request.headers.get("user-agent"), body.resume)
+    db.commit()
+    return out
+
+
+@router.post("/{meeting_id}/end")
+async def end_meeting(meeting_id: str, ctx: AppCtx, db: DB):
+    from app.services.meetings import session
+
+    m = rooms.end(db, ctx, meeting_id)
+    db.commit()
+    await session.end_room(m.id)
+    return rooms.meeting_out(db, m)
+
+
+@public.get("/{token}", dependencies=[Depends(rate_limit("meet_info", 60))])
+def room_info(token: str, db: DB):
+    return rooms.public_info(db, token)
+
+
+@public.post("/{token}/join", dependencies=[Depends(rate_limit("meet_join", 20))])
+def join_as_guest(token: str, body: JoinIn, request: Request, db: DB):
+    out = rooms.join_guest(db, token, body.name, request.headers.get("user-agent"), body.resume)
+    db.commit()
+    return out
+
+
+@public.websocket("/ws")
+async def signalling(websocket: WebSocket, token: str = ""):
+    """The signalling socket of one participant (the token comes from a join)."""
+    from app.services.meetings import session
+
+    pid = rooms.participant_for(token)
+    if not pid:
+        await websocket.close(code=1008)
+        return
+    await websocket.accept()
+
+    async def receive() -> dict | None:
+        try:
+            raw = await websocket.receive_text()
+        except WebSocketDisconnect:
+            return None
+        if len(raw) > 64_000:
+            return {}
+        try:
+            msg = json.loads(raw)
+        except ValueError:
+            return {}
+        return msg if isinstance(msg, dict) else {}
+
+    async def send(msg: dict) -> None:
+        try:
+            await websocket.send_text(json.dumps(msg, default=str))
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+
+    await session.run(pid, receive, send)
+    try:
+        await websocket.close()
+    except RuntimeError:
+        pass

@@ -30,7 +30,8 @@ from app.utils.time import utcnow
 DEFAULT_HOURS = {str(d): ([{"start": "09:00", "end": "17:00"}] if d < 5 else []) for d in range(7)}
 DEFAULT_QUESTIONS = {"email": "required", "phone": "optional", "custom": []}
 LOCATION_LABELS = {"phone": "Phone call", "video": "Video call", "in_person": "In person",
-                   "google_meet": "Google Meet", "teams": "Microsoft Teams", "zoom": "Zoom"}
+                   "google_meet": "Google Meet", "teams": "Microsoft Teams", "zoom": "Zoom",
+                   "orbit_meet": "Video call (Lead Orbit Meet)"}
 
 
 def _count_pages(db: Session, organization_id: str) -> int:
@@ -427,7 +428,7 @@ def set_status(db: Session, ctx, booking_id: str, body: BookingStatusIn) -> tupl
 def location_text(page: BookingPage, b: Booking | None = None) -> str:
     if page.location_type == "phone":
         return "Phone call (we'll call the number you gave)"
-    if page.location_type in ("google_meet", "teams", "zoom"):
+    if page.location_type in ("google_meet", "teams", "zoom", "orbit_meet"):
         url, label = meeting_url(b), LOCATION_LABELS[page.location_type]
         return f"{label}: {url}" if url else f"{label} (we'll email you the link)"
     return f"{LOCATION_LABELS.get(page.location_type, 'Meeting')}: {page.location_value}" if page.location_value \
