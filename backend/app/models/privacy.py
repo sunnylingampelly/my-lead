@@ -14,7 +14,7 @@ hold what a fiduciary needs to show and honour consent and data-principal rights
 """
 from datetime import datetime
 
-from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.audience import TenantMixin
@@ -143,3 +143,31 @@ class RetentionNotice(TenantMixin, Base):
     # The contact's last activity when notified: newer activity means they came back, and the notice lapses.
     activity_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     delivered: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class PrivacyBreach(TenantMixin, Base):
+    """A personal data breach (DPDP Rules 2025, rule 7): the Data Protection Board and the people affected must be
+    told without delay, with a detailed report to the Board within 72 hours of becoming aware of it."""
+
+    __tablename__ = "privacy_breaches"
+    __table_args__ = (Index("ix_privacy_breaches_app_status", "application_id", "status", "detected_at"),)
+
+    id: Mapped[str] = uuid_pk()
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)  # nature and extent
+    detected_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)  # when the business became aware
+    occurred_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    data_categories: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    people_affected: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    consequences: Mapped[str | None] = mapped_column(Text, nullable=True)  # likely impact on the people affected
+    measures: Mapped[str | None] = mapped_column(Text, nullable=True)  # mitigation and safety steps taken
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="open")  # open | reported | closed
+    contained_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    board_notified_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    principals_notified_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    board_report_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)  # detailed 72-hour report
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    reminders: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)  # which deadline alerts were sent
+    created_by_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow, onupdate=utcnow)

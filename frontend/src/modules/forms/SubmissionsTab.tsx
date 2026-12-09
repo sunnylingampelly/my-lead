@@ -23,12 +23,13 @@ import { SUBMISSION_STATUS } from './meta'
 
 const PAGE_SIZE = 25
 
-type Special = { key?: string; name?: string; size?: number; signed_at?: string; reference?: string; amount?: number }
-/** Files, signatures and UPI payments are stored as objects. */
+type Special = { key?: string; name?: string; size?: number; signed_at?: string; reference?: string; amount?: number; age_check?: boolean; minor?: boolean; guardian_email?: string }
+/** Files, signatures, UPI payments and the age check are stored as objects. */
 const special = (v: unknown): Special | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Special) : null)
 const show = (v: unknown): string => {
   const o = special(v)
   if (o) {
+    if (o.age_check) return o.minor ? `Under 18 (guardian: ${o.guardian_email ?? ''})` : '18 or older'
     if (o.signed_at) return 'Signed'
     if (o.key) return `${o.name ?? 'file'} (${Math.max(1, Math.round((o.size ?? 0) / 1024))} KB)`
     if (o.reference) return `₹${o.amount} by UPI, ref ${o.reference}`

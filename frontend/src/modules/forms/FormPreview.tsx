@@ -411,6 +411,18 @@ function PreviewField({
         </div>
       )
       break
+    case 'age_check':
+      control = (
+        <div id={id} style={{ display: 'grid', gap: 6, fontSize: 14 }}>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input type="radio" name={id} disabled /> I&apos;m 18 or older
+          </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input type="radio" name={id} disabled /> I&apos;m under 18 (we&apos;ll ask a parent or guardian to confirm)
+          </label>
+        </div>
+      )
+      break
     case 'payment':
       control = (
         <div id={id} style={{ ...inputStyle, display: 'grid', gap: 6, fontSize: 13 }}>

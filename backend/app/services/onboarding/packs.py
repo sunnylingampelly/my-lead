@@ -108,7 +108,8 @@ PACKS: dict[str, dict] = {
         "form": {"name": "Admission enquiry", "title": "Enquire about admissions",
                  "description": "Share a few details and a counsellor will call you.",
                  "button": "Talk to a counsellor", "ask": ["course_interest", "qualification", "intake"],
-                 "deal_title": "{name} – admission"},
+                 # Students are often under 18: ask, and get a parent's consent by email (DPDP Act s.9).
+                 "age_check": True, "deal_title": "{name} – admission"},
         "chatbot": {"name": "Admissions assistant", "template": "lead_qualifier",
                     "goal": "answer questions about courses, fees and eligibility and book a counselling session",
                     "ask": "the course they're interested in, their current qualification and the intake they want",

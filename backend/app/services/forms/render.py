@@ -129,6 +129,8 @@ def _field_html(f: dict, countries: list[dict], default_country: str | None, not
         return f'<div {attrs}>{label}<div class="sc-control">{control}</div>{help_}{err}</div>'
     if t == "payment":
         return _payment_html(f, attrs, label, common, help_, err)
+    if t == "age_check":
+        return _age_html(f, attrs, star, help_, err, req, described)
     if t == "textarea":
         ml = f' maxlength="{int(f.get("max_length") or 5000)}"'
         control = f'<textarea rows="4" {common}{ph}{ml}>{e(f.get("default"))}</textarea>'
@@ -160,6 +162,23 @@ def _field_html(f: dict, countries: list[dict], default_country: str | None, not
             extra += f' autocomplete="{AUTOCOMPLETE[t]}"'
         control = f'<input type="{typ}" {common}{ph}{extra} value="{e(f.get("default"))}">'
     return f'<div {attrs}>{label}<div class="sc-control">{control}</div>{help_}{err}</div>'
+
+
+def _age_html(f: dict, attrs: str, star: str, help_: str, err: str, req: bool, described: str) -> str:
+    """Are you under 18? If yes, a parent's or guardian's email (DPDP s.9: they confirm by email)."""
+    fid = e(f["id"])
+    choices = "".join(
+        f'<label class="sc-choice" for="f_{fid}_{i}"><input type="radio" id="f_{fid}_{i}" name="{fid}" '
+        f'value="{v}"><span>{text}</span></label>'
+        for i, (v, text) in enumerate((("no", "I'm 18 or older"), ("yes", "I'm under 18"))))
+    guardian = (f'<div class="sc-guardian" id="gw_{fid}" hidden><label class="sc-label" for="g_{fid}">Parent or '
+                f'guardian&rsquo;s email<span class="sc-req" aria-hidden="true"> *</span></label><div class="sc-control">'
+                f'<input type="email" id="g_{fid}" autocomplete="off" maxlength="320" aria-describedby="e_{fid}">'
+                '</div><p class="sc-help">We&rsquo;ll email them to ask for their consent. Until they agree, we '
+                'won&rsquo;t send you marketing messages.</p></div>')
+    return (f'<fieldset {attrs} aria-describedby="{described}"' + (' aria-required="true"' if req else "")
+            + f'><legend class="sc-label">{e(f.get("label") or "Your age")}{star}</legend>'
+            f'<div class="sc-choices">{choices}</div>{guardian}{help_}{err}</fieldset>')
 
 
 def _payment_html(f: dict, attrs: str, label: str, common: str, help_: str, err: str) -> str:

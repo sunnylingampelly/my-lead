@@ -85,3 +85,34 @@ class PortalWithdrawIn(BaseModel):
 class PortalRequestIn(BaseModel):
     kind: Literal["correction", "erasure", "grievance", "nomination"]
     message: str | None = Field(None, max_length=5000)
+
+
+BreachCategory = Literal["contact", "email", "phone", "financial", "identity", "credentials", "health", "children",
+                         "messages", "other"]
+
+
+class BreachIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(None, max_length=10000)
+    detected_at: datetime | None = None  # when you became aware (default: now)
+    occurred_at: datetime | None = None
+    data_categories: list[BreachCategory] = Field(default_factory=list, max_length=10)
+    people_affected: int | None = Field(None, ge=0, le=1_000_000_000)
+    consequences: str | None = Field(None, max_length=5000)
+    measures: str | None = Field(None, max_length=5000)
+
+
+class BreachUpdate(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=200)
+    description: str | None = Field(None, max_length=10000)
+    detected_at: datetime | None = None
+    occurred_at: datetime | None = None
+    data_categories: list[BreachCategory] | None = Field(None, max_length=10)
+    people_affected: int | None = Field(None, ge=0, le=1_000_000_000)
+    consequences: str | None = Field(None, max_length=5000)
+    measures: str | None = Field(None, max_length=5000)
+
+
+class BreachStepIn(BaseModel):
+    step: Literal["contained", "principals_notified", "board_notified", "board_report", "closed"]
+    done: bool = True

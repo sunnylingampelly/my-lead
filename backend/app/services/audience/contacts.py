@@ -110,7 +110,19 @@ def detail(db: Session, ctx: AppContext, contact_id: str) -> ContactDetail:
         dncr_registered=bool(c.dncr_registered), jurisdiction=jur,
         jurisdiction_name=profile_for(jur).name if jur in SUPPORTED_REGIONS else (jur or "Unknown"),
         eligibility=consent_svc.eligibility(db, ctx, c), updated_at=c.updated_at,
+        is_minor=bool(c.is_minor), guardian_email=c.guardian_email, guardian_consent_at=c.guardian_consent_at,
+        guardian_requested_at=c.guardian_requested_at, inquiry_at=c.inquiry_at,
+        inquiry_window_until=inquiry_window_until(c),
     )
+
+
+def inquiry_window_until(c: Contact):
+    """End of the TRAI 7-day window for follow-up calls after an inquiry (Indian numbers without call consent)."""
+    from app.services.audience.query import INQUIRY_WINDOW
+
+    if not (c.inquiry_at and c.phone and c.phone_country == "IN" and not c.voice_consent):
+        return None
+    return c.inquiry_at + INQUIRY_WINDOW
 
 
 def list_contacts(db: Session, ctx: AppContext, filters: ContactFilters, params: PageParams,

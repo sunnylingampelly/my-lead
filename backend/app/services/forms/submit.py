@@ -145,7 +145,8 @@ def validate(defn: dict, raw: dict, meta: dict, default_country: str | None,
             continue
         empty = v is None or v == "" or v == [] or v is False or (
             isinstance(v, dict) and t == "phone" and not v.get("number")) or (
-            isinstance(v, dict) and t == "payment" and not str(v.get("reference") or "").strip())
+            isinstance(v, dict) and t == "payment" and not str(v.get("reference") or "").strip()) or (
+            t == "age_check" and not (isinstance(v, dict) and v.get("minor") in ("yes", "no")))
         if empty:
             if f.get("required"):
                 errors[fid] = "Please tick this box to continue" if t == "consent" else "This field is required"
@@ -157,6 +158,8 @@ def validate(defn: dict, raw: dict, meta: dict, default_country: str | None,
                 out[fid] = files.coerce_signature(v)
             elif t == "payment":
                 out[fid] = files.coerce_payment(f, v)
+            elif t == "age_check":
+                out[fid] = _coerce_age(v)
             else:
                 out[fid] = _coerce(f, v, default_country, phones)
         except InvalidValue as exc:
@@ -170,6 +173,21 @@ def validate(defn: dict, raw: dict, meta: dict, default_country: str | None,
             except InvalidValue as exc:
                 errors[fid] = str(exc).split(": ", 1)[-1]
     return out, phones, errors
+
+
+def _coerce_age(v: dict) -> dict:
+    """The Age check field: {"minor": "yes"|"no", "guardian_email"}. Under 18 needs a parent's email (DPDP s.9)."""
+    from app.utils.contact_normalize import normalize_email
+
+    if v.get("minor") != "yes":
+        return {"age_check": True, "minor": False}
+    try:
+        email = normalize_email(str(v.get("guardian_email") or "")[:320])
+    except InvalidValue as exc:
+        raise InvalidValue("Enter a valid email address for your parent or guardian") from exc
+    if not email:
+        raise InvalidValue("Enter your parent or guardian's email address")
+    return {"age_check": True, "minor": True, "guardian_email": email}
 
 
 def _coerce(f: dict, v, default_country: str | None, phones: dict):
@@ -453,6 +471,7 @@ def _apply_to_contact(db: Session, ctx, form: LeadForm, defn: dict, sub: LeadFor
     sub.contact_id = c.id
     now = utcnow()
     c.last_activity_at = now
+    c.inquiry_at = now  # TRAI: the 7-day follow-up window after an inquiry
     if created:
         consent_svc.record_activity(db, ctx, c.id, "created", f"Contact created from form {form.name}"[:255],
                                     {"source": source, "form_id": form.id})
@@ -491,6 +510,14 @@ def _apply_to_contact(db: Session, ctx, form: LeadForm, defn: dict, sub: LeadFor
             info = _form_evidence(form, sub, [text])
             info.ip = ip
             ledger.record_for(db, c, purpose, "given", "form", evidence=info)
+    # Under 18: no marketing until a parent or guardian confirms by email (DPDP s.9).
+    from app.services.dpdp import guardian
+
+    for f in defn["fields"]:
+        if f["type"] == "age_check" and isinstance(values.get(f["id"]), dict):
+            req = guardian.apply_form_answer(db, c, values[f["id"]])
+            if req:
+                out.emails.append(req)
     # CRM: lifecycle, owner, deal.
     if st.get("set_lifecycle_lead", True) and c.lifecycle_stage in (None, "", "subscriber", "other"):
         c.lifecycle_stage = "lead"

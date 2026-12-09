@@ -53,7 +53,7 @@ type ColKey = (typeof COLS)[number][0]
 const DEFAULT_COLS: ColKey[] = ['email', 'phone', 'company', 'city', 'tags', 'status', 'consent', 'owner', 'lifecycle', 'score', 'created']
 const CRM_COLS: ColKey[] = ['owner', 'lifecycle', 'score']
 /** Filter keys kept in the URL query (besides q, sort and page). */
-const FILTER_KEYS = ['status', 'eligible_for', 'tag_id', 'list_id', 'country', 'owner_id', 'lifecycle_stage', 'min_lead_score'] as const
+const FILTER_KEYS = ['status', 'eligible_for', 'tag_id', 'list_id', 'country', 'owner_id', 'lifecycle_stage', 'min_lead_score', 'inquiry_window', 'guardian_pending'] as const
 
 function usePersisted<T>(key: string, initial: T): [T, (v: T) => void] {
   const [v, setV] = useState<T>(() => {
@@ -253,6 +253,21 @@ export function ContactsTable({ scope = {}, showFilters = true, emptyAction, ext
               <option value="">Any reachability</option>
               <option value="email">Reachable by email</option>
               <option value="voice">Reachable by voice</option>
+            </Select>
+            <Select
+              aria-label="Compliance"
+              data-testid="compliance-filter"
+              value={filters.guardian_pending ? 'guardian' : (filters.inquiry_window ?? '')}
+              onChange={(e) => {
+                const v = e.target.value
+                setFilters((f) => ({ ...f, inquiry_window: v === 'open' || v === 'closing' ? v : '', guardian_pending: v === 'guardian' ? true : '' }))
+              }}
+              className="sm:w-48"
+            >
+              <option value="">Any compliance status</option>
+              <option value="open">In 7-day call window (India)</option>
+              <option value="closing">Call window closing (2 days)</option>
+              <option value="guardian">Under 18, awaiting parent</option>
             </Select>
             {!scope.tag_id && (
               <Select aria-label="Tag" value={filters.tag_id ?? ''} onChange={(e) => setFilters((f) => ({ ...f, tag_id: e.target.value }))} className="sm:w-36">

@@ -10,6 +10,7 @@ import type {
   ConsentRecord,
   ContactDetail,
   ContactFilters,
+  ContactMinorInput,
   ContactInput,
   ContactListInfo,
   ContactListItem,
@@ -53,6 +54,7 @@ export const audienceApi = (appId: string) => {
     contact: (id: string) => data(http.get<ContactDetail>(`${b}/contacts/${id}`)),
     createContact: (body: ContactInput) => data(http.post<ContactDetail>(`${b}/contacts`, body)),
     updateContact: (id: string, body: ContactInput) => data(http.patch<ContactDetail>(`${b}/contacts/${id}`, body)),
+    setMinor: (id: string, body: ContactMinorInput) => data(http.put<ContactDetail>(`${b}/contacts/${id}/minor`, body)),
     deleteContact: (id: string) => data(http.delete(`${b}/contacts/${id}`)),
     duplicates: (contactId?: string) =>
       data(http.get<DuplicateGroups>(`${b}/contacts/duplicates`, { params: contactId ? { contact_id: contactId } : {} })),

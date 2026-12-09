@@ -109,6 +109,7 @@ def preview(pack: dict) -> list[dict]:
          "details": [f["label"] for f in pack["contact_fields"]], "note": None},
         {"key": "form", "label": ITEMS["form"], "title": form["name"],
          "details": ["Name, phone and email", *[f["label"] for f in pack["contact_fields"] if f["key"] in form["ask"]],
+                     *(["Age check with parent or guardian consent for under-18s"] if form.get("age_check") else []),
                      "Consent checkbox", "Auto-reply text ready to switch on"],
          "note": "Saved as a draft for you to publish."},
         {"key": "chatbot", "label": ITEMS["chatbot"], "title": bot["name"], "details": bot["chips"],
@@ -263,6 +264,8 @@ def _form_fields(db: Session, ctx, pack: dict) -> list[dict]:
         else:
             fields.append(_f(f["key"], "date" if f["data_type"] == "date" else "text", f["label"], map_to=mapped))
     fields.append(_f("message", "textarea", "Anything else we should know?", map_to={"kind": "none", "key": ""}))
+    if spec.get("age_check"):
+        fields.append(_f("age", "age_check", "Your age", required=True, map_to={"kind": "none", "key": ""}))
     fields.append(dict(CONSENT))
     return fields
 

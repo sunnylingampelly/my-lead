@@ -25,6 +25,7 @@ import { AddTagDialog, AddToListDialog, QuickActions, ReachChips, reachFromEligi
 import { KIND_META } from '../crm/format'
 import { ContactFormDialog } from './ContactFormDialog'
 import { ConsentLedgerPanel } from './ConsentLedgerPanel'
+import { ContactComplianceGuards } from './ContactComplianceGuards'
 import { ContactPrivacyActions } from './ContactPrivacyActions'
 import { MergeWithDialog } from './MergeContacts'
 
@@ -436,6 +437,7 @@ export function ContactProfilePage() {
                     )}
                   </div>
                 )}
+                <ContactComplianceGuards appId={appId} c={c} write={write} onChange={refresh} />
               </CardContent>
             </Card>
 

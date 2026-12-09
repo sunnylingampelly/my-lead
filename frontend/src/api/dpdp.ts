@@ -11,6 +11,7 @@ export const PURPOSE_LABEL: Record<string, string> = {
   whatsapp: 'WhatsApp messages',
   processing_for_service: 'Using details to provide the service',
   marketing_sms: 'Marketing SMS',
+  guardian_consent: 'Parent or guardian consent (under 18)',
 }
 
 export interface PrivacySettings {
@@ -68,11 +69,39 @@ export interface PrivacyRequestItem {
   due_at: string
   resolved_at: string | null
   overdue: boolean
+  /** Whole days until due (open requests not yet overdue). */
+  days_left?: number | null
   handled_by_name: string | null
   created_at: string
   updated_at: string
   events?: { id: string; action: string; note: string | null; actor_type: string; actor_name: string | null; created_at: string }[]
 }
+
+export type BreachStep = 'contained' | 'principals_notified' | 'board_notified' | 'board_report' | 'closed'
+
+export interface Breach {
+  id: string
+  title: string
+  description: string | null
+  detected_at: string
+  occurred_at: string | null
+  data_categories: string[]
+  people_affected: number | null
+  consequences: string | null
+  measures: string | null
+  status: 'open' | 'reported' | 'closed'
+  deadline: string
+  hours_left: number | null
+  overdue: boolean
+  steps: { key: BreachStep; label: string; done_at: string | null }[]
+  created_by_name: string | null
+  created_at: string
+  updated_at: string
+  board_report?: string
+  people_notice?: string
+}
+
+export type BreachInput = Partial<Pick<Breach, 'title' | 'description' | 'detected_at' | 'occurred_at' | 'data_categories' | 'people_affected' | 'consequences' | 'measures'>>
 
 export interface RequestPage { items: PrivacyRequestItem[]; total: number; page: number; page_size: number }
 
@@ -90,6 +119,11 @@ export const dpdpApi = (appId: string) => {
     addNote: (id: string, note: string) => data(http.post<PrivacyRequestItem>(`${b}/requests/${id}/notes`, { note })),
     fulfilErasure: (id: string, confirm: string) =>
       data(http.post<PrivacyRequestItem>(`${b}/requests/${id}/fulfil-erasure`, { confirm })),
+    breaches: () => data(http.get<{ items: Breach[]; categories: Record<string, string>; report_hours: number }>(`${b}/breaches`)),
+    breach: (id: string) => data(http.get<Breach>(`${b}/breaches/${id}`)),
+    createBreach: (body: BreachInput) => data(http.post<Breach>(`${b}/breaches`, body)),
+    updateBreach: (id: string, body: BreachInput) => data(http.patch<Breach>(`${b}/breaches/${id}`, body)),
+    breachStep: (id: string, step: BreachStep, done = true) => data(http.post<Breach>(`${b}/breaches/${id}/steps`, { step, done })),
     ledger: (contactId: string) => data(http.get<ConsentEvent[]>(`/apps/${appId}/contacts/${contactId}/consent-ledger`)),
   }
 }

@@ -60,6 +60,13 @@ def unavailable_reason(currency: str) -> str | None:
     return None
 
 
+def gst_factor() -> Decimal:
+    """1 + the GST rate when the platform charges GST, else 1 (an unregistered supplier charges none)."""
+    from app.services.billing import gst
+
+    return 1 + Decimal(str(settings.GST_RATE)) / 100 if gst.registered() else Decimal("1")
+
+
 def min_topup() -> Decimal:
     return Decimal(str(settings.TOPUP_MIN["INR"]))
 
@@ -112,7 +119,8 @@ def overview(db: Session, ctx) -> dict:
     pro = wl.dec(plans.plan_price(plans.PRO, "INR"))
     return {"available": unavailable_reason(w.currency) is None, "reason": unavailable_reason(w.currency),
             "currency": w.currency, "max_limit": float(max_limit()), "min_topup": float(min_topup()),
-            "pro_renewal_gross": float((pro * Decimal("1.18")).quantize(Decimal("1"))),
+            "pro_renewal_gross": float((pro * gst_factor()).quantize(Decimal("1"))),
+            "gst": gst_factor() > 1,
             "mandate": out(m) if m and m.status in LIVE else None,
             "pending_charge": _charge_out(_pending_charge(db, ctx.organization_id)),
             "recent_charges": [_charge_out(p) for p in recent]}
@@ -129,8 +137,8 @@ def _check_settings(max_amount: Decimal, auto_recharge: bool, below: Decimal | N
         if amount is None or amount < min_topup():
             raise ValidationFailed(f"The recharge amount must be at least ₹{min_topup():,.0f}.", code="INVALID_AMOUNT",
                                    details={"field": "recharge_amount"})
-        if amount * Decimal("1.18") > max_amount:
-            raise ValidationFailed("The recharge amount plus GST must fit within your limit per debit.",
+        if amount * gst_factor() > max_amount:
+            raise ValidationFailed("The recharge amount (with any GST) must fit within your limit per debit.",
                                    code="INVALID_AMOUNT", details={"field": "recharge_amount"})
 
 
@@ -323,8 +331,9 @@ def charge(db: Session, m: PaymentMandate, credit: Decimal, purpose: str, now=No
             sync_mandate(db, m)  # a refused debit often means the mandate was revoked
         return None
     p.meta = {**p.meta, "cf_payment_id": res.get("cf_payment_id")}
+    split = f" (₹{credit:,.2f} credit + GST)" if tax.tax else ""
     subs_notify(db, m.organization_id, "autopay_scheduled", "info", f"UPI AutoPay: {label.lower()} on {when}",
-                f"₹{tax.total:,.2f} (₹{credit:,.2f} credit + GST) will be debited by UPI AutoPay on {when}. "
+                f"₹{tax.total:,.2f}{split} will be debited by UPI AutoPay on {when}. "
                 "Your UPI app notifies you before the debit.")
     audit_service.record(db, "billing.autopay_charge_raised", organization_id=m.organization_id,
                          target_type="payment", target_id=p.id,

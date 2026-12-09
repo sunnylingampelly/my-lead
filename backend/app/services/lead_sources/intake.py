@@ -555,7 +555,7 @@ def _after(db: Session, ctx, source: LeadSource, c: Contact, lead: Lead, d: Lead
     from app.services.forms.submit import _rescore, _tag_ids
 
     created = d.outcome == "created"
-    c.last_activity_at = utcnow()
+    c.last_activity_at = c.inquiry_at = utcnow()  # inquiry_at: TRAI 7-day follow-up window
     if created:
         consent_svc.record_activity(db, ctx, c.id, "created", f"Contact created from lead source {source.name}"[:255],
                                     {"source": source.name, "lead_source_id": source.id})

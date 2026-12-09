@@ -1,6 +1,8 @@
 """Data-principal requests (DPDP Act 2023 sections 11 to 14): access, correction, erasure, grievance, nomination and
 consent withdrawal. Created from the public Manage my data page or by staff; handled in Settings > Privacy with a due
 date and an audit trail (privacy_request_events + the organization audit log)."""
+from datetime import datetime, timedelta
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -68,6 +70,43 @@ def _alert_admins(db: Session, r: PrivacyRequest) -> None:
                link=link, level="warning", organization_id=r.organization_id, application_id=r.application_id)
 
 
+REMINDERS = (("reminder_14d", timedelta(days=14)), ("reminder_3d", timedelta(days=3)))
+
+
+def remind(db: Session, now: datetime | None = None) -> int:
+    """Tell the privacy team 14 days and 3 days before an open request is due, and once when it becomes overdue.
+    Each reminder is an event on the request, so it is sent once and shows in its trail."""
+    from app.services.forms.service import members_with
+    from app.services.notification_service import notify
+
+    now = now or utcnow()
+    sent = 0
+    for r in db.scalars(select(PrivacyRequest).where(PrivacyRequest.status.in_(OPEN),
+                                                     PrivacyRequest.due_at < now + REMINDERS[0][1]).limit(2000)):
+        done = set(db.scalars(select(PrivacyRequestEvent.action).where(
+            PrivacyRequestEvent.request_id == r.id, PrivacyRequestEvent.action.in_(
+                ("reminder_14d", "reminder_3d", "overdue")))))
+        if r.due_at < now:
+            key, title = "overdue", f"Privacy request overdue: {KINDS[r.kind]}"
+            body = f"It was due {r.due_at:%d %b %Y}. Answer it now; the DPDP Rules allow at most 90 days."
+        else:
+            key = next((k for k, before in reversed(REMINDERS) if r.due_at < now + before), None)
+            days = max(0, (r.due_at - now).days)
+            title = f"Privacy request due in {days} day{'s' if days != 1 else ''}: {KINDS[r.kind]}"
+            body = f"Due by {r.due_at:%d %b %Y}."
+        # A later reminder makes the earlier ones moot (a request logged 10 days before its due date gets only 3d).
+        if key is None or key in done or (key == "reminder_14d" and "reminder_3d" in done):
+            continue
+        link = f"/apps/{r.application_id}/settings?tab=privacy&request={r.id}"
+        for uid in members_with(db, r.organization_id, r.application_id, Perm.PRIVACY_MANAGE):
+            notify(db, uid, type_="privacy_request_due", title=title, body=body, link=link,
+                   level="error" if key == "overdue" else "warning", organization_id=r.organization_id,
+                   application_id=r.application_id)
+        _event(db, r, key, None, "system")
+        sent += 1
+    return sent
+
+
 def _get(db: Session, ctx, request_id: str) -> PrivacyRequest:
     r = db.scalar(select(PrivacyRequest).where(PrivacyRequest.id == request_id,
                                                PrivacyRequest.application_id == ctx.application_id))
@@ -81,7 +120,9 @@ def _out(r: PrivacyRequest, names: dict, events: list | None = None) -> dict:
     o = {"id": r.id, "kind": r.kind, "kind_label": KINDS.get(r.kind, r.kind), "status": r.status, "source": r.source,
          "contact_id": r.contact_id, "subject_label": r.subject_label, "message": r.message,
          "resolution_note": r.resolution_note, "due_at": r.due_at, "resolved_at": r.resolved_at,
-         "overdue": r.status in OPEN and r.due_at < now, "handled_by_name": names.get(r.handled_by_id),
+         "overdue": r.status in OPEN and r.due_at < now,
+         "days_left": (r.due_at - now).days if r.status in OPEN and r.due_at >= now else None,
+         "handled_by_name": names.get(r.handled_by_id),
          "created_at": r.created_at, "updated_at": r.updated_at}
     if events is not None:
         o["events"] = [{"id": e.id, "action": e.action, "note": e.note, "actor_type": e.actor_type,

@@ -32,6 +32,7 @@ from app.api.v1 import (
     public_chat,
     public_email,
     public_forms,
+    public_guardian,
     public_inbound,
     public_leads,
     public_pricing,
@@ -56,6 +57,7 @@ api_router.include_router(audience.router)
 api_router.include_router(privacy.router)
 api_router.include_router(dpdp.router)
 api_router.include_router(public_privacy.router)
+api_router.include_router(public_guardian.router)
 api_router.include_router(crm.router)
 api_router.include_router(forms.router)
 api_router.include_router(lead_sources.router)

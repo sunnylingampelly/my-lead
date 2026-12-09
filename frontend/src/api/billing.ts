@@ -247,6 +247,7 @@ export interface AutopayOverview {
   max_limit: number
   min_topup: number
   pro_renewal_gross: number
+  gst: boolean
   mandate: AutopayMandate | null
   pending_charge: AutopayCharge | null
   recent_charges: AutopayCharge[]

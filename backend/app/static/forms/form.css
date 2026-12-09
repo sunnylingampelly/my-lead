@@ -148,6 +148,7 @@ input,select,textarea{font:inherit;color:inherit}
 .sc-sig{position:relative;border:1.5px dashed var(--sc-line-strong);border-radius:var(--sc-r);background:var(--sc-field)}
 .sc-sig canvas{display:block;width:100%;height:150px;touch-action:none;cursor:crosshair}
 .sc-sig-clear{position:absolute;top:8px;right:8px;border:1px solid var(--sc-line);background:var(--sc-bg);color:var(--sc-text);border-radius:8px;padding:3px 10px;font:inherit;font-size:.8em;cursor:pointer}
+.sc-guardian{margin-top:12px}
 .sc-pay{border:1.5px solid var(--sc-line);border-radius:var(--sc-r);padding:14px;background:var(--sc-field)}
 .sc-pay-amount{margin:0 0 10px}
 .sc-pay-qr{display:flex;gap:14px;align-items:center;margin:12px 0}

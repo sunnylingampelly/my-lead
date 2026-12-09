@@ -86,6 +86,7 @@ from app.models.outreach import (
 from app.models.payment import BillingProfile, Invoice, InvoiceSequence, Payment, PaymentMandate, PaymentRefund
 from app.models.privacy import (
     ConsentEvent,
+    PrivacyBreach,
     PrivacyRequest,
     PrivacyRequestEvent,
     PrivacySettings,
@@ -221,6 +222,7 @@ __all__ = [
     "LeadSourceExternalId",
     "Notification",
     "ConsentEvent",
+    "PrivacyBreach",
     "PrivacyRequest",
     "PrivacyRequestEvent",
     "PrivacySettings",

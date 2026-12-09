@@ -32,6 +32,7 @@ PURPOSES: dict[str, str] = {
     "marketing_calls": "Marketing calls",
     "whatsapp": "WhatsApp messages",
     "processing_for_service": "Using my details to provide the service I asked for",
+    "guardian_consent": "Parent or guardian consent (under 18)",
     "marketing_sms": "Marketing SMS",  # internal: SMS is not offered, kept for records made by the dormant module
 }
 # Purposes people can see and manage (SMS is not offered).
@@ -41,7 +42,7 @@ PURPOSE_CHANNEL = {v: k for k, v in CHANNEL_PURPOSE.items()}
 ACTIONS = ("given", "withdrawn", "updated")
 # Sources where the person themself acted.
 CONTACT_SOURCES = {"form", "form_double_opt_in", "booking", "chat", "unsubscribe_link", "keyword",
-                   "privacy_portal", "api_portal"}
+                   "privacy_portal", "api_portal", "guardian_link"}
 SYSTEM_SOURCES = {"complaint", "carrier", "retention", "erasure", "identifier_changed"}
 
 

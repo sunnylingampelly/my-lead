@@ -165,6 +165,11 @@ celery_app.conf.update(
             "task": "app.tasks.privacy.retention_tick",
             "schedule": crontab(minute=37),
         },
+        # DPDP deadlines: privacy request reminders (14 and 3 days, overdue) and the 72-hour breach report.
+        "privacy-deadlines": {
+            "task": "app.tasks.privacy.deadlines_tick",
+            "schedule": crontab(minute=22),
+        },
         "purge-expired-auth-records": {
             "task": "app.tasks.maintenance.purge_expired_auth_records",
             "schedule": crontab(minute=17, hour="*/6"),

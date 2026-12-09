@@ -1,5 +1,6 @@
 import {
   AtSign,
+  Baby,
   Calendar,
   CheckSquare,
   ChevronDownSquare,
@@ -46,10 +47,11 @@ export const FIELD_META: Record<FieldType, { label: string; icon: LucideIcon; gr
   file: { label: 'File upload', icon: Paperclip, group: 'Other' },
   signature: { label: 'Signature', icon: PenLine, group: 'Other' },
   payment: { label: 'UPI payment', icon: IndianRupee, group: 'Other' },
+  age_check: { label: 'Age check (under 18)', icon: Baby, group: 'Other' },
 }
 
-/** Values are stored on the submission only (files, signatures, payments): never mapped onto the contact. */
-export const NO_MAP_TYPES: FieldType[] = ['file', 'signature', 'payment']
+/** Values are stored on the submission only (files, signatures, payments, age check): never mapped onto the contact. */
+export const NO_MAP_TYPES: FieldType[] = ['file', 'signature', 'payment', 'age_check']
 
 export const CHOICE_TYPES: FieldType[] = ['select', 'radio', 'checkboxes']
 export const CONTACT_TYPES: FieldType[] = ['first_name', 'last_name', 'email', 'phone']
@@ -115,7 +117,9 @@ export function newField(type: FieldType, taken: string[], step: number): FormFi
               ? 'Your signature'
               : type === 'payment'
                 ? 'Payment'
-                : FIELD_META[type].label,
+                : type === 'age_check'
+                  ? 'Your age'
+                  : FIELD_META[type].label,
     placeholder: '',
     help: '',
     required: type === 'email',
