@@ -203,6 +203,9 @@ def check_references(db: Session, ctx, d: dict) -> None:
                                    code="INVALID_REFERENCE")
         if f["type"] in ("select", "radio", "checkboxes") and not f["options"]:
             raise ValidationFailed(f"“{f['label'] or f['id']}” needs at least one option", code="OPTIONS_REQUIRED")
+        if f["type"] == "payment" and not f.get("upi_id"):
+            raise ValidationFailed(f"“{f['label'] or f['id']}” needs your UPI ID to receive payments",
+                                   code="UPI_ID_REQUIRED")
     if d["success"]["mode"] in ("redirect", "both") and not d["success"]["redirect_url"]:
         raise ValidationFailed("Add the URL to redirect to after submit", code="REDIRECT_REQUIRED")
     members = set(members_with(db, ctx.organization_id, app_id, Perm.FORMS_READ))

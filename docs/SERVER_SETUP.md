@@ -578,57 +578,82 @@ docker compose -f docker-compose.prod.yml --env-file .env.production exec backen
 
 ---
 
-## Step 13. Backups (do this on day one)
+## Step 13. Backups and alerts (do this on day one)
 
-Create the backup script:
+Backups run by themselves: the `backup` service in `docker-compose.prod.yml` dumps the database and the
+uploaded files every night at 02:30 India time (`BACKUP_AT=2100`, UTC) into the `backups` Docker volume,
+and keeps 7 days there. The worker then copies every backup to S3 (encrypted) and keeps the newest of each
+of the last 30 days and 12 weeks there. If a backup is late or fails, an upload fails, a background job
+fails for good, the API hits an unexpected error, or the worker or scheduler stops, the platform super
+admins get an email (each problem at most once an hour).
 
-```bash
-cat > /srv/leadorbit/backup.sh <<'EOF'
-#!/bin/sh
-# Daily database dump, kept for 14 days. Copy /srv/backups off the server too (see below).
-set -e
-cd /srv/leadorbit/app
-STAMP=$(date +%Y%m%d_%H%M)
-docker compose -f docker-compose.prod.yml --env-file .env.production exec -T mysql \
-  sh -c 'mysqldump -u root -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers "$MYSQL_DATABASE"' \
-  | gzip > /srv/backups/leadorbit_$STAMP.sql.gz
-# Uploaded files (voice recordings, attachments):
-docker run --rm -v signalcraft-prod_backend_var:/data -v /srv/backups:/out alpine \
-  tar czf /out/leadorbit_files_$STAMP.tar.gz -C /data storage 2>/dev/null || true
-find /srv/backups -name 'leadorbit_*' -mtime +14 -delete
-EOF
-chmod 700 /srv/leadorbit/backup.sh
+**1. Make a private S3 bucket for backups** (not the one used for uploads). In the AWS console: S3 →
+Create bucket, for example `leadorbit-backups`, same region as the server, "Block all public access" on.
+
+**2. Let the server's AWS keys use it.** Add this policy to the IAM user whose keys are in
+`.env.production` (`AWS_ACCESS_KEY_ID`):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Effect": "Allow", "Action": ["s3:ListBucket"], "Resource": "arn:aws:s3:::leadorbit-backups"},
+    {"Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+     "Resource": "arn:aws:s3:::leadorbit-backups/*"}
+  ]
+}
 ```
 
-Check the volume name it uses, and fix the script if yours differs:
+**3. Add to `.env.production`:**
 
 ```bash
-docker volume ls | grep backend_var
+BACKUP_S3_BUCKET=leadorbit-backups
+# Who gets alert emails (comma-separated JSON list). Empty = every platform super admin.
+OPS_ALERT_EMAILS=["you@yourcompany.com"]
 ```
 
-Run it once by hand and check a file appears:
+**4. Start it** (the normal deploy command starts the new service too), then take the first backup now
+instead of waiting for tonight:
 
 ```bash
-/srv/leadorbit/backup.sh && ls -lh /srv/backups
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+docker compose -f docker-compose.prod.yml --env-file .env.production exec backup bash /backup.sh once
 ```
 
-Schedule it every night at 02:30:
+Within 15 minutes, **Admin → Settings → Backups** shows the backup and "Copied to S3". Press **Send test
+alert** in the "Background jobs and alerts" card and check the email arrives.
+
+**5. Watch from outside.** Alerts come from the server itself, so they can't report the server being
+down. Add a free uptime monitor (UptimeRobot or Better Stack) on
+`https://leadorbit.si/api/v1/health/deep`, every 5 minutes, alerting your email/phone. It answers 503
+when the database or queue is down, background jobs have stopped, or the newest backup is too old.
+
+Useful commands:
 
 ```bash
-(crontab -l 2>/dev/null; echo "30 2 * * * /srv/leadorbit/backup.sh >> /srv/backups/backup.log 2>&1") | crontab -
+C="docker compose -f docker-compose.prod.yml --env-file .env.production"
+$C logs --tail 50 backup                      # what the backup service did
+$C exec backup ls -lh /backups                # local backups
+aws s3 ls s3://leadorbit-backups/backups/     # off-site copies
 ```
 
-**A backup that stays on the same server is lost with the server.** Turn on your provider's automatic
-server snapshots too, or copy `/srv/backups` elsewhere every day (for example with `rclone` to S3 or
-Google Drive).
-
-Restore (into the running database; only when you really need to):
+Restore (into the running database; only when you really need to). From the server's local copy:
 
 ```bash
-gunzip -c /srv/backups/leadorbit_YYYYMMDD_HHMM.sql.gz | \
-  docker compose -f docker-compose.prod.yml --env-file .env.production exec -T mysql \
-  sh -c 'mysql -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
+$C exec -T backup sh -c 'gunzip -c /backups/signalcraft_YYYYMMDD_HHMM.sql.gz' |   $C exec -T mysql sh -c 'mysql -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
 ```
+
+From S3 (for example on a new server):
+
+```bash
+aws s3 cp s3://leadorbit-backups/backups/signalcraft_YYYYMMDD_HHMM.sql.gz - | gunzip |   $C exec -T mysql sh -c 'mysql -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
+# Uploaded files:
+aws s3 cp s3://leadorbit-backups/backups/signalcraft_files_YYYYMMDD_HHMM.tar.gz /tmp/files.tar.gz
+docker run --rm -v signalcraft-prod_backend_var:/data -v /tmp:/in alpine tar xzf /in/files.tar.gz -C /data
+```
+
+If you set up the older cron `backup.sh` from a previous version of this guide, remove that cron line
+(`crontab -e`): the backup service replaces it.
 
 ---
 
@@ -677,4 +702,5 @@ source ~/.bashrc
 - [ ] `.env.production` is only on the server (never in git) and you have a copy in a password manager
 - [ ] `COMMUNICATION_MODE=live` and payment keys set only when you are ready to charge
 - [ ] Uptime monitor (e.g. UptimeRobot, free) on `https://app.yourdomain.com/api/v1/health`
+- [ ] Backups reach S3 and the test alert email arrives (Step 13); uptime monitor on `/api/v1/health/deep`
 - [ ] Optional: error reports with `SENTRY_DSN` (see docs/DEPLOYMENT.md, "Monitoring")

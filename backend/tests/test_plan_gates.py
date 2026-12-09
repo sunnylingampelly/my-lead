@@ -28,7 +28,7 @@ def test_pro_price_and_feature_lists():
     starter = next(p for p in inr["plans"] if p["key"] == "starter")
     assert "Lead Orbit branding on forms and chat" in starter["features"]
     assert plans.PLANS[plans.PRO]["includes"] == frozenset(plans.FEATURES)
-    assert plans.PLANS[plans.STARTER]["includes"] == frozenset()
+    assert plans.PLANS[plans.STARTER]["includes"] == frozenset({"prospects"})  # a small monthly trial allowance
 
 
 def test_starter_is_asked_to_upgrade_then_pro_unlocks(owner):
@@ -93,7 +93,7 @@ def test_public_pricing_lists_pro_features_and_live_call_markets(monkeypatch):
     inr = Api().client.get("/api/v1/public/pricing?currency=INR").json()
     assert [f["key"] for f in inr["pro_features"]] == list(plans.FEATURES)
     by_key = {p["key"]: p for p in inr["plans"]}
-    assert by_key["pro"]["includes"] == sorted(plans.FEATURES) and by_key["starter"]["includes"] == []
+    assert by_key["pro"]["includes"] == sorted(plans.FEATURES) and by_key["starter"]["includes"] == ["prospects"]
     assert by_key["starter"]["limits"]["booking_pages"] == 1 and by_key["pro"]["limits"]["booking_pages"] is None
     assert inr["channels"] == {"voice": False}
     assert Api().client.get("/api/v1/public/pricing?currency=USD").json()["channels"] == {"voice": True}

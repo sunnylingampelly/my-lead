@@ -142,3 +142,16 @@ input,select,textarea{font:inherit;color:inherit}
 .sc-message{text-align:center;padding:48px 30px}
 .sc-message-icon{width:56px;height:56px;border-radius:50%;margin:0 auto 18px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;background:var(--sc-tint);color:var(--sc-primary);box-shadow:0 0 0 9px color-mix(in srgb,var(--sc-primary) 6%,transparent)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.sc-success-icon svg{stroke-dashoffset:0}.sc-btn:hover{transform:none}}
+/* File upload, signature pad and UPI payment fields */
+.sc-control input[type=file]{padding:10px 12px;cursor:pointer}
+.sc-file-status{margin:6px 2px 0;font-size:.82em;color:color-mix(in srgb,var(--sc-text) 62%,transparent)}
+.sc-sig{position:relative;border:1.5px dashed var(--sc-line-strong);border-radius:var(--sc-r);background:var(--sc-field)}
+.sc-sig canvas{display:block;width:100%;height:150px;touch-action:none;cursor:crosshair}
+.sc-sig-clear{position:absolute;top:8px;right:8px;border:1px solid var(--sc-line);background:var(--sc-bg);color:var(--sc-text);border-radius:8px;padding:3px 10px;font:inherit;font-size:.8em;cursor:pointer}
+.sc-pay{border:1.5px solid var(--sc-line);border-radius:var(--sc-r);padding:14px;background:var(--sc-field)}
+.sc-pay-amount{margin:0 0 10px}
+.sc-pay-qr{display:flex;gap:14px;align-items:center;margin:12px 0}
+.sc-pay-qr svg{width:132px;height:132px;flex:none;background:#fff;border-radius:8px}
+.sc-pay-qr p{margin:0;font-size:.86em}
+.sc-pay-link{color:var(--sc-primary);font-weight:600}
+@media (max-width:480px){.sc-pay-qr{flex-direction:column;align-items:flex-start}}

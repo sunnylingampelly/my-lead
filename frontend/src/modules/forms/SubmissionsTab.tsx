@@ -23,7 +23,19 @@ import { SUBMISSION_STATUS } from './meta'
 
 const PAGE_SIZE = 25
 
-const show = (v: unknown): string => (Array.isArray(v) ? v.join(', ') : v === true ? 'Yes' : v === false ? 'No' : v == null ? '' : String(v))
+type Special = { key?: string; name?: string; size?: number; signed_at?: string; reference?: string; amount?: number }
+/** Files, signatures and UPI payments are stored as objects. */
+const special = (v: unknown): Special | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Special) : null)
+const show = (v: unknown): string => {
+  const o = special(v)
+  if (o) {
+    if (o.signed_at) return 'Signed'
+    if (o.key) return `${o.name ?? 'file'} (${Math.max(1, Math.round((o.size ?? 0) / 1024))} KB)`
+    if (o.reference) return `₹${o.amount} by UPI, ref ${o.reference}`
+    return ''
+  }
+  return Array.isArray(v) ? v.join(', ') : v === true ? 'Yes' : v === false ? 'No' : v == null ? '' : String(v)
+}
 
 function StatusBadge({ status }: { status: string }) {
   const m = SUBMISSION_STATUS[status] ?? { label: status, variant: 'secondary' as const }
@@ -244,7 +256,27 @@ export function SubmissionsTab({ appId, form, write }: { appId: string; form: Fo
               {Object.entries(open.values).map(([k, v]) => (
                 <div key={k}>
                   <dt className="text-xs font-medium text-muted-foreground">{open.labels[k] ?? k}</dt>
-                  <dd className="whitespace-pre-wrap break-words">{show(v) || '—'}</dd>
+                  <dd className="whitespace-pre-wrap break-words">
+                    {show(v) || '—'}
+                    {special(v)?.key && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="ml-2 h-7"
+                        data-testid={`file-${k}`}
+                        onClick={async () => {
+                          try {
+                            await downloadFile(formsApi(appId).filePath(form.id, open.id, k), special(v)?.name ?? 'file')
+                          } catch (e) {
+                            toast.error(errorMessage(e))
+                          }
+                        }}
+                      >
+                        <Download /> Download
+                      </Button>
+                    )}
+                    {special(v)?.reference && <span className="block text-xs text-muted-foreground">Not verified: check this reference in your bank account.</span>}
+                  </dd>
                 </div>
               ))}
             </dl>

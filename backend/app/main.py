@@ -1,4 +1,5 @@
 """FastAPI application factory."""
+import threading
 import time
 import uuid
 
@@ -77,6 +78,14 @@ def _init_error_reporting() -> None:
     init_error_reporting()
 
 
+def _watch() -> None:
+    """Every few minutes, check in the background that the worker and scheduler are still alive."""
+    from app.services.ops import backups
+
+    if time.time() - backups._last_watch >= backups.WATCH_EVERY:
+        threading.Thread(target=backups.watchdog, daemon=True).start()
+
+
 def create_app() -> FastAPI:
     configure_logging(settings.LOG_LEVEL, settings.LOG_JSON)
     _init_error_reporting()
@@ -102,6 +111,7 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):
+        _watch()
         request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
         request.state.request_id = request_id[:64]
         structlog.contextvars.bind_contextvars(request_id=request.state.request_id)

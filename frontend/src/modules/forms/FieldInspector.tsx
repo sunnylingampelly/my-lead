@@ -6,7 +6,7 @@ import { Field, Input, Label, Select, Textarea } from '@/components/ui/form-cont
 import { Checkbox } from '@/components/audience'
 import { ALL_COUNTRIES } from '@/lib/regions'
 import type { Channel, ConditionOp, FieldMap, FormField, FormsMeta, FormStep, HiddenKind } from '@/types/forms'
-import { CHANNEL_LABEL, CHOICE_TYPES, CONDITION_OPS, FIELD_META, HIDDEN_KINDS } from './meta'
+import { CHANNEL_LABEL, CHOICE_TYPES, CONDITION_OPS, FIELD_META, HIDDEN_KINDS, NO_MAP_TYPES } from './meta'
 import { Segmented, Switch, UrlInput } from './ui'
 
 const numOrNull = (v: string) => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v))
@@ -32,7 +32,8 @@ export function FieldInspector({
   const choice = CHOICE_TYPES.includes(f.type)
   const hidden = f.type === 'hidden'
   const consent = f.type === 'consent'
-  const hasPlaceholder = !choice && !hidden && !consent && f.type !== 'date'
+  const special = NO_MAP_TYPES.includes(f.type)
+  const hasPlaceholder = !choice && !hidden && !consent && !special && f.type !== 'date'
   const others = fields.filter((x) => x.id !== f.id)
   const condSource = others.find((x) => x.id === f.condition?.field)
   const countries = meta?.countries?.length ? meta.countries : ALL_COUNTRIES
@@ -175,7 +176,8 @@ export function FieldInspector({
           </div>
         ) : (
           !consent &&
-          !choice && (
+          !choice &&
+          !special && (
             <Field label="Default value" htmlFor="fi-default" hint="Pre-filled; visitors can change it. A ?field_id=value URL parameter also pre-fills.">
               <Input id="fi-default" value={f.default} maxLength={500} onChange={(e) => onChange({ default: e.target.value })} />
             </Field>
@@ -254,7 +256,41 @@ export function FieldInspector({
           </Field>
         )}
 
-        {!consent && <MapTo f={f} meta={meta} onChange={(map_to) => onChange({ map_to })} />}
+        {f.type === 'file' && (
+          <Field label="Largest file" htmlFor="fi-maxmb" hint="PDF, images, Word, Excel, PowerPoint, CSV or text. Files are kept privately; your team downloads them from the submission.">
+            <Select id="fi-maxmb" value={String(f.max_mb ?? 10)} onChange={(e) => onChange({ max_mb: Number(e.target.value) })}>
+              {[1, 2, 5, 10].map((n) => (
+                <option key={n} value={n}>
+                  {n} MB
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        {f.type === 'signature' && <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">Visitors draw their signature with a finger or the mouse. It is saved as an image with the time they signed.</p>}
+        {f.type === 'payment' && (
+          <div className="space-y-3 rounded-md border p-3" data-testid="payment-settings">
+            <p className="text-xs text-muted-foreground">
+              Visitors pay you directly by UPI (QR code or their UPI app) and enter the transaction reference. Lead Orbit never holds the money, so check each payment in your bank account.
+            </p>
+            <Field label="Your UPI ID" htmlFor="fi-upi" hint="For example yourbusiness@okhdfcbank. Required to publish.">
+              <Input id="fi-upi" value={f.upi_id ?? ''} maxLength={320} placeholder="yourbusiness@okhdfcbank" onChange={(e) => onChange({ upi_id: e.target.value.trim() || null })} />
+            </Field>
+            <Field label="Name shown to payers" htmlFor="fi-payee">
+              <Input id="fi-payee" value={f.payee_name ?? ''} maxLength={50} placeholder="Your business name" onChange={(e) => onChange({ payee_name: e.target.value })} />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Amount (₹)" htmlFor="fi-amount" hint="Empty: the payer enters it.">
+                <Input id="fi-amount" type="number" min={1} max={100000} step="0.01" value={f.amount ?? ''} onChange={(e) => onChange({ amount: numOrNull(e.target.value) })} />
+              </Field>
+              <Field label="Payment note" htmlFor="fi-note">
+                <Input id="fi-note" value={f.payment_note ?? ''} maxLength={50} placeholder="Booking fee" onChange={(e) => onChange({ payment_note: e.target.value })} />
+              </Field>
+            </div>
+          </div>
+        )}
+
+        {!consent && !special && <MapTo f={f} meta={meta} onChange={(map_to) => onChange({ map_to })} />}
 
         {!hidden && (
           <div className="space-y-3 rounded-md border p-3">

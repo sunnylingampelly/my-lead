@@ -67,7 +67,7 @@ def test_trial_credit_currency_and_summary(india, owner):
     # Voice campaigns are AI calls only: the AI per-minute rate is the voice price shown.
     assert "voice_minute" not in p["US"]
     assert p["US"]["voice_ai_minute"] == pytest.approx(settings.VOICE_AI_PRICING["US"]["per_minute"] * 83, rel=1e-3)
-    assert p["IN"]["voice_ai_minute"] == settings.VOICE_AI_PRICING["IN"]["per_minute"] and p["IN"]["chat_reply"] == 4.0
+    assert p["IN"]["voice_ai_minute"] == settings.VOICE_AI_PRICING["IN"]["per_minute"] and p["IN"]["chat_reply"] == 1.0
 
 
 def test_email_hold_settlement_idempotent_and_released(india):

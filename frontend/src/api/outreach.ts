@@ -30,6 +30,8 @@ export interface OutreachMeta {
   legal_note: string
   tracking_note: string
   ai_simulated: boolean
+  /** Starter's cold outbound allowance (null on Pro). */
+  plan_limits: { mailboxes: number | null; sequences: number | null; emails_per_day: number | null; emails_left_today: number | null; prospects_per_month: number | null; prospects_left: number | null } | null
   skip_reasons: Record<string, string>
   oauth: {
     microsoft: { available: boolean; admin_consent_url: string | null }
@@ -115,6 +117,7 @@ export interface TestResult {
 
 export interface SequenceStep {
   subject: string
+  subject_b?: string
   body: string
   delay_days: number
 }
@@ -245,12 +248,27 @@ export interface OutreachResults {
   totals: ResultTotals
   previous: ResultTotals | null
   daily: { date: string; sent: number; replies: number }[]
-  steps: { step: number; subject: string | null; sent: number; replied: number; bounced: number; reply_rate: number }[]
+  steps: { step: number; subject: string | null; subject_b: string | null; sent: number; replied: number; bounced: number; reply_rate: number; variants: SubjectVariant[] | null }[]
   best_step: number | null
   sequences: ({ id: string; name: string; status: Sequence['status']; steps: number } & ResultTotals)[]
   mailboxes: { id: string; email: string; auth_type: string; status: string; daily_cap: number; sent: number; bounced: number; bounce_rate: number; replied: number; health: 'new' | 'good' | 'warning' | 'serious' }[]
   recent_replies: { id: string; received_at: string; classification: string; subject: string | null; thread_id: string | null; name: string | null; company: string | null; sequence: string | null }[]
   opens_tracked: false
+}
+
+export interface SubjectVariant { variant: 'A' | 'B'; sent: number; replied: number; reply_rate: number; winner: boolean }
+
+export type DnsStatus = 'pass' | 'missing' | 'wrong' | 'error' | 'warn'
+export interface DnsRecordCheck { key: string; label: string; type: string; host: string; status: DnsStatus; expected: string | null; found: string[]; detail: string; required: boolean }
+export interface MailboxDns {
+  mailbox_id: string
+  domain: string
+  provider: string | null
+  provider_label: string | null
+  status: 'healthy' | 'partial' | 'at_risk' | 'error' | 'free_mail' | 'disabled'
+  records: DnsRecordCheck[]
+  dmarc_policy: string | null
+  checked_at: string | null
 }
 
 export const outreachApi = (appId: string) => {
@@ -265,6 +283,8 @@ export const outreachApi = (appId: string) => {
       data(http.post<{ url: string }>(`${b}/mailboxes/oauth/${provider}/start`, { mailbox_id: mailboxId ?? null })),
     updateMailbox: (id: string, body: Partial<MailboxInput> & { status?: 'active' | 'paused'; forward_replies?: boolean }) => data(http.patch<Mailbox & { test: TestResult | null }>(`${b}/mailboxes/${id}`, body)),
     testMailbox: (id: string) => data(http.post<TestResult>(`${b}/mailboxes/${id}/test`)),
+    mailboxDns: (id: string, opts: { force?: boolean; selector?: string } = {}) =>
+      data(http.get<MailboxDns>(`${b}/mailboxes/${id}/dns`, { params: { force: opts.force || undefined, selector: opts.selector || undefined } })),
     deleteMailbox: (id: string) => http.delete(`${b}/mailboxes/${id}`),
     sequences: () => data(http.get<Sequence[]>(`${b}/sequences`)),
     sequence: (id: string) => data(http.get<Sequence>(`${b}/sequences/${id}`)),

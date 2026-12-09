@@ -125,6 +125,31 @@ def export_submissions(form_id: str, ctx: AppCtx, db: DB, search: str | None = Q
                              headers={"Content-Disposition": f'attachment; filename="form-{f.public_id}-submissions.csv"'})
 
 
+@router.get("/{form_id}/submissions/{submission_id}/files/{field_id}")
+def submission_file(form_id: str, submission_id: str, field_id: str, ctx: AppCtx, db: DB):
+    """Download a file or signature from a submission (always as an attachment, never shown inline)."""
+    from urllib.parse import quote
+
+    from app.core.errors import NotFound
+    from app.integrations.storage import get_storage
+    from app.services.forms.files import safe_name
+
+    ctx.require(Perm.FORMS_READ)
+    f, s = reports._submission(db, ctx, form_id, submission_id)
+    v = (s.values or {}).get(field_id)
+    if not isinstance(v, dict) or not v.get("key"):
+        raise NotFound("File not found")
+    try:
+        data = get_storage().get(v["key"])
+    except Exception as exc:  # noqa: BLE001 - missing locally or in S3
+        raise NotFound("File not found") from exc
+    name = safe_name(v.get("name") or "file").replace('"', "")
+    return Response(data, media_type="application/octet-stream", headers={
+        "Content-Disposition": f"attachment; filename=\"{name.encode('ascii', 'ignore').decode() or 'file'}\"; "
+                               f"filename*=UTF-8''{quote(name)}",
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
+
 @router.post("/{form_id}/submissions/{submission_id}/spam", response_model=SubmissionOut)
 def mark_spam(form_id: str, submission_id: str, body: SpamUpdate, ctx: AppCtx, db: DB):
     out = reports.set_spam(db, ctx, form_id, submission_id, body.spam)

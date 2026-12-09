@@ -60,10 +60,14 @@ PLANS: dict[str, dict] = {
         "limits": {"applications": 2, "members": 3, "voice_agents": 1, "contacts": 10_000,
                    "lead_forms": 3, "chatbots": 1, "chat_seats": 2, "workflows": 2, "pipelines": 1,
                    "knowledge_sources": 3, "contact_fields": 5, "lead_sources": 2, "booking_pages": 1,
-                   "ai_assistant_messages_per_day": 200, "ai_agent_runs_per_day": 300},
-        "includes": frozenset(),
+                   "ai_assistant_messages_per_day": 200, "ai_agent_runs_per_day": 300,
+                   # A taste of cold outbound: Prospects and Outreach work on Starter within these.
+                   "outreach_mailboxes": 1, "outreach_sequences": 1, "outreach_emails_per_day": 50,
+                   "prospects_per_month": 100},
+        "includes": frozenset({"prospects"}),
         "features": ["Email campaigns and AI calls, pay as you go", "CRM with contacts, companies and 1 deal pipeline",
                      "3 lead forms", "2 lead sources (JustDial, IndiaMART, Google Ads and more)",
+                     "Try cold outbound: 100 new prospects a month, 1 mailbox, 1 sequence, 50 cold emails a day",
                      "1 booking page for appointments",
                      "1 AI website chatbot with 3 knowledge sources", "2 live-chat agents",
                      "1 AI calling agent", "2 automation workflows", "Up to 3 team members and 10,000 contacts",
@@ -81,11 +85,13 @@ PLANS: dict[str, dict] = {
                    "lead_forms": None, "chatbots": 10, "chat_seats": 25, "workflows": None, "pipelines": 20,
                    "knowledge_sources": None, "contact_fields": None, "lead_sources": None,
                    "booking_pages": None,
-                   "ai_assistant_messages_per_day": 2000, "ai_agent_runs_per_day": 5000},
+                   "ai_assistant_messages_per_day": 2000, "ai_agent_runs_per_day": 5000,
+                   "outreach_mailboxes": None, "outreach_sequences": None, "outreach_emails_per_day": None,
+                   "prospects_per_month": None},
         "includes": frozenset(FEATURES),
         "features": ["Everything in Starter", "20% off usage incl. AI (calls excluded)", "Unlimited automation workflows",
                      "Lead scoring and automatic lead assignment", "Up to 20 deal pipelines",
-                     "Prospect finder for cold outbound", "AI agents and Slack integration",
+                     "Unlimited prospects, mailboxes and cold email sequences", "AI agents and Slack integration",
                      "Multi-step forms with conditional logic", "Unlimited lead sources",
                      "Unlimited booking pages with round-robin hosts",
                      "Email subject A/B tests that send the winner automatically",
@@ -104,7 +110,9 @@ LIMIT_LABELS = {"applications": "applications", "members": "team members", "voic
                 "knowledge_sources": "chatbot knowledge sources", "contact_fields": "custom contact fields",
                 "lead_sources": "lead sources", "booking_pages": "booking pages",
                 "ai_assistant_messages_per_day": "AI Assistant messages a day",
-                "ai_agent_runs_per_day": "AI agent runs a day"}
+                "ai_agent_runs_per_day": "AI agent runs a day", "outreach_mailboxes": "cold email mailboxes",
+                "outreach_sequences": "active cold email sequences",
+                "outreach_emails_per_day": "cold emails a day", "prospects_per_month": "new prospects a month"}
 
 # Grace period after a failed Pro renewal before the organization moves to Starter.
 GRACE_DAYS = 7

@@ -101,10 +101,11 @@ def pick_mailbox(e: OutreachEnrollment, mbs: list[OutreachMailbox], sent: dict[s
 def plan(db: Session, now=None, rng: random.Random | None = None) -> list[str]:
     """Claim due sends (commits). Returns the ledger row ids to send."""
     from app.services.billing import plans
-    from app.services.outreach.service import sent_24h
+    from app.services.outreach.service import org_room_today, sent_24h
 
     now = now or utcnow()
     out: list[str] = []
+    room: dict[str, int | None] = {}  # per organization: the plan's cold emails a day still free
     seqs = list(db.scalars(select(OutreachSequence).where(OutreachSequence.status == "active")))
     for s in seqs:
         if not schedule.in_window(s, now) or not s.mailbox_ids:
@@ -122,7 +123,11 @@ def plan(db: Session, now=None, rng: random.Random | None = None) -> list[str]:
         mbs = list(db.scalars(select(OutreachMailbox).where(OutreachMailbox.id.in_(s.mailbox_ids))
                               .with_for_update(skip_locked=True)))
         sent = sent_24h(db, [m.id for m in mbs], now)
+        if s.organization_id not in room:
+            room[s.organization_id] = org_room_today(db, s.organization_id, now)
         for e in due:
+            if room[s.organization_id] is not None and room[s.organization_id] <= 0:
+                break  # the plan's daily cold emails are used up: these wait for tomorrow
             if e.current_step >= len(s.steps or []):
                 dnc.release(e, "completed")
                 continue
@@ -143,6 +148,8 @@ def plan(db: Session, now=None, rng: random.Random | None = None) -> list[str]:
             e.mailbox_id, e.next_send_at = mb.id, None
             mb.next_send_at = now + timedelta(seconds=schedule.spacing_seconds(mb, rng))
             sent[mb.id] = sent.get(mb.id, 0) + 1
+            if room[s.organization_id] is not None:
+                room[s.organization_id] -= 1
             out.append(m.id)
         db.commit()
     return out
@@ -192,7 +199,7 @@ def send_message(db: Session, message_id: str, now=None) -> str:
     from app.services.inbox.inbound import reply_address
     from app.services.outreach import oauth
     from app.services.outreach.presets import NO_INBOUND
-    from app.services.outreach.service import _footer, missing_now, step_template, values
+    from app.services.outreach.service import _footer, missing_now, step_template, step_variant, values
 
     now = now or utcnow()
     m = db.scalar(select(OutreachMessage).where(OutreachMessage.id == message_id).with_for_update())
@@ -253,6 +260,7 @@ def send_message(db: Session, message_id: str, now=None) -> str:
             return _failed(db, m.id, transport.TransportError(exc.kind, exc.detail, "login"), now)
 
     subject_t, body_t = step_template(s, e, m.step)
+    m.variant = step_variant(s, e, m.step)
     d = render.draft(subject_t, body_t, values(db, e, mb))
     refs = _thread_refs(db, e) if m.step > 0 else []
     thread = _gmail_thread(db, e) if m.step > 0 and mb.auth_type == "google" else None

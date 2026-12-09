@@ -238,27 +238,32 @@ def effective_settings() -> dict:
         "limits": {"email_per_second": s.EMAIL_RATE_PER_SECOND, "sms_per_second": s.SMS_RATE_PER_SECOND,
                    "calls_per_second": s.VOICE_CALLS_PER_SECOND, "max_concurrent_calls": s.VOICE_MAX_CONCURRENT_CALLS},
         "backups": backup_status(),
+        "ops": ops_status(),
     }
 
 
 def backup_status() -> dict:
-    """The newest database backup (scripts/backup_db.py) by file modification time. The folder path is
-    not returned, only whether one is configured."""
-    from datetime import UTC, datetime
-    from pathlib import Path
+    """The newest database backup (the Docker backup service or scripts/backup_db.py). The folder path is not
+    returned, only whether one is configured."""
+    from app.services.ops import backups
 
-    folder = Path(settings.BACKUP_DIR) if settings.BACKUP_DIR else \
-        Path(__file__).resolve().parents[2] / "var" / "backups"
-    files = [p for p in folder.glob("*.sql.gz")] if folder.is_dir() else []
-    newest = max(files, key=lambda p: p.stat().st_mtime) if files else None
-    last = datetime.fromtimestamp(newest.stat().st_mtime, tz=UTC) if newest else None
-    age_hours = round((utcnow() - last).total_seconds() / 3600, 1) if last else None
-    return {"configured_dir": bool(settings.BACKUP_DIR), "count": len(files),
-            "last_backup_at": last.isoformat() if last else None,
-            "last_backup_file": newest.name if newest else None,
-            "last_backup_bytes": newest.stat().st_size if newest else None,
-            "age_hours": age_hours, "stale": last is None or age_hours > 26}
+    st = backups.status()
+    return {"configured_dir": bool(settings.BACKUP_DIR), "count": st["count"],
+            "last_backup_at": st["last_backup_at"], "last_backup_file": st["last_backup_file"],
+            "last_backup_bytes": st["last_backup_bytes"], "age_hours": st["age_hours"], "stale": st["stale"],
+            "last_run_ok": st["last_run_ok"], "last_run_error": st["last_run_error"],
+            "files_backups": st["files_backups"], "offsite_configured": st["offsite_configured"],
+            "offsite": st["offsite"]}
 
+
+def ops_status() -> dict:
+    """Background jobs and alerting, for the admin System tab."""
+    from app.services.ops import alerts, backups
+
+    st = backups.status()
+    return {"heartbeat_age_minutes": st["heartbeat_age_minutes"], "jobs_stalled": st["jobs_stalled"],
+            "alerts_enabled": settings.OPS_ALERTS_ENABLED, "alert_recipients": st["alerts_to"],
+            "sentry": bool(settings.SENTRY_DSN), "recent_alerts": alerts.recent(10)}
 
 
 # ------------------------------------------------------------------ platform staff

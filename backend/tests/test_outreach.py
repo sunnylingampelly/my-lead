@@ -772,17 +772,40 @@ def test_reply_classification_rules():
 
 
 @pytest.mark.real_plans
-def test_outreach_is_pro_only(owner, mail):
+def test_starter_tries_outreach_within_its_limits(oa, monkeypatch):
+    from app.services.billing import plans
     from tests.conftest import make_pro
 
-    o = f"/apps/{owner.app['id']}/outreach"
-    assert owner.get(f"{o}/meta").json()["enabled"] is False
-    assert owner.get(f"{o}/sequences").json() == []  # Starter can look
-    for r in (owner.post(f"{o}/mailboxes", json=MAILBOX), owner.post(f"{o}/mailboxes/test", json=MAILBOX),
-              owner.post(f"{o}/sequences", json={"name": "x"})):
-        assert r.status_code == 422 and r.json()["error"]["code"] == "PLAN_FEATURE"
-    make_pro(owner.org["id"])
-    assert owner.post(f"{o}/mailboxes", json=MAILBOX).status_code == 201
+    monkeypatch.setitem(plans.PLANS[plans.STARTER], "limits",
+                        {**plans.PLANS[plans.STARTER]["limits"], "outreach_emails_per_day": 3})
+    meta = oa.get(f"{oa.o}/meta").json()
+    assert meta["enabled"] is True and meta["plan_limits"]["mailboxes"] == 1
+    assert meta["plan_limits"]["emails_left_today"] == 3 and meta["plan_limits"]["prospects_per_month"] == 100
+    mb = connect(oa, warmup=False, daily_cap=50)
+    r = oa.post(f"{oa.o}/mailboxes", json={**MAILBOX, "email": "two@acme.example"})
+    assert r.status_code == 422 and r.json()["error"]["details"]["limit"] == "outreach_mailboxes"
+    s1 = sequence(oa, [mb["id"]])
+    s2 = sequence(oa, [mb["id"]], name="Second")
+    launch(oa, s1["id"])
+    r = oa.post(f"{oa.o}/sequences/{s2['id']}/launch", json={"acknowledge": True})
+    assert r.status_code == 422 and r.json()["error"]["details"]["limit"] == "outreach_sequences"
+
+    # 50 a day on Starter (3 here): the rest wait, whatever the mailbox allows.
+    for i in range(5):
+        add_prospect(oa, f"Clinic{i}", f"asha@clinic{i}.example")
+    with SessionLocal() as db:
+        cids = list(db.scalars(select(ProspectCompany.id).where(ProspectCompany.application_id == oa.app_id)))
+    enroll(oa, s1["id"], company_ids=cids)
+    now = window_now(s1["id"])
+    sent = 0
+    for k in range(8):
+        sent += len(run_tick(now + timedelta(minutes=7 * k)))
+    assert sent == 3 and oa.get(f"{oa.o}/meta").json()["plan_limits"]["emails_left_today"] == 0
+
+    make_pro(oa.org["id"])
+    assert oa.get(f"{oa.o}/meta").json()["plan_limits"] is None
+    assert oa.post(f"{oa.o}/sequences/{s2['id']}/launch", json={"acknowledge": True}).status_code == 200
+    assert oa.post(f"{oa.o}/mailboxes", json={**MAILBOX, "email": "two@acme.example"}).status_code == 201
 
 
 def test_tenant_isolation(oa, api_factory):

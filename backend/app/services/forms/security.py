@@ -168,6 +168,8 @@ LIMITS = {
     "submit_ip": (10, 600),  # per IP per form: 10 submissions every 10 minutes
     "submit_form": (300, 60),  # per form, all visitors: 300 a minute
     "event_ip": (120, 60),  # view/start pings per IP
+    "upload_ip": (20, 600),  # file uploads per IP per form: 20 every 10 minutes
+    "upload_form": (200, 3600),  # per form, all visitors: 200 an hour
 }
 
 

@@ -18,6 +18,7 @@ x-backend: &backend
     LOCAL_STORAGE_PATH: /app/var/storage
   volumes:
     - backend_var:/app/var
+    - backups:/app/var/backups
   restart: unless-stopped
   depends_on:
     mysql:
@@ -87,6 +88,25 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  backup:
+    # Nightly database + uploaded-files backup (mysqldump from the same MySQL image as the server). The worker
+    # copies each file to S3 when BACKUP_S3_BUCKET is set and emails an alert if a backup is late or fails.
+    image: mysql:8.4
+    entrypoint: ["bash", "/backup.sh"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-signalcraft}
+      BACKUP_AT: ${BACKUP_AT:-2100}
+      BACKUP_KEEP_LOCAL_DAYS: ${BACKUP_KEEP_LOCAL_DAYS:-7}
+    volumes:
+      - backups:/backups
+      - backend_var:/data:ro
+      - ./infrastructure/docker/backup/backup.sh:/backup.sh:ro
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+
   frontend:
     build:
       context: ./frontend
@@ -105,3 +125,4 @@ volumes:
   mysql_data:
   redis_data:
   backend_var:
+  backups:

@@ -344,6 +344,10 @@ def _sync_cashfree(db: Session, p: Payment) -> str:
             settings.CASHFREE_API_VERSION)
     if (p.meta or {}).get("cf_mode") == "order":
         return _sync_cashfree_order(db, p, args)
+    if (p.meta or {}).get("cf_mode") == "autopay":
+        from app.services.billing import autopay
+
+        return autopay.sync_charge(db, p)
     link = pp.cashfree_fetch_link(*args, p.provider_ref)
     status = (link.get("link_status") or "").upper()
     # Cashfree can report EXPIRED even after a successful payment, so look for the payment itself first.

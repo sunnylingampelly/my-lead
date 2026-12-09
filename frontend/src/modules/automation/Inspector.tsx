@@ -246,6 +246,8 @@ function Body({ type, d, set, str, appId, base, nodes, nodeId }: FormProps & { t
       return <AiStepForm {...p} />
     case 'slack_message':
       return <SlackForm {...p} />
+    case 'webhook':
+      return <WebhookForm {...p} />
     default:
       return <p className="text-sm text-muted-foreground">The journey ends here for this person.</p>
   }
@@ -283,7 +285,7 @@ function ListPicker({ id, label, value, onChange, appId }: { id: string; label: 
   )
 }
 
-function TriggerForm({ set, str, appId, base }: FormProps) {
+function TriggerForm({ d, set, str, appId, base }: FormProps) {
   const segments = useSegments(appId)
   const kind = str('kind') || 'contact_created'
   const audience = Object.keys(TRIGGER_LABEL).filter((k) => !CRM_TRIGGERS.includes(k) && !ENGAGEMENT_TRIGGERS.includes(k) && !LEAD_CAPTURE_TRIGGERS.includes(k) && !UNAVAILABLE_TRIGGERS.includes(k))
@@ -314,6 +316,7 @@ function TriggerForm({ set, str, appId, base }: FormProps) {
       </Field>
       {DEAL_TRIGGERS.includes(kind) && <PipelineStagePicker appId={appId} str={str} set={set} withStage={kind === 'deal_stage_changed'} optional />}
       {kind === 'added_to_list' && <ListPicker id="t-list" label="List" value={str('list_id')} onChange={(v) => set({ list_id: v })} appId={appId} />}
+      {kind === 'date_reached' && <DateTriggerForm d={d} set={set} str={str} appId={appId} base={base} />}
       {kind === 'tag_added' && <TagPicker id="t-tag" label="Tag" value={str('tag_id')} onChange={(v) => set({ tag_id: v })} appId={appId} />}
       {kind === 'segment_entered' && (
         <>
@@ -380,6 +383,8 @@ function TriggerForm({ set, str, appId, base }: FormProps) {
                 ? 'Starts when a contact replies to an email you sent (campaign, workflow, one-off or form auto-reply). Out-of-office replies and bounces don’t count.'
               : kind === 'unsubscribed'
                 ? 'Starts when someone withdraws consent. Messages on that channel will no longer reach them; use this to update records or alert the team.'
+                : kind === 'date_reached'
+                  ? 'Starts for each contact whose date matches, at the chosen time in this app’s time zone. Yearly dates (birthdays, anniversaries) repeat every year.'
                 : kind === 'form_submitted'
                   ? 'Starts for each submission after activation, for the contact the submission creates or updates.'
                   : kind === 'lead_received'
@@ -926,6 +931,81 @@ function AiStepForm({ d, set, str, appId, base }: FormProps) {
 }
 
 const SLACK_TOKENS = ['{{contact.first_name}}', '{{contact.last_name}}', '{{contact.email}}', '{{contact.phone}}', '{{contact.company}}', '{{contact.lead_score}}']
+
+function DateTriggerForm({ d, set, str, appId, base }: FormProps) {
+  const attrs = useAttributes(appId)
+  const dates = (attrs.data ?? []).filter((a) => a.data_type === 'date')
+  const off = Number(d.offset_days ?? 0)
+  const dir = off < 0 ? 'before' : off > 0 ? 'after' : 'on'
+  return (
+    <>
+      <Field label="Date field" htmlFor="t-date-field">
+        <Select id="t-date-field" value={str('field')} onChange={(e) => set({ field: e.target.value })}>
+          <option value="">Choose…</option>
+          {dates.map((a) => (
+            <option key={a.key} value={a.key}>
+              {a.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {attrs.data && dates.length === 0 && (
+        <CreateElsewhere what="date fields" to={`${base}/audience/fields`} onRefresh={() => attrs.refetch()} refreshing={attrs.isFetching} />
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="When" htmlFor="t-date-dir">
+          <Select
+            id="t-date-dir"
+            value={dir}
+            onChange={(e) => {
+              const n = Math.abs(off) || 1
+              set({ offset_days: e.target.value === 'on' ? 0 : e.target.value === 'before' ? -n : n })
+            }}
+          >
+            <option value="on">On the date</option>
+            <option value="before">Days before</option>
+            <option value="after">Days after</option>
+          </Select>
+        </Field>
+        {dir !== 'on' ? (
+          <Field label="Days" htmlFor="t-date-days">
+            <Input id="t-date-days" type="number" min={1} max={365} value={String(Math.abs(off))} onChange={(e) => set({ offset_days: (dir === 'before' ? -1 : 1) * Math.min(365, Math.max(1, Number(e.target.value) || 1)) })} />
+          </Field>
+        ) : (
+          <div />
+        )}
+        <Field label="At" htmlFor="t-date-time">
+          <Input id="t-date-time" type="time" value={str('time') || '09:00'} onChange={(e) => set({ time: e.target.value })} />
+        </Field>
+        <label className="mt-6 flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={!!d.yearly} onChange={(e) => set({ yearly: e.target.checked })} data-testid="date-yearly" />
+          Every year (birthdays, anniversaries)
+        </label>
+      </div>
+    </>
+  )
+}
+
+function WebhookForm({ set, str }: FormProps) {
+  return (
+    <div className="space-y-4">
+      <Field label="URL" htmlFor="wh-url" hint="We POST the contact’s details as JSON. https only; private and internal addresses are refused.">
+        <Input id="wh-url" type="url" placeholder="https://example.com/hooks/lead-orbit" value={str('url')} onChange={(e) => set({ url: e.target.value.trim() })} />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Header name (optional)" htmlFor="wh-hn">
+          <Input id="wh-hn" placeholder="Authorization" value={str('header_name')} onChange={(e) => set({ header_name: e.target.value.trim() })} maxLength={60} />
+        </Field>
+        <Field label="Header value" htmlFor="wh-hv">
+          <Input id="wh-hv" placeholder="Bearer …" value={str('header_value')} onChange={(e) => set({ header_value: e.target.value })} maxLength={500} />
+        </Field>
+      </div>
+      <Note>
+        Any 2xx answer counts as sent. Timeouts and server errors are retried after 5, 30 and 120 minutes, then the journey moves on. Webhook steps are part of Pro.
+      </Note>
+    </div>
+  )
+}
 
 function SlackForm({ set, str, appId }: FormProps) {
   const status = useSlackStatus(appId)

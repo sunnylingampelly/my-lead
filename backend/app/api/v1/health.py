@@ -1,4 +1,5 @@
 import hmac
+import json
 from pathlib import Path
 
 from fastapi import APIRouter, Request
@@ -53,6 +54,30 @@ def health():
         content={"status": "ok" if healthy else "degraded", "checks": checks,
                  "communication_mode": settings.COMMUNICATION_MODE, "environment": settings.ENVIRONMENT},
     )
+
+
+@router.get("/health/deep")
+def deep():
+    """For an outside uptime monitor: readiness plus background jobs and backups. 503 when anything needs a
+    person (database or queue down, worker/scheduler stalled, newest backup too old or failed)."""
+    from app.services.ops import backups
+
+    base = health()
+    body = json.loads(base.body)
+    checks = dict(body["checks"])
+    st = backups.status()
+    if st["heartbeat_age_minutes"] is None:
+        checks["jobs"] = "unknown" if not settings.CELERY_TASK_ALWAYS_EAGER else "eager"
+    else:
+        checks["jobs"] = "error" if st["jobs_stalled"] else "ok"
+    checks["backups"] = "error" if (st["stale"] or st["last_run_ok"] is False) else "ok"
+    if st["offsite_configured"]:
+        off = st["offsite"] or {}
+        checks["offsite_backups"] = "ok" if off.get("ok") else ("error" if off.get("ok") is False else "unknown")
+    healthy = all(v in ("ok", "eager", "unknown") for v in checks.values())
+    return JSONResponse(status_code=200 if healthy else 503,
+                        content={"status": "ok" if healthy else "degraded", "checks": checks,
+                                 "backup_age_hours": st["age_hours"]})
 
 
 @router.get("/metrics", include_in_schema=False)

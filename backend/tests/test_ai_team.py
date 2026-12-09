@@ -976,13 +976,13 @@ def test_new_prices_in_public_pricing_and_minimum_top_up(owner, monkeypatch):
     p = Api().client.get("/api/v1/public/pricing?currency=USD").json()
     r = p["rates"]
     assert "voice_minute" not in r and r["voice_ai_minute"] == settings.VOICE_AI_PRICING["US"]["per_minute"]
-    assert (r["chat_reply"], r["email"]) == (0.06, 0.001)
+    assert (r["chat_reply"], r["email"]) == (0.01, 0.001)
     assert (r["ai_assistant_message_from"], r["ai_assistant_message_typical"], r["ai_agent_run_typical"]) == \
         (0.01, 0.04, 0.12)
     assert p["topup_min"] == 10
     inr = Api().client.get("/api/v1/public/pricing?currency=INR").json()["rates"]
     assert "voice_minute" not in inr and inr["voice_ai_minute"] == settings.VOICE_AI_PRICING["IN"]["per_minute"]
-    assert inr["chat_reply"] == 4.0
+    assert inr["chat_reply"] == 1.0
     assert (inr["ai_assistant_message_from"], inr["ai_assistant_message_typical"], inr["ai_agent_run_typical"]) == \
         (1.0, 3.0, 10.0)
     assert "AI Assistant, pay per use" in PLANS["starter"]["features"]

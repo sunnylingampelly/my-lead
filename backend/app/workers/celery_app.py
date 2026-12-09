@@ -1,6 +1,7 @@
 """Celery application shared by the worker and beat (scheduler) services."""
 from celery import Celery
 from celery.schedules import crontab
+from celery.signals import task_failure
 
 from app.core.config import settings
 from app.core.logging import configure_logging
@@ -15,7 +16,7 @@ celery_app = Celery(
              "app.tasks.voice", "app.tasks.automation", "app.tasks.billing", "app.tasks.payments", "app.tasks.crm",
              "app.tasks.chat", "app.tasks.ai_team", "app.tasks.prospects", "app.tasks.outreach", "app.tasks.webhooks",
              "app.tasks.web_push", "app.tasks.lead_sources", "app.tasks.booking",
-             "app.tasks.privacy"],
+             "app.tasks.privacy", "app.tasks.ops"],
 )
 
 celery_app.conf.update(
@@ -36,6 +37,7 @@ celery_app.conf.update(
     task_routes={
         "app.tasks.system_email.*": {"queue": "email"},
         "app.tasks.maintenance.*": {"queue": "default"},
+        "app.tasks.ops.*": {"queue": "default"},
         "app.tasks.imports.*": {"queue": "imports"},
         "app.tasks.email.*": {"queue": "campaigns"},
         "app.tasks.sms.*": {"queue": "campaigns"},
@@ -54,6 +56,16 @@ celery_app.conf.update(
         "app.tasks.outreach.*": {"queue": "prospects"},
     },
     beat_schedule={
+        # Operations: the API watches this heartbeat to notice a stopped worker or scheduler.
+        "ops-heartbeat": {
+            "task": "app.tasks.ops.heartbeat",
+            "schedule": 60.0,
+        },
+        # Uploads finished backups to S3, prunes old copies and alerts on late or failed backups.
+        "ops-backups": {
+            "task": "app.tasks.ops.backups_tick",
+            "schedule": crontab(minute="*/15"),
+        },
         "prospects-tick": {
             "task": "app.tasks.prospects.prospects_tick",
             "schedule": 60.0,
@@ -128,6 +140,10 @@ celery_app.conf.update(
             "task": "app.tasks.payments.reconcile_pending_payments",
             "schedule": crontab(minute="*/5"),
         },
+        "upi-autopay": {
+            "task": "app.tasks.billing.run_autopay",
+            "schedule": crontab(minute="7,37"),
+        },
         "renew-subscriptions": {
             "task": "app.tasks.billing.renew_subscriptions",
             "schedule": crontab(minute="*/10"),
@@ -158,3 +174,16 @@ celery_app.conf.update(
 
 # Outbound webhooks: collect CRM events from every session the worker uses (see services/developers/events.py).
 from app.services.developers import events as _webhook_events  # noqa: E402,F401
+
+
+@task_failure.connect
+def _alert_on_task_failure(sender=None, exception=None, **_kw):
+    """A job that failed for good (after its retries) emails the platform administrators (throttled)."""
+    try:
+        from app.services.ops.alerts import report_exception
+
+        report_exception("task", exception or Exception("unknown"), getattr(sender, "name", "unknown"))
+    except Exception:  # never let alerting break the worker
+        import logging
+
+        logging.getLogger(__name__).exception("ops_task_failure_alert_failed")

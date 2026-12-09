@@ -47,6 +47,11 @@ def process_payment_webhook(webhook_event_id: str) -> str:
             from app.services.billing import refunds
 
             result = refunds.on_webhook(db, p.get("data") or {})
+        elif w.provider == "cashfree" and (w.event_type or "").upper().startswith("SUBSCRIPTION"):
+            # UPI AutoPay: the mandate and its debit are fetched from Cashfree's API (autopay.on_webhook).
+            from app.services.billing import autopay
+
+            result = autopay.on_webhook(db, p.get("data") or {})
         elif w.provider == "cashfree":
             # The webhook only says which link changed; Cashfree's API is then asked what actually happened.
             data = p.get("data") or {}

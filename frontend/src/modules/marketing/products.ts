@@ -291,7 +291,7 @@ export const PRODUCTS: Product[] = [
       { title: 'A monthly AI spend cap', text: 'Set a monthly cap per chatbot. Once it is reached, visitors are offered the contact form and live chat instead of AI answers until next month, and owners are told.' },
     ],
     pricing: {
-      rates: [{ key: 'chat_reply', label: 'AI reply', unit: 'per AI reply' }],
+      rates: [{ key: 'chat_reply', label: 'AI reply', unit: 'per AI reply, from' }],
       limits: [{ key: 'chatbots', label: 'Website chatbots' }, { key: 'chat_seats', label: 'Live-chat agents' }],
       note: 'Live chat between your team and visitors is free. You pay only for replies the AI writes, and you can cap that spend each month.',
     },
@@ -537,7 +537,7 @@ export const PRODUCTS: Product[] = [
       { q: 'Can I import my existing contacts?', a: 'Yes. Import from a spreadsheet, map the columns to fields, and Lead Orbit merges duplicates.' },
       { q: 'Is the CRM a separate product?', a: 'No. It shares one contact record with forms, chat, email and voice, so every interaction is already there.' },
       { q: 'Can I have more than one pipeline?', a: 'Starter has one pipeline whose stages you can rename to fit your business. Pro has up to 20, each with its own stages, for example one for new business and one for renewals.' },
-      { q: 'Can Lead Orbit find new leads for me?', a: 'On Pro, the Prospect finder searches open business data and public company websites for businesses that match your industry, city and size, and scores them. Each new company found is charged a small amount from your wallet. Nothing is made up: anything it can’t find is shown as “Not Found”.' },
+      { q: 'Can Lead Orbit find new leads for me?', a: 'Yes. Starter includes 100 new prospects a month to try it; Pro is unlimited. The Prospect finder searches open business data and public company websites for businesses that match your industry, city and size, and scores them. Each new company found is charged a small amount from your wallet. Nothing is made up: anything it can’t find is shown as “Not Found”.' },
       { q: 'Is there a mobile app?', a: 'Lead Orbit installs from your browser onto your phone or desktop like an app, with push notifications for new leads, chats and tasks. The deals board works with touch.' },
       { q: 'Can I connect my own tools?', a: 'On Pro, yes: a REST API and webhooks let developers read and write contacts and deals and receive events in their own systems.' },
     ],
@@ -621,7 +621,7 @@ export const PRODUCTS: Product[] = [
       description: 'Find businesses by industry, city and size from open data, research their public websites for contact details and people, check emails for free and score the fit. Every value shows its source; nothing is made up.',
     },
     hero: {
-      eyebrow: 'Prospect finder · Pro',
+      eyebrow: 'Prospect finder · Try it on Starter',
       title: ['Find your next customers, ', 'with nothing made up', '.'],
       subhead:
         'Describe who you sell to. Lead Orbit finds matching businesses in open data, reads their public websites for phones, emails and the people on their team, and scores each one, showing exactly where every detail came from.',
@@ -681,7 +681,7 @@ export const PRODUCTS: Product[] = [
       { title: 'Unsubscribe and bounces respected', text: 'Every cold email carries your postal address and a one-click unsubscribe link. Unsubscribes and bounces go on your do-not-contact list and are checked before every send.' },
     ],
     pricing: {
-      note: 'The Prospect finder is a Pro feature. Each new company found and researched is charged a small amount from your wallet; email checks are free, and so are sample searches before you go live. Cold emails sent from your own mailboxes are not charged per email; AI drafts and personal lines are charged from your wallet.',
+      note: 'Starter includes 100 new prospects a month, 1 mailbox, 1 active sequence and 50 cold emails a day to try it; Pro is unlimited. Each new company found and researched is charged a small amount from your wallet; email checks are free, and so are sample searches before you go live. Cold emails sent from your own mailboxes are not charged per email; AI drafts and personal lines are charged from your wallet.',
     },
     faq: [
       { q: 'Where does the data come from?', a: 'From open data such as OpenStreetMap and Wikidata, and from each business’s own public website. No paid data providers are used.' },

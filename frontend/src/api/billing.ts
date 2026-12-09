@@ -225,6 +225,34 @@ const orgBase = (s: BillingScope) => `/organizations/${s.kind === 'org' ? s.id :
 const appFilter = (s: BillingScope) => (s.kind === 'org' && s.app ? s.app : s.kind === 'app' ? s.id : undefined)
 const data = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data)
 
+export interface AutopayMandate {
+  id: string
+  status: 'pending' | 'active' | 'on_hold' | 'cancelled' | 'failed' | 'expired'
+  currency: string
+  max_amount: number
+  auto_renew: boolean
+  auto_recharge: boolean
+  recharge_below: number | null
+  recharge_amount: number | null
+  upi_handle: string | null
+  activated_at: string | null
+  last_charge_at: string | null
+  created_at: string
+}
+export interface AutopayCharge { payment_id: string; amount: number; gross: number; status: string; purpose: 'renewal' | 'recharge' | null; scheduled_for: string | null; created_at: string }
+export interface AutopayOverview {
+  available: boolean
+  reason: string | null
+  currency: string
+  max_limit: number
+  min_topup: number
+  pro_renewal_gross: number
+  mandate: AutopayMandate | null
+  pending_charge: AutopayCharge | null
+  recent_charges: AutopayCharge[]
+}
+export interface AutopaySettings { auto_renew: boolean; auto_recharge: boolean; recharge_below: string | null; recharge_amount: string | null }
+
 export const billingApi = {
   summary: (s: BillingScope) =>
     data(http.get<BillingSummary>(base(s), { params: s.kind === 'org' && s.app ? { application_id: s.app } : undefined })),
@@ -249,6 +277,12 @@ export const billingApi = {
   plan: (s: BillingScope) => data(http.get<PlanOverview>(`${orgBase(s)}/plan`)),
   changePlan: (s: BillingScope, plan: PlanKey) => data(http.post<PlanOverview>(`${orgBase(s)}/plan`, { plan })),
   cancelPlanChange: (s: BillingScope) => data(http.post<PlanOverview>(`${orgBase(s)}/plan/cancel-change`)),
+  autopay: (orgId: string) => data(http.get<AutopayOverview>(`/organizations/${orgId}/billing/autopay`)),
+  setupAutopay: (orgId: string, body: AutopaySettings & { max_amount: string; phone: string }) =>
+    data(http.post<{ mandate: AutopayMandate; checkout_url: string }>(`/organizations/${orgId}/billing/autopay`, body)),
+  updateAutopay: (orgId: string, body: AutopaySettings) => data(http.put<AutopayMandate>(`/organizations/${orgId}/billing/autopay`, body)),
+  confirmAutopay: (orgId: string, id: string) => data(http.post<AutopayMandate>(`/organizations/${orgId}/billing/autopay/${id}/confirm`)),
+  cancelAutopay: (orgId: string) => http.delete(`/organizations/${orgId}/billing/autopay`),
   profile: (orgId: string) => data(http.get<BillingProfileResponse>(`/organizations/${orgId}/billing/profile`)),
   saveProfile: (orgId: string, body: BillingProfileInput) => data(http.put<BillingProfile>(`/organizations/${orgId}/billing/profile`, body)),
   quote: (orgId: string, amount: number) => data(http.get<CheckoutQuote>(`/organizations/${orgId}/billing/quote`, { params: { amount: amount.toFixed(2) } })),

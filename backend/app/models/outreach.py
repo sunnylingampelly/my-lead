@@ -168,6 +168,7 @@ class OutreachMessage(TenantMixin, Base):
                                                    nullable=True)
     to_email: Mapped[str] = mapped_column(String(254), nullable=False)
     subject: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    variant: Mapped[str | None] = mapped_column(String(1), nullable=True)  # "A"/"B" when the step's subject is tested
     body_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     message_id_header: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Gmail API: the Gmail thread of the first email, so follow-ups stay in one thread in the sender's Sent mail.

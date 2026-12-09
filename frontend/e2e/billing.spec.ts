@@ -71,13 +71,13 @@ test('plans: upgrade to Pro from the wallet, schedule and undo a switch to Start
   await expect(page.getByRole('heading', { name: 'Billing', level: 1 })).toBeVisible()
   const plan = page.getByTestId('plan-section')
   await expect(plan.getByTestId('current-plan')).toHaveText(/Starter/)
-  await expect(plan.getByTestId('plan-card-pro')).toContainText('₹2,999.00')
+  await expect(plan.getByTestId('plan-card-pro')).toContainText('₹4,999.00')
   await expect(plan.getByTestId('plan-usage')).toContainText('Applications')
   await expect(plan.getByTestId('plan-usage')).toContainText('1 / 2')
 
   // Not enough credit yet (trial ₹1,000): the dialog says so and the server refuses.
   await plan.getByTestId('upgrade-pro').click()
-  await expect(page.getByRole('alertdialog')).toContainText('₹2,999.00 will be charged from your wallet now')
+  await expect(page.getByRole('alertdialog')).toContainText('₹4,999.00 will be charged from your wallet now')
   await expect(page.getByRole('alertdialog')).toContainText('too low')
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
 
@@ -87,10 +87,10 @@ test('plans: upgrade to Pro from the wallet, schedule and undo a switch to Start
   await expect(page.getByTestId('wallet-kpis')).toContainText('₹11,000.00')
 
   await plan.getByTestId('upgrade-pro').click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Pay ₹2,999.00' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Pay ₹4,999.00' }).click()
   await expect(plan.getByTestId('current-plan')).toHaveText(/Pro/)
-  await expect(plan.getByTestId('next-charge')).toContainText('₹2,999.00')
-  await expect(page.getByTestId('wallet-kpis')).toContainText('₹8,001.00')
+  await expect(plan.getByTestId('next-charge')).toContainText('₹4,999.00')
+  await expect(page.getByTestId('wallet-kpis')).toContainText('₹6,001.00')
   await expect(page.getByTestId('tx-row').first()).toContainText('Plan')
   await expect(page.getByTestId('plan-badge')).toHaveCount(1)
 
@@ -102,7 +102,7 @@ test('plans: upgrade to Pro from the wallet, schedule and undo a switch to Start
   await expect(plan.getByTestId('next-charge')).toContainText('No renewal')
   await plan.getByRole('button', { name: 'Keep Pro' }).click()
   await expect(plan.getByTestId('plan-scheduled')).toHaveCount(0)
-  await expect(plan.getByTestId('next-charge')).toContainText('₹2,999.00')
+  await expect(plan.getByTestId('next-charge')).toContainText('₹4,999.00')
 
   // Phone width: no horizontal scroll.
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
@@ -117,7 +117,7 @@ test('GST: plan prices exclude GST, billing details at 390px, invoices and state
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Billing', exact: true }).click()
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole('heading', { name: 'Billing', level: 1 })).toBeVisible()
-  await expect(page.getByTestId('plan-price-pro')).toContainText('₹2,999.00')
+  await expect(page.getByTestId('plan-price-pro')).toContainText('₹4,999.00')
   await expect(page.getByTestId('plan-price-pro')).toContainText('/month + GST')
 
   // Billing details: the checksum is validated in the browser, then saved.

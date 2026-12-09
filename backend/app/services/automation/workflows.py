@@ -76,6 +76,12 @@ def node_issues(db: Session, ctx, g: Graph) -> list[Issue]:
                 issues.append(Issue(nid, "Choose a tag"))
             elif kind == "segment_entered" and not _owned(db, Segment, d.get("segment_id"), app_id):
                 issues.append(Issue(nid, "Choose a segment"))
+            elif kind == "date_reached":
+                from app.services.automation.extras import date_issue
+
+                problem = date_issue(db, app_id, d)
+                if problem:
+                    issues.append(Issue(nid, problem))
             elif kind == "email_clicked" and d.get("campaign_id") and not _owned(db, EmailCampaign, d["campaign_id"],
                                                                                 app_id):
                 issues.append(Issue(nid, "Choose an email campaign, or any email"))
@@ -167,6 +173,12 @@ def node_issues(db: Session, ctx, g: Graph) -> list[Issue]:
             from app.services.crm.automation import action_issue
 
             problem = action_issue(db, app_id, ctx.organization_id, d)
+            if problem:
+                issues.append(Issue(nid, problem))
+        elif t == "webhook":
+            from app.services.automation.extras import webhook_issue
+
+            problem = webhook_issue(db, ctx, d)
             if problem:
                 issues.append(Issue(nid, problem))
         elif t in ("ai_step", "slack_message"):
@@ -514,6 +526,10 @@ def describe(db: Session, node: dict) -> str:
         return f"AI step: {d.get('mode') or 'classify'} → {d.get('output_field') or '?'}"
     if t == "slack_message":
         return f"Send to Slack: #{d.get('channel_name') or '?'}"
+    if t == "webhook":
+        from app.services.automation.extras import preview_webhook
+
+        return preview_webhook(d).replace("Would send the contact's details to", "Send to webhook:")
     return STEP_NAMES.get(t, t or "Step")
 
 

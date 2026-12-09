@@ -9,10 +9,12 @@ CRM_TRIGGERS = ("deal_created", "deal_stage_changed", "deal_won", "deal_lost", "
                 "prospect_replied")
 # Engagement triggers read the channel records: replies, clicks, answered calls and opt-outs.
 ENGAGEMENT_TRIGGERS = ("sms_replied", "email_clicked", "email_replied", "call_answered", "unsubscribed")
-TRIGGERS = ("contact_created", "added_to_list", "tag_added", "segment_entered", *ENGAGEMENT_TRIGGERS, *CRM_TRIGGERS)
+TRIGGERS = ("contact_created", "added_to_list", "tag_added", "segment_entered", "date_reached", *ENGAGEMENT_TRIGGERS,
+            *CRM_TRIGGERS)
 TRIGGER_NAMES = {
     "contact_created": "Contact is created", "added_to_list": "Added to a list", "tag_added": "Tag is added",
-    "segment_entered": "Enters a segment", "sms_replied": "SMS reply received", "email_clicked": "Email link clicked",
+    "segment_entered": "Enters a segment", "date_reached": "A date is reached",
+    "sms_replied": "SMS reply received", "email_clicked": "Email link clicked",
     "email_replied": "Email reply received",
     "call_answered": "Call answered", "unsubscribed": "Unsubscribed or opted out", "deal_created": "Deal is created",
     "deal_stage_changed": "Deal changes stage", "deal_won": "Deal is won", "deal_lost": "Deal is lost",
@@ -26,9 +28,10 @@ TRIGGER_NAMES = {
 # Display names for step types (run history, issues and dry runs).
 STEP_NAMES = {"trigger": "Trigger", "send_email": "Send email", "send_sms": "Send SMS", "voice_call": "AI call",
               "wait": "Wait", "condition": "Condition", "split": "A/B split", "update_contact": "Update contact",
-              "crm_action": "CRM action", "ai_step": "AI step", "slack_message": "Send to Slack", "end": "End"}
+              "crm_action": "CRM action", "ai_step": "AI step", "slack_message": "Send to Slack", "webhook": "Send to a webhook",
+              "end": "End"}
 NODE_TYPES = ("trigger", "send_email", "send_sms", "voice_call", "wait", "condition", "split", "update_contact",
-              "crm_action", "ai_step", "slack_message", "end")
+              "crm_action", "ai_step", "slack_message", "webhook", "end")
 SEND_TYPES = ("send_email", "send_sms", "voice_call")
 # Which outgoing handles each node type has. None = a single unnamed output.
 HANDLES = {"condition": ("yes", "no"), "split": ("a", "b"), "end": ()}

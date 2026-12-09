@@ -70,7 +70,7 @@ def _local_day(ts: datetime, tz: ZoneInfo) -> date:
 def _collect(db: Session, app_id: str, sequence_id: str | None, start: datetime, end: datetime) -> dict:
     """The raw rows of a period: sent emails, bounces, replies (with the step and sequence they answer), opt-outs."""
     sent_q = select(OutreachMessage.sent_at, OutreachMessage.sequence_id, OutreachMessage.step,
-                    OutreachMessage.mailbox_id, OutreachMessage.enrollment_id).where(
+                    OutreachMessage.mailbox_id, OutreachMessage.enrollment_id, OutreachMessage.variant).where(
         OutreachMessage.application_id == app_id, OutreachMessage.status.in_(("sent", "bounced")),
         OutreachMessage.sent_at >= start, OutreachMessage.sent_at < end)
     bounce_q = select(OutreachMessage.bounced_at, OutreachMessage.sequence_id, OutreachMessage.step,
@@ -112,6 +112,38 @@ def _collect(db: Session, app_id: str, sequence_id: str | None, start: datetime,
         fixed.append((r, step))
     return {"sent": db.execute(sent_q).all(), "bounces": db.execute(bounce_q).all(), "replies": fixed,
             "unsubs": db.execute(unsub_q).all()}
+
+
+def _variants(db: Session, raw: dict) -> dict[int, list[dict]]:
+    """Per step with an A/B tested subject: sent, replied and reply rate for each variant, and the winner once
+    both have MIN_SENT_FOR_BEST emails and the rates differ."""
+    sent: dict[tuple[int, str], int] = defaultdict(int)
+    for m in raw["sent"]:
+        if m.variant:
+            sent[(m.step, m.variant)] += 1
+    if not sent:
+        return {}
+    eids = {r.enrollment_id for r, step in raw["replies"] if _is_real(r) and step is not None and r.enrollment_id}
+    which: dict[tuple[str, int], str] = {}
+    for chunk in [list(eids)[i:i + 500] for i in range(0, len(eids), 500)]:
+        for eid, step, v in db.execute(select(OutreachMessage.enrollment_id, OutreachMessage.step,
+                                              OutreachMessage.variant).where(
+                OutreachMessage.enrollment_id.in_(chunk), OutreachMessage.variant.is_not(None))):
+            which[(eid, step)] = v
+    replied: dict[tuple[int, str], set] = defaultdict(set)
+    for r, step in raw["replies"]:
+        v = which.get((r.enrollment_id, step)) if _is_real(r) and step is not None else None
+        if v:
+            replied[(step, v)].add(r.enrollment_id)
+    out: dict[int, list[dict]] = {}
+    for step in sorted({k[0] for k in sent}):
+        rows = [{"variant": v, "sent": sent.get((step, v), 0), "replied": len(replied.get((step, v), set())),
+                 "reply_rate": _rate(len(replied.get((step, v), set())), sent.get((step, v), 0)), "winner": False}
+                for v in ("A", "B")]
+        if all(x["sent"] >= MIN_SENT_FOR_BEST for x in rows) and rows[0]["reply_rate"] != rows[1]["reply_rate"]:
+            max(rows, key=lambda x: x["reply_rate"])["winner"] = True
+        out[step] = rows
+    return out
 
 
 def _is_real(r) -> bool:
@@ -184,6 +216,7 @@ def results(db: Session, ctx, days: int = 30, sequence_id: str | None = None) ->
             step_replied[step].add(r.enrollment_id or r.id)
     for b in raw["bounces"]:
         step_bounced[b.step] += 1
+    variants = _variants(db, raw)
     seq_steps = (seq.steps or []) if seq else []
     n_steps = max([len(seq_steps), *[s + 1 for s in step_sent], *[s + 1 for s in step_replied]] or [0])
     steps = []
@@ -192,7 +225,9 @@ def results(db: Session, ctx, days: int = 30, sequence_id: str | None = None) ->
         subject = (st.get("subject") or "").strip() if seq else ""
         steps.append({"step": i + 1, "subject": subject or None, "sent": step_sent.get(i, 0),
                       "replied": len(step_replied.get(i, set())), "bounced": step_bounced.get(i, 0),
-                      "reply_rate": _rate(len(step_replied.get(i, set())), step_sent.get(i, 0))})
+                      "reply_rate": _rate(len(step_replied.get(i, set())), step_sent.get(i, 0)),
+                      "subject_b": ((st.get("subject_b") or "").strip() or None) if seq else None,
+                      "variants": variants.get(i)})
     eligible = [s for s in steps if s["sent"] >= MIN_SENT_FOR_BEST and s["replied"]]
     best = max(eligible, key=lambda s: (s["reply_rate"], s["sent"]))["step"] if eligible else None
 

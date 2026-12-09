@@ -156,6 +156,19 @@ def start_run(db: Session, search: ProspectSearch) -> ProspectRun | None:
     return run
 
 
+def month_room(db: Session, organization_id: str) -> int | None:
+    """How many more new prospect companies the plan allows this calendar month (UTC); None = unlimited."""
+    from app.services.billing import plans
+
+    cap = plans.limit(db, organization_id, "prospects_per_month")
+    if cap is None:
+        return None
+    start = utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    used = db.scalar(select(func.count(ProspectCompany.id)).where(
+        ProspectCompany.organization_id == organization_id, ProspectCompany.created_at >= start)) or 0
+    return max(cap - used, 0)
+
+
 def run_search(db: Session, search: ProspectSearch, run: ProspectRun | None = None) -> ProspectRun:
     """Find new companies for a search (deduplicated against everything this app already has or excluded)."""
     if run is None:
@@ -167,8 +180,18 @@ def run_search(db: Session, search: ProspectSearch, run: ProspectRun | None = No
     for dom, key in db.execute(select(ProspectCompany.domain, ProspectCompany.dedupe_key).where(
             ProspectCompany.application_id == search.application_id)):
         known.update(x for x in (dom, key) if x)
+    room = month_room(db, search.organization_id)
+    if room is not None and room <= 0:
+        run.status, run.finished_at = "plan_limit", utcnow()
+        run.error = ("Your Starter plan includes 100 new prospects a month and they are used up. Upgrade to Pro for "
+                     "unlimited prospects.")
+        search.last_run_at, search.next_run_at = utcnow(), next_run(search.schedule)
+        return run
+    want = max(1, min(search.max_per_run, 200))
+    if room is not None:
+        want = min(want, room)
     try:
-        batch = discover(search.criteria or {}, search.source, max(1, min(search.max_per_run, 200)), known, db=db)
+        batch = discover(search.criteria or {}, search.source, want, known, db=db)
     except DiscoveryError as exc:
         run.status, run.error, run.finished_at = "failed", str(exc)[:500], utcnow()
         search.last_run_at, search.next_run_at = utcnow(), next_run(search.schedule)

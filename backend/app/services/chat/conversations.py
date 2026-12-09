@@ -361,7 +361,7 @@ def reply_events(db: Session, bot: ChatBot, conv: ChatConversation) -> Iterator[
     new_msgs.append(m)
     if charge:
         conv.ai_replies = (conv.ai_replies or 0) + 1
-        billing.charge_reply(db, bot, conv.id, m.id)
+        billing.charge_reply(db, bot, conv.id, m.id, info.get("usage") if isinstance(info, dict) else None)
     if ai.HANDOFF in markers:
         new_msgs += request_handoff(db, bot, conv, by="bot")
     db.commit()

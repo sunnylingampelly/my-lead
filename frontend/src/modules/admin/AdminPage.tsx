@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Building2, CheckCircle2, Eye, LifeBuoy, Mail, PhoneCall, Plus, RotateCw, Search, ShieldAlert, Trash2, Users, Wallet, Workflow, XCircle } from 'lucide-react'
-import { adminApi, type AdminOrg, type AdminUser, staffApi, useAdminOrg, useAdminOrgs, useAdminOverview, useAdminSettings, useAdminUsers, useAdminWebhooks, useStaff, useSupportSessions } from '@/api/admin'
+import { adminApi, type AdminOrg, type BackupStatus, type OpsStatus, type AdminUser, staffApi, useAdminOrg, useAdminOrgs, useAdminOverview, useAdminSettings, useAdminUsers, useAdminWebhooks, useStaff, useSupportSessions } from '@/api/admin'
 import { errorMessage } from '@/api/client'
 import { qk } from '@/api/queries'
 import { orgApi } from '@/api/services'
@@ -738,32 +738,130 @@ function SettingsTab() {
           ))}
         </CardContent>
       </Card>
-      {d.backups && (
-        <Card data-testid="backup-status">
-          <CardHeader>
-            <CardTitle>Database backups</CardTitle>
-            <CardDescription>Written by scripts/backup_db.py (see docs/operations.md).</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <div className="flex items-center gap-2">
-              {d.backups.stale
-                ? <XCircle className="size-4 shrink-0 text-danger-strong" />
-                : <CheckCircle2 className="size-4 shrink-0 text-success-strong" />}
-              <span>
-                {d.backups.last_backup_at
-                  ? <>Last backup {formatDateTime(d.backups.last_backup_at)} ({d.backups.age_hours}h ago){d.backups.stale && ' — older than a day'}</>
-                  : 'No backups found'}
-              </span>
-            </div>
-            {d.backups.last_backup_file && (
-              <div className="truncate font-mono text-xs text-muted-foreground">
-                {d.backups.last_backup_file} · {((d.backups.last_backup_bytes ?? 0) / 1048576).toFixed(1)} MB · {d.backups.count} kept
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
+      {d.backups && <BackupCard b={d.backups} />}
+      {d.ops && <OpsCard o={d.ops} />}
     </div>
+  )
+}
+
+function Status({ ok, children }: { ok: boolean; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-2">
+      {ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success-strong" /> : <XCircle className="mt-0.5 size-4 shrink-0 text-danger-strong" />}
+      <span>{children}</span>
+    </div>
+  )
+}
+
+function BackupCard({ b }: { b: BackupStatus }) {
+  const isSuper = useIsSuper()
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  return (
+    <Card data-testid="backup-status">
+      <CardHeader>
+        <CardTitle>Backups</CardTitle>
+        <CardDescription>Nightly database and uploaded-files backups from the backup service, copied to S3.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        <Status ok={!b.stale}>
+          {b.last_backup_at
+            ? <>Last backup {formatDateTime(b.last_backup_at)} ({b.age_hours}h ago){b.stale && ' — older than a day'}</>
+            : 'No backups found'}
+        </Status>
+        {b.last_backup_file && (
+          <div className="truncate font-mono text-xs text-muted-foreground">
+            {b.last_backup_file} · {((b.last_backup_bytes ?? 0) / 1048576).toFixed(1)} MB · {b.count} kept{b.files_backups ? ` · ${b.files_backups} file backups` : ''}
+          </div>
+        )}
+        {b.last_run_ok === false && <Status ok={false}>Last run failed: {b.last_run_error || 'unknown error'}</Status>}
+        {b.offsite_configured
+          ? b.offsite
+            ? <Status ok={b.offsite.ok}>
+                {b.offsite.ok
+                  ? <>Copied to S3 {timeAgo(new Date(b.offsite.at * 1000).toISOString())} · {b.offsite.kept ?? 0} kept off-site</>
+                  : <>S3 copy failed: {b.offsite.error}</>}
+              </Status>
+            : <Status ok={false}>S3 is set up but no copy has run yet</Status>
+          : <Status ok={false}>Off-site copy is off: set BACKUP_S3_BUCKET</Status>}
+        {isSuper && (
+          <Button
+            size="sm" variant="outline" disabled={busy} data-testid="backup-now"
+            onClick={async () => {
+              setBusy(true)
+              try {
+                const r = await adminApi.backupNow()
+                if (r.requested) toast.success('Backup requested: it starts within a minute')
+                else toast.error('The backup folder is not writable here')
+                qc.invalidateQueries({ queryKey: ['admin', 'settings'] })
+              } catch (e) {
+                toast.error(errorMessage(e))
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            <RotateCw className="size-4" /> Back up now
+          </Button>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function OpsCard({ o }: { o: OpsStatus }) {
+  const isSuper = useIsSuper()
+  const [busy, setBusy] = useState(false)
+  return (
+    <Card data-testid="ops-status">
+      <CardHeader>
+        <CardTitle>Background jobs and alerts</CardTitle>
+        <CardDescription>Errors, failed jobs, a stalled scheduler and late backups are emailed to the alert recipients.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        <Status ok={o.heartbeat_age_minutes !== null && !o.jobs_stalled}>
+          {o.heartbeat_age_minutes === null
+            ? 'No signal from the background worker yet'
+            : o.jobs_stalled
+              ? `Background jobs stalled: last seen ${Math.round(o.heartbeat_age_minutes)} min ago`
+              : 'Background jobs running'}
+        </Status>
+        <Status ok={o.alerts_enabled && o.alert_recipients > 0}>
+          {!o.alerts_enabled ? 'Alerts are off (OPS_ALERTS_ENABLED)' : `Alerts go to ${o.alert_recipients} recipient${o.alert_recipients === 1 ? '' : 's'}`}
+        </Status>
+        <Status ok={o.sentry}>{o.sentry ? 'Error tracking (Sentry) on' : 'Error tracking (Sentry) off'}</Status>
+        {o.recent_alerts.length > 0 && (
+          <div className="space-y-1 pt-1">
+            <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Recent alerts</div>
+            {o.recent_alerts.map((a, i) => (
+              <div key={i} className="flex gap-2 text-xs" data-testid="recent-alert">
+                <span className="shrink-0 text-muted-foreground">{timeAgo(new Date(a.at * 1000).toISOString())}</span>
+                <span className={cn('truncate', a.severity === 'error' && 'text-danger-strong')} title={a.detail}>{a.title}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {isSuper && (
+          <Button
+            size="sm" variant="outline" disabled={busy} data-testid="test-alert"
+            onClick={async () => {
+              setBusy(true)
+              try {
+                const r = await adminApi.testAlert()
+                if (r.recipients) toast.success(`Test alert sent to ${r.recipients} recipient${r.recipients === 1 ? '' : 's'}`)
+                else toast.error('No alert recipients: set OPS_ALERT_EMAILS')
+              } catch (e) {
+                toast.error(errorMessage(e))
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            <Mail className="size-4" /> Send test alert
+          </Button>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 

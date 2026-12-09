@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.api.deps import DB, AppCtx, OrgCtx
 from app.schemas.common import PageParams
-from app.services.billing import invoices, service, subscriptions
+from app.services.billing import autopay, invoices, service, subscriptions
 
 router = APIRouter(tags=["Billing"])
 Paging = Annotated[PageParams, Depends()]
@@ -58,6 +58,56 @@ def threshold(body: Threshold, ctx: OrgCtx, db: DB):
     service.set_threshold(db, ctx, body.low_balance_threshold)
     db.commit()
     return service.summary(db, ctx)
+
+
+class AutopaySettings(BaseModel):
+    auto_renew: bool = True
+    auto_recharge: bool = False
+    recharge_below: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    recharge_amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+
+
+class AutopaySetup(AutopaySettings):
+    max_amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    phone: str | None = Field(default=None, max_length=20)
+
+
+@router.get("/organizations/{organization_id}/billing/autopay")
+def autopay_overview(ctx: OrgCtx, db: DB):
+    out = autopay.overview(db, ctx)
+    db.commit()
+    return out
+
+
+@router.post("/organizations/{organization_id}/billing/autopay")
+def autopay_setup(body: AutopaySetup, ctx: OrgCtx, db: DB):
+    out = autopay.setup(db, ctx, phone=body.phone, max_amount=body.max_amount, auto_renew=body.auto_renew,
+                        auto_recharge=body.auto_recharge, recharge_below=body.recharge_below,
+                        recharge_amount=body.recharge_amount)
+    db.commit()
+    return out
+
+
+@router.put("/organizations/{organization_id}/billing/autopay")
+def autopay_update(body: AutopaySettings, ctx: OrgCtx, db: DB):
+    out = autopay.update(db, ctx, auto_renew=body.auto_renew, auto_recharge=body.auto_recharge,
+                         recharge_below=body.recharge_below, recharge_amount=body.recharge_amount)
+    db.commit()
+    return out
+
+
+@router.post("/organizations/{organization_id}/billing/autopay/{mandate_id}/confirm")
+def autopay_confirm(mandate_id: str, ctx: OrgCtx, db: DB):
+    out = autopay.confirm(db, ctx, mandate_id)
+    db.commit()
+    return out
+
+
+@router.delete("/organizations/{organization_id}/billing/autopay", status_code=204)
+def autopay_cancel(ctx: OrgCtx, db: DB):
+    autopay.cancel(db, ctx)
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.get("/organizations/{organization_id}/billing/plan")

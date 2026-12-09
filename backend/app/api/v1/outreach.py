@@ -73,6 +73,11 @@ def test_mailbox(mailbox_id: str, ctx: AppCtx, db: DB):
     return result
 
 
+@router.get("/mailboxes/{mailbox_id}/dns")
+def mailbox_dns(mailbox_id: str, ctx: AppCtx, db: DB, selector: str | None = None, force: bool = False):
+    return service.mailbox_dns(db, ctx, mailbox_id, selector, force)
+
+
 @router.delete("/mailboxes/{mailbox_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_mailbox(mailbox_id: str, ctx: AppCtx, db: DB):
     service.delete_mailbox(db, ctx, mailbox_id)

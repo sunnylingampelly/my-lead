@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { http } from './client'
 import type { Page } from '@/types/api'
 
-/** Newest database backup (scripts/backup_db.py), from the backup folder's file times. */
+/** Newest database backup (the Docker backup service or scripts/backup_db.py) and its copy in S3. */
 export interface BackupStatus {
   configured_dir: boolean
   count: number
@@ -11,6 +11,21 @@ export interface BackupStatus {
   last_backup_bytes: number | null
   age_hours: number | null
   stale: boolean
+  last_run_ok?: boolean | null
+  last_run_error?: string | null
+  files_backups?: number
+  offsite_configured?: boolean
+  offsite?: { at: number; ok: boolean; kept?: number; uploaded?: number; error?: string } | null
+}
+
+/** Background jobs and operations alerts. */
+export interface OpsStatus {
+  heartbeat_age_minutes: number | null
+  jobs_stalled: boolean
+  alerts_enabled: boolean
+  alert_recipients: number
+  sentry: boolean
+  recent_alerts: { at: number; key: string; title: string; detail: string; severity: string }[]
 }
 
 export interface AdminOverview {
@@ -168,7 +183,9 @@ const params = (p: object) => ({ params: Object.fromEntries(Object.entries(p).fi
 
 export const adminApi = {
   overview: () => data(http.get<AdminOverview>('/admin/overview')),
-  settings: () => data(http.get<Record<string, unknown> & { providers: Record<string, Record<string, boolean>>; pricing: Record<string, unknown>; backups?: BackupStatus }>('/admin/settings')),
+  settings: () => data(http.get<Record<string, unknown> & { providers: Record<string, Record<string, boolean>>; pricing: Record<string, unknown>; backups?: BackupStatus; ops?: OpsStatus }>('/admin/settings')),
+  backupNow: () => data(http.post<{ requested: boolean }>('/admin/ops/backup-now')),
+  testAlert: () => data(http.post<{ recipients: number }>('/admin/ops/test-alert')),
   orgs: (p: { page: number; page_size: number; search?: string; status?: string }) => data(http.get<Page<AdminOrg>>('/admin/organizations', params(p))),
   org: (id: string) => data(http.get<AdminOrgDetail>(`/admin/organizations/${id}`)),
   setOrgStatus: (id: string, action: 'suspend' | 'reactivate', reason: string) => data(http.post<AdminOrgDetail>(`/admin/organizations/${id}/${action}`, { reason })),
