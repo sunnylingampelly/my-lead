@@ -228,6 +228,10 @@ def book(db: Session, page: BookingPage, body: PublicBookIn, *, ip: str, user_ag
         b.contact_id = contact.id
         _record_consent(db, ctx, page, contact, body, ip, user_agent)
     _after_booking(db, ctx, page, b, contact)
+    if page.price:
+        from app.services.crm import quotes as quote_svc
+
+        quote_svc.booking_payment(db, page, b)
     out = BookOutcome(b)
     if b.email:
         out.emails.append((b.id, "confirmed"))
@@ -393,6 +397,11 @@ def cancel(db: Session, b: Booking, *, by: str, reason: str | None = None, actor
         if t is not None and t.status == "open":
             db.delete(t)
         b.task_id = None
+    from app.models.quotes import PaymentRequest
+
+    for p in db.scalars(select(PaymentRequest).where(PaymentRequest.booking_id == b.id,
+                                                    PaymentRequest.status == "pending")):
+        p.status, p.updated_at = "cancelled", utcnow()  # a reported or confirmed payment stays for the team
     name = page.name if page else "booking"
     if b.contact_id and db.get(Contact, b.contact_id):
         consent_svc.record_activity(db, system_ctx(db, b.organization_id, b.application_id), b.contact_id,
@@ -447,4 +456,9 @@ def reschedule_by_token(db: Session, token: str, start: datetime, tz_name: str, 
     contact = db.get(Contact, old.contact_id) if old.contact_id else None
     _after_booking(db, system_ctx(db, page.organization_id, page.application_id), page, new, contact,
                    rescheduled_from=old)
+    # The booking's payment (and its Meet link: services/calendar/events.py) moves with it.
+    from app.models.quotes import PaymentRequest
+
+    for p in db.scalars(select(PaymentRequest).where(PaymentRequest.booking_id == old.id)):
+        p.booking_id = new.id
     return new

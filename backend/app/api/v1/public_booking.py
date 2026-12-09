@@ -11,6 +11,7 @@ from app.schemas.booking import PublicBookIn, PublicCancelIn, PublicRescheduleIn
 from app.services.booking import public
 from app.services.booking.emails import calendar_links, manage_url
 from app.services.calendar import events as calendar_events
+from app.services.crm.quotes import payment_url
 
 router = APIRouter(prefix="/public/booking", tags=["Booking pages (public)"])
 
@@ -30,7 +31,11 @@ def _summary(db, b) -> dict:
     page = db.get(BookingPage, b.page_id)
     org = db.get(Organization, b.organization_id)
     links = calendar_links(b, page, org.name if org else "") if page else {}
-    return {"id": b.id, "status": b.status, "start": b.start_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    from app.services.crm.quotes import for_booking
+
+    p = for_booking(db, b.id)
+    payment = {"amount": float(p.amount), "url": payment_url(p)} if p is not None and p.status == "pending" else None
+    return {"payment": payment, "id": b.id, "status": b.status, "start": b.start_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "end": b.end_at.strftime("%Y-%m-%dT%H:%M:%SZ"), "timezone": b.visitor_timezone,
             "manage_url": manage_url(b), "calendar": links,
             "message": page.confirmation_message if page else None}

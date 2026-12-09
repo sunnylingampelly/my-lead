@@ -9,7 +9,7 @@ from pathlib import Path
 
 from app.core.config import settings
 from app.models.booking import Booking, BookingPage
-from app.services.booking.service import LOCATION_LABELS
+from app.services.booking.service import LOCATION_LABELS, meeting_url
 from app.services.forms.render import asset as form_asset
 from app.services.forms.render import e, json_for_script
 
@@ -57,6 +57,8 @@ def _details(page: BookingPage, business: str, host_names: list[str]) -> str:
     if page.location_type == "in_person" and page.location_value:
         where = f"{where}: {page.location_value}"
     hosts = f'<li class="bk-meta-host">{e(", ".join(host_names))}</li>' if host_names else ""
+    if page.price:
+        hosts += f'<li class="bk-meta-price">₹{float(page.price):,.2f}, paid by UPI after booking</li>'
     desc = f'<p class="sc-desc bk-desc" dir="auto">{e(page.description)}</p>' if page.description else ""
     return (f'<aside class="bk-info"><p class="bk-business">{e(business)}</p>'
             f'<h1 class="sc-title" dir="auto">{e(page.name)}</h1>'
@@ -149,12 +151,25 @@ def page_html(page: BookingPage, *, business: str, host_names: list[str], brandi
         + '<div class="bk-step bk-done" data-step="done" hidden tabindex="-1">'
           '<div class="sc-message-icon" aria-hidden="true">✓</div><h2 class="bk-h">You\'re booked</h2>'
           '<p class="bk-when" id="bk-done-when"></p><p class="bk-msg" id="bk-done-msg" dir="auto"></p>'
+          '<p class="bk-pay" id="bk-done-pay" hidden></p>'
           '<p class="bk-cal-links" id="bk-done-links"></p></div>'
         + '</section></div>' + _brand(branding) + '</main>' + _script(config) + '</body></html>')
 
 
-def manage_html(page: BookingPage, b: Booking, *, business: str, branding: bool) -> str:
+def manage_html(page: BookingPage, b: Booking, *, business: str, branding: bool, payment: dict | None = None) -> str:
     open_ = b.status == "confirmed"
+    extra = ""
+    if open_ and meeting_url(b):
+        extra += (f'<p class="bk-meet">Video call: <a href="{e(meeting_url(b))}" target="_blank" '
+                  f'rel="noopener noreferrer">Join with Google Meet</a></p>')
+    if open_ and payment:
+        amount = f"₹{payment['amount']:,.2f}"
+        if payment["status"] == "pending":
+            extra += (f'<p class="bk-pay">Payment due: {e(amount)}. <a class="sc-btn bk-pay-btn" '
+                      f'href="{e(payment["url"])}">Pay now by UPI</a></p>')
+        elif payment["status"] in ("claimed", "paid"):
+            extra += (f'<p class="bk-pay">Payment of {e(amount)}: '
+                      f'{"received, thank you" if payment["status"] == "paid" else "reported, being checked"}.</p>')
     config = {"mode": "manage", "public_id": page.public_id, "api": f"{settings.API_V1_PREFIX}/public/booking",
               "manage_token": b.manage_token, "start": b.start_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
               "timezone": b.visitor_timezone or "UTC", "status": b.status, "open": open_ and page.enabled,
@@ -179,6 +194,6 @@ def manage_html(page: BookingPage, b: Booking, *, business: str, branding: bool)
         + _details(page, business, [])
         + '<section class="bk-main"><h2 class="bk-h">Your booking</h2>'
           f'<p class="bk-when" id="bk-current">{e(b.start_at.strftime("%Y-%m-%d %H:%M UTC"))}</p>'
-          f'<p class="bk-status" id="bk-status">{e(status_text)}</p>'
+          f'<p class="bk-status" id="bk-status">{e(status_text)}</p>' + extra +
           '<p class="sc-status" id="sc-status" role="status" aria-live="polite"></p>'
         + actions + '</section></div>' + _brand(branding) + '</main>' + _script(config) + '</body></html>')

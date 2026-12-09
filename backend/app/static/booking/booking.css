@@ -36,3 +36,5 @@
 .bk-status{color:color-mix(in srgb,var(--sc-text) 70%,transparent)}
 .bk-manage-actions{justify-content:flex-start}
 .sc-embedded .bk-card{box-shadow:none;border:0}
+.bk-pay{margin:0 0 14px}
+.bk-pay-btn{display:inline-block;width:auto;margin-left:6px;padding:8px 16px;text-decoration:none}

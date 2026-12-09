@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-LocationType = Literal["phone", "video", "in_person"]
+LocationType = Literal["phone", "video", "in_person", "google_meet"]
 BookingStatus = Literal["confirmed", "cancelled", "rescheduled", "no_show", "completed"]
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$|^24:00$")
 _SLUG = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,58}[a-z0-9])$")
@@ -127,6 +127,7 @@ class BookingPageUpdate(BaseModel):
     confirmation_message: str | None = Field(default=None, max_length=2000)
     color: str | None = None
     enabled: bool | None = None
+    price: float | None = Field(default=None, ge=0, le=10_000_000)
 
     @field_validator("slug")
     @classmethod
@@ -176,6 +177,7 @@ class BookingPageOut(BaseModel):
     confirmation_message: str | None
     color: str
     enabled: bool
+    price: float | None = None
     timezone: str
     branding: bool
     embed: EmbedInfo
@@ -204,6 +206,8 @@ class BookingOut(BaseModel):
     cancelled_by: str | None
     rescheduled_from_id: str | None
     rescheduled_to_id: str | None
+    meeting_url: str | None = None
+    payment: dict | None = None
     created_at: datetime
 
 

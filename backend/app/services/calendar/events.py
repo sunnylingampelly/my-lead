@@ -9,7 +9,11 @@ duplicated. Google is told not to email the visitor (sendUpdates=none): Lead Orb
 reschedule and cancellation emails.
 
 `Booking.external_refs["google"]` = {"event_id", "calendar_id", "connection_id", "user_id"}. A rescheduled booking
-hands its event to the new booking (same host: the event is moved; another host: deleted and created again)."""
+hands its event to the new booking (same host: the event is moved; another host: deleted and created again).
+
+Google Meet pages: the event is created with a conferenceData createRequest, and the Meet link Google returns is kept
+in `external_refs["meeting"]` = {"provider": "google_meet", "url"}. The first time a booking gets its link the visitor
+is emailed it ("meeting_link"); a rescheduled booking keeps its link when its event is moved."""
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -57,7 +61,31 @@ def queue(db: Session, *bookings: Booking) -> None:
             dispatch(sync_calendar_event, b.id)
 
 
-def _body(db: Session, b: Booking) -> dict:
+def meeting_of(b: Booking | None) -> dict | None:
+    m = (b.external_refs or {}).get("meeting") if b is not None else None
+    return m if isinstance(m, dict) and m.get("url") else None
+
+
+def _set_meeting(b: Booking, meeting: dict | None) -> None:
+    refs = {k: v for k, v in (b.external_refs or {}).items() if k != "meeting"}
+    if meeting:
+        refs["meeting"] = meeting
+    b.external_refs = refs
+
+
+def meet_url(event: dict | None) -> str | None:
+    """The Meet link in a Google event (None while Google is still creating it)."""
+    if not event:
+        return None
+    if event.get("hangoutLink"):
+        return str(event["hangoutLink"])
+    for ep in ((event.get("conferenceData") or {}).get("entryPoints") or []):
+        if ep.get("entryPointType") == "video" and ep.get("uri"):
+            return str(ep["uri"])
+    return None
+
+
+def _body(db: Session, b: Booking, *, new_meet: bool = False) -> dict:
     from app.services.booking.service import LOCATION_LABELS
 
     page = db.get(BookingPage, b.page_id)
@@ -73,6 +101,8 @@ def _body(db: Session, b: Booking) -> dict:
     rows += ["", f"Open in Lead Orbit: {link}"]
     if page is None or page.location_type == "phone":
         location = f"Phone call: {b.phone}" if b.phone else "Phone call"
+    elif page.location_type == "google_meet":
+        location = (meeting_of(b) or {}).get("url") or "Google Meet"
     else:
         location = page.location_value or LOCATION_LABELS.get(page.location_type, "")
     body = {
@@ -89,6 +119,9 @@ def _body(db: Session, b: Booking) -> dict:
     }
     if link.startswith(("http://", "https://")):
         body["source"] = {"title": "Lead Orbit", "url": link}
+    if new_meet:
+        body["conferenceData"] = {"createRequest": {"requestId": f"{event_id_for(b.id)}m",
+                                                    "conferenceSolutionKey": {"type": "hangoutsMeet"}}}
     return body
 
 
@@ -107,21 +140,20 @@ def _delete(db: Session, ref: dict) -> bool:
     return True
 
 
-def _create(db: Session, c: CalendarConnection, b: Booking, body: dict) -> dict:
+def _create(db: Session, c: CalendarConnection, b: Booking, body: dict) -> tuple[dict, dict]:
     eid = event_id_for(b.id)
     try:
-        connections.call(db, c, google.insert_event, c.calendar_id, {**body, "id": eid})
+        event = connections.call(db, c, google.insert_event, c.calendar_id, {**body, "id": eid})
     except GoogleError as exc:
         if exc.status != 409:
             raise
-        connections.call(db, c, google.patch_event, c.calendar_id, eid, body)  # an earlier attempt created it
-    return {"event_id": eid, "calendar_id": c.calendar_id, "connection_id": c.id, "user_id": c.user_id}
+        event = connections.call(db, c, google.patch_event, c.calendar_id, eid, body)  # an earlier attempt made it
+    return {"event_id": eid, "calendar_id": c.calendar_id, "connection_id": c.id, "user_id": c.user_id}, event
 
 
-def _update(db: Session, c: CalendarConnection, ref: dict, b: Booking, body: dict) -> dict:
+def _update(db: Session, c: CalendarConnection, ref: dict, b: Booking, body: dict) -> tuple[dict, dict]:
     try:
-        connections.call(db, c, google.patch_event, ref["calendar_id"], ref["event_id"], body)
-        return ref
+        return ref, connections.call(db, c, google.patch_event, ref["calendar_id"], ref["event_id"], body)
     except GoogleError as exc:
         if exc.status not in (404, 410):
             raise
@@ -138,9 +170,16 @@ def sync(db: Session, booking_id: str) -> str:
     b = db.get(Booking, booking_id)
     if b is None:
         return "missing"
+    had_link = (meeting_of(b) or {}).get("url")
     try:
         out = _sync(db, b)
         db.commit()
+        link = (meeting_of(b) or {}).get("url")
+        if link and link != had_link and b.status == "confirmed" and b.email:
+            from app.tasks.booking import send_booking_email
+            from app.workers.dispatch import dispatch
+
+            dispatch(send_booking_email, b.id, "meeting_link")
         return out
     except CalendarRevoked:
         db.commit()  # the revoked status and the host's notification
@@ -168,15 +207,20 @@ def _sync(db: Session, b: Booking) -> str:
         _delete(db, ref)
         _set_ref(b, None)
         return "deleted"
-    body = _body(db, b)
     c = connections.active(db, b.host_id)
     prev = db.get(Booking, b.rescheduled_from_id) if b.rescheduled_from_id else None
     prev_ref = _ref(prev)
+    page = db.get(BookingPage, b.page_id)
+    meet = page is not None and page.location_type == "google_meet"
+    if meet and meeting_of(b) is None and meeting_of(prev) is not None and prev_ref is not None and c is not None \
+            and prev_ref.get("connection_id") == c.id:
+        _set_meeting(b, meeting_of(prev))  # the moved event keeps its Meet link
+    body = _body(db, b, new_meet=meet and meeting_of(b) is None)
     if ref is None and prev_ref is not None:
         if c is not None and prev_ref.get("connection_id") == c.id:
-            new_ref = _update(db, c, prev_ref, b, body)
+            new_ref, event = _update(db, c, prev_ref, b, body)
             _set_ref(prev, None)
-            return _save(db, b, new_ref, "moved")
+            return _save(db, b, new_ref, "moved", event if meet else None)
         _delete(db, prev_ref)  # another host (or calendar) now: remove it from the old one
         _set_ref(prev, None)
     if c is None:
@@ -187,12 +231,14 @@ def _sync(db: Session, b: Booking) -> str:
         return "no_connection"
     if ref is not None:
         if ref.get("connection_id") == c.id:
-            return _save(db, b, _update(db, c, ref, b, body), "updated")
+            new_ref, event = _update(db, c, ref, b, body)
+            return _save(db, b, new_ref, "updated", event if meet else None)
         _delete(db, ref)
-    return _save(db, b, _create(db, c, b, body), "created")
+    new_ref, event = _create(db, c, b, body)
+    return _save(db, b, new_ref, "created", event if meet else None)
 
 
-def _save(db: Session, b: Booking, ref: dict, outcome: str) -> str:
+def _save(db: Session, b: Booking, ref: dict, outcome: str, event: dict | None = None) -> str:
     """Store the event reference, unless the booking was cancelled while Google was being called: then the event
     goes too."""
     db.flush()
@@ -207,4 +253,9 @@ def _save(db: Session, b: Booking, ref: dict, outcome: str) -> str:
             _set_ref(current, None)
         return "deleted"
     _set_ref(current, ref)
+    url = meet_url(event)
+    if url:
+        _set_meeting(current, {"provider": "google_meet", "url": url})
+    elif meeting_of(b) is not None and meeting_of(current) is None:
+        _set_meeting(current, meeting_of(b))
     return outcome

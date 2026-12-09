@@ -16,12 +16,13 @@ from app.core.logging import get_logger
 from app.models import Organization, User
 from app.models.booking import Booking, BookingPage
 from app.services.booking.public import when_text
-from app.services.booking.service import backend_url, location_text
+from app.services.booking.service import backend_url, location_text, meeting_url
 from app.services.mail_templates import RenderedEmail, _layout
 from app.utils.time import utcnow
 
 log = get_logger(__name__)
-KINDS = ("confirmed", "rescheduled", "cancelled", "reminder_24h", "reminder_1h")
+# meeting_link: the Google Meet link, sent once the host's calendar made it (after the confirmation).
+KINDS = ("confirmed", "rescheduled", "cancelled", "reminder_24h", "reminder_1h", "meeting_link")
 
 
 def manage_url(b: Booking) -> str:
@@ -49,7 +50,8 @@ def _fold(line: str) -> str:
     return "\r\n ".join(out)
 
 
-def ics(b: Booking, page: BookingPage, business: str, host: User | None, *, cancel: bool = False) -> bytes:
+def ics(b: Booking, page: BookingPage, business: str, host: User | None, *, cancel: bool = False,
+        sequence: int | None = None) -> bytes:
     """An iCalendar invite (METHOD:REQUEST) or cancellation (METHOD:CANCEL) for the booking."""
     summary = f"{page.name} with {business}"
     desc = f"{page.description or ''}\n\nChange or cancel: {manage_url(b)}".strip()
@@ -58,8 +60,12 @@ def ics(b: Booking, page: BookingPage, business: str, host: User | None, *, canc
         f"METHOD:{'CANCEL' if cancel else 'REQUEST'}", "CALSCALE:GREGORIAN", "BEGIN:VEVENT",
         f"UID:{b.id}@leadorbit-booking", f"DTSTAMP:{_stamp(utcnow())}", f"DTSTART:{_stamp(b.start_at)}",
         f"DTEND:{_stamp(b.end_at)}", f"SUMMARY:{_ics_text(summary)}", f"DESCRIPTION:{_ics_text(desc)}",
-        f"LOCATION:{_ics_text(location_text(page))}", f"STATUS:{'CANCELLED' if cancel else 'CONFIRMED'}",
-        f"SEQUENCE:{1 if cancel else 0}",
+        f"LOCATION:{_ics_text(location_text(page, b))}", f"STATUS:{'CANCELLED' if cancel else 'CONFIRMED'}",
+        f"SEQUENCE:{sequence if sequence is not None else (2 if cancel else 0)}",
+    ]
+    if meeting_url(b):
+        lines.append(f"URL:{meeting_url(b)}")
+    lines += [
     ]
     if host is not None and host.email:
         lines.append(f"ORGANIZER;CN={_ics_text(host.full_name or business)}:mailto:{settings.SYSTEM_EMAIL_FROM_ADDRESS}")
@@ -74,19 +80,20 @@ def calendar_links(b: Booking, page: BookingPage, business: str) -> dict[str, st
     details = f"{page.description or ''}\n\nChange or cancel: {manage_url(b)}".strip()
     google = "https://calendar.google.com/calendar/render?" + urlencode({
         "action": "TEMPLATE", "text": title, "dates": f"{_stamp(b.start_at)}/{_stamp(b.end_at)}",
-        "details": details, "location": location_text(page)})
+        "details": details, "location": location_text(page, b)})
     outlook = "https://outlook.live.com/calendar/0/deeplink/compose?" + urlencode({
         "path": "/calendar/action/compose", "rru": "addevent", "subject": title,
         "startdt": b.start_at.strftime("%Y-%m-%dT%H:%M:%SZ"), "enddt": b.end_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "body": details, "location": location_text(page)})
+        "body": details, "location": location_text(page, b)})
     return {"google": google, "outlook": outlook}
 
 
-def render_email(b: Booking, page: BookingPage, business: str, kind: str) -> RenderedEmail:
+def render_email(b: Booking, page: BookingPage, business: str, kind: str,
+                 payment: dict | None = None) -> RenderedEmail:
     tz = b.visitor_timezone or "UTC"
     when = when_text(b, tz)
     first = (b.name or "there").split(" ")[0]
-    where = location_text(page)
+    where = location_text(page, b)
     detail_rows = (f"<p><strong>{escape(page.name)}</strong><br>{escape(when)}<br>{escape(where)}</p>")
     links = calendar_links(b, page, business)
     manage = manage_url(b)
@@ -97,6 +104,17 @@ def render_email(b: Booking, page: BookingPage, business: str, kind: str) -> Ren
         text = f"Hi {first},\n\nYour booking with {business} has been cancelled.\n\n{page.name}\n{when}\n{where}"
         return RenderedEmail(subject=subject[:200], text=text, html=_layout(
             "Booking cancelled", body, None, None, "Want a new time? Visit the booking page again.", brand=business))
+    if kind == "meeting_link":
+        url = meeting_url(b) or ""
+        subject = f"Your Google Meet link: {page.name} on {when}"
+        body = (f"<p>Hi {escape(first)},</p><p>Here is the video link for your booking with {escape(business)}.</p>"
+                + detail_rows + f'<p><a href="{escape(url)}">Join with Google Meet</a></p>'
+                "<p>The attached invite updates the event in your calendar.</p>")
+        text = (f"Hi {first},\n\nHere is the video link for your booking with {business}.\n\n{page.name}\n{when}\n"
+                f"Join with Google Meet: {url}\n\nNeed to change or cancel? {manage}")
+        return RenderedEmail(subject=subject[:200], text=text, html=_layout(
+            "Your meeting link", body, "Reschedule or cancel", manage, "You get this email because you booked this "
+            "time.", brand=business))
     if kind.startswith("reminder"):
         soon = "tomorrow" if kind == "reminder_24h" else "in about an hour"
         subject = f"Reminder: {page.name} {soon}"
@@ -111,12 +129,16 @@ def render_email(b: Booking, page: BookingPage, business: str, kind: str) -> Ren
         intro = f"Your booking with {business} is confirmed."
         title = "You're booked"
     message = (page.confirmation_message or "").strip() if kind in ("confirmed", "rescheduled") else ""
+    pay = payment if kind in ("confirmed", "rescheduled") else None
+    pay_html = (f'<p><strong>Payment due: ₹{pay["amount"]:,.2f}</strong>. <a href="{escape(pay["url"])}">Pay by '
+                'UPI</a> and enter the transaction reference so we can confirm it.</p>') if pay else ""
+    pay_text = f"Payment due: Rs {pay['amount']:,.2f}. Pay by UPI: {pay['url']}\n\n" if pay else ""
     cal = (f'<p>Add to your calendar: <a href="{escape(links["google"])}">Google</a> · '
            f'<a href="{escape(links["outlook"])}">Outlook</a> · or open the attached invite.</p>')
     body = (f"<p>Hi {escape(first)},</p><p>{escape(intro)}</p>" + detail_rows
-            + (f"<p>{escape(message)}</p>" if message else "") + cal)
+            + (f"<p>{escape(message)}</p>" if message else "") + pay_html + cal)
     text = (f"Hi {first},\n\n{intro}\n\n{page.name}\n{when}\n{where}\n\n" + (f"{message}\n\n" if message else "")
-            + f"Add to Google Calendar: {links['google']}\nAdd to Outlook: {links['outlook']}\n\n"
+            + pay_text + f"Add to Google Calendar: {links['google']}\nAdd to Outlook: {links['outlook']}\n\n"
             f"Need to change or cancel? {manage}")
     return RenderedEmail(subject=subject[:200], text=text, html=_layout(
         title, body, "Reschedule or cancel", manage, "You get this email because you booked this time.",
@@ -135,11 +157,18 @@ def send(db: Session, booking_id: str, kind: str) -> bool:
     org = db.get(Organization, b.organization_id)
     business = (org.name if org else None) or settings.APP_NAME
     host = db.get(User, b.host_id) if b.host_id else None
-    mail = render_email(b, page, business, kind)
+    pay = None
+    if kind in ("confirmed", "rescheduled"):
+        from app.services.crm.quotes import for_booking, payment_out
+
+        p = for_booking(db, b.id)
+        pay = payment_out(db, p) if p is not None and p.status in ("pending", "claimed") else None
+    mail = render_email(b, page, business, kind, pay)
     cancel = kind == "cancelled"
     attach = () if kind == "reminder_1h" else (
         ("cancel.ics" if cancel else "invite.ics", "text/calendar; charset=utf-8; method="
-         + ("CANCEL" if cancel else "REQUEST"), ics(b, page, business, host, cancel=cancel)),)
+         + ("CANCEL" if cancel else "REQUEST"),
+         ics(b, page, business, host, cancel=cancel, sequence=1 if kind == "meeting_link" else None)),)
     try:
         res = get_system_email_provider().send(OutboundEmail(
             to_email=b.email, to_name=b.name, subject=mail.subject, html=mail.html, text=mail.text,

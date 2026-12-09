@@ -280,10 +280,46 @@ def _clean_utm(raw) -> dict:
     return {k: str(raw[k]).strip()[:200] for k in UTM_KEYS if isinstance(raw.get(k), (str, int)) and str(raw[k]).strip()}
 
 
+def _answer_is(answer, wanted: str) -> bool:
+    w = wanted.strip().lower()
+    items = answer if isinstance(answer, list) else [answer]
+    return any(str(x).strip().lower() == w for x in items if x is not None and not isinstance(x, bool))
+
+
+def booking_redirect(form: LeadForm, defn: dict, values: dict) -> str | None:
+    """The booking page link to send this person to (with their name, email and phone), or None."""
+    from sqlalchemy.orm import object_session
+
+    from app.models.booking import BookingPage
+    from app.services.booking.service import hosted_url
+
+    s = defn["success"]
+    page_id = next((r["page_id"] for r in s.get("booking_rules") or []
+                    if values.get(r["field"]) is not None and _answer_is(values.get(r["field"]), r["value"])),
+                   s.get("booking_page_id"))
+    db = object_session(form)
+    page = db.get(BookingPage, page_id) if page_id and db is not None else None
+    if page is None or not page.enabled or page.application_id != form.application_id:
+        return None
+    std = {}
+    for f in defn.get("fields") or []:
+        m = f.get("map_to") or {}
+        v = values.get(f.get("id"))
+        if m.get("kind") == "standard" and isinstance(v, str) and v.strip():
+            std.setdefault(m.get("key"), v.strip())
+    name = std.get("full_name") or " ".join(x for x in (std.get("first_name"), std.get("last_name")) if x)
+    params = {k: v[:200] for k, v in (("name", name), ("email", std.get("email")), ("phone", std.get("phone"))) if v}
+    return hosted_url(page) + (("?" + urlencode(params)) if params else "")
+
+
 def success_response(form: LeadForm, defn: dict, values: dict, status: str) -> dict:
     s = defn["success"]
     redirect = None
-    if s["mode"] in ("redirect", "both") and s.get("redirect_url"):
+    booking = booking_redirect(form, defn, values) if s["mode"] in ("redirect", "both") and values and (
+        s.get("booking_page_id") or s.get("booking_rules")) else None
+    if booking:
+        redirect = booking
+    elif s["mode"] in ("redirect", "both") and s.get("redirect_url"):
         redirect = s["redirect_url"]
         if s.get("pass_values"):
             params = {k: (", ".join(v) if isinstance(v, list) else str(v))[:200]

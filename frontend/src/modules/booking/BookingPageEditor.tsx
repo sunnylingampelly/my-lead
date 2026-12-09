@@ -18,8 +18,8 @@ import type { BookingMeta, BookingPage, BookingPageUpdate, BookingQuestions, Dat
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const DURATIONS = [15, 20, 30, 45, 60, 90, 120]
-type Draft = Required<Omit<BookingPageUpdate, 'slot_interval_minutes' | 'max_per_day' | 'description' | 'location_value' | 'confirmation_message'>> &
-  Pick<BookingPage, 'slot_interval_minutes' | 'max_per_day' | 'description' | 'location_value' | 'confirmation_message'>
+type Draft = Required<Omit<BookingPageUpdate, 'slot_interval_minutes' | 'max_per_day' | 'description' | 'location_value' | 'confirmation_message' | 'price'>> &
+  Pick<BookingPage, 'slot_interval_minutes' | 'max_per_day' | 'description' | 'location_value' | 'confirmation_message' | 'price'>
 
 function toDraft(p: BookingPage): Draft {
   return {
@@ -27,6 +27,7 @@ function toDraft(p: BookingPage): Draft {
     slug: p.slug,
     description: p.description,
     duration_minutes: p.duration_minutes,
+    price: p.price,
     slot_interval_minutes: p.slot_interval_minutes,
     location_type: p.location_type,
     location_value: p.location_value,
@@ -203,11 +204,29 @@ function DetailsTab({ draft, set, meta }: { draft: Draft; set: (p: Partial<Draft
               <option value="phone">Phone call</option>
               <option value="video">Video call</option>
               <option value="in_person">In person</option>
+              {(meta?.calendar_sync || draft.location_type === 'google_meet') && <option value="google_meet">Google Meet (link per booking)</option>}
             </Select>
           </Field>
           <ColorField id="bp-color" label="Colour" value={draft.color} onChange={(color) => set({ color })} />
         </div>
-        {draft.location_type !== 'phone' && (
+        {draft.location_type === 'google_meet' && (
+          <p className="text-sm text-muted-foreground" data-testid="meet-hint">
+            Each booking gets its own Google Meet link from the host&apos;s Google Calendar, emailed to the visitor and shown on their booking page. Every host needs Google Calendar connected.
+          </p>
+        )}
+        <Field label="Price (₹)" htmlFor="bp-price" hint="Leave empty for free bookings. Visitors get a UPI payment link after booking (your UPI ID in CRM settings > Quotes and payments); you confirm the payment on the booking.">
+          <Input
+            id="bp-price"
+            type="number"
+            min={1}
+            step="0.01"
+            className="sm:max-w-48"
+            value={draft.price ?? ''}
+            onChange={(e) => set({ price: e.target.value ? Number(e.target.value) : null })}
+            data-testid="booking-price"
+          />
+        </Field>
+        {draft.location_type !== 'phone' && draft.location_type !== 'google_meet' && (
           <Field label={draft.location_type === 'video' ? 'Video link' : 'Address'} htmlFor="bp-locv" hint={draft.location_type === 'video' ? 'Shared in the confirmation email, e.g. your Google Meet or Zoom link.' : 'Shown on the page and in the confirmation email.'}>
             <Input id="bp-locv" maxLength={500} value={draft.location_value ?? ''} onChange={(e) => set({ location_value: e.target.value })} />
           </Field>

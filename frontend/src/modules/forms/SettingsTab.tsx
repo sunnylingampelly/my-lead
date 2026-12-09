@@ -10,6 +10,63 @@ import { AutoReplySection } from './AutoReplySection'
 import { CHANNEL_LABEL, type TabProps } from './meta'
 import { RichText } from './RichText'
 import { CheckList, ChipsInput, RequiredText, Section, Segmented, Switch, UrlInput } from './ui'
+import { useBookingPages } from '@/api/booking'
+import { Button } from '@/components/ui/button'
+import type { BookingPage } from '@/types/booking'
+import type { FormField } from '@/types/forms'
+
+/** Which booking page a person goes to: rules on their answers, else the default page. Round robin on the page picks
+ * the host; name, email and phone arrive filled in. */
+function BookingRouting({ ok, setOk, pages, fields }: { ok: FormSuccess; setOk: (p: Partial<FormSuccess>) => void; pages: BookingPage[]; fields: FormField[] }) {
+  const rules = ok.booking_rules ?? []
+  const setRule = (i: number, p: Partial<(typeof rules)[number]>) => setOk({ booking_rules: rules.map((r, j) => (j === i ? { ...r, ...p } : r)) })
+  return (
+    <div className="space-y-3" data-testid="booking-routing">
+      <Field label="Booking page" htmlFor="s-bpage" hint="Their name, email and phone are filled in on the booking page.">
+        <Select id="s-bpage" value={ok.booking_page_id ?? ''} onChange={(e) => setOk({ booking_page_id: e.target.value })}>
+          {pages.map((p) => (
+            <option key={p.id} value={p.id}>{p.name}</option>
+          ))}
+        </Select>
+      </Field>
+      {rules.length > 0 && <p className="text-sm font-medium">Route by answer (first match wins)</p>}
+      {rules.map((r, i) => (
+        <div key={i} className="flex flex-wrap items-end gap-2">
+          <Field label="If" htmlFor={`s-rf-${i}`} className="w-40">
+            <Select id={`s-rf-${i}`} value={r.field} onChange={(e) => setRule(i, { field: e.target.value })}>
+              {fields.map((f) => (
+                <option key={f.id} value={f.id}>{f.label || f.id}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="is" htmlFor={`s-rv-${i}`} className="w-36">
+            <Input id={`s-rv-${i}`} value={r.value} maxLength={200} onChange={(e) => setRule(i, { value: e.target.value })} />
+          </Field>
+          <Field label="send to" htmlFor={`s-rp-${i}`} className="w-44">
+            <Select id={`s-rp-${i}`} value={r.page_id} onChange={(e) => setRule(i, { page_id: e.target.value })}>
+              {pages.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </Select>
+          </Field>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setOk({ booking_rules: rules.filter((_, j) => j !== i) })}>
+            Remove
+          </Button>
+        </div>
+      ))}
+      {rules.length < 20 && fields.length > 0 && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setOk({ booking_rules: [...rules, { field: fields[0].id, value: '', page_id: ok.booking_page_id ?? pages[0]?.id ?? '' }] })}
+        >
+          Add a rule
+        </Button>
+      )}
+    </div>
+  )
+}
 
 const clamp = (v: string, min: number, max: number, fallback: number) => {
   const n = Math.round(Number(v))
@@ -34,6 +91,8 @@ export function SettingsTab({ appId, form, def, patch, meta, write }: TabProps) 
   }
   const toggle = (arr: Channel[], c: Channel, on: boolean) => (on ? [...new Set([...arr, c])] : arr.filter((x) => x !== c))
   const noSender = !!meta && meta.senders.length === 0
+  const bookingQ = useBookingPages(appId, can('forms.read'))
+  const bookingPages = (bookingQ.data ?? []).filter((p) => p.enabled || p.id === ok.booking_page_id)
 
   return (
     <fieldset disabled={!write} className="min-w-0">
@@ -60,16 +119,33 @@ export function SettingsTab({ appId, form, def, patch, meta, write }: TabProps) 
           )}
           {ok.mode !== 'message' && (
             <>
+              <Field label="Send people to" htmlFor="s-target">
+                <Select
+                  id="s-target"
+                  value={ok.booking_page_id ? 'booking' : 'url'}
+                  onChange={(e) => setOk(e.target.value === 'booking' ? { booking_page_id: bookingPages[0]?.id ?? null } : { booking_page_id: null, booking_rules: [] })}
+                  data-testid="success-target"
+                >
+                  <option value="url">A web address</option>
+                  <option value="booking" disabled={!bookingPages.length}>
+                    {bookingPages.length ? 'A booking page' : 'A booking page (create one in Bookings first)'}
+                  </option>
+                </Select>
+              </Field>
+              {ok.booking_page_id ? (
+                <BookingRouting ok={ok} setOk={setOk} pages={bookingPages} fields={def.fields.filter((f) => !['heading', 'paragraph', 'divider', 'consent', 'hidden'].includes(f.type))} />
+              ) : (
               <Field label="Redirect to" htmlFor="s-redirect" hint="A full address, e.g. https://example.com/thank-you">
                 <UrlInput id="s-redirect" value={ok.redirect_url} onChange={(redirect_url) => setOk({ redirect_url })} placeholder="https://example.com/thank-you" />
               </Field>
+              )}
               {ok.mode === 'both' && (
                 <Field label="Redirect after (seconds)" htmlFor="s-delay">
                   <Input id="s-delay" type="number" min={0} max={15} className="w-28" value={ok.redirect_delay} onChange={(e) => setOk({ redirect_delay: clamp(e.target.value, 0, 15, 3) })} />
                 </Field>
               )}
-              <Switch id="s-pass" label="Pass answers to the redirect page" hint="Adds the values as URL parameters (?email=…), useful for pre-filling a booking page. Avoid for sensitive answers." checked={ok.pass_values} onChange={(pass_values) => setOk({ pass_values })} />
-              {!ok.redirect_url && (
+              {!ok.booking_page_id && <Switch id="s-pass" label="Pass answers to the redirect page" hint="Adds the values as URL parameters (?email=…). Avoid for sensitive answers." checked={ok.pass_values} onChange={(pass_values) => setOk({ pass_values })} />}
+              {!ok.redirect_url && !ok.booking_page_id && (
                 <p className="flex items-center gap-1.5 text-xs text-warning-strong">
                   <AlertTriangle className="size-3.5" /> Add the redirect address, or visitors will see the message instead.
                 </p>

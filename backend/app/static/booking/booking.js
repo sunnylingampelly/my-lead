@@ -181,6 +181,16 @@
         var a = document.createElement('a'); a.href = x[1]; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = x[0]; links.appendChild(a)
       })
     }
+    var pay = $('bk-done-pay')
+    if (pay) {
+      pay.innerHTML = ''
+      if (b && b.payment && b.payment.url) {
+        pay.appendChild(document.createTextNode('Payment due: ₹' + Number(b.payment.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 }) + '. '))
+        var pa = document.createElement('a'); pa.href = b.payment.url; pa.target = '_blank'; pa.rel = 'noopener noreferrer'
+        pa.className = 'sc-btn bk-pay-btn'; pa.textContent = 'Pay now by UPI'; pay.appendChild(pa)
+      }
+      pay.hidden = !pay.firstChild
+    }
     show('done')
     post('booked', {})
     var d = document.querySelector('.bk-done'); if (d) d.focus()
@@ -224,8 +234,17 @@
     })
   }
 
+  // Prefill from the link (?name=&email=&phone=), e.g. a lead form that sends people on to this page.
+  function prefill() {
+    ;['name', 'email', 'phone'].forEach(function (k) {
+      var v = qs.get(k), el = $('f_' + k)
+      if (v && el && !el.value) el.value = v.slice(0, 320)
+    })
+  }
+
   if (cfg.mode === 'manage') setupManage()
   else {
+    prefill()
     setupTz()
     load()
     $('bk-form').addEventListener('submit', submit)

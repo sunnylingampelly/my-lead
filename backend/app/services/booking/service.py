@@ -29,7 +29,8 @@ from app.utils.time import utcnow
 
 DEFAULT_HOURS = {str(d): ([{"start": "09:00", "end": "17:00"}] if d < 5 else []) for d in range(7)}
 DEFAULT_QUESTIONS = {"email": "required", "phone": "optional", "custom": []}
-LOCATION_LABELS = {"phone": "Phone call", "video": "Video call", "in_person": "In person"}
+LOCATION_LABELS = {"phone": "Phone call", "video": "Video call", "in_person": "In person",
+                   "google_meet": "Google Meet"}
 
 
 def _count_pages(db: Session, organization_id: str) -> int:
@@ -90,7 +91,8 @@ def to_out(db: Session, page: BookingPage) -> BookingPageOut:
         min_notice_minutes=page.min_notice_minutes, max_days_ahead=page.max_days_ahead,
         max_per_day=page.max_per_day, questions=page.questions or DEFAULT_QUESTIONS,
         confirmation_message=page.confirmation_message, color=page.color, enabled=page.enabled,
-        timezone=page_tz(db, page), branding=branding(db, page.organization_id), embed=embed_info(page),
+        price=float(page.price) if page.price else None, timezone=page_tz(db, page),
+        branding=branding(db, page.organization_id), embed=embed_info(page),
         upcoming_count=upcoming, last_booked_at=page.last_booked_at, created_at=page.created_at,
         updated_at=page.updated_at)
 
@@ -196,6 +198,19 @@ def update_page(db: Session, ctx, page_id: str, body: BookingPageUpdate) -> Book
     for key in ("slot_interval_minutes", "max_per_day"):
         if key in v:
             setattr(p, key, v[key])
+    if "price" in v:
+        price = round(v["price"] or 0, 2)
+        if price and price < 1:
+            raise ValidationFailed("Enter a price of at least ₹1, or leave it empty for free bookings",
+                                   code="INVALID_PRICE", details={"field": "price"})
+        if price:
+            from app.models.quotes import QuoteSettings
+
+            s = db.get(QuoteSettings, ctx.application_id)
+            if s is None or not s.upi_id:
+                raise ValidationFailed("Add your UPI ID in CRM settings > Quotes and payments to take payments",
+                                       code="NO_UPI_ID", details={"field": "price"})
+        p.price = price or None
     if v.get("slug") and v["slug"] != p.slug:
         if db.scalar(select(BookingPage.id).where(BookingPage.slug == v["slug"], BookingPage.id != p.id)):
             raise ValidationFailed("That link is already taken. Try another.", code="SLUG_TAKEN",
@@ -249,6 +264,14 @@ def update_page(db: Session, ctx, page_id: str, body: BookingPageUpdate) -> Book
     if p.location_type in ("video", "in_person") and not (p.location_value or "").strip() and "location_value" in v:
         raise ValidationFailed("Add the video link or the address", code="LOCATION_REQUIRED",
                                details={"field": "location_value"})
+    if p.location_type == "google_meet" and ("location_type" in v or "host_ids" in v):
+        from app.services.calendar import connections
+
+        missing = [h for h in hosts if connections.active(db, h) is None]
+        if missing:
+            raise ValidationFailed("Google Meet links come from each host's Google Calendar. Every host needs to "
+                                   "connect Google Calendar (Account > Calendar) first.", code="MEET_NEEDS_CALENDAR",
+                                   details={"field": "location_type"})
     try:
         with db.begin_nested():
             db.flush()
@@ -274,7 +297,24 @@ def delete_page(db: Session, ctx, page_id: str) -> None:
 # ------------------------------------------------------------------ bookings
 
 
-def booking_out(b: Booking, pages: dict[str, BookingPage], users: dict[str, User]) -> BookingOut:
+def meeting_url(b: Booking | None) -> str | None:
+    m = (b.external_refs or {}).get("meeting") if b is not None else None
+    return m.get("url") if isinstance(m, dict) else None
+
+
+def _payments(db: Session, booking_ids: list[str]) -> dict[str, dict]:
+    from app.models.quotes import PaymentRequest
+    from app.services.crm.quotes import payment_out
+
+    if not booking_ids:
+        return {}
+    rows = db.scalars(select(PaymentRequest).where(PaymentRequest.booking_id.in_(booking_ids))
+                      .order_by(PaymentRequest.created_at))
+    return {p.booking_id: payment_out(db, p) for p in rows}
+
+
+def booking_out(b: Booking, pages: dict[str, BookingPage], users: dict[str, User],
+                payments: dict[str, dict] | None = None) -> BookingOut:
     host = users.get(b.host_id) if b.host_id else None
     page = pages.get(b.page_id)
     return BookingOut(id=b.id, page_id=b.page_id, page_name=page.name if page else None, contact_id=b.contact_id,
@@ -283,7 +323,7 @@ def booking_out(b: Booking, pages: dict[str, BookingPage], users: dict[str, User
                       phone=b.phone, answers=b.answers or {}, visitor_timezone=b.visitor_timezone,
                       cancel_reason=b.cancel_reason, cancelled_by=b.cancelled_by,
                       rescheduled_from_id=b.rescheduled_from_id, rescheduled_to_id=b.rescheduled_to_id,
-                      created_at=b.created_at)
+                      meeting_url=meeting_url(b), payment=(payments or {}).get(b.id), created_at=b.created_at)
 
 
 def list_bookings(db: Session, ctx, *, page_id: str | None = None, status: str | None = None,
@@ -319,7 +359,8 @@ def list_bookings(db: Session, ctx, *, page_id: str | None = None, status: str |
         BookingPage.id.in_({b.page_id for b in rows})))} if rows else {}
     ids = {b.host_id for b in rows if b.host_id}
     users = {u.id: u for u in db.scalars(select(User).where(User.id.in_(ids)))} if ids else {}
-    return [booking_out(b, pages, users) for b in rows]
+    pays = _payments(db, [b.id for b in rows])
+    return [booking_out(b, pages, users, pays) for b in rows]
 
 
 def get_booking(db: Session, ctx, booking_id: str) -> Booking:
@@ -332,7 +373,7 @@ def get_booking(db: Session, ctx, booking_id: str) -> Booking:
 def one_out(db: Session, b: Booking) -> BookingOut:
     page = db.get(BookingPage, b.page_id)
     host = db.get(User, b.host_id) if b.host_id else None
-    return booking_out(b, {page.id: page} if page else {}, {host.id: host} if host else {})
+    return booking_out(b, {page.id: page} if page else {}, {host.id: host} if host else {}, _payments(db, [b.id]))
 
 
 def set_status(db: Session, ctx, booking_id: str, body: BookingStatusIn) -> tuple[Booking, bool]:
@@ -368,8 +409,11 @@ def set_status(db: Session, ctx, booking_id: str, body: BookingStatusIn) -> tupl
     return b, False
 
 
-def location_text(page: BookingPage) -> str:
+def location_text(page: BookingPage, b: Booking | None = None) -> str:
     if page.location_type == "phone":
         return "Phone call (we'll call the number you gave)"
+    if page.location_type == "google_meet":
+        url = meeting_url(b)
+        return f"Google Meet: {url}" if url else "Google Meet (we'll email you the link)"
     return f"{LOCATION_LABELS.get(page.location_type, 'Meeting')}: {page.location_value}" if page.location_value \
         else LOCATION_LABELS.get(page.location_type, "Meeting")

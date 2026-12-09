@@ -1,6 +1,6 @@
 /** Booking pages (appointment scheduling) and bookings. */
 
-export type LocationType = 'phone' | 'video' | 'in_person'
+export type LocationType = 'phone' | 'video' | 'in_person' | 'google_meet'
 export type BookingStatus = 'confirmed' | 'cancelled' | 'rescheduled' | 'no_show' | 'completed'
 
 export interface TimeRange {
@@ -64,6 +64,8 @@ export interface BookingPage {
   confirmation_message: string | null
   color: string
   enabled: boolean
+  /** INR, paid by UPI after booking; null = free. */
+  price: number | null
   timezone: string
   branding: boolean
   embed: BookingEmbed
@@ -95,6 +97,7 @@ export type BookingPageUpdate = Partial<
     | 'confirmation_message'
     | 'color'
     | 'enabled'
+    | 'price'
   >
 >
 
@@ -136,7 +139,19 @@ export interface Booking {
   cancelled_by: string | null
   rescheduled_from_id: string | null
   rescheduled_to_id: string | null
+  /** The Google Meet link made with the host's calendar event. */
+  meeting_url: string | null
+  payment: BookingPayment | null
   created_at: string
+}
+
+export interface BookingPayment {
+  id: string
+  amount: number
+  status: 'pending' | 'claimed' | 'paid' | 'cancelled'
+  reference: string | null
+  url: string
+  paid_at: string | null
 }
 
 export interface BookingFilters {

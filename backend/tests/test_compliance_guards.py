@@ -42,7 +42,7 @@ def _set(cid: str, **values) -> None:
         db.commit()
 
 
-def test_age_check_blocks_marketing_until_a_guardian_agrees(dp):
+def test_age_check_blocks_marketing_until_a_guardian_agrees(dp):  # noqa: F811
     a = dp
     form = _age_form(a)
     # Under 18 without a parent's email: refused.
@@ -81,7 +81,7 @@ def test_age_check_blocks_marketing_until_a_guardian_agrees(dp):
     assert anon.client.get("/api/v1/public/guardian/not-a-token").status_code == 404
 
 
-def test_eighteen_or_older_is_not_a_minor_and_never_clears_a_flag(dp):
+def test_eighteen_or_older_is_not_a_minor_and_never_clears_a_flag(dp):  # noqa: F811
     a = dp
     form = _age_form(a)
     r = _submit(a, form, {**CONTACT, "age": {"minor": "no"}}, client_id="client-age-3")
@@ -94,7 +94,7 @@ def test_eighteen_or_older_is_not_a_minor_and_never_clears_a_flag(dp):
     assert _submit(a, form, {**CONTACT}, client_id="client-age-5").status_code == 422  # required
 
 
-def test_staff_mark_minor_send_request_and_guardian_declines(dp):
+def test_staff_mark_minor_send_request_and_guardian_declines(dp):  # noqa: F811
     a = dp
     cid = _contact(a, consent={"email": True, "source": "Signed up at the counter"})
     r = a.put(f"{a.base}/contacts/{cid}/minor", json={"is_minor": True, "send_request": True})
@@ -117,7 +117,7 @@ def test_staff_mark_minor_send_request_and_guardian_declines(dp):
     assert rep.put(f"{a.base}/contacts/{cid}/minor", json={"is_minor": False}).status_code == 403
 
 
-def test_inquiry_window_on_indian_contacts(dp):
+def test_inquiry_window_on_indian_contacts(dp):  # noqa: F811
     a = dp
     form = _publish(a, _create(a))
     assert _submit(a, form, dict(CONTACT), client_id="client-inq-1").status_code == 200
@@ -137,7 +137,7 @@ def test_inquiry_window_on_indian_contacts(dp):
     assert a.get(f"{a.base}/contacts/{other}").json()["inquiry_window_until"] is None  # not an Indian number
 
 
-def test_privacy_request_reminders_are_sent_once_each(dp):
+def test_privacy_request_reminders_are_sent_once_each(dp):  # noqa: F811
     from app.services.dpdp import requests as preq
 
     a = dp
@@ -164,7 +164,7 @@ def test_privacy_request_reminders_are_sent_once_each(dp):
     assert a.get(f"{a.base}/privacy/requests/{rid}").json()["overdue"] is True
 
 
-def test_breach_register_deadline_reminders_and_reports(dp):
+def test_breach_register_deadline_reminders_and_reports(dp):  # noqa: F811
     from app.services.dpdp import breaches
 
     a = dp

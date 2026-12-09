@@ -206,8 +206,22 @@ def check_references(db: Session, ctx, d: dict) -> None:
         if f["type"] == "payment" and not f.get("upi_id"):
             raise ValidationFailed(f"“{f['label'] or f['id']}” needs your UPI ID to receive payments",
                                    code="UPI_ID_REQUIRED")
-    if d["success"]["mode"] in ("redirect", "both") and not d["success"]["redirect_url"]:
-        raise ValidationFailed("Add the URL to redirect to after submit", code="REDIRECT_REQUIRED")
+    succ = d["success"]
+    booking_ids = {r["page_id"] for r in succ.get("booking_rules") or []} | (
+        {succ["booking_page_id"]} if succ.get("booking_page_id") else set())
+    if succ["mode"] in ("redirect", "both") and not succ["redirect_url"] and not succ.get("booking_page_id"):
+        raise ValidationFailed("Add the URL or the booking page to send people to after submit",
+                               code="REDIRECT_REQUIRED")
+    if booking_ids:
+        from app.models.booking import BookingPage
+
+        found = set(db.scalars(select(BookingPage.id).where(BookingPage.id.in_(booking_ids),
+                                                           BookingPage.application_id == app_id)))
+        if found != booking_ids:
+            raise ValidationFailed("A booking page chosen after submit no longer exists", code="INVALID_REFERENCE")
+        ids = {f["id"] for f in fields}
+        if any(r["field"] not in ids for r in succ.get("booking_rules") or []):
+            raise ValidationFailed("A booking page rule uses a field that isn't on the form", code="INVALID_REFERENCE")
     members = set(members_with(db, ctx.organization_id, app_id, Perm.FORMS_READ))
     if any(u not in members for u in s["notify_user_ids"]):
         raise ValidationFailed("Someone chosen for notifications no longer has access", code="INVALID_REFERENCE")
