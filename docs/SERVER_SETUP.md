@@ -566,6 +566,54 @@ Each booking page host can connect their own Google Calendar under **Account > C
 
 If someone removes Lead Orbit's access in their Google account (or the grant expires), Lead Orbit marks their calendar "Needs reconnecting", tells them once (notification and "Leads" alert email), and keeps taking bookings from Lead Orbit's own calendar until they reconnect. **Disconnect** revokes the grant at Google; events already added stay in the calendar.
 
+**Google Meet links.** A booking page whose location is **Google Meet** gets a separate Meet link for every booking, made with the event in the host's Google Calendar (no extra scope: `calendar.events` covers it). Every host of the page must have Google Calendar connected. The visitor is emailed the link as soon as it exists, a minute or so after the confirmation.
+
+### Google Sheets (Integrations)
+
+Each application can connect a Google account under **Settings > Integrations** and add sheets: Lead Orbit creates a spreadsheet with a header row and appends a row for every new form submission, contact, lead, booking, deal or payment. It uses the same Google OAuth client as the calendar:
+
+1. **APIs & Services > Library**: enable **Google Sheets API** (and **Google Drive API**).
+2. **Data access**: add `https://www.googleapis.com/auth/drive.file` (Lead Orbit can open only the files it created; it is a non-sensitive scope, so it adds nothing to verification).
+3. **Credentials** > the web client > add the redirect URI `https://leadorbit.si/api/v1/integrations/google-sheets/oauth/callback` (and `http://localhost:8010/...` for development).
+
+Rows are written as plain text (a cell starting with "=" is never run as a formula). If someone deletes the spreadsheet, the feed turns itself off and shows why.
+
+### Outlook Calendar and Teams links (booking pages)
+
+Hosts on Microsoft 365 or Outlook.com can connect **Outlook Calendar** instead of Google (one calendar per person) under **Account > Calendar**. It works the same way: busy times are left out of their slots and each booking becomes an event in their calendar. Outlook isn't given the visitor as an attendee (it would email its own invitation), so their details go in the event notes. On a booking page whose location is **Microsoft Teams**, each booking gets its own Teams link (Microsoft 365 work or school accounts only; personal Outlook.com accounts can't create Teams meetings this way).
+
+It reuses the Microsoft app from *Sign in with Microsoft* above (`MICROSOFT_OAUTH_CLIENT_ID` / `SECRET`):
+
+1. Entra admin center > **App registrations** > your Lead Orbit app > **Authentication** > add the redirect URI (Web):
+   ```
+   https://leadorbit.si/api/v1/integrations/microsoft-calendar/oauth/callback
+   ```
+   (and `http://localhost:8010/api/v1/integrations/microsoft-calendar/oauth/callback` for local development).
+2. **API permissions** > Add > Microsoft Graph > Delegated: `Calendars.ReadWrite` (plus `openid`, `email`, `offline_access`, `User.Read`, already there for mailboxes). No admin consent is needed for these on most tenants; a company that blocks user consent must approve Lead Orbit once in its own admin center.
+3. Restart. Account > Calendar now offers **Connect Outlook Calendar**.
+
+Microsoft has no way for an app to revoke one person's grant: **Disconnect** forgets the tokens, and the person can remove Lead Orbit at myapps.microsoft.com (work) or account.live.com (personal).
+
+### Zoom (meetings for bookings)
+
+On a booking page whose location is **Zoom**, each booking gets its own meeting in the host's Zoom account (every host connects Zoom under **Account > Calendar**; a calendar is optional). Rescheduling moves the meeting and cancelling deletes it.
+
+1. [marketplace.zoom.us](https://marketplace.zoom.us) > Develop > **Build App** > **General App**, management type **User-managed**.
+2. **OAuth redirect URL** and the allow list:
+   ```
+   https://leadorbit.si/api/v1/integrations/zoom/oauth/callback
+   ```
+3. **Scopes**: `meeting:write:meeting` (also covers update and delete on most apps; add `meeting:update:meeting` and `meeting:delete:meeting` if Zoom lists them separately) and `user:read:user` (which Zoom account is connected).
+4. Copy the client ID and secret into `.env.production` as `ZOOM_CLIENT_ID` and `ZOOM_CLIENT_SECRET` and restart.
+5. While the app is in development only your own Zoom account can connect. To let customers connect, submit it for publishing on the Zoom Marketplace (Zoom reviews it; usually a few weeks).
+
+### AI receptionist (inbound calls, US)
+
+Businesses take a dedicated US number under **Voice > AI receptionist**; their AI agent answers calls to it and can book meetings on a booking page. Numbers come from the same pool as outbound caller numbers (Admin > Phone numbers): a taken number is marked "assigned" and is never used for outbound calls, and goes back to the pool when released. Keep a few spare US local numbers in the pool (a business can't take the last one).
+
+- In Telnyx, every pool number must be on the Call Control application `TELNYX_CONNECTION_ID` (Numbers > My Numbers > Connection). Incoming calls then reach `/api/v1/webhooks/voice/telnyx` like outbound ones; calls to a number no business has are hung up.
+- Price: `RECEPTIONIST_NUMBER_MONTHLY_USD` (default 3.0) a month from the wallet, one number included on Pro; `RECEPTIONIST_GRACE_DAYS` (default 7) before an unpaid number is released. Call minutes are charged at the AI call rate.
+
 ### Push notifications
 
 Lead Orbit is an installable app (Chrome/Edge/Android: profile menu > **Install app**; iPhone/iPad: Safari > Share > **Add to Home Screen**). Its alerts (lead assigned, hot lead, task due, chat handoff, low wallet...) can also arrive as push notifications; each person turns them on per device under **Account > Email and push alerts**. It needs a key pair (VAPID), made once:

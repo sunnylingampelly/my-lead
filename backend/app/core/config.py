@@ -135,6 +135,10 @@ class Settings(BaseSettings):
     # Countries live calls may go to. India needs 140/160-series caller IDs that Telnyx doesn't provide, and the UAE
     # is off at launch, so only the US is on until a compliant route is confirmed. Simulation works everywhere.
     VOICE_LIVE_COUNTRIES: list[str] = ["US"]
+    # Inbound AI receptionist: a dedicated US number per business, charged monthly from the wallet (about 3x the
+    # ~$1 Telnyx cost; one included on Pro). Unpaid renewals pause answering; the number is released after the grace.
+    RECEPTIONIST_NUMBER_MONTHLY_USD: float = 3.0
+    RECEPTIONIST_GRACE_DAYS: int = 7
     # Platform-wide pacing: Telnyx charges a surcharge above 5 new calls a second (from 2026-12-01).
     VOICE_CALLS_PER_SECOND: float = 2.0
     # Voice-only override of COMMUNICATION_MODE ("" follows it). VOICE_MODE=live places real Telnyx calls while
@@ -360,6 +364,12 @@ class Settings(BaseSettings):
     MICROSOFT_OAUTH_CLIENT_ID: str | None = None
     MICROSOFT_OAUTH_CLIENT_SECRET: str | None = None
     MICROSOFT_OAUTH_TENANT: str = "common"  # common = work/school and personal accounts
+    # The same Microsoft app also syncs booking hosts' Outlook calendars (Calendars.ReadWrite; redirect URI
+    # BACKEND_PUBLIC_URL + /api/v1/integrations/microsoft-calendar/oauth/callback).
+    # Zoom meetings for bookings: a user-managed OAuth app on marketplace.zoom.us (scope meeting:write:meeting and
+    # user:read:user; redirect URI BACKEND_PUBLIC_URL + /api/v1/integrations/zoom/oauth/callback). Empty hides Zoom.
+    ZOOM_CLIENT_ID: str | None = None
+    ZOOM_CLIENT_SECRET: str | None = None
     OUTREACH_OAUTH_TIMEOUT_SECONDS: float = 20.0
     OUTREACH_GRAPH_POLL_LIMIT: int = 100  # inbox messages read per mailbox per poll
     # AI: OpenRouter is the platform's only AI provider (one key for the AI Team, the website chatbot and AI calling

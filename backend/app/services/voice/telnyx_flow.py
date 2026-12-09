@@ -72,7 +72,8 @@ def handle(db: Session, call: VoiceCall, p: dict, event_id: str, api: TelnyxVoic
     if ev == "call.answered":
         changed = events.apply(db, call, "answered", provider="telnyx", provider_event_id=event_id,
                                occurred_at=_ts(p.get("occurred_at")))
-        if campaign is not None and campaign.status == "test" and changed:
+        if campaign is not None and (campaign.status == "test" or snap.get("direction") == "inbound") and changed:
+            # Inbound (AI receptionist): a person called us, so the agent starts right away.
             # A test call rings your own phone and is dialled without answering-machine detection (it often takes
             # a person on an international line for a voicemail): the agent starts as soon as you pick up.
             call.answered_by = "human"

@@ -27,8 +27,8 @@ FEATURE = "api_access"
 MAX_KEYS_PER_APP = 25
 # What each scope allows inside the application. Write implies read.
 SCOPE_PERMS = {
-    "read": frozenset({Perm.APP_READ, Perm.AUDIENCE_READ, Perm.CRM_READ}),
-    "write": frozenset({Perm.AUDIENCE_WRITE, Perm.CRM_WRITE}),
+    "read": frozenset({Perm.APP_READ, Perm.AUDIENCE_READ, Perm.CRM_READ, Perm.FORMS_READ, Perm.CAMPAIGNS_READ}),
+    "write": frozenset({Perm.AUDIENCE_WRITE, Perm.CRM_WRITE, Perm.FORMS_WRITE}),
 }
 _LAST_USED_EVERY = timedelta(seconds=60)  # last_used_at is written at most once a minute per key
 

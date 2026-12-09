@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import NotFound, ValidationFailed
-from app.core.permissions import ORG_WIDE_ROLES, Perm, Role, permissions_for
+from app.core.permissions import ORG_WIDE_ROLES, Perm, Role
 from app.models import (
     ApplicationMember,
     ContactAttributeDefinition,
@@ -36,7 +36,7 @@ from app.services import audit_service
 from app.services.billing import plans
 from app.services.forms import templates
 from app.services.forms.security import sanitize_html, turnstile_available
-from app.services.tenancy import effective_app_role
+from app.services.tenancy import effective_app_role, member_permissions
 from app.utils.time import utcnow
 
 STANDARD_LABELS = {"first_name": "First name", "last_name": "Last name", "email": "Email", "phone": "Phone",
@@ -339,7 +339,7 @@ def members_with(db: Session, organization_id: str, application_id: str, perm: P
     for om, u in rows:
         role = Role(om.role_key)
         eff = role if role in ORG_WIDE_ROLES else effective_app_role(role, app_members.get(u.id))
-        if eff is not None and perm in permissions_for(eff) and getattr(u, "deleted_at", None) is None:
+        if eff is not None and perm in member_permissions(db, om, eff) and getattr(u, "deleted_at", None) is None:
             out[u.id] = u
     return out
 

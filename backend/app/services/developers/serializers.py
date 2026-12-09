@@ -88,3 +88,18 @@ def task(t: CrmTask) -> dict:
 def note(n: CrmNote) -> dict:
     return {"id": n.id, "body": n.body, "pinned": n.pinned, "contact_id": n.contact_id, "deal_id": n.deal_id,
             "created_at": _iso(n.created_at)}
+
+
+def quote(q) -> dict:
+    return {"id": q.id, "number": q.number, "title": q.title, "status": q.status, "currency": q.currency,
+            "subtotal": float(q.subtotal or 0), "discount_total": float(q.discount_total or 0),
+            "tax_total": float(q.tax_total or 0), "total": float(q.total or 0), "items": list(q.items or []),
+            "valid_until": _iso(q.valid_until), "accepted_by": q.accepted_by, "accepted_at": _iso(q.accepted_at),
+            "deal_id": q.deal_id, "contact_id": q.contact_id, "created_at": _iso(q.created_at)}
+
+
+def payment(p) -> dict:
+    return {"id": p.id, "amount": float(p.amount), "currency": p.currency, "note": p.note, "status": p.status,
+            "reference": p.reference, "payer_name": p.payer_name, "deal_id": p.deal_id, "booking_id": p.booking_id,
+            "quote_id": p.quote_id, "contact_id": p.contact_id, "paid_at": _iso(p.paid_at),
+            "created_at": _iso(p.created_at)}

@@ -1,0 +1,17 @@
+{
+  "comment": "Search: contacts by email or phone.",
+  "communication": {
+    "url": "/contacts",
+    "method": "GET",
+    "qs": { "email": "{{parameters.email}}", "phone": "{{parameters.phone}}", "page_size": 10 },
+    "response": { "iterate": "{{body.items}}", "output": "{{item}}" }
+  },
+  "parameters": [
+    { "name": "email", "type": "email", "label": "Email" },
+    { "name": "phone", "type": "text", "label": "Phone" }
+  ],
+  "interface": [
+    { "name": "id", "type": "text", "label": "Contact ID" }, { "name": "full_name", "type": "text", "label": "Name" },
+    { "name": "email", "type": "email" }, { "name": "phone", "type": "text" }
+  ]
+}

@@ -82,7 +82,24 @@ def _load(call_id: str) -> dict | None:
         linked, search_bot = knowledge.linked(db, agent, campaign.application_id)
         if linked:
             agent = {**agent, "linked_knowledge": linked}
+        snap = campaign.snapshot or {}
+        if snap.get("direction") == "inbound":
+            from app.services.voice import receptionist
+
+            agent = {**agent, "inbound": True}
+            if snap.get("booking_page_id"):
+                agent["booking"] = receptionist.booking_info(db, snap["booking_page_id"]) or {
+                    "name": "", "minutes": 0, "timezone": "UTC", "times": []}
         return {"agent": agent, "values": values, "transcript": transcript, "search_bot": search_bot}
+
+
+def _book(call_id: str, page_id: str, start: str, name: str, email: str) -> tuple[bool, str, dict | None]:
+    """Book during the call; also the refreshed free times for the rest of the conversation."""
+    from app.services.voice import receptionist
+
+    with SessionLocal() as db:
+        ok, line = receptionist.book(db, call_id, page_id, start, name, email)
+        return ok, line, receptionist.booking_info(db, page_id)
 
 
 def _passages(bot_id: str, query: str) -> list[dict]:
@@ -245,6 +262,18 @@ class RelaySession:
                 else:
                     outcome = kind
             rest = f.flush()
+            booking = (self.agent or {}).get("booking") or {}
+            if f.bookings and booking.get("page_id") and outcome not in ("refusal", "error"):
+                start, name, email = f.bookings[-1]
+                try:
+                    _ok, line, fresh = await asyncio.to_thread(_book, self.call_id, booking["page_id"], start, name,
+                                                              email)
+                except Exception:  # noqa: BLE001 - never leave the caller in silence
+                    log.exception("receptionist_booking_failed", call_id=self.call_id)
+                    line, fresh = "I'm sorry, I couldn't book that. Someone from our team will call you.", None
+                if fresh is not None:
+                    self.agent = {**self.agent, "booking": fresh}
+                rest += (" " if (spoken or rest) else "") + line
             if outcome in ("refusal", "error"):
                 line = ai.REFUSAL_LINE if outcome == "refusal" else ai.ERROR_LINE
                 rest += (" " if (spoken or rest) else "") + line

@@ -30,7 +30,7 @@ from app.utils.time import utcnow
 DEFAULT_HOURS = {str(d): ([{"start": "09:00", "end": "17:00"}] if d < 5 else []) for d in range(7)}
 DEFAULT_QUESTIONS = {"email": "required", "phone": "optional", "custom": []}
 LOCATION_LABELS = {"phone": "Phone call", "video": "Video call", "in_person": "In person",
-                   "google_meet": "Google Meet"}
+                   "google_meet": "Google Meet", "teams": "Microsoft Teams", "zoom": "Zoom"}
 
 
 def _count_pages(db: Session, organization_id: str) -> int:
@@ -143,17 +143,24 @@ def list_pages(db: Session, ctx) -> list[BookingPageOut]:
 def meta(db: Session, ctx) -> dict:
     ctx.require(Perm.FORMS_READ)
     from app.services.calendar import connections as calendar_connections
-    from app.services.calendar import google as calendar_google
 
     members = sorted(team(db, ctx.organization_id, ctx.application_id).values(),
                      key=lambda u: (u.full_name or u.email).lower())
-    sync_on = calendar_google.configured()
+    sync_on = calendar_connections.any_configured()
+    zoom_on = calendar_connections.zoom.configured()
     # Only whether each host's calendar is connected: the Google account itself stays private to the host.
     cal = calendar_connections.host_statuses(db, [u.id for u in members]) if sync_on else {}
+    prov = calendar_connections.host_providers(db, [u.id for u in members]) if sync_on else {}
     return {
         "hosts": [{"id": u.id, "full_name": u.full_name, "email": u.email,
-                   "calendar": cal.get(u.id) if sync_on else None} for u in members],
+                   "calendar": cal.get(u.id) if sync_on else None, "calendar_provider": prov.get(u.id),
+                   "zoom": (calendar_connections.zoom_active(db, u.id) is not None) if zoom_on else None}
+                  for u in members],
         "calendar_sync": sync_on,
+        # Online meeting locations available here (each needs every host on that provider's calendar).
+        "meeting_providers": {"google_meet": calendar_connections.google.configured(),
+                              "teams": calendar_connections.microsoft.configured(),
+                              "zoom": calendar_connections.zoom.configured()},
         "timezone": ctx.application.timezone or "UTC",
         "usage": {"used": _count_pages(db, ctx.organization_id),
                   "limit": plans.limit(db, ctx.organization_id, "booking_pages")},
@@ -264,13 +271,21 @@ def update_page(db: Session, ctx, page_id: str, body: BookingPageUpdate) -> Book
     if p.location_type in ("video", "in_person") and not (p.location_value or "").strip() and "location_value" in v:
         raise ValidationFailed("Add the video link or the address", code="LOCATION_REQUIRED",
                                details={"field": "location_value"})
-    if p.location_type == "google_meet" and ("location_type" in v or "host_ids" in v):
+    if p.location_type == "zoom" and ("location_type" in v or "host_ids" in v):
         from app.services.calendar import connections
 
-        missing = [h for h in hosts if connections.active(db, h) is None]
-        if missing:
-            raise ValidationFailed("Google Meet links come from each host's Google Calendar. Every host needs to "
-                                   "connect Google Calendar (Account > Calendar) first.", code="MEET_NEEDS_CALENDAR",
+        if any(connections.zoom_active(db, h) is None for h in hosts):
+            raise ValidationFailed("Zoom meetings are made in each host's Zoom account. Every host needs to connect "
+                                   "Zoom (Account > Calendar) first.", code="MEET_NEEDS_CALENDAR",
+                                   details={"field": "location_type"})
+    if p.location_type in ("google_meet", "teams") and ("location_type" in v or "host_ids" in v):
+        from app.services.calendar import connections
+
+        want, label, cal = (("google", "Google Meet", "Google Calendar") if p.location_type == "google_meet"
+                            else ("microsoft", "Microsoft Teams", "Outlook Calendar (a Microsoft 365 work account)"))
+        if any((c := connections.active(db, h)) is None or c.provider != want for h in hosts):
+            raise ValidationFailed(f"{label} links come from each host's calendar. Every host needs to connect "
+                                   f"{cal} (Account > Calendar) first.", code="MEET_NEEDS_CALENDAR",
                                    details={"field": "location_type"})
     try:
         with db.begin_nested():
@@ -412,8 +427,8 @@ def set_status(db: Session, ctx, booking_id: str, body: BookingStatusIn) -> tupl
 def location_text(page: BookingPage, b: Booking | None = None) -> str:
     if page.location_type == "phone":
         return "Phone call (we'll call the number you gave)"
-    if page.location_type == "google_meet":
-        url = meeting_url(b)
-        return f"Google Meet: {url}" if url else "Google Meet (we'll email you the link)"
+    if page.location_type in ("google_meet", "teams", "zoom"):
+        url, label = meeting_url(b), LOCATION_LABELS[page.location_type]
+        return f"{label}: {url}" if url else f"{label} (we'll email you the link)"
     return f"{LOCATION_LABELS.get(page.location_type, 'Meeting')}: {page.location_value}" if page.location_value \
         else LOCATION_LABELS.get(page.location_type, "Meeting")

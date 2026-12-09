@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound, ValidationFailed
-from app.core.permissions import ORG_WIDE_ROLES, Perm, Role, permissions_for
+from app.core.permissions import ORG_WIDE_ROLES, Perm, Role
 from app.models import (
     ApplicationMember,
     Company,
@@ -22,7 +22,7 @@ from app.models import (
     User,
 )
 from app.services import audit_service, visibility
-from app.services.tenancy import effective_app_role
+from app.services.tenancy import effective_app_role, member_permissions
 from app.utils.time import utcnow
 
 DEFAULT_STAGES = (
@@ -58,7 +58,8 @@ def team(db: Session, organization_id: str, application_id: str) -> dict[str, Us
     for om, u in rows:
         role = Role(om.role_key)
         eff = role if role in ORG_WIDE_ROLES else effective_app_role(role, app_members.get(u.id))
-        if eff is not None and Perm.CRM_WRITE in permissions_for(eff) and getattr(u, "status", "active") != "suspended":
+        if eff is not None and Perm.CRM_WRITE in member_permissions(db, om, eff) and \
+                getattr(u, "status", "active") != "suspended":
             out[u.id] = u
     return out
 

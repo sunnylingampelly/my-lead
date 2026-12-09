@@ -73,7 +73,15 @@ from app.models.inbox import EmailThread, EmailThreadMessage, InboundEmail
 from app.models.lead_sources import LeadSource, LeadSourceDelivery, LeadSourceExternalId
 from app.models.notification import EmailAlertSend, Notification, WebPushSubscription
 from app.models.onboarding import ApplicationOnboarding, ChecklistDismissal
-from app.models.organization import Invitation, Organization, OrganizationMember, Permission, Role, RolePermission
+from app.models.organization import (
+    CustomRole,
+    Invitation,
+    Organization,
+    OrganizationMember,
+    Permission,
+    Role,
+    RolePermission,
+)
 from app.models.outreach import (
     OutreachAcknowledgement,
     OutreachEnrollment,
@@ -105,6 +113,7 @@ from app.models.prospects import (
     ProspectSignal,
 )
 from app.models.quotes import PaymentRequest, Quote, QuoteSettings
+from app.models.sheets import SheetFeed, SheetsConnection
 from app.models.sms import SmsCampaign, SmsDltConfiguration, SmsEvent, SmsInbound, SmsMessage, SmsSender, SmsTemplate
 from app.models.support import SupportGrant
 from app.models.user import EmailVerification, PasswordReset, User, UserRecoveryCode, UserSession
@@ -116,6 +125,7 @@ from app.models.voice import (
     VoiceCallerId,
     VoiceCampaign,
     VoiceEvent,
+    VoiceReceptionist,
 )
 
 __all__ = [
@@ -195,6 +205,7 @@ __all__ = [
     "VoiceAgent",
     "VoiceAudio",
     "VoiceCall",
+    "VoiceReceptionist",
     "VoiceCallerId",
     "VoiceCampaign",
     "VoiceEvent",
@@ -227,6 +238,8 @@ __all__ = [
     "PrivacyBreach",
     "Quote",
     "QuoteSettings",
+    "SheetFeed",
+    "SheetsConnection",
     "PrivacyRequest",
     "PrivacyRequestEvent",
     "PrivacySettings",
@@ -236,6 +249,7 @@ __all__ = [
     "WebPushSubscription",
     "ConsentRecord",
     "Contact",
+    "CustomRole",
     "ContactActivity",
     "ContactAttributeDefinition",
     "ContactList",

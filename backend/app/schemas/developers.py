@@ -192,3 +192,20 @@ class PublicTaskCreate(BaseModel):
     assignee_id: str | None = Field(default=None, max_length=36)
     contact_id: str | None = Field(default=None, max_length=36)
     deal_id: str | None = Field(default=None, max_length=36)
+
+
+class PublicHookIn(BaseModel):
+    """REST hook subscription (Zapier, Make): send `event` to `target_url`."""
+
+    target_url: str = Field(min_length=8, max_length=2000)
+    event: str = Field(min_length=3, max_length=40)
+    source: str | None = Field(None, max_length=40)
+
+
+class PublicListMembersIn(BaseModel):
+    contact_ids: list[str] = Field(min_length=1, max_length=500)
+
+
+class PublicBookingCancelIn(BaseModel):
+    reason: str | None = Field(None, max_length=500)
+    notify_visitor: bool = True

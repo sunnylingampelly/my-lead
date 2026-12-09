@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.models.calendar import CalendarBusyCache, CalendarConnection
-from app.services.calendar import connections, google
+from app.services.calendar import connections
 from app.services.calendar.connections import CalendarRevoked
 from app.services.calendar.google import GoogleError
 from app.utils.time import utcnow
@@ -47,7 +47,7 @@ def _parse(v: str) -> datetime:
 
 def _fetch(db: Session, c: CalendarConnection, ws: datetime, we: datetime) -> list[Interval]:
     ids = ["primary"] + ([c.calendar_id] if c.calendar_id and c.calendar_id != "primary" else [])
-    cals = connections.call(db, c, google.free_busy, ids, ws, we)
+    cals = connections.call(db, c, connections.api(c).free_busy, ids, ws, we)
     out: list[Interval] = []
     ok = False
     for cid in ids:
@@ -132,19 +132,20 @@ def _for_connection(db: Session, c: CalendarConnection, start: datetime, end: da
 
 def for_hosts(hosts: list[str], start: datetime, end: datetime, *,
               cached_only: bool = False) -> dict[str, list[Interval]]:
-    """{host id: Google busy intervals} for hosts with a working connection and "check for conflicts" on. Hosts
+    """{host id: calendar busy intervals} for hosts with a working connection and "check for conflicts" on. Hosts
     whose calendar couldn't be read are left out (their Lead Orbit bookings still count).
 
     `cached_only`: never call Google or write anything, just read the cache. Used while booking, when the caller
     holds row locks on the hosts (a write here, e.g. the "reconnect your calendar" notification referencing the
     users row, would wait on those locks forever); the booking warms the cache with `for_hosts` before locking."""
-    if not hosts or not google.configured():
+    if not hosts or not connections.any_configured():
         return {}
     out: dict[str, list[Interval]] = {}
     try:
         with SessionLocal() as db:
             conns = list(db.scalars(select(CalendarConnection).where(
-                CalendarConnection.user_id.in_(hosts), CalendarConnection.provider == connections.PROVIDER,
+                CalendarConnection.user_id.in_(hosts),
+                CalendarConnection.provider.in_([p for p, m in connections.PROVIDERS.items() if m.configured()]),
                 CalendarConnection.status == "connected", CalendarConnection.check_conflicts.is_(True))))
             for c in conns:
                 try:

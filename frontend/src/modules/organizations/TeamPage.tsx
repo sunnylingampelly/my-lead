@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Link2, MailPlus, MoreHorizontal, RotateCw, Search, Shield, Sparkles, UserMinus, UserPlus, Users, X } from 'lucide-react'
+import { Link2, MailPlus, MoreHorizontal, RotateCw, Search, Shield, UserMinus, UserPlus, Users, X } from 'lucide-react'
 import { useApplications, useInvitations, useMembers, useRoles } from '@/api/queries'
 import { orgApi } from '@/api/services'
 import { errorMessage } from '@/api/client'
@@ -28,6 +28,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { applyServerErrors, emailSchema } from '@/lib/forms'
 import { formatDate } from '@/lib/utils'
 import type { Invitation, Member, RoleInfo, RoleKey } from '@/types/api'
+import { CustomRolesCard, useCustomRoles } from './CustomRoles'
 
 const ORG_WIDE: RoleKey[] = ['owner', 'admin']
 const PAGE_SIZE = 20
@@ -53,9 +54,8 @@ function AppPicker({ value, onChange }: { value: string[]; onChange: (ids: strin
   )
 }
 
-/** Roles that are part of Pro: Starter organizations can't give them to anyone new (the API answers PLAN_FEATURE,
- * which opens the upgrade dialog). People who already have one keep it after a downgrade. */
-const PRO_ROLES: RoleKey[] = ['sales_rep']
+/** Built-in roles that are part of Pro (none now: sales reps are on every plan; custom roles are Pro). */
+const PRO_ROLES: RoleKey[] = []
 
 const roleName = (r: RoleInfo) => (PRO_ROLES.includes(r.key) ? `${r.name} (Pro)` : r.name)
 
@@ -78,9 +78,6 @@ function SalesRepNote({ role }: { role: RoleKey }) {
   if (role !== 'sales_rep') return null
   return (
     <div className="flex items-start gap-2 rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-900 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-200">
-      <Badge className="shrink-0">
-        <Sparkles className="size-3" /> Pro
-      </Badge>
       <span>
         Sales reps work only their own leads: contacts and deals they own, tasks and chats assigned to them. They can't
         export, import, delete in bulk, run campaigns or change settings. Good for telecallers and field reps.
@@ -168,13 +165,17 @@ function InviteDialog({ open, onOpenChange, roles }: { open: boolean; onOpenChan
 function EditMemberDialog({ member, roles, onClose }: { member: Member | null; roles: RoleInfo[]; onClose: () => void }) {
   const { orgId } = useParams()
   const qc = useQueryClient()
-  const [role, setRole] = useState<RoleKey>('viewer')
+  const [choice, setChoice] = useState<string>('viewer')
   const [appIds, setAppIds] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
+  const custom = useCustomRoles(orgId, !!member)
+  const customRoles = custom.data?.available ? custom.data.items : []
+  const customId = choice.startsWith('custom:') ? choice.slice(7) : null
+  const role = (customId ? 'viewer' : choice) as RoleKey
 
   useEffect(() => {
     if (member) {
-      setRole(member.role)
+      setChoice(member.custom_role ? `custom:${member.custom_role.id}` : member.role)
       setAppIds(member.application_ids)
     }
   }, [member])
@@ -191,16 +192,25 @@ function EditMemberDialog({ member, roles, onClose }: { member: Member | null; r
           <DialogDescription>{member?.user.email}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          <Field label="Role" htmlFor="edit-role" hint={roles.find((r) => r.key === role)?.description}>
-            <Select id="edit-role" value={role} onChange={(e) => setRole(e.target.value as RoleKey)}>
+          <Field label="Role" htmlFor="edit-role" hint={customId ? customRoles.find((r) => r.id === customId)?.description ?? undefined : roles.find((r) => r.key === role)?.description}>
+            <Select id="edit-role" value={choice} onChange={(e) => setChoice(e.target.value)}>
               {options.map((r) => (
                 <option key={r.key} value={r.key}>
                   {roleName(r)}
                 </option>
               ))}
+              {customRoles.length > 0 && (
+                <optgroup label="Your roles">
+                  {customRoles.map((r) => (
+                    <option key={r.id} value={`custom:${r.id}`}>
+                      {r.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </Select>
           </Field>
-          <SalesRepNote role={role} />
+          {!customId && <SalesRepNote role={role} />}
           {!ORG_WIDE.includes(role) && (
             <div className="space-y-1.5">
               <span className="text-sm font-medium">Application access</span>
@@ -219,7 +229,13 @@ function EditMemberDialog({ member, roles, onClose }: { member: Member | null; r
               setSaving(true)
               try {
                 await orgApi.updateMember(orgId!, member.id, {
-                  ...(role !== member.role ? { role } : {}),
+                  ...(customId
+                    ? customId !== member.custom_role?.id
+                      ? { custom_role_id: customId }
+                      : {}
+                    : role !== member.role || member.custom_role
+                      ? { role }
+                      : {}),
                   ...(!ORG_WIDE.includes(role) ? { application_ids: appIds } : {}),
                 })
                 await qc.invalidateQueries({ queryKey: ['orgs', orgId] })
@@ -540,6 +556,12 @@ export function TeamPage() {
           </Table>
         )}
       </Card>
+
+      {orgId && canOrg('members.read') && (
+        <div className="mt-4">
+          <CustomRolesCard orgId={orgId} canManage={canOrg('members.update')} />
+        </div>
+      )}
 
       {roles.data && <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} roles={roles.data} />}
       {roles.data && <EditMemberDialog member={editing} roles={roles.data} onClose={() => setEditing(null)} />}

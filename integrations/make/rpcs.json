@@ -1,0 +1,10 @@
+{
+  "listLists": {
+    "url": "/lists",
+    "response": { "iterate": "{{body.items}}", "output": { "label": "{{item.name}}", "value": "{{item.id}}" } }
+  },
+  "listPipelines": {
+    "url": "/pipelines",
+    "response": { "iterate": "{{body.items}}", "output": { "label": "{{item.name}}", "value": "{{item.id}}" } }
+  }
+}

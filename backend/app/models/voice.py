@@ -208,3 +208,32 @@ class VoiceEvent(TenantMixin, Base):
     meta: Mapped[dict] = mapped_column("metadata", JSON, nullable=False, default=dict)
     occurred_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class VoiceReceptionist(TenantMixin, TimestampMixin, Base):
+    """Inbound AI receptionist: a dedicated US number of the business (taken out of the outbound pool while it is
+    theirs) answered by one of its AI agents, optionally booking meetings on a booking page. Monthly fee from the
+    wallet (one number included on Pro); calls billed per minute like AI calls, through its own inbound campaign
+    (category "inbound", never dialled by the campaign runner). See services/voice/receptionist.py."""
+
+    __tablename__ = "voice_receptionists"
+    __table_args__ = (UniqueConstraint("phone_number_id", name="uq_voice_receptionists_number"),
+                      Index("ix_voice_receptionists_renewal", "status", "paid_until"))
+
+    id: Mapped[str] = uuid_pk()
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    phone_number_id: Mapped[str] = mapped_column(ForeignKey("phone_numbers.id", ondelete="CASCADE"), nullable=False)
+    number: Mapped[str] = mapped_column(String(20), nullable=False)  # E.164, shown to the business
+    agent_id: Mapped[str | None] = mapped_column(ForeignKey("voice_agents.id", ondelete="SET NULL"), nullable=True)
+    booking_page_id: Mapped[str | None] = mapped_column(ForeignKey("booking_pages.id", ondelete="SET NULL"),
+                                                        nullable=True)
+    campaign_id: Mapped[str | None] = mapped_column(ForeignKey("voice_campaigns.id", ondelete="SET NULL"),
+                                                    nullable=True)
+    # active | paused (calls not answered) | lapsed (renewal unpaid past the grace period; the number was released)
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="active")
+    included: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)  # the Pro plan's free number
+    monthly_price: Mapped[float | None] = mapped_column(Numeric(12, 4), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    paid_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    renewal_failed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

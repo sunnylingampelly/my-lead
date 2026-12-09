@@ -71,10 +71,14 @@ class MemberOut(BaseModel):
     role_label: str
     application_ids: list[str]
     created_at: datetime
+    # A custom role (Pro): {"id", "name"}; `role` is then its base role (viewer or sales_rep).
+    custom_role: dict | None = None
 
 
 class MemberUpdate(BaseModel):
     role: Role | None = None
+    # Give the member a custom role (its id), or null to go back to a built-in `role`.
+    custom_role_id: str | None = Field(default=None, max_length=36)
     # Replace the member's explicit application access (ignored for org-wide roles).
     application_ids: list[str] | None = Field(default=None, max_length=500)
 

@@ -209,6 +209,20 @@ def book(db: Session, page: BookingPage, body: PublicBookIn, *, ip: str, user_ag
         raise ValidationFailed("This page has expired. Reload it and try again.", code="INVALID_TOKEN")
     if now_s - shown_at < MIN_SECONDS:
         raise ValidationFailed("That was quick! Please take a moment and try again.", code="TOO_FAST")
+    return _create(db, page, body, ip=ip, user_agent=user_agent)
+
+
+def book_by_phone(db: Session, page: BookingPage, *, start: datetime, name: str, phone: str | None,
+                  email: str | None, timezone: str) -> BookOutcome:
+    """A booking the AI receptionist makes during a phone call (no web page, so no render token or honeypot)."""
+    if not page.enabled:
+        raise NotFound("This booking page is not available")
+    body = PublicBookIn(start=start, timezone=timezone, name=name[:160], email=email, phone=phone,
+                        page_url=None)
+    return _create(db, page, body, ip="phone", user_agent="Lead Orbit AI receptionist")
+
+
+def _create(db: Session, page: BookingPage, body: PublicBookIn, *, ip: str, user_agent: str | None) -> BookOutcome:
     tz_name = body.timezone if slots.valid_zone(body.timezone) else "UTC"
     ctx = system_ctx(db, page.organization_id, page.application_id)
     # Like lead sources: numbers without a country code are read as the app's country, else India.

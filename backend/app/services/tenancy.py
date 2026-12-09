@@ -62,9 +62,38 @@ def mfa_gate(org: Organization, role: Role, user: User) -> bool:
     return bool(org.require_mfa_admins) and role in (Role.OWNER, Role.ADMIN) and not user.mfa_enabled
 
 
-def effective_permissions(org: Organization, role: Role, user: User) -> frozenset[Perm]:
-    perms = permissions_for(role)
+def effective_permissions(org: Organization, role: Role, user: User,
+                          custom: frozenset[Perm] | None = None) -> frozenset[Perm]:
+    perms = custom if custom is not None else permissions_for(role)
     return perms - MFA_GATED_PERMS if mfa_gate(org, role, user) else perms
+
+
+def member_permissions(db: Session, membership: OrganizationMember, eff_role: Role) -> frozenset[Perm]:
+    """What a member can do in an application where their effective role is `eff_role` (custom role aware)."""
+    custom = custom_permissions(db, membership)
+    return custom if custom is not None else permissions_for(eff_role)
+
+
+def custom_permissions(db: Session, membership: OrganizationMember | None) -> frozenset[Perm] | None:
+    """The member's custom role permissions (Pro), or None for a built-in role. A custom role of an organization
+    that left Pro falls back to its base role (viewer, or sales rep for an own-records role)."""
+    from app.core.permissions import CUSTOM_ROLE_BASE, GRANTABLE_PERMS
+    from app.models.organization import CustomRole
+    from app.services.billing import plans
+
+    if membership is None or not membership.custom_role_id:
+        return None
+    cr = db.get(CustomRole, membership.custom_role_id)
+    if cr is None or cr.organization_id != membership.organization_id or \
+            not plans.has_feature(db, membership.organization_id, "custom_roles"):
+        return None
+    chosen = set()
+    for p in cr.permissions or []:
+        try:
+            chosen.add(Perm(p))
+        except ValueError:
+            continue
+    return frozenset((chosen & GRANTABLE_PERMS) | CUSTOM_ROLE_BASE)
 
 
 @dataclass(frozen=True)
@@ -100,7 +129,7 @@ def resolve_org_context(db: Session, user: User, organization_id: str) -> OrgCon
     _check_org_active(org)
     role = Role(membership.role_key)
     return OrgContext(user=user, organization=org, membership=membership, role=role,
-                      permissions=effective_permissions(org, role, user),
+                      permissions=effective_permissions(org, role, user, custom_permissions(db, membership)),
                       mfa_setup_required=mfa_gate(org, role, user))
 
 
@@ -151,8 +180,11 @@ def resolve_app_context(db: Session, user: User, application_id: str) -> AppCont
     role = effective_app_role(org_role, app_member)
     if role is None:
         raise NotFound("Application not found")
+    custom = custom_permissions(db, membership)
+    if custom is not None:
+        role = org_role  # a custom role applies in every application the member can open (no per-app override)
     return AppContext(user=user, organization=org, membership=membership, role=role,
-                      permissions=effective_permissions(org, role, user), application=app,
+                      permissions=effective_permissions(org, role, user, custom), application=app,
                       mfa_setup_required=mfa_gate(org, role, user))
 
 

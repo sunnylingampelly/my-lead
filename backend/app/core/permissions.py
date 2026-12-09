@@ -195,6 +195,15 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Perm]] = {
 }
 
 
+# What a custom role may grant: the application work and settings permissions. Never organization administration
+# (members, billing, deleting things) and never data-subject requests: those stay with the built-in roles.
+GRANTABLE_PERMS: frozenset[Perm] = frozenset(
+    _APP_WORK | {Perm.AUDIENCE_EXPORT, Perm.CRM_MANAGE, Perm.SETTINGS_WRITE, Perm.MEMBERS_READ, Perm.BILLING_READ,
+                 Perm.AUDIT_READ})
+# Every custom role can open the organization and its applications.
+CUSTOM_ROLE_BASE = frozenset({Perm.ORG_READ, Perm.APP_READ})
+
+
 def permissions_for(role: str | Role) -> frozenset[Perm]:
     try:
         return ROLE_PERMISSIONS[Role(role)]

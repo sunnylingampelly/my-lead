@@ -28,7 +28,8 @@ def test_pro_price_and_feature_lists():
     starter = next(p for p in inr["plans"] if p["key"] == "starter")
     assert "Lead Orbit branding on forms and chat" in starter["features"]
     assert plans.PLANS[plans.PRO]["includes"] == frozenset(plans.FEATURES)
-    assert plans.PLANS[plans.STARTER]["includes"] == frozenset({"prospects"})  # a small monthly trial allowance
+    # A small monthly prospects allowance, and the sales rep role (on every plan).
+    assert plans.PLANS[plans.STARTER]["includes"] == frozenset({"prospects", "sales_rep_role"})
 
 
 def test_starter_is_asked_to_upgrade_then_pro_unlocks(owner):
@@ -91,9 +92,11 @@ def test_public_pricing_lists_pro_features_and_live_call_markets(monkeypatch):
 
     monkeypatch.setattr(settings, "VOICE_LIVE_COUNTRIES", ["US"])
     inr = Api().client.get("/api/v1/public/pricing?currency=INR").json()
-    assert [f["key"] for f in inr["pro_features"]] == list(plans.FEATURES)
+    starter_has = plans.PLANS[plans.STARTER]["includes"]
+    assert [f["key"] for f in inr["pro_features"]] == [k for k in plans.FEATURES if k not in starter_has]
     by_key = {p["key"]: p for p in inr["plans"]}
-    assert by_key["pro"]["includes"] == sorted(plans.FEATURES) and by_key["starter"]["includes"] == ["prospects"]
+    assert by_key["pro"]["includes"] == sorted(plans.FEATURES)
+    assert by_key["starter"]["includes"] == ["prospects", "sales_rep_role"]
     assert by_key["starter"]["limits"]["booking_pages"] == 1 and by_key["pro"]["limits"]["booking_pages"] is None
     assert inr["channels"] == {"voice": False}
     assert Api().client.get("/api/v1/public/pricing?currency=USD").json()["channels"] == {"voice": True}

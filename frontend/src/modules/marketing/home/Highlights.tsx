@@ -38,7 +38,7 @@ const ITEMS = [
   {
     icon: Smartphone,
     title: 'An app for the field',
-    text: 'Install Lead Orbit on your phone like an app, and move deals on a touch-friendly board. On Pro, sales reps see only their own leads.',
+    text: 'Install Lead Orbit on your phone like an app, and move deals on a touch-friendly board. Sales reps see only their own leads.',
   },
   {
     icon: Search,

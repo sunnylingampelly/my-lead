@@ -45,7 +45,8 @@ def public_pricing(response: Response, currency: Literal["INR", "AED", "USD"] = 
         "channels": {"voice": _voice_open(home)},
         "plans": [_plan_card(p, currency) for p in plans.PLANS.values()],
         # Pro-only capabilities (plans.FEATURES), so the comparison table lists exactly what the plans gate.
-        "pro_features": [{"key": k, "label": v} for k, v in plans.FEATURES.items()],
+        "pro_features": [{"key": k, "label": v} for k, v in plans.FEATURES.items()
+                         if k not in plans.PLANS[plans.STARTER]["includes"]],
         "rates": rates,
         "topup_min": float(settings.TOPUP_MIN[currency]),
     }

@@ -222,12 +222,13 @@ def test_charge_recurring_idempotent_and_low_balance(owner):
                                                                WalletTransaction.type == "recurring")))
         assert len(rec) == 1 and rec[0].amount == Decimal("-3")
         assert wl.get_wallet(db, org).balance == Decimal("7")
-    # Phone numbers are Lead Orbit-managed: nothing about number rental appears on the plan.
+    # Caller numbers are Lead Orbit-managed: nothing about number rental appears on the plan (the only number a
+    # plan mentions is Pro's included AI receptionist number).
     p = owner.get(plan_url(owner)).json()
     assert "numbers" not in p["recurring"] and "numbers" not in p["next_charge"]
     assert "included_numbers" not in p and "phone_numbers" not in p["limits"]
     assert p["recurring"]["total"] == p["next_charge"]["total"] == 0
-    assert not any("number" in f for c in p["catalogue"] for f in c["features"])
+    assert not any("number" in f and "receptionist" not in f for c in p["catalogue"] for f in c["features"])
     assert "phone_numbers" not in p["usage"]
 
 

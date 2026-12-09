@@ -1,6 +1,6 @@
 /** Booking pages (appointment scheduling) and bookings. */
 
-export type LocationType = 'phone' | 'video' | 'in_person' | 'google_meet'
+export type LocationType = 'phone' | 'video' | 'in_person' | 'google_meet' | 'teams' | 'zoom'
 export type BookingStatus = 'confirmed' | 'cancelled' | 'rescheduled' | 'no_show' | 'completed'
 
 export interface TimeRange {
@@ -107,12 +107,18 @@ export interface BookingHost {
   email: string
   /** The host's Google Calendar; null when calendar sync isn't set up on this server. */
   calendar: 'connected' | 'revoked' | 'not_connected' | null
+  /** Which calendar the host connected (Google or Outlook). */
+  calendar_provider?: 'google' | 'microsoft' | null
+  /** Zoom connected; null when Zoom isn't set up on this server. */
+  zoom?: boolean | null
 }
 
 export interface BookingMeta {
   hosts: BookingHost[]
   /** Google Calendar sync is available (the server has a Google OAuth client). */
   calendar_sync: boolean
+  /** Online meeting locations this server can make links for. */
+  meeting_providers?: { google_meet: boolean; teams: boolean; zoom: boolean }
   timezone: string
   usage: { used: number; limit: number | null }
   round_robin: boolean

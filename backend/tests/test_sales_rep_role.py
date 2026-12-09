@@ -331,20 +331,18 @@ def test_mentions_only_notify_people_who_can_see_the_record(team):
 
 
 @pytest.mark.real_plans
-def test_starter_cannot_invite_or_assign_sales_reps(owner):
+def test_starter_can_invite_and_assign_sales_reps(owner):
+    """The sales rep role is on every plan (it used to be Pro-only)."""
     a = owner
     app_id = a.app["id"]
     r = a.post(f"/organizations/{a.org['id']}/invitations",
                json={"email": "rep@example.com", "role": "sales_rep", "application_ids": [app_id]})
-    assert r.status_code == 422 and r.json()["error"]["code"] == "PLAN_FEATURE"
-    assert r.json()["error"]["details"]["feature"] == "sales_rep_role"
+    assert r.status_code == 201, r.text
     viewer = invite_and_join(a, "v@example.com", "campaign_manager", [app_id])
     members = a.get(f"/organizations/{a.org['id']}/members").json()["items"]
     mid = next(m["id"] for m in members if m["user"]["id"] == viewer.user["id"])
     r = a.patch(f"/organizations/{a.org['id']}/members/{mid}", json={"role": "sales_rep"})
-    assert r.status_code == 422 and r.json()["error"]["code"] == "PLAN_FEATURE"
-    r = a.post(f"/applications/{app_id}/members", json={"user_id": viewer.user["id"], "role": "sales_rep"})
-    assert r.status_code == 422 and r.json()["error"]["code"] == "PLAN_FEATURE"
+    assert r.status_code == 200, r.text
 
 
 @pytest.mark.real_plans
@@ -365,14 +363,14 @@ def test_downgrade_keeps_existing_sales_reps(owner):
     r = rep.post(f"{rep.base}/contacts", json={"first_name": "Ravi", "email": "ravi@example.com"})
     assert r.status_code == 201 and r.json()["owner_id"] == rep.user["id"]
     assert rep.get(f"{rep.base}/contacts").json()["total"] == 1
-    # ...an admin can still edit them (keeping the role) but can't make anyone new a sales rep.
+    # ...an admin can still edit them, and can make new sales reps (the role is on Starter too).
     members = a.get(f"/organizations/{a.org['id']}/members").json()["items"]
     mid = next(m["id"] for m in members if m["user"]["id"] == rep.user["id"])
     assert a.patch(f"/organizations/{a.org['id']}/members/{mid}",
                    json={"role": "sales_rep", "application_ids": [app_id]}).status_code == 200
     r = a.post(f"/organizations/{a.org['id']}/invitations",
                json={"email": "rep2@example.com", "role": "sales_rep", "application_ids": [app_id]})
-    assert r.status_code == 422 and r.json()["error"]["code"] == "PLAN_FEATURE"
+    assert r.status_code == 201, r.text
 
 
 def test_app_role_cannot_lift_own_records_scope(team):

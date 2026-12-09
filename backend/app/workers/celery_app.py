@@ -103,6 +103,10 @@ celery_app.conf.update(
             "task": "app.tasks.voice.sweep_ai_calls",
             "schedule": 300.0,
         },
+        "renew-receptionist-numbers": {
+            "task": "app.tasks.voice.renew_receptionist_numbers",
+            "schedule": crontab(minute=20, hour="*/6"),
+        },
         "retry-webhook-deliveries": {
             "task": "app.tasks.webhooks.retry_webhook_deliveries",
             "schedule": 60.0,

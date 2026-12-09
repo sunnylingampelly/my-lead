@@ -21,7 +21,7 @@ from app.services.mail_templates import RenderedEmail, _layout
 from app.utils.time import utcnow
 
 log = get_logger(__name__)
-# meeting_link: the Google Meet link, sent once the host's calendar made it (after the confirmation).
+# meeting_link: the Google Meet / Teams link, sent once the host's calendar made it (after the confirmation).
 KINDS = ("confirmed", "rescheduled", "cancelled", "reminder_24h", "reminder_1h", "meeting_link")
 
 
@@ -106,12 +106,13 @@ def render_email(b: Booking, page: BookingPage, business: str, kind: str,
             "Booking cancelled", body, None, None, "Want a new time? Visit the booking page again.", brand=business))
     if kind == "meeting_link":
         url = meeting_url(b) or ""
-        subject = f"Your Google Meet link: {page.name} on {when}"
+        app_name = {"teams": "Microsoft Teams", "zoom": "Zoom"}.get(page.location_type, "Google Meet")
+        subject = f"Your {app_name} link: {page.name} on {when}"
         body = (f"<p>Hi {escape(first)},</p><p>Here is the video link for your booking with {escape(business)}.</p>"
-                + detail_rows + f'<p><a href="{escape(url)}">Join with Google Meet</a></p>'
+                + detail_rows + f'<p><a href="{escape(url)}">Join with {app_name}</a></p>'
                 "<p>The attached invite updates the event in your calendar.</p>")
         text = (f"Hi {first},\n\nHere is the video link for your booking with {business}.\n\n{page.name}\n{when}\n"
-                f"Join with Google Meet: {url}\n\nNeed to change or cancel? {manage}")
+                f"Join with {app_name}: {url}\n\nNeed to change or cancel? {manage}")
         return RenderedEmail(subject=subject[:200], text=text, html=_layout(
             "Your meeting link", body, "Reschedule or cancel", manage, "You get this email because you booked this "
             "time.", brand=business))

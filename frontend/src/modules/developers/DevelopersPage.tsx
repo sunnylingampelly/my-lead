@@ -647,6 +647,13 @@ function DocsTab({ meta }: { meta: DevelopersMeta }) {
     ['GET /deals · POST /deals', 'List deals (updated_since, pipeline_id, stage_id, status, contact_id) or create one.'],
     ['GET /deals/{id} · PATCH /deals/{id}', 'Read or update a deal. Send stage_id to move it; a Won or Lost stage closes it (Lost needs lost_reason_id).'],
     ['POST /tasks', 'Create a task, optionally for a contact or deal.'],
+    ['GET /lists · POST /lists/{id}/contacts', 'Static lists, and add contacts to one: {"contact_ids": ["..."]}.'],
+    ['GET /forms · GET /forms/{id}/submissions', 'Lead forms with their fields, and their submissions (created_since; answers keyed by field label too).'],
+    ['GET /booking-pages · GET /bookings', 'Booking pages, and bookings (updated_since, status, booking_page_id, start_from, start_to).'],
+    ['GET /bookings/{id} · POST /bookings/{id}/cancel', 'Read a booking, or cancel it: {"reason": "...", "notify_visitor": true}.'],
+    ['GET /campaigns · GET /campaigns/{id}', 'Email campaigns with their numbers (sent, delivered, opens, clicks, unsubscribes). Read-only.'],
+    ['POST /hooks · DELETE /hooks/{id}', 'REST hooks for Zapier and Make: subscribe a URL to one event ({"target_url", "event"}), unsubscribe with the id.'],
+    ['GET /hooks/samples/{event}', 'Recent example payloads of an event, for setting up a Zap.'],
   ]
   return (
     <div className="space-y-6">

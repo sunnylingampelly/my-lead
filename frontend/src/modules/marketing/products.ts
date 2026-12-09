@@ -495,7 +495,7 @@ export const PRODUCTS: Product[] = [
       },
       {
         title: 'Booking pages that fill your calendar',
-        text: 'Share a booking page for site visits, counselling sessions or appointments. Leads pick a free slot, get a confirmation with a calendar invite, reminders a day and an hour before, and a link to cancel or reschedule. Connect Google Calendar so busy times are never offered and every booking lands in your calendar.',
+        text: 'Share a booking page for site visits, counselling sessions or appointments. Leads pick a free slot, get a confirmation with a calendar invite, reminders a day and an hour before, and a link to cancel or reschedule. Connect Google or Outlook Calendar so busy times are never offered and every booking lands in your calendar, with a Google Meet, Teams or Zoom link for each booking.',
         bullets: ['Google Calendar sync for busy times and bookings', 'Reminders 24 hours and 1 hour before', 'Cancel or reschedule without calling you', 'Round-robin across several hosts (Pro)'],
         visual: { kind: 'chips', items: ['Thu 10:00', 'Thu 11:30', 'Fri 15:00', 'Reminder sent', 'Rescheduled', 'Added to calendar'] },
       },
@@ -508,7 +508,7 @@ export const PRODUCTS: Product[] = [
       {
         title: 'Never miss a lead, even away from your desk',
         text: 'Install Lead Orbit on your phone or desktop like an app. New leads, hot leads, chats handed to a person and tasks due reach you as push notifications and email alerts.',
-        bullets: ['Installable app for phone and desktop', 'Push notifications and email alerts', 'Sales rep role: reps see only their own leads, deals and tasks (Pro)'],
+        bullets: ['Installable app for phone and desktop', 'Push notifications and email alerts', 'Sales rep role: reps see only their own leads, deals and tasks'],
         visual: { kind: 'checks', items: ['New lead assigned to you', 'Hot lead: Priya Nair', 'Chat waiting for a person', 'Task due at 11:00'] },
       },
     ],
@@ -525,7 +525,7 @@ export const PRODUCTS: Product[] = [
       { ...AGENCY, text: 'Run each client’s pipeline separately, and your own new-business pipeline too.' },
     ],
     compliance: [
-      { title: 'Roles and permissions', text: 'Control who can see and change contacts and deals in each application. On Pro, the sales rep role limits reps to their own records.' },
+      { title: 'Roles and permissions', text: 'Control who can see and change contacts and deals in each application. The sales rep role limits reps to their own records, and on Pro you can make custom roles with exactly the permissions you choose.' },
       { title: 'Audit log', text: 'Sensitive actions such as exports and deletions are recorded with who did them.' },
       { title: 'Export and erase', text: 'Export everything about a person or erase them everywhere, as the DPDP Act, the UAE PDPL and GDPR require.' },
     ],
@@ -560,7 +560,7 @@ export const PRODUCTS: Product[] = [
     features: [
       {
         title: 'Only the times you’re really free',
-        text: 'Set your working hours, holidays and the gaps you need between meetings. Connect Google Calendar and anything already in it is never offered, and each booking is added to your calendar.',
+        text: 'Set your working hours, holidays and the gaps you need between meetings. Connect Google or Outlook Calendar and anything already in it is never offered, and each booking is added to your calendar.',
         bullets: ['Google Calendar sync for busy times and bookings', 'Buffers, minimum notice and a daily limit', 'Shown in the visitor’s own time zone'],
         visual: { kind: 'chips', items: ['Mon–Sat 10:00–19:00', '15 min buffer', '4 h notice', 'Max 6 a day', 'Google Calendar', 'Holiday: Diwali'] },
       },
