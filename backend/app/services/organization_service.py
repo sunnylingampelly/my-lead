@@ -97,11 +97,13 @@ def list_my_organizations(db: Session, user: User) -> list[MyOrganizationOut]:
     return out
 
 
-def _my_org(org: Organization, role_key: str, app_count: int = 0, user: User | None = None) -> MyOrganizationOut:
+def _my_org(org: Organization, role_key: str, app_count: int = 0, user: User | None = None,
+            custom: frozenset | None = None) -> MyOrganizationOut:
     from app.services.tenancy import effective_permissions, mfa_gate
 
     role = Role(role_key)
-    perms = effective_permissions(org, role, user) if user is not None else permissions_for(role)
+    perms = (effective_permissions(org, role, user, custom) if user is not None else
+             (custom if custom is not None else permissions_for(role)))
     return MyOrganizationOut(
         id=org.id, name=org.name, slug=org.slug, status=org.status, industry=org.industry, website=org.website,
         country=org.country, created_at=org.created_at, role=role.value, role_label=ROLE_LABELS[role],
@@ -117,7 +119,9 @@ def describe_for_member(db: Session, ctx: OrgContext) -> MyOrganizationOut:
             Application.organization_id == ctx.organization_id, Application.deleted_at.is_(None)
         )
     )
-    out = _my_org(ctx.organization, ctx.role.value, count or 0, ctx.user)
+    from app.services.tenancy import custom_permissions
+
+    out = _my_org(ctx.organization, ctx.role.value, count or 0, ctx.user, custom_permissions(db, ctx.membership))
     if ctx.support:
         from app.services.tenancy import active_support_grant
 
@@ -168,9 +172,15 @@ def _app_ids_by_user(db: Session, organization_id: str) -> dict[str, list[str]]:
 
 
 def _member_out(m: OrganizationMember, u: User, app_ids: list[str]) -> MemberOut:
+    from sqlalchemy.orm import object_session
+
+    from app.models.organization import CustomRole
+
     role = Role(m.role_key)
-    return MemberOut(id=m.id, user=MemberUser.model_validate(u), role=role.value, role_label=ROLE_LABELS[role],
-                     application_ids=app_ids, created_at=m.created_at)
+    cr = object_session(m).get(CustomRole, m.custom_role_id) if m.custom_role_id and object_session(m) else None
+    return MemberOut(id=m.id, user=MemberUser.model_validate(u), role=role.value,
+                     role_label=cr.name if cr else ROLE_LABELS[role], application_ids=app_ids,
+                     created_at=m.created_at, custom_role={"id": cr.id, "name": cr.name} if cr else None)
 
 
 def list_members(db: Session, ctx: OrgContext, params: PageParams, search: str | None = None) -> Page[MemberOut]:
@@ -243,7 +253,25 @@ def update_member(db: Session, ctx: OrgContext, member_id: str, data: MemberUpda
         raise Forbidden("You cannot change your own role", code="SELF_ROLE_CHANGE")
     _guard_manage(ctx, member)
     meta: dict = {}
-    if data.role is not None and data.role.value != member.role_key:
+    if data.custom_role_id is not None:
+        from app.services import custom_roles
+
+        if member.user_id == ctx.user.id:
+            raise Forbidden("You cannot change your own role", code="SELF_ROLE_CHANGE")
+        custom_roles._manage(ctx)
+        plans_feature(db, ctx.organization_id)
+        cr = custom_roles.get(db, ctx, data.custom_role_id)
+        if member.role_key == Role.OWNER.value and _owner_count(db, ctx.organization_id) <= 1:
+            raise Conflict("An organization must keep at least one owner", code="LAST_OWNER")
+        meta["custom_role"] = {"from": member.custom_role_id, "to": cr.id, "base": custom_roles.base_role(cr).value}
+        member.role_key, member.custom_role_id = custom_roles.base_role(cr).value, cr.id
+        notify(db, member.user_id, type_="role_changed", title=f"Your role in {ctx.organization.name} changed",
+               body=f"You are now {cr.name}.", link=f"/orgs/{ctx.organization_id}/applications",
+               organization_id=ctx.organization_id)
+    elif data.role is not None and member.custom_role_id and "role" in data.model_fields_set:
+        member.custom_role_id = None  # back to a built-in role (set below, or kept if the same)
+        meta["custom_role"] = {"cleared": True}
+    if data.custom_role_id is None and data.role is not None and data.role.value != member.role_key:
         if not can_assign(ctx.role, data.role):
             raise Forbidden("You cannot assign a role higher than your own", code="ROLE_HIERARCHY")
         if data.role == Role.SALES_REP:  # existing sales reps keep their role after a downgrade; no new ones
@@ -266,6 +294,12 @@ def update_member(db: Session, ctx: OrgContext, member_id: str, data: MemberUpda
                          target_type="member", target_id=member.id, meta=meta)
     user = db.get(User, member.user_id)
     return _member_out(member, user, _app_ids_by_user(db, ctx.organization_id).get(member.user_id, []))
+
+
+def plans_feature(db: Session, organization_id: str) -> None:
+    from app.services.billing import plans
+
+    plans.require_feature(db, organization_id, "custom_roles")
 
 
 def remove_member(db: Session, ctx: OrgContext, member_id: str) -> None:

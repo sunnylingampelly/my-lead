@@ -73,7 +73,12 @@ def process_voice_webhook(webhook_event_id: str) -> str:
         p = w.payload
         provider = w.provider.removeprefix("voice_")
         applied = False
-        if provider == "telnyx":
+        if provider == "telnyx" and p.get("inbound"):
+            from app.services.voice import receptionist
+
+            call = receptionist.incoming(db, to=p.get("to") or "", from_=p.get("from") or "", ccid=p.get("ccid") or "")
+            applied = call is not None
+        elif provider == "telnyx":
             from app.services.voice import telnyx_flow
 
             call = db.get(VoiceCall, p.get("call_ref"))
@@ -127,3 +132,12 @@ def sweep_ai_calls() -> int:
     from app.services.voice import ai_results
 
     return ai_results.sweep()
+
+
+@celery_app.task(name="app.tasks.voice.renew_receptionist_numbers")
+def renew_receptionist_numbers() -> int:
+    """Monthly fees of AI receptionist numbers whose 30 days are up (pause, then release, when unpaid)."""
+    from app.services.voice import receptionist
+
+    with SessionLocal() as db:
+        return receptionist.renew_due(db)

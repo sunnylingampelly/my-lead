@@ -114,6 +114,7 @@ export function appNav(app: Application | null): NavItem[] {
       children: [
         { label: 'Calls', to: `${base}/voice/campaigns` },
         { label: 'AI agents', to: `${base}/voice/agents` },
+        { label: 'AI receptionist', to: `${base}/voice/receptionist` },
       ],
     },
     ...(can('crm.read')
@@ -160,6 +161,7 @@ export function appNav(app: Application | null): NavItem[] {
             shortcut: 'G E',
             children: [
               { label: 'General', to: `${base}/settings` },
+              { label: 'Integrations', to: `${base}/integrations` },
               { label: 'API & webhooks', to: `${base}/developers` },
             ],
           },

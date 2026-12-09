@@ -1,0 +1,24 @@
+{
+  "comment": "Action: create or update a contact (matched by email or phone).",
+  "communication": {
+    "url": "/contacts",
+    "method": "POST",
+    "body": "{{omit(parameters, 'none')}}",
+    "response": { "output": "{{body}}" }
+  },
+  "parameters": [
+    { "name": "email", "type": "email", "label": "Email" },
+    { "name": "phone", "type": "text", "label": "Phone", "help": "With country code (+91...)." },
+    { "name": "first_name", "type": "text", "label": "First name" },
+    { "name": "last_name", "type": "text", "label": "Last name" },
+    { "name": "company", "type": "text", "label": "Company" },
+    { "name": "city", "type": "text", "label": "City" },
+    { "name": "source", "type": "text", "label": "Source" },
+    { "name": "tags", "type": "array", "label": "Tags", "spec": { "type": "text" } }
+  ],
+  "interface": [
+    { "name": "id", "type": "text", "label": "Contact ID" },
+    { "name": "created", "type": "boolean", "label": "Created (not updated)" },
+    { "name": "email", "type": "email" }, { "name": "phone", "type": "text" }
+  ]
+}

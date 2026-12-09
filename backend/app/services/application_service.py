@@ -61,11 +61,16 @@ def create_application(db: Session, ctx: OrgContext, data: ApplicationCreate) ->
     return app
 
 
-def to_my_app(app: Application, role: Role) -> MyApplicationOut:
+def to_my_app(app: Application, role: Role, perms: frozenset | None = None) -> MyApplicationOut:
+    """`perms`: the context's permissions when they don't follow from the role (a custom role)."""
     return MyApplicationOut.model_validate(
         {**{c: getattr(app, c) for c in MyApplicationOut.model_fields if hasattr(app, c)},
-         "role": role.value, "permissions": sorted(p.value for p in permissions_for(role))}
+         "role": role.value, "permissions": sorted(p.value for p in (perms or permissions_for(role)))}
     )
+
+
+def _custom(ctx) -> frozenset | None:
+    return ctx.permissions if ctx.membership is not None and ctx.membership.custom_role_id else None
 
 
 def list_applications(db: Session, ctx: OrgContext) -> list[MyApplicationOut]:
@@ -74,13 +79,14 @@ def list_applications(db: Session, ctx: OrgContext) -> list[MyApplicationOut]:
     apps = list(db.scalars(q))
     if ctx.is_org_wide:
         return [to_my_app(a, ctx.role) for a in apps]
+    custom = _custom(ctx)
     memberships = {m.application_id: m for m in db.scalars(select(ApplicationMember).where(
         ApplicationMember.organization_id == ctx.organization_id, ApplicationMember.user_id == ctx.user.id))}
     out = []
     for a in apps:
         role = effective_app_role(ctx.role, memberships.get(a.id))
         if role is not None:
-            out.append(to_my_app(a, role))
+            out.append(to_my_app(a, role, custom))
     return out
 
 

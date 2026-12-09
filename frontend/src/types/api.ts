@@ -159,6 +159,8 @@ export interface Member {
   role_label: string
   application_ids: string[]
   created_at: string
+  /** A custom role (Pro); `role` is then its base role (viewer or sales_rep). */
+  custom_role?: { id: string; name: string } | null
 }
 
 export interface Invitation {

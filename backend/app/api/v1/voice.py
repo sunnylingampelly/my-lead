@@ -1,8 +1,8 @@
 """Voice endpoints, scoped to /apps/{app_id}/voice."""
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
-from pydantic import Field
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
+from pydantic import BaseModel, Field
 
 from app.api.deps import DB, AppCtx
 from app.core.config import settings
@@ -335,3 +335,55 @@ def calls(campaign_id: str, ctx: AppCtx, db: DB, paging: Paging,
 def call_detail(campaign_id: str, call_id: str, ctx: AppCtx, db: DB):
     """One call, with the AI conversation transcript, summary and captured outcomes."""
     return campaigns.call_detail(db, ctx, campaign_id, call_id)
+
+
+# ------------------------------------------------------------------ AI receptionist (inbound calls)
+
+
+class ReceptionistIn(BaseModel):
+    name: str = Field("", max_length=120)
+    agent_id: str = Field(min_length=1, max_length=36)
+    booking_page_id: str | None = Field(None, max_length=36)
+
+
+class ReceptionistUpdate(BaseModel):
+    name: str | None = Field(None, max_length=120)
+    agent_id: str | None = Field(None, max_length=36)
+    booking_page_id: str | None = Field(None, max_length=36)
+    status: Literal["active", "paused"] | None = None
+
+
+@router.get("/receptionists")
+def list_receptionists(ctx: AppCtx, db: DB):
+    from app.services.voice import receptionist
+
+    return {"meta": receptionist.meta(db, ctx),
+            "items": [receptionist.out(db, r) for r in receptionist.list_all(db, ctx)]}
+
+
+@router.post("/receptionists", status_code=status.HTTP_201_CREATED)
+def create_receptionist(body: ReceptionistIn, ctx: AppCtx, db: DB):
+    from app.services.voice import receptionist
+
+    r = receptionist.create(db, ctx, name=body.name, agent_id=body.agent_id, booking_page_id=body.booking_page_id)
+    db.commit()
+    return receptionist.out(db, r)
+
+
+@router.patch("/receptionists/{receptionist_id}")
+def update_receptionist(receptionist_id: str, body: ReceptionistUpdate, ctx: AppCtx, db: DB):
+    from app.services.voice import receptionist
+
+    r = receptionist.update(db, ctx, receptionist_id, body.model_dump(exclude_unset=True))
+    db.commit()
+    return receptionist.out(db, r)
+
+
+@router.delete("/receptionists/{receptionist_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_receptionist(receptionist_id: str, ctx: AppCtx, db: DB):
+    """Release the number (calls to it are no longer answered; the monthly fee stops)."""
+    from app.services.voice import receptionist
+
+    receptionist.delete(db, ctx, receptionist_id)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

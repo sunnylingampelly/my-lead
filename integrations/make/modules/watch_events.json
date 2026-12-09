@@ -1,0 +1,27 @@
+{
+  "comment": "Instant trigger (type: instant trigger, webhook: the dedicated webhook above).",
+  "communication": {
+    "output": "{{merge(body.data, object('event_id', body.id, 'event', body.type, 'created_at', body.created_at))}}"
+  },
+  "interface": [
+    { "name": "event_id", "type": "text", "label": "Event ID" },
+    { "name": "event", "type": "text", "label": "Event" },
+    { "name": "created_at", "type": "date", "label": "Happened at" },
+    { "name": "contact", "type": "collection", "label": "Contact", "spec": [
+      { "name": "id", "type": "text" }, { "name": "full_name", "type": "text", "label": "Name" },
+      { "name": "email", "type": "email" }, { "name": "phone", "type": "text" }, { "name": "company", "type": "text" },
+      { "name": "city", "type": "text" }, { "name": "source", "type": "text" },
+      { "name": "tags", "type": "array", "spec": { "type": "text" } } ] },
+    { "name": "form", "type": "collection", "label": "Form" },
+    { "name": "submission", "type": "collection", "label": "Submission" },
+    { "name": "booking", "type": "collection", "label": "Booking" },
+    { "name": "deal", "type": "collection", "label": "Deal" },
+    { "name": "quote", "type": "collection", "label": "Quote" },
+    { "name": "payment", "type": "collection", "label": "Payment" },
+    { "name": "lead_source", "type": "collection", "label": "Lead source" }
+  ],
+  "samples": {
+    "event": "contact.created",
+    "contact": { "id": "00000000-0000-4000-8000-000000000001", "full_name": "Priya Sharma", "email": "priya@example.com", "phone": "+919876543210" }
+  }
+}

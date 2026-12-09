@@ -64,6 +64,13 @@ async def telnyx_webhook(request: Request, db: DB):
     p = data.get("payload") or {}
     state = decode_state(p.get("client_state"))
     event_id = str(data.get("id") or "")
+    if event_id and not state.get("c") and data.get("event_type") == "call.initiated" \
+            and p.get("direction") == "incoming":
+        # Someone is calling one of our numbers (an AI receptionist): handled in the background.
+        _store(db, "voice_telnyx", event_id, {"event": "call.incoming", "inbound": True, "ccid": p.get("call_control_id"),
+                                              "to": str(p.get("to") or "")[:20], "from": str(p.get("from") or "")[:20],
+                                              "occurred_at": data.get("occurred_at")})
+        return Response(status_code=204)
     if not event_id or not state.get("c"):
         return Response(status_code=204)  # not one of our calls (or a test ping)
     _store(db, "voice_telnyx", event_id, {

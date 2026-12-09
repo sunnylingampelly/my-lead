@@ -1,0 +1,36 @@
+{
+  "comment": "One dedicated webhook type: the user picks the event when creating the webhook. attach/detach call the REST hooks API.",
+  "parameters": [
+    {
+      "name": "event",
+      "type": "select",
+      "label": "Event",
+      "required": true,
+      "options": [
+        { "label": "New contact", "value": "contact.created" },
+        { "label": "Updated contact", "value": "contact.updated" },
+        { "label": "New form submission", "value": "form.submitted" },
+        { "label": "New lead from a lead source", "value": "lead.received" },
+        { "label": "New booking", "value": "booking.created" },
+        { "label": "Booking rescheduled", "value": "booking.rescheduled" },
+        { "label": "Booking cancelled", "value": "booking.cancelled" },
+        { "label": "New deal", "value": "deal.created" },
+        { "label": "Deal stage changed", "value": "deal.stage_changed" },
+        { "label": "Deal won", "value": "deal.won" },
+        { "label": "Deal lost", "value": "deal.lost" },
+        { "label": "Quote accepted", "value": "quote.accepted" },
+        { "label": "Payment received", "value": "payment.received" }
+      ]
+    }
+  ],
+  "attach": {
+    "url": "/hooks",
+    "method": "POST",
+    "body": { "target_url": "{{webhook.url}}", "event": "{{parameters.event}}", "source": "Make" },
+    "response": { "data": { "externalHookId": "{{body.id}}" } }
+  },
+  "detach": {
+    "url": "/hooks/{{webhook.externalHookId}}",
+    "method": "DELETE"
+  }
+}

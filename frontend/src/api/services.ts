@@ -104,7 +104,7 @@ export const orgApi = {
   roles: (id: string) => data(http.get<RoleInfo[]>(`/organizations/${id}/roles`)),
   members: (id: string, params: { page?: number; page_size?: number; search?: string }) =>
     data(http.get<Page<Member>>(`/organizations/${id}/members`, { params })),
-  updateMember: (id: string, memberId: string, body: { role?: RoleKey; application_ids?: string[] }) =>
+  updateMember: (id: string, memberId: string, body: { role?: RoleKey; custom_role_id?: string; application_ids?: string[] }) =>
     data(http.patch<Member>(`/organizations/${id}/members/${memberId}`, body)),
   removeMember: (id: string, memberId: string) => data(http.delete(`/organizations/${id}/members/${memberId}`)),
   invitations: (id: string) => data(http.get<Invitation[]>(`/organizations/${id}/invitations`)),

@@ -1,5 +1,5 @@
-"""The booking's event in its host's Google Calendar: created when the booking is made, moved when it is
-rescheduled, deleted when it is cancelled.
+"""The booking's event in its host's calendar (Google or Outlook, services/calendar/connections.py): created when
+the booking is made, moved when it is rescheduled, deleted when it is cancelled.
 
 Runs in a Celery task after the booking committed (`queue()`), with retries when Google is unavailable; a failure
 never affects the booking itself. `sync()` is idempotent: it compares the booking with what `external_refs` says
@@ -11,9 +11,16 @@ reschedule and cancellation emails.
 `Booking.external_refs["google"]` = {"event_id", "calendar_id", "connection_id", "user_id"}. A rescheduled booking
 hands its event to the new booking (same host: the event is moved; another host: deleted and created again).
 
-Google Meet pages: the event is created with a conferenceData createRequest, and the Meet link Google returns is kept
-in `external_refs["meeting"]` = {"provider": "google_meet", "url"}. The first time a booking gets its link the visitor
-is emailed it ("meeting_link"); a rescheduled booking keeps its link when its event is moved."""
+Online meetings: on a Google Meet page (host on Google) the event is created with a conferenceData createRequest; on
+a Teams page (host on Outlook) as a Teams meeting. The join link is kept in `external_refs["meeting"]` =
+{"provider": "google_meet" | "teams" | "zoom", "url"}.
+
+Zoom pages: the booking's meeting is created in the host's Zoom account (any calendar is optional), its id kept in
+`external_refs["zoom"]` = {"meeting_id", "connection_id"}; a reschedule moves it (same host) or replaces it, a
+cancellation deletes it. Its join link is the meeting link above, and the calendar event's location.
+
+The first time a booking gets its link the visitor is emailed it ("meeting_link"); a rescheduled booking keeps its
+link when its event (or Zoom meeting) is moved."""
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -21,12 +28,14 @@ from app.core.config import settings
 from app.core.logging import get_logger
 from app.models.booking import Booking, BookingPage
 from app.models.calendar import CalendarConnection
-from app.services.calendar import connections, google
+from app.services.calendar import connections
 from app.services.calendar.connections import CalendarRevoked
 from app.services.calendar.google import GoogleError, GoogleUnavailable
 
 log = get_logger(__name__)
 HOLDING = ("confirmed", "completed", "no_show")
+# Booking page location -> the calendar provider that makes its meeting links.
+MEETING_PROVIDERS = {"google_meet": "google", "teams": "microsoft"}
 
 
 def event_id_for(booking_id: str) -> str:
@@ -48,7 +57,7 @@ def _set_ref(b: Booking, ref: dict | None) -> None:
 
 def queue(db: Session, *bookings: Booking) -> None:
     """Hand the bookings' calendar work to the background (call after the commit)."""
-    if not google.configured():
+    if not connections.any_configured() and not connections.zoom.configured():
         return
     from app.tasks.booking import sync_calendar_event
     from app.workers.dispatch import dispatch
@@ -57,8 +66,72 @@ def queue(db: Session, *bookings: Booking) -> None:
         if b is None:
             continue
         prev = db.get(Booking, b.rescheduled_from_id) if b.rescheduled_from_id else None
-        if _ref(b) or _ref(prev) or connections.active(db, b.host_id) is not None:
+        if (_ref(b) or _ref(prev) or _zref(b) or _zref(prev) or connections.active(db, b.host_id) is not None
+                or connections.zoom_active(db, b.host_id) is not None):
             dispatch(sync_calendar_event, b.id)
+
+
+def _zref(b: Booking | None) -> dict | None:
+    r = (b.external_refs or {}).get("zoom") if b is not None else None
+    return r if isinstance(r, dict) and r.get("meeting_id") else None
+
+
+def _set_zref(b: Booking, ref: dict | None) -> None:
+    refs = {k: v for k, v in (b.external_refs or {}).items() if k != "zoom"}
+    if ref:
+        refs["zoom"] = ref
+    b.external_refs = refs
+
+
+def _zoom_conn(db: Session, ref: dict) -> CalendarConnection | None:
+    c = db.get(CalendarConnection, ref.get("connection_id") or "")
+    return c if c is not None and c.status == "connected" and c.provider == "zoom" else None
+
+
+def _zoom_delete(db: Session, b: Booking, ref: dict) -> None:
+    c = _zoom_conn(db, ref)
+    if c is not None:
+        connections.call(db, c, connections.zoom.delete_meeting, ref["meeting_id"])
+    _set_zref(b, None)
+    if (meeting_of(b) or {}).get("provider") == "zoom":
+        _set_meeting(b, None)
+
+
+def _sync_zoom(db: Session, b: Booking, page: BookingPage | None, prev: Booking | None) -> None:
+    """Make the booking's Zoom meeting match it (before the calendar event, whose location is the join link)."""
+    if b.status == "rescheduled":
+        return  # the new booking takes the meeting over
+    ref = _zref(b)
+    minutes = int((b.end_at - b.start_at).total_seconds() // 60)
+    if b.status not in HOLDING or page is None or page.location_type != "zoom":
+        if ref is not None:
+            _zoom_delete(db, b, ref)
+        return
+    z = connections.zoom_active(db, b.host_id)
+    prev_ref = _zref(prev)
+    if ref is None and prev_ref is not None:
+        if z is not None and prev_ref.get("connection_id") == z.id:
+            connections.call(db, z, connections.zoom.update_meeting, prev_ref["meeting_id"], b.start_at, minutes)
+            _set_zref(b, prev_ref)
+            _set_meeting(b, meeting_of(prev))
+            _set_zref(prev, None)
+            return
+        _zoom_delete(db, prev, prev_ref)  # another host now
+    if ref is not None:
+        if z is not None and ref.get("connection_id") == z.id:
+            connections.call(db, z, connections.zoom.update_meeting, ref["meeting_id"], b.start_at, minutes)
+            return
+        _zoom_delete(db, b, ref)
+    if z is None:
+        return
+    name = page.name
+    m = connections.call(db, z, connections.zoom.create_meeting, f"{name} with {b.name}", b.start_at, minutes,
+                         f"Booked through Lead Orbit ({name}).")
+    if not m.get("id") or not m.get("join_url"):
+        raise GoogleError("Zoom returned no meeting")
+    _set_zref(b, {"meeting_id": str(m["id"]), "connection_id": z.id})
+    _set_meeting(b, {"provider": "zoom", "url": str(m["join_url"])})
+    db.flush()
 
 
 def meeting_of(b: Booking | None) -> dict | None:
@@ -74,9 +147,11 @@ def _set_meeting(b: Booking, meeting: dict | None) -> None:
 
 
 def meet_url(event: dict | None) -> str | None:
-    """The Meet link in a Google event (None while Google is still creating it)."""
+    """The meeting link in a Google (Meet) or Graph (Teams) event (None while it is still being created)."""
     if not event:
         return None
+    if (event.get("onlineMeeting") or {}).get("joinUrl"):
+        return str(event["onlineMeeting"]["joinUrl"])
     if event.get("hangoutLink"):
         return str(event["hangoutLink"])
     for ep in ((event.get("conferenceData") or {}).get("entryPoints") or []):
@@ -101,8 +176,8 @@ def _body(db: Session, b: Booking, *, new_meet: bool = False) -> dict:
     rows += ["", f"Open in Lead Orbit: {link}"]
     if page is None or page.location_type == "phone":
         location = f"Phone call: {b.phone}" if b.phone else "Phone call"
-    elif page.location_type == "google_meet":
-        location = (meeting_of(b) or {}).get("url") or "Google Meet"
+    elif page.location_type in (*MEETING_PROVIDERS, "zoom"):
+        location = (meeting_of(b) or {}).get("url") or LOCATION_LABELS[page.location_type]
     else:
         location = page.location_value or LOCATION_LABELS.get(page.location_type, "")
     body = {
@@ -136,24 +211,31 @@ def _delete(db: Session, ref: dict) -> bool:
     if c is None:
         log.info("calendar_event_unreachable", event_id=ref.get("event_id"))
         return False
-    connections.call(db, c, google.delete_event, ref["calendar_id"], ref["event_id"])
+    connections.call(db, c, connections.api(c).delete_event, ref["calendar_id"], ref["event_id"])
     return True
 
 
 def _create(db: Session, c: CalendarConnection, b: Booking, body: dict) -> tuple[dict, dict]:
     eid = event_id_for(b.id)
+    mod = connections.api(c)
     try:
-        event = connections.call(db, c, google.insert_event, c.calendar_id, {**body, "id": eid})
+        # Google takes our id; Graph treats it as a transactionId (a retry returns the same event) and assigns one.
+        event = connections.call(db, c, mod.insert_event, c.calendar_id, {**body, "id": eid})
     except GoogleError as exc:
-        if exc.status != 409:
+        if exc.status != 409 or c.provider != "google":
             raise
-        event = connections.call(db, c, google.patch_event, c.calendar_id, eid, body)  # an earlier attempt made it
+        event = connections.call(db, c, mod.patch_event, c.calendar_id, eid, body)  # an earlier attempt made it
+    if c.provider != "google":
+        eid = str((event or {}).get("id") or "")
+        if not eid:
+            raise GoogleError("The calendar returned no event id")
     return {"event_id": eid, "calendar_id": c.calendar_id, "connection_id": c.id, "user_id": c.user_id}, event
 
 
 def _update(db: Session, c: CalendarConnection, ref: dict, b: Booking, body: dict) -> tuple[dict, dict]:
     try:
-        return ref, connections.call(db, c, google.patch_event, ref["calendar_id"], ref["event_id"], body)
+        return ref, connections.call(db, c, connections.api(c).patch_event, ref["calendar_id"], ref["event_id"],
+                                     body)
     except GoogleError as exc:
         if exc.status not in (404, 410):
             raise
@@ -198,6 +280,8 @@ def sync(db: Session, booking_id: str) -> str:
 
 
 def _sync(db: Session, b: Booking) -> str:
+    page = db.get(BookingPage, b.page_id)
+    _sync_zoom(db, b, page, db.get(Booking, b.rescheduled_from_id) if b.rescheduled_from_id else None)
     ref = _ref(b)
     if b.status not in HOLDING:
         if b.status == "rescheduled":
@@ -210,8 +294,7 @@ def _sync(db: Session, b: Booking) -> str:
     c = connections.active(db, b.host_id)
     prev = db.get(Booking, b.rescheduled_from_id) if b.rescheduled_from_id else None
     prev_ref = _ref(prev)
-    page = db.get(BookingPage, b.page_id)
-    meet = page is not None and page.location_type == "google_meet"
+    meet = page is not None and c is not None and MEETING_PROVIDERS.get(page.location_type) == c.provider
     if meet and meeting_of(b) is None and meeting_of(prev) is not None and prev_ref is not None and c is not None \
             and prev_ref.get("connection_id") == c.id:
         _set_meeting(b, meeting_of(prev))  # the moved event keeps its Meet link
@@ -248,14 +331,15 @@ def _save(db: Session, b: Booking, ref: dict, outcome: str, event: dict | None =
     if current is None or current.status not in (*HOLDING, "rescheduled") or _ref(successor) is not None:
         c = _conn_for_ref(db, ref)
         if c is not None:
-            connections.call(db, c, google.delete_event, ref["calendar_id"], ref["event_id"])
+            connections.call(db, c, connections.api(c).delete_event, ref["calendar_id"], ref["event_id"])
         if current is not None:
             _set_ref(current, None)
         return "deleted"
     _set_ref(current, ref)
     url = meet_url(event)
     if url:
-        _set_meeting(current, {"provider": "google_meet", "url": url})
+        _set_meeting(current, {"provider": "teams" if (event or {}).get("onlineMeeting") else "google_meet",
+                               "url": url})
     elif meeting_of(b) is not None and meeting_of(current) is None:
         _set_meeting(current, meeting_of(b))
     return outcome

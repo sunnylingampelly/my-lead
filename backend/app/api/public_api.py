@@ -20,15 +20,18 @@ from app.core.config import settings
 from app.core.errors import Unauthorized
 from app.core.rate_limit import hit_key
 from app.schemas.developers import (
+    PublicBookingCancelIn,
     PublicContactUpdate,
     PublicContactUpsert,
     PublicDealCreate,
     PublicDealUpdate,
+    PublicHookIn,
+    PublicListMembersIn,
     PublicNoteIn,
     PublicTagsIn,
     PublicTaskCreate,
 )
-from app.services.developers import api_keys, public_crm, serializers
+from app.services.developers import api_keys, public_crm, public_more, serializers
 from app.services.developers.api_keys import ApiKeyContext
 
 PUBLIC_API_PREFIX = "/api/public/v1"
@@ -183,3 +186,121 @@ def create_task(body: PublicTaskCreate, ctx: WriteCtx, db: DB):
     t = public_crm.create_task(db, ctx, body)
     db.commit()
     return serializers.task(t)
+
+
+# ------------------------------------------------------------------ lists
+
+@router.get("/lists")
+def list_lists(ctx: Ctx, db: DB):
+    return {"items": [public_more.list_out(li) for li in public_more.list_lists(db, ctx)]}
+
+
+@router.post("/lists/{list_id}/contacts")
+def add_list_contacts(list_id: str, body: PublicListMembersIn, ctx: WriteCtx, db: DB):
+    """Add contacts to a static list (already members are skipped)."""
+    added = public_more.add_to_list(db, ctx, list_id, body.contact_ids)
+    db.commit()
+    return {"added": added}
+
+
+# ------------------------------------------------------------------ forms
+
+@router.get("/forms")
+def list_forms(ctx: Ctx, db: DB):
+    """Lead forms with their fields (ids and labels, to read submission values)."""
+    return {"items": [public_more.form_out(f) for f in public_more.list_forms(db, ctx)]}
+
+
+@router.get("/forms/{form_id}")
+def get_form(form_id: str, ctx: Ctx, db: DB):
+    return public_more.form_out(public_more.get_form(db, ctx, form_id))
+
+
+@router.get("/forms/{form_id}/submissions")
+def list_submissions(form_id: str, ctx: Ctx, db: DB, page: PageNo = 1, page_size: PageSize = 50,
+                     created_since: Since = None):
+    """Submissions oldest first (spam left out). `answers` has the same values keyed by field label."""
+    form, rows, total = public_more.list_submissions(db, ctx, form_id, page=page, page_size=page_size,
+                                                     since=created_since)
+    labels = {f["id"]: f["label"] for f in public_more._fields(form)}
+    return _list([public_more.submission_out(form, s, labels) for s in rows], total, page, page_size)
+
+
+# ------------------------------------------------------------------ booking pages and bookings
+
+@router.get("/booking-pages")
+def list_booking_pages(ctx: Ctx, db: DB):
+    return {"items": [public_more.booking_page_out(p) for p in public_more.list_booking_pages(db, ctx)]}
+
+
+@router.get("/bookings")
+def list_bookings(ctx: Ctx, db: DB, page: PageNo = 1, page_size: PageSize = 50, updated_since: Since = None,
+                  status_: Literal["confirmed", "cancelled", "rescheduled", "no_show", "completed"] | None =
+                  Query(None, alias="status"), booking_page_id: str | None = Query(None, max_length=36),
+                  start_from: datetime | None = None, start_to: datetime | None = None):
+    rows, total = public_more.list_bookings(db, ctx, page=page, page_size=page_size, updated_since=updated_since,
+                                            status=status_, page_id=booking_page_id, start_from=start_from,
+                                            start_to=start_to)
+    return _list([serializers.booking(db, b) for b in rows], total, page, page_size)
+
+
+@router.get("/bookings/{booking_id}")
+def get_booking(booking_id: str, ctx: Ctx, db: DB):
+    return serializers.booking(db, public_more.get_booking(db, ctx, booking_id))
+
+
+@router.post("/bookings/{booking_id}/cancel")
+def cancel_booking(booking_id: str, body: PublicBookingCancelIn, ctx: WriteCtx, db: DB):
+    """Cancel an upcoming booking (frees the slot, removes the calendar event; emails the visitor unless
+    notify_visitor is false)."""
+    b, email = public_more.cancel_booking(db, ctx, booking_id, body.reason, body.notify_visitor)
+    db.commit()
+    if email:
+        from app.tasks.booking import send_booking_email
+        from app.workers.dispatch import dispatch
+
+        dispatch(send_booking_email, b.id, "cancelled")
+    from app.services.calendar import events as calendar_events
+
+    calendar_events.queue(db, b)
+    return serializers.booking(db, b)
+
+
+# ------------------------------------------------------------------ email campaigns
+
+@router.get("/campaigns")
+def list_campaigns(ctx: Ctx, db: DB, page: PageNo = 1, page_size: PageSize = 50, updated_since: Since = None,
+                   status_: str | None = Query(None, alias="status", max_length=20)):
+    """Email campaigns with their delivery numbers (read-only)."""
+    items, total = public_more.list_campaigns(db, ctx, page=page, page_size=page_size, updated_since=updated_since,
+                                              status=status_)
+    return _list(items, total, page, page_size)
+
+
+@router.get("/campaigns/{campaign_id}")
+def get_campaign(campaign_id: str, ctx: Ctx, db: DB):
+    return public_more.get_campaign(db, ctx, campaign_id)
+
+
+# ------------------------------------------------------------------ REST hooks (Zapier, Make)
+
+@router.post("/hooks", status_code=status.HTTP_201_CREATED)
+def subscribe_hook(body: PublicHookIn, ctx: WriteCtx, db: DB):
+    """Subscribe `target_url` to one event (the same payloads as webhooks). Returns the subscription id to
+    unsubscribe with. Zapier and Make call this when a Zap / scenario is turned on."""
+    e = public_more.subscribe(db, ctx, body.target_url, body.event, body.source)
+    db.commit()
+    return public_more.hook_out(e)
+
+
+@router.delete("/hooks/{hook_id}", status_code=status.HTTP_204_NO_CONTENT)
+def unsubscribe_hook(hook_id: str, ctx: WriteCtx, db: DB):
+    public_more.unsubscribe(db, ctx, hook_id)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/hooks/samples/{event}")
+def hook_samples(event: str, ctx: Ctx, db: DB):
+    """Up to three recent payloads of an event (made-up data when there are none yet), for setting up a Zap."""
+    return public_more.samples(db, ctx, event)

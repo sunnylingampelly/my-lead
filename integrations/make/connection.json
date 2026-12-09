@@ -1,0 +1,20 @@
+{
+  "type": "basic",
+  "parameters": [
+    {
+      "name": "apiKey",
+      "type": "password",
+      "label": "API key",
+      "required": true,
+      "help": "In Lead Orbit open the application, then Settings > API & webhooks > New API key (Read and write). API access is on the Pro plan."
+    }
+  ],
+  "communication": {
+    "url": "https://leadorbit.si/api/public/v1/me",
+    "headers": { "Authorization": "Bearer {{parameters.apiKey}}" },
+    "response": {
+      "metadata": { "type": "text", "value": "{{body.application.name}} ({{body.organization.name}})" },
+      "error": { "message": "[{{statusCode}}] {{body.error.message}}" }
+    }
+  }
+}

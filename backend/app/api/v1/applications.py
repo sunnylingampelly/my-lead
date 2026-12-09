@@ -34,19 +34,19 @@ def create_application(body: ApplicationCreate, user: CurrentUser, db: DB):
     from app.services.tenancy import resolve_app_context
 
     actx = resolve_app_context(db, user, app.id)
-    return application_service.to_my_app(app, actx.role)
+    return application_service.to_my_app(app, actx.role, application_service._custom(actx))
 
 
 @router.get("/applications/{app_id}", response_model=MyApplicationOut)
 def get_application(ctx: AppCtx):
-    return application_service.to_my_app(ctx.application, ctx.role)
+    return application_service.to_my_app(ctx.application, ctx.role, application_service._custom(ctx))
 
 
 @router.patch("/applications/{app_id}", response_model=MyApplicationOut)
 def update_application(body: ApplicationUpdate, ctx: AppCtx, db: DB):
     app = application_service.update_application(db, ctx, body)
     db.commit()
-    return application_service.to_my_app(app, ctx.role)
+    return application_service.to_my_app(app, ctx.role, application_service._custom(ctx))
 
 
 @router.delete("/applications/{app_id}", status_code=status.HTTP_204_NO_CONTENT)

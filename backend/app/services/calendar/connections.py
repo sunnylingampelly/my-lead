@@ -1,5 +1,6 @@
-"""Each host's Google Calendar connection: connect (OAuth 2.0 authorization code flow with PKCE), settings,
-disconnect, access tokens, and what happens when Google stops honouring the grant.
+"""Each host's calendar connection (Google Calendar or Outlook / Microsoft 365, one per person): connect (OAuth 2.0
+authorization code flow with PKCE), settings, disconnect, access tokens, and what happens when the provider stops
+honouring the grant.
 
 Connect is protected three ways:
 * the `state` is a JWT signed with SECRET_KEY naming the user, their login session family and a single-use nonce
@@ -30,13 +31,18 @@ from app.core.errors import NotFound, ValidationFailed
 from app.core.logging import get_logger
 from app.models import User, UserSession
 from app.models.calendar import CalendarBusyCache, CalendarConnection, CalendarOAuthState
-from app.services.calendar import google
+from app.services.calendar import google, microsoft, zoom
 from app.services.calendar.google import GoogleAuthError, GoogleError
 from app.utils.time import utcnow
 
 log = get_logger(__name__)
 
 PROVIDER = "google"
+# Provider modules share one interface (see microsoft.py).
+PROVIDERS = {"google": google, "microsoft": microsoft}
+# Zoom connects the same way but isn't a calendar: never in busy times, calendar events or "one calendar per person".
+ALL = {**PROVIDERS, "zoom": zoom}
+LABELS = {"google": "Google Calendar", "microsoft": "Outlook Calendar", "zoom": "Zoom"}
 STATE_TTL = 600
 STATE_TYPE = "gcal_oauth"
 BROWSER_COOKIE = "lo_gcal_oauth"
@@ -46,18 +52,42 @@ class CalendarRevoked(Exception):
     """The host's grant no longer works; the connection was marked revoked."""
 
 
-def cookie_path() -> str:
-    return f"{settings.API_V1_PREFIX}/integrations/google-calendar"
+def cookie_path(provider: str = PROVIDER) -> str:
+    return f"{settings.API_V1_PREFIX}/integrations/{provider}" + ("" if provider == "zoom" else "-calendar")
+
+
+def api(c: CalendarConnection | str):
+    """The provider module (google / microsoft / zoom) of a connection or provider name."""
+    return ALL.get(c if isinstance(c, str) else c.provider, google)
+
+
+def zoom_get(db: Session, user_id: str) -> CalendarConnection | None:
+    return db.scalar(select(CalendarConnection).where(CalendarConnection.user_id == user_id,
+                                                      CalendarConnection.provider == "zoom"))
+
+
+def zoom_active(db: Session, user_id: str | None) -> CalendarConnection | None:
+    """The user's working Zoom connection, or None."""
+    if not user_id or not zoom.configured():
+        return None
+    c = zoom_get(db, user_id)
+    return c if c is not None and c.status == "connected" else None
+
+
+def any_configured() -> bool:
+    return any(m.configured() for m in PROVIDERS.values())
 
 
 def get(db: Session, user_id: str) -> CalendarConnection | None:
-    return db.scalar(select(CalendarConnection).where(CalendarConnection.user_id == user_id,
-                                                      CalendarConnection.provider == PROVIDER))
+    """The user's calendar connection (of a provider set up on this server), newest first."""
+    rows = db.scalars(select(CalendarConnection).where(CalendarConnection.user_id == user_id)
+                      .order_by(CalendarConnection.created_at.desc()))
+    return next((c for c in rows if c.provider in PROVIDERS and api(c).configured()), None)
 
 
 def active(db: Session, user_id: str | None) -> CalendarConnection | None:
     """The user's working connection, or None (not configured, not connected or revoked)."""
-    if not user_id or not google.configured():
+    if not user_id or not any_configured():
         return None
     c = get(db, user_id)
     return c if c is not None and c.status == "connected" else None
@@ -71,7 +101,9 @@ def status(db: Session, user: User) -> dict:
     c = get(db, user.id)
     granted = _scopes(c)
     return {
-        "configured": google.configured(),
+        "configured": any_configured(),
+        "providers": {p: m.configured() for p, m in PROVIDERS.items()},
+        "provider": c.provider if c else None,
         "status": c.status if c else "not_connected",
         "connected": bool(c and c.status == "connected"),
         "account_email": c.account_email if c else None,
@@ -79,20 +111,34 @@ def status(db: Session, user: User) -> dict:
         "calendar_name": (c.calendar_name or ("Primary calendar" if c.calendar_id == "primary" else c.calendar_id))
         if c else None,
         "check_conflicts": bool(c.check_conflicts) if c else True,
-        "can_list_calendars": google.SCOPE_CALENDAR_LIST in granted,
+        "can_list_calendars": bool(c) and api(c).SCOPE_CALENDAR_LIST in granted,
         "last_error": c.last_error if c else None,
         "connected_at": c.connected_at.isoformat() if c and c.connected_at else None,
+        "zoom": _zoom_status(db, user),
     }
+
+
+def _zoom_status(db: Session, user: User) -> dict:
+    z = zoom_get(db, user.id) if zoom.configured() else None
+    return {"configured": zoom.configured(), "status": z.status if z else "not_connected",
+            "connected": bool(z and z.status == "connected"), "account_email": z.account_email if z else None}
 
 
 def host_statuses(db: Session, user_ids: list[str]) -> dict[str, str]:
     """{user id: "connected" | "revoked" | "not_connected"} for the booking page editor."""
     if not user_ids:
         return {}
+    on = [p for p, m in PROVIDERS.items() if m.configured()]
     rows = db.execute(select(CalendarConnection.user_id, CalendarConnection.status).where(
-        CalendarConnection.user_id.in_(user_ids), CalendarConnection.provider == PROVIDER)).all()
+        CalendarConnection.user_id.in_(user_ids), CalendarConnection.provider.in_(on))
+        .order_by(CalendarConnection.created_at)).all()
     found = dict(rows)
     return {u: found.get(u, "not_connected") for u in user_ids}
+
+
+def host_providers(db: Session, user_ids: list[str]) -> dict[str, str | None]:
+    """{user id: "google" | "microsoft" | None}: whose connected calendar each host uses."""
+    return {u: (c.provider if (c := active(db, u)) is not None else None) for u in user_ids}
 
 
 # ------------------------------------------------------------------ connect
@@ -102,10 +148,15 @@ def _hash(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def start(db: Session, user: User, session_id: str | None) -> tuple[str, str]:
-    """(Google consent URL, browser-binding secret for the cookie)."""
-    if not google.configured():
-        raise ValidationFailed("Google Calendar isn't set up on this server.", code="CALENDAR_NOT_CONFIGURED")
+def start(db: Session, user: User, session_id: str | None, provider: str = PROVIDER) -> tuple[str, str]:
+    """(The provider's consent URL, browser-binding secret for the cookie)."""
+    if provider not in ALL or not api(provider).configured():
+        raise ValidationFailed(f"{LABELS.get(provider, 'This calendar')} isn't set up on this server.",
+                               code="CALENDAR_NOT_CONFIGURED")
+    current = get(db, user.id) if provider in PROVIDERS else None
+    if current is not None and current.provider != provider and current.status == "connected":
+        raise ValidationFailed(f"Disconnect {LABELS[current.provider]} first: bookings sync with one calendar.",
+                               code="OTHER_CALENDAR_CONNECTED")
     sess = db.get(UserSession, session_id) if session_id else None
     if sess is None or sess.user_id != user.id:
         raise ValidationFailed("Sign in again to connect your calendar.", code="SESSION_REQUIRED")
@@ -119,9 +170,9 @@ def start(db: Session, user: User, session_id: str | None) -> tuple[str, str]:
                              expires_at=now + timedelta(seconds=STATE_TTL))
     db.add(row)
     db.flush()
-    state = jwt.encode({"typ": STATE_TYPE, "uid": user.id, "fam": sess.family_id, "n": row.id,
+    state = jwt.encode({"typ": STATE_TYPE, "uid": user.id, "fam": sess.family_id, "n": row.id, "p": provider,
                         "exp": int(time.time()) + STATE_TTL}, settings.SECRET_KEY, algorithm="HS256")
-    return google.authorize_url(state, verifier), browser
+    return api(provider).authorize_url(state, verifier), browser
 
 
 def _back(result: str) -> str:
@@ -139,11 +190,13 @@ def _claims_from_id_token(id_token: str | None) -> dict:
 
 
 def callback(db: Session, *, code: str | None, state: str | None, error: str | None,
-             browser_secret: str | None) -> str:
-    """Finish "Connect Google Calendar". Returns the Account page URL to send the browser to."""
+             browser_secret: str | None, provider: str = PROVIDER) -> str:
+    """Finish "Connect Google / Outlook Calendar". Returns the Account page URL to send the browser to."""
+    mod = api(provider)
     try:
         st = jwt.decode(state or "", settings.SECRET_KEY, algorithms=["HS256"])
-        if st.get("typ") != STATE_TYPE or not st.get("n") or not st.get("uid"):
+        if (st.get("typ") != STATE_TYPE or not st.get("n") or not st.get("uid")
+                or st.get("p", PROVIDER) != provider):
             raise jwt.InvalidTokenError("wrong type")
     except jwt.PyJWTError:
         return _back("invalid_state")
@@ -167,31 +220,41 @@ def callback(db: Session, *, code: str | None, state: str | None, error: str | N
         return _back("cancelled")
     try:
         verifier = decrypt_str(row.code_verifier_encrypted)
-        tok = google.exchange_code(code[:2000], verifier)
+        tok = mod.exchange_code(code[:4000], verifier)
     except (GoogleError, ValueError) as exc:
         log.warning("calendar_oauth_exchange_failed", error=str(exc)[:200])
         return _back("error")
-    granted = set(str(tok.get("scope") or "").split())
+    granted = microsoft.granted_scopes(tok.get("scope")) if provider == "microsoft" \
+        else set(str(tok.get("scope") or "").split())
     refresh_token, access_token = tok.get("refresh_token"), tok.get("access_token")
     if not refresh_token or not access_token:
         return _back("error")
-    if any(s not in granted for s in google.REQUIRED_SCOPES):
+    if (not zoom.scopes_ok(granted)) if provider == "zoom" else any(s not in granted for s in mod.REQUIRED_SCOPES):
         # Granular consent: the person unticked what booking sync needs. Don't keep a half-working grant.
         try:
-            google.revoke(refresh_token)
+            mod.revoke(refresh_token)
         except GoogleError:
             pass
         return _back("missing_scopes")
-    email = str(_claims_from_id_token(tok.get("id_token")).get("email") or "")[:320] or None
-    c = get(db, user.id)
+    claims = _claims_from_id_token(tok.get("id_token"))
+    email = str(tok.get("email") or claims.get("email") or claims.get("preferred_username") or "")[:320] or None
+    others = [] if provider == "zoom" else db.scalars(select(CalendarConnection).where(
+        CalendarConnection.user_id == user.id, CalendarConnection.provider.in_(
+            [p for p in PROVIDERS if p != provider])))
+    for other in others:
+        if other.status == "connected" and api(other).configured():
+            return _back("other_connected")  # one calendar per person
+        db.delete(other)  # a revoked one of the other provider
+    c = db.scalar(select(CalendarConnection).where(CalendarConnection.user_id == user.id,
+                                                   CalendarConnection.provider == provider))
     if c is None:
-        c = CalendarConnection(user_id=user.id, provider=PROVIDER, calendar_id="primary", check_conflicts=True)
+        c = CalendarConnection(user_id=user.id, provider=provider, calendar_id="primary", check_conflicts=True)
         db.add(c)
     elif c.refresh_token_encrypted:
-        try:  # the previous grant is replaced: don't leave it valid at Google
+        try:  # the previous grant is replaced: don't leave it valid at the provider
             old = decrypt_str(c.refresh_token_encrypted)
             if old != refresh_token:
-                google.revoke(old)
+                mod.revoke(old)
         except (GoogleError, ValueError):
             pass
     if c.account_email and email and c.account_email.lower() != email.lower():
@@ -207,7 +270,7 @@ def callback(db: Session, *, code: str | None, state: str | None, error: str | N
     from app.services import audit_service
 
     audit_service.record(db, "calendar.connected", actor_user_id=user.id, target_type="user", target_id=user.id,
-                         summary="Connected Google Calendar")
+                         summary=f"Connected {LABELS[provider]}")
     db.commit()
     log.info("calendar_connected", user_id=user.id)
     return _back("connected")
@@ -217,25 +280,25 @@ def callback(db: Session, *, code: str | None, state: str | None, error: str | N
 
 
 def _require(db: Session, user: User) -> CalendarConnection:
-    c = get(db, user.id) if google.configured() else None
+    c = get(db, user.id)
     if c is None:
-        raise NotFound("Google Calendar isn't connected")
+        raise NotFound("No calendar is connected")
     return c
 
 
 def calendars(db: Session, user: User) -> list[dict]:
     c = _require(db, user)
     primary = {"id": "primary", "name": "Primary calendar", "primary": True}
-    if c.status != "connected" or google.SCOPE_CALENDAR_LIST not in _scopes(c):
+    if c.status != "connected" or api(c).SCOPE_CALENDAR_LIST not in _scopes(c):
         return [primary]
     try:
-        items = call(db, c, google.calendar_list)
+        items = call(db, c, api(c).calendar_list)
     except CalendarRevoked as exc:
         db.commit()
-        raise ValidationFailed("Your Google Calendar connection stopped working. Reconnect it.",
+        raise ValidationFailed(f"Your {LABELS[c.provider]} connection stopped working. Reconnect it.",
                                code="CALENDAR_REVOKED") from exc
     except GoogleError as exc:
-        raise ValidationFailed("Couldn't load your Google calendars. Try again in a minute.",
+        raise ValidationFailed("Couldn't load your calendars. Try again in a minute.",
                                code="CALENDAR_UNAVAILABLE") from exc
     out = [primary]
     for it in items:
@@ -259,14 +322,15 @@ def update(db: Session, user: User, *, calendar_id: str | None = None, check_con
     db.execute(delete(CalendarBusyCache).where(CalendarBusyCache.connection_id == c.id))
 
 
-def disconnect(db: Session, user: User) -> None:
-    """Revoke the grant at Google (best effort) and forget the tokens. Events already created stay in the calendar."""
-    c = get(db, user.id)
+def disconnect(db: Session, user: User, provider: str | None = None) -> None:
+    """Revoke the grant at the provider (best effort) and forget the tokens. Events (and Zoom meetings) already
+    created stay."""
+    c = zoom_get(db, user.id) if provider == "zoom" else get(db, user.id)
     if c is None:
-        raise NotFound("Google Calendar isn't connected")
-    if c.refresh_token_encrypted and google.configured():
+        raise NotFound("Zoom isn't connected" if provider == "zoom" else "No calendar is connected")
+    if c.refresh_token_encrypted:
         try:
-            google.revoke(decrypt_str(c.refresh_token_encrypted))
+            api(c).revoke(decrypt_str(c.refresh_token_encrypted))
         except (GoogleError, ValueError) as exc:
             log.warning("calendar_revoke_failed", error=str(exc)[:200])  # still forget it on our side
     db.delete(c)
@@ -287,9 +351,12 @@ def mark_revoked(db: Session, c: CalendarConnection, reason: str) -> None:
     db.execute(delete(CalendarBusyCache).where(CalendarBusyCache.connection_id == c.id))
     if c.revoked_notified_at is None:
         c.revoked_notified_at = utcnow()
-        notify(db, c.user_id, type_="calendar_disconnected", title="Google Calendar disconnected",
-               body="Lead Orbit can no longer reach your Google Calendar, so bookings aren't checked against it or "
-                    "added to it. Reconnect it on your Account page.", link="/account#calendar", level="warning")
+        label = LABELS.get(c.provider, "Calendar")
+        notify(db, c.user_id, type_="calendar_disconnected", title=f"{label} disconnected",
+               body=("Lead Orbit can no longer reach your Zoom account, so new bookings on Zoom pages get no meeting. "
+                     "Reconnect it on your Account page.") if c.provider == "zoom" else
+               (f"Lead Orbit can no longer reach your {label}, so bookings aren't checked against it or "
+                "added to it. Reconnect it on your Account page."), link="/account#calendar", level="warning")
     log.warning("calendar_grant_revoked", user_id=c.user_id, reason=reason[:100])
 
 
@@ -303,17 +370,17 @@ def access_token(db: Session, c: CalendarConnection, *, force: bool = False) -> 
             and c.access_token_expires_at > now + timedelta(seconds=60)):
         return decrypt_str(c.access_token_encrypted)
     try:
-        tok = google.refresh(decrypt_str(c.refresh_token_encrypted))
+        tok = api(c).refresh(decrypt_str(c.refresh_token_encrypted))
     except GoogleAuthError as exc:
         if exc.reason == "invalid_grant":
-            mark_revoked(db, c, "Google access was revoked or expired")
+            mark_revoked(db, c, f"{LABELS.get(c.provider, 'Calendar')} access was revoked or expired")
             raise CalendarRevoked() from exc
         raise GoogleError(str(exc), exc.status, exc.reason) from exc  # e.g. invalid_client: a server setup problem
     if not tok.get("access_token"):
-        raise GoogleError("Google returned no access token")
+        raise GoogleError("The calendar provider returned no access token")
     c.access_token_encrypted = encrypt_str(tok["access_token"])
     c.access_token_expires_at = now + timedelta(seconds=int(tok.get("expires_in") or 3600))
-    if tok.get("refresh_token"):  # Google may rotate it
+    if tok.get("refresh_token"):  # rotated (always with Microsoft)
         c.refresh_token_encrypted = encrypt_str(tok["refresh_token"])
     db.flush()
     return tok["access_token"]

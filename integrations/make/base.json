@@ -1,0 +1,15 @@
+{
+  "baseUrl": "https://leadorbit.si/api/public/v1",
+  "headers": {
+    "Authorization": "Bearer {{connection.apiKey}}",
+    "User-Agent": "LeadOrbit-Make/1.0"
+  },
+  "response": {
+    "error": {
+      "message": "[{{statusCode}}] {{body.error.message}}"
+    }
+  },
+  "log": {
+    "sanitize": ["request.headers.authorization"]
+  }
+}

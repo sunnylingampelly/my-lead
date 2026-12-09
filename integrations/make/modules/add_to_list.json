@@ -1,0 +1,14 @@
+{
+  "comment": "Action: add a contact to a static list.",
+  "communication": {
+    "url": "/lists/{{parameters.list_id}}/contacts",
+    "method": "POST",
+    "body": { "contact_ids": ["{{parameters.contact_id}}"] },
+    "response": { "output": "{{body}}" }
+  },
+  "parameters": [
+    { "name": "list_id", "type": "select", "label": "List", "required": true, "options": "rpc://listLists" },
+    { "name": "contact_id", "type": "text", "label": "Contact ID", "required": true }
+  ],
+  "interface": [{ "name": "added", "type": "uinteger", "label": "Added" }]
+}

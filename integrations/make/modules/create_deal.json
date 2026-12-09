@@ -1,0 +1,13 @@
+{
+  "comment": "Action: create a deal.",
+  "communication": { "url": "/deals", "method": "POST", "body": "{{parameters}}", "response": { "output": "{{body}}" } },
+  "parameters": [
+    { "name": "title", "type": "text", "label": "Title", "required": true },
+    { "name": "amount", "type": "number", "label": "Amount" },
+    { "name": "currency", "type": "select", "label": "Currency", "options": [{ "label": "INR", "value": "INR" }, { "label": "USD", "value": "USD" }] },
+    { "name": "pipeline_id", "type": "select", "label": "Pipeline", "options": "rpc://listPipelines" },
+    { "name": "contact_id", "type": "text", "label": "Contact ID" },
+    { "name": "source", "type": "text", "label": "Source" }
+  ],
+  "interface": [{ "name": "id", "type": "text", "label": "Deal ID" }, { "name": "title", "type": "text" }, { "name": "status", "type": "text" }]
+}

@@ -46,8 +46,11 @@ FEATURES: dict[str, str] = {
     "bot_improve": "AI suggestions for your chatbot",
     "api_access": "API and webhooks",
     "sales_rep_role": "Sales rep role with own-records access",
+    "custom_roles": "Custom roles with the permissions you choose",
     "booking_round_robin": "Round-robin booking across several hosts",
     "ab_testing": "Email A/B testing",
+    # Not a Pro-only feature: Pro includes one AI receptionist number (others pay the monthly fee).
+    "receptionist_number": "One AI receptionist number included",
 }
 
 PLANS: dict[str, dict] = {
@@ -64,13 +67,15 @@ PLANS: dict[str, dict] = {
                    # A taste of cold outbound: Prospects and Outreach work on Starter within these.
                    "outreach_mailboxes": 1, "outreach_sequences": 1, "outreach_emails_per_day": 50,
                    "prospects_per_month": 100},
-        "includes": frozenset({"prospects"}),
+        # The sales rep role is on every plan (telecallers are often a business's first hires).
+        "includes": frozenset({"prospects", "sales_rep_role"}),
         "features": ["Email campaigns and AI calls, pay as you go", "CRM with contacts, companies and 1 deal pipeline",
                      "3 lead forms", "2 lead sources (JustDial, IndiaMART, Google Ads and more)",
                      "Try cold outbound: 100 new prospects a month, 1 mailbox, 1 sequence, 50 cold emails a day",
                      "1 booking page for appointments",
                      "1 AI website chatbot with 3 knowledge sources", "2 live-chat agents",
                      "1 AI calling agent", "2 automation workflows", "Up to 3 team members and 10,000 contacts",
+                     "Sales rep role: reps see only their own leads, deals and tasks",
                      "AI Assistant, pay per use", "Lead Orbit branding on forms and chat"],
         # Lead forms carry Lead Orbit branding on Starter.
         "form_branding": True,
@@ -98,8 +103,8 @@ PLANS: dict[str, dict] = {
                      "Unlimited chatbot knowledge, plus AI suggestions",
                      "No Lead Orbit branding on forms and chat", "Up to 20 AI calling agents and 10 chatbots",
                      "Up to 25 team members, unlimited contacts",
-                     "Sales rep role: reps see only their own leads, deals and tasks", "Audit log and analytics export",
-                     "REST API and webhooks for developers"],
+                     "Custom roles with the permissions you choose", "Audit log and analytics export",
+                     "REST API and webhooks for developers", "1 AI receptionist number included (US)"],
         "form_branding": False,
     },
 }

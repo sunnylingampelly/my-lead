@@ -58,6 +58,8 @@ EVENT_LABELS = {
     "booking.created": "Booking created",
     "booking.rescheduled": "Booking rescheduled",
     "booking.cancelled": "Booking cancelled",
+    "quote.accepted": "Quote accepted",
+    "payment.received": "Payment received (UPI, confirmed by your team)",
 }
 _BLOCKED_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".localdomain", ".home.arpa")
 
@@ -163,8 +165,11 @@ def list_endpoints(db: Session, ctx) -> list[WebhookEndpoint]:
 
 
 def create_endpoint(db: Session, ctx, *, url: str, events: list[str], description: str | None = None,
-                    enabled: bool = True) -> WebhookEndpoint:
-    ctx.require(Perm.SETTINGS_WRITE)
+                    enabled: bool = True, internal: bool = False) -> WebhookEndpoint:
+    """`internal`: made by an integration through the public API (REST hooks): the API key's write scope was
+    checked by the caller instead of the settings permission."""
+    if not internal:
+        ctx.require(Perm.SETTINGS_WRITE)
     plans.require_feature(db, ctx.organization_id, FEATURE)
     n = db.scalar(select(func.count(WebhookEndpoint.id)).where(
         WebhookEndpoint.application_id == ctx.application_id)) or 0
@@ -208,8 +213,9 @@ def rotate_secret(db: Session, ctx, endpoint_id: str) -> WebhookEndpoint:
     return e
 
 
-def delete_endpoint(db: Session, ctx, endpoint_id: str) -> None:
-    ctx.require(Perm.SETTINGS_WRITE)
+def delete_endpoint(db: Session, ctx, endpoint_id: str, internal: bool = False) -> None:
+    if not internal:
+        ctx.require(Perm.SETTINGS_WRITE)
     e = get_endpoint(db, ctx, endpoint_id)
     _audit(db, ctx, "webhook_endpoint.deleted", e, f"Deleted webhook endpoint {e.url}")
     db.delete(e)
@@ -455,6 +461,16 @@ def sample_data(event_type: str) -> dict:
         if event_type == "booking.cancelled":
             b.update(status="cancelled", cancelled_by="visitor", cancelled_at=now, cancel_reason="Can't make it")
         return out
+    if event_type == "payment.received":
+        return {"payment": {"id": "00000000-0000-4000-8000-000000000014", "amount": 10000.0, "currency": "INR",
+                            "note": "Advance", "status": "paid", "reference": "412345678901", "deal_id": deal["id"],
+                            "booking_id": None, "quote_id": None, "paid_at": now, "created_at": now},
+                "deal": deal, "contact": c}
+    if event_type == "quote.accepted":
+        return {"quote": {"id": "00000000-0000-4000-8000-000000000015", "number": "Q-2026-0001", "title": "Solar setup",
+                          "status": "accepted", "currency": "INR", "subtotal": 50000.0, "tax_total": 9000.0,
+                          "total": 59000.0, "accepted_by": "Priya Sharma", "accepted_at": now, "deal_id": deal["id"],
+                          "created_at": now}, "deal": deal, "contact": c}
     return {"lead_source": {"id": "00000000-0000-4000-8000-000000000008", "name": "JustDial", "kind": "justdial"},
             "delivery_id": "00000000-0000-4000-8000-000000000009", "contact": c}
 

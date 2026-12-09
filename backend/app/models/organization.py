@@ -61,9 +61,29 @@ class OrganizationMember(TimestampMixin, Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     role_key: Mapped[str] = mapped_column(ForeignKey("roles.key"), nullable=False)
     invited_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # A custom role (Pro) replaces the built-in role's permissions; role_key then holds its base role (viewer, or
+    # sales_rep for an own-records role), which decides application access and record visibility.
+    custom_role_id: Mapped[str | None] = mapped_column(ForeignKey("custom_roles.id", ondelete="SET NULL"),
+                                                       nullable=True)
 
     organization: Mapped[Organization] = relationship(back_populates="members")
     user = relationship("User", foreign_keys=[user_id])
+
+
+class CustomRole(TimestampMixin, Base):
+    """An organization's own role: a name and a chosen set of application permissions (from GRANTABLE_PERMS), and
+    whether its members see only their own records like sales reps."""
+
+    __tablename__ = "custom_roles"
+    __table_args__ = (UniqueConstraint("organization_id", "name", name="uq_custom_roles_org_name"),)
+
+    id: Mapped[str] = uuid_pk()
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    description: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    permissions: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    own_records: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
 
 class Invitation(TimestampMixin, Base):

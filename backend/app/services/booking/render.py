@@ -161,7 +161,8 @@ def manage_html(page: BookingPage, b: Booking, *, business: str, branding: bool,
     extra = ""
     if open_ and meeting_url(b):
         extra += (f'<p class="bk-meet">Video call: <a href="{e(meeting_url(b))}" target="_blank" '
-                  f'rel="noopener noreferrer">Join with Google Meet</a></p>')
+                  f'rel="noopener noreferrer">Join with {e(LOCATION_LABELS.get(page.location_type, "the call"))}'
+                  '</a></p>')
     if open_ and payment:
         amount = f"₹{payment['amount']:,.2f}"
         if payment["status"] == "pending":

@@ -25,6 +25,9 @@ log = get_logger(__name__)
 
 END, TRANSFER = "[END_CALL]", "[TRANSFER]"
 MARKERS = (END, TRANSFER)
+# Inbound receptionist bookings: [BOOK|<start UTC ISO>|<name>|<email or ->] (see services/voice/receptionist.py).
+BOOK_PREFIX = "[BOOK|"
+BOOK_RE = re.compile(r"\[BOOK\|([^|\]]{10,40})\|([^|\]]{0,160})\|([^|\]]{0,320})\]")
 REFUSAL_LINE = "Sorry, I can't help with that. Someone from our team will follow up."
 ERROR_LINE = "Sorry, I'm having trouble hearing you properly. Someone from our team will call you back. Goodbye."
 STOP_PHRASES = ("stop calling", "don't call", "do not call", "not interested", "remove my number", "unsubscribe",
@@ -55,6 +58,19 @@ at the very end of that turn. Never use it otherwise."""
 TRANSFER_RULE = """
 How to hand off: if the person asks to speak to a human, or you can't help and they want a person, say you \
 are connecting them now and put the exact token [TRANSFER] at the very end of that turn."""
+
+INBOUND_RULE = """
+This is an incoming call: the person called the business, and you answer for it. Greet them, find out what they \
+need and help. Don't say you are calling them."""
+
+BOOKING_RULE = """
+Booking meetings: you can book "{name}" ({minutes} minutes) for the caller. Only offer times from this list \
+(say them naturally, two or three at a time; times are in {timezone}):
+{times}
+To book: first get their full name{email}, confirm the time with them, then say you are booking it and put the \
+exact token [BOOK|<the time's code>|<their name>|<their email, or ->] at the very end of that turn, using the \
+code shown in brackets for that time. The system confirms the booking to them right after your words. If no time \
+suits them, offer that someone from the team will call back."""
 
 NO_TRANSFER_RULE = """
 There is no one to transfer the call to. If the person asks for a human, offer that someone from the team \
@@ -94,6 +110,17 @@ def system_blocks(agent: dict, values: dict[str, str]) -> list[dict]:
     business = values.get("business_name") or "the business"
     stable_vals = {"business_name": business}
     rules = PLATFORM_RULES + (TRANSFER_RULE if agent.get("transfer_number") else NO_TRANSFER_RULE)
+    if agent.get("inbound"):
+        rules += INBOUND_RULE
+    booking = agent.get("booking")
+    if booking and booking.get("times"):
+        rules += BOOKING_RULE.format(
+            name=booking["name"], minutes=booking["minutes"], timezone=booking["timezone"].replace("_", " "),
+            times="\n".join(f"- {t['label']} [{t['start']}]" for t in booking["times"]),
+            email=" and their email address" if booking.get("email_required") else
+            " (and their email address if they'd like a confirmation email)")
+    elif booking:
+        rules += "\nThere are no free times to book right now: offer that someone from the team will call back."
     instructions = personalise(agent.get("instructions"), {**stable_vals, "first_name": "the person"})
     goal = (agent.get("goal") or "").strip()
     lang = agent.get("language") or ""
@@ -108,7 +135,8 @@ def system_blocks(agent: dict, values: dict[str, str]) -> list[dict]:
                   "voice. If the person answers in English, switch to English.")
     blocks = [
         {"type": "text", "text": rules},
-        {"type": "text", "text": f"You are calling on behalf of {business}.\n"
+        {"type": "text", "text": (f"You answer calls for {business}.\n" if agent.get("inbound") else
+                                  f"You are calling on behalf of {business}.\n")
                                  + (f"Your goal on this call: {goal}\n" if goal else "")
                                  + "\nHow to behave (from the business):\n" + (instructions or "Be helpful.")},
         {"type": "text", "text": "Knowledge you may use (from the business):\n" + _knowledge(agent)},
@@ -162,6 +190,7 @@ class MarkerFilter:
 
     def __init__(self):
         self.buf, self.end, self.transfer = "", False, False
+        self.bookings: list[tuple[str, str, str]] = []  # (start, name, email)
 
     def feed(self, chunk: str) -> str:
         self.buf += chunk
@@ -170,8 +199,14 @@ class MarkerFilter:
                 self.end = self.end or m == END
                 self.transfer = self.transfer or m == TRANSFER
                 self.buf = self.buf.replace(m, "")
+        for match in BOOK_RE.finditer(self.buf):
+            self.bookings.append(tuple(x.strip() for x in match.groups()))
+        self.buf = BOOK_RE.sub("", self.buf)
         cut = self.buf.rfind("[")
-        if cut != -1 and any(m.startswith(self.buf[cut:]) for m in MARKERS):
+        tail = self.buf[cut:] if cut != -1 else ""
+        holding = cut != -1 and (any(m.startswith(tail) for m in MARKERS) or BOOK_PREFIX.startswith(tail[:6])
+                                 and "]" not in tail and len(tail) < 560)
+        if holding:
             out, self.buf = self.buf[:cut], self.buf[cut:]
         else:
             out, self.buf = self.buf, ""

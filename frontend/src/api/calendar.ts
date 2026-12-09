@@ -1,10 +1,22 @@
-/** Google Calendar sync for booking page hosts: the signed-in user's own connection. */
+/** Calendar sync (Google or Outlook) and Zoom for booking page hosts: the signed-in user's own connections. */
 import { useQuery } from '@tanstack/react-query'
 import { http } from './client'
 
-export interface CalendarStatus {
-  /** False when Google Calendar isn't set up on this server: the feature is hidden. */
+export type CalendarProvider = 'google' | 'microsoft'
+
+export interface ZoomStatus {
   configured: boolean
+  status: 'not_connected' | 'connected' | 'revoked'
+  connected: boolean
+  account_email: string | null
+}
+
+export interface CalendarStatus {
+  /** False when no calendar provider is set up on this server. */
+  configured: boolean
+  providers: Record<CalendarProvider, boolean>
+  provider: CalendarProvider | null
+  zoom: ZoomStatus
   status: 'not_connected' | 'connected' | 'revoked'
   connected: boolean
   account_email: string | null
@@ -26,10 +38,11 @@ const data = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data)
 
 export const calendarApi = {
   status: () => data(http.get<CalendarStatus>('/users/me/calendar')),
-  connect: () => data(http.post<{ url: string }>('/users/me/calendar/google/connect')),
+  connect: (provider: CalendarProvider | 'zoom' = 'google') => data(http.post<{ url: string }>(`/users/me/calendar/${provider}/connect`)),
   calendars: () => data(http.get<CalendarChoice[]>('/users/me/calendar/calendars')),
   update: (body: { calendar_id?: string; check_conflicts?: boolean }) => data(http.patch<CalendarStatus>('/users/me/calendar', body)),
   disconnect: () => data(http.delete('/users/me/calendar')),
+  disconnectZoom: () => data(http.delete('/users/me/calendar/zoom')),
 }
 
 export const calendarKeys = {

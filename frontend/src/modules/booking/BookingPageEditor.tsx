@@ -21,6 +21,12 @@ const DURATIONS = [15, 20, 30, 45, 60, 90, 120]
 type Draft = Required<Omit<BookingPageUpdate, 'slot_interval_minutes' | 'max_per_day' | 'description' | 'location_value' | 'confirmation_message' | 'price'>> &
   Pick<BookingPage, 'slot_interval_minutes' | 'max_per_day' | 'description' | 'location_value' | 'confirmation_message' | 'price'>
 
+const MEETING_HINT: Record<'google_meet' | 'teams' | 'zoom', string> = {
+  google_meet: "Each booking gets its own Google Meet link from the host's Google Calendar. Every host needs Google Calendar connected.",
+  teams: "Each booking gets its own Teams link from the host's Outlook Calendar. Every host needs Outlook Calendar connected with a Microsoft 365 work or school account.",
+  zoom: "Each booking gets its own Zoom meeting in the host's Zoom account. Every host needs Zoom connected.",
+}
+
 function toDraft(p: BookingPage): Draft {
   return {
     name: p.name,
@@ -204,14 +210,20 @@ function DetailsTab({ draft, set, meta }: { draft: Draft; set: (p: Partial<Draft
               <option value="phone">Phone call</option>
               <option value="video">Video call</option>
               <option value="in_person">In person</option>
-              {(meta?.calendar_sync || draft.location_type === 'google_meet') && <option value="google_meet">Google Meet (link per booking)</option>}
+              {(meta?.meeting_providers?.google_meet || draft.location_type === 'google_meet') && <option value="google_meet">Google Meet (link per booking)</option>}
+              {(meta?.meeting_providers?.teams || draft.location_type === 'teams') && <option value="teams">Microsoft Teams (link per booking)</option>}
+              {(meta?.meeting_providers?.zoom || draft.location_type === 'zoom') && <option value="zoom">Zoom (meeting per booking)</option>}
             </Select>
           </Field>
           <ColorField id="bp-color" label="Colour" value={draft.color} onChange={(color) => set({ color })} />
         </div>
-        {draft.location_type === 'google_meet' && (
+        {(draft.location_type === 'google_meet' || draft.location_type === 'teams' || draft.location_type === 'zoom') && (
           <p className="text-sm text-muted-foreground" data-testid="meet-hint">
-            Each booking gets its own Google Meet link from the host&apos;s Google Calendar, emailed to the visitor and shown on their booking page. Every host needs Google Calendar connected.
+            {MEETING_HINT[draft.location_type]} The link is emailed to the visitor and shown on their booking page.{' '}
+            <Link to="/account#calendar" className="underline underline-offset-2">
+              Connect on your Account page
+            </Link>
+            .
           </p>
         )}
         <Field label="Price (₹)" htmlFor="bp-price" hint="Leave empty for free bookings. Visitors get a UPI payment link after booking (your UPI ID in CRM settings > Quotes and payments); you confirm the payment on the booking.">
@@ -226,7 +238,7 @@ function DetailsTab({ draft, set, meta }: { draft: Draft; set: (p: Partial<Draft
             data-testid="booking-price"
           />
         </Field>
-        {draft.location_type !== 'phone' && draft.location_type !== 'google_meet' && (
+        {(draft.location_type === 'video' || draft.location_type === 'in_person') && (
           <Field label={draft.location_type === 'video' ? 'Video link' : 'Address'} htmlFor="bp-locv" hint={draft.location_type === 'video' ? 'Shared in the confirmation email, e.g. your Google Meet or Zoom link.' : 'Shown on the page and in the confirmation email.'}>
             <Input id="bp-locv" maxLength={500} value={draft.location_value ?? ''} onChange={(e) => set({ location_value: e.target.value })} />
           </Field>
@@ -253,14 +265,15 @@ function DetailsTab({ draft, set, meta }: { draft: Draft; set: (p: Partial<Draft
                 <label htmlFor={`host-${h.id}`} className="text-sm">
                   {h.full_name || h.email} <span className="text-muted-foreground">{h.full_name ? h.email : ''}</span>
                 </label>
-                {meta?.calendar_sync && h.calendar && <HostCalendarBadge status={h.calendar} />}
+                {meta?.calendar_sync && h.calendar && <HostCalendarBadge status={h.calendar} provider={h.calendar_provider} />}
+                {h.zoom && <Badge variant="success">Zoom connected</Badge>}
               </li>
             )
           })}
         </ul>
         {meta?.calendar_sync && (
           <p className="text-xs text-muted-foreground">
-            Hosts with Google Calendar connected aren&apos;t offered at times they&apos;re busy, and each booking is added to their calendar.
+            Hosts with Google or Outlook Calendar connected aren&apos;t offered at times they&apos;re busy, and each booking is added to their calendar.
             Each host connects their own calendar on their{' '}
             <Link to="/account#calendar" className="underline underline-offset-2">
               Account page
@@ -515,9 +528,9 @@ function ShareTab({ page }: { page: BookingPage }) {
   )
 }
 
-/** A host's Google Calendar connection, as shown next to them in the Hosts list. */
-function HostCalendarBadge({ status }: { status: 'connected' | 'revoked' | 'not_connected' }) {
-  if (status === 'connected') return <Badge variant="success">Calendar connected</Badge>
+/** A host's calendar connection (Google or Outlook), as shown next to them in the Hosts list. */
+function HostCalendarBadge({ status, provider }: { status: 'connected' | 'revoked' | 'not_connected'; provider?: string | null }) {
+  if (status === 'connected') return <Badge variant="success">{provider === 'microsoft' ? 'Outlook' : provider === 'google' ? 'Google' : 'Calendar'} connected</Badge>
   if (status === 'revoked') return <Badge variant="warning">Calendar needs reconnecting</Badge>
   return <Badge variant="secondary">No calendar</Badge>
 }

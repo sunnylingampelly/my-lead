@@ -13,7 +13,8 @@ from app.utils.time import utcnow
 
 API_SCOPES = ("read", "write")
 WEBHOOK_EVENTS = ("contact.created", "contact.updated", "deal.created", "deal.stage_changed", "deal.won", "deal.lost",
-                  "form.submitted", "lead.received", "booking.created", "booking.rescheduled", "booking.cancelled")
+                  "form.submitted", "lead.received", "booking.created", "booking.rescheduled", "booking.cancelled",
+                  "quote.accepted", "payment.received")
 DELIVERY_KEEP = 50  # deliveries kept per endpoint; older finished ones are trimmed as new ones are added
 
 

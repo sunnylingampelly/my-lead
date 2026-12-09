@@ -1,6 +1,7 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
+from pydantic import BaseModel, Field
 
 from app.api.deps import DB, CurrentUser, OrgCtx, ip_of
 from app.schemas.common import Page, PageParams
@@ -98,3 +99,57 @@ def revoke_invitation(invitation_id: str, ctx: OrgCtx, db: DB):
 @router.get("/{organization_id}/audit-logs", response_model=Page[AuditLogOut])
 def audit_logs(ctx: OrgCtx, db: DB, paging: Paging, application_id: str | None = Query(None, max_length=36)):
     return organization_service.list_audit_logs(db, ctx, paging, application_id)
+
+
+# ------------------------------------------------------------------ custom roles (Pro)
+
+
+class CustomRoleIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    description: str | None = Field(None, max_length=300)
+    permissions: list[str] = Field(min_length=1, max_length=60)
+    own_records: bool = False
+
+
+class CustomRoleUpdate(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=60)
+    description: str | None = Field(None, max_length=300)
+    permissions: list[str] | None = Field(None, min_length=1, max_length=60)
+    own_records: bool | None = None
+
+
+@router.get("/{organization_id}/custom-roles")
+def list_custom_roles(ctx: OrgCtx, db: DB):
+    from app.services import custom_roles
+    from app.services.billing import plans
+
+    return {"items": custom_roles.list_roles(db, ctx), "catalog": custom_roles.catalog(),
+            "available": plans.has_feature(db, ctx.organization_id, custom_roles.FEATURE)}
+
+
+@router.post("/{organization_id}/custom-roles", status_code=status.HTTP_201_CREATED)
+def create_custom_role(body: CustomRoleIn, ctx: OrgCtx, db: DB):
+    from app.services import custom_roles
+
+    r = custom_roles.create(db, ctx, name=body.name, description=body.description, permissions=body.permissions,
+                            own_records=body.own_records)
+    db.commit()
+    return custom_roles.out(r)
+
+
+@router.patch("/{organization_id}/custom-roles/{role_id}")
+def update_custom_role(role_id: str, body: CustomRoleUpdate, ctx: OrgCtx, db: DB):
+    from app.services import custom_roles
+
+    r = custom_roles.update_role(db, ctx, role_id, body.model_dump(exclude_unset=True))
+    db.commit()
+    return custom_roles.out(r)
+
+
+@router.delete("/{organization_id}/custom-roles/{role_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_custom_role(role_id: str, ctx: OrgCtx, db: DB):
+    from app.services import custom_roles
+
+    custom_roles.delete(db, ctx, role_id)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

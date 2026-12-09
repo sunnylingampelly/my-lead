@@ -133,6 +133,10 @@ class TelnyxVoiceProvider(VoiceProvider):
             "interruptible_greeting": "none",
             "dtmf_detection": True, "client_state": encode_state(state)})
 
+    def answer(self, ccid: str, state: dict) -> None:
+        """Pick up an incoming call; later webhooks of the call carry this client_state."""
+        self._action(ccid, "answer", {"client_state": encode_state(state)})
+
     def transfer(self, ccid: str, to: str, from_: str, state: dict) -> None:
         self._action(ccid, "transfer", {"to": to, "from": from_, "client_state": encode_state(state)})
 

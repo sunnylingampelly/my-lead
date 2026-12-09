@@ -41,6 +41,7 @@ from app.api.v1 import (
     public_sms,
     public_voice,
     quotes,
+    sheets,
     sms,
     users,
     voice,
@@ -69,6 +70,10 @@ api_router.include_router(booking.router)
 api_router.include_router(public_booking.router)
 api_router.include_router(calendar.router)
 api_router.include_router(calendar.public)
+api_router.include_router(calendar.public_microsoft)
+api_router.include_router(calendar.public_zoom)
+api_router.include_router(sheets.router)
+api_router.include_router(sheets.public)
 api_router.include_router(developers.router)
 api_router.include_router(prospects.router)
 api_router.include_router(outreach.router)

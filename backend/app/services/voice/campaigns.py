@@ -47,8 +47,10 @@ MESSAGE_CALLS_GONE = ("Recorded and text-to-speech calls are no longer offered. 
 
 def _visible(ctx) -> tuple:
     """Campaigns shown in lists and overviews: this application's, without hidden automation steps."""
-    # Workflow-owned campaigns and the hidden "test" campaigns behind test calls never show in campaign lists.
-    return (VoiceCampaign.application_id == ctx.application_id, VoiceCampaign.status.not_in(("automation", "test")))
+    # Workflow-owned campaigns, the hidden "test" campaigns behind test calls and the AI receptionists' inbound
+    # campaigns never show in campaign lists.
+    return (VoiceCampaign.application_id == ctx.application_id,
+            VoiceCampaign.status.not_in(("automation", "test", "inbound")))
 
 def _get(db: Session, ctx, campaign_id: str, lock: bool = False) -> VoiceCampaign:
     q = select(VoiceCampaign).where(VoiceCampaign.id == campaign_id, VoiceCampaign.application_id == ctx.application_id)

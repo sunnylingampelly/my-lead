@@ -31,6 +31,9 @@ class FakeTelnyx:
     def start_relay(self, ccid, url, greeting, voice, language, state):
         self.commands.append(("relay", url, greeting, language))
 
+    def answer(self, ccid, state):
+        self.commands.append(("answer", state.get("c")))
+
     def transfer(self, ccid, to, from_, state):
         self.commands.append(("transfer", to, from_))
 

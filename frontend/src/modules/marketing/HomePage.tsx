@@ -49,7 +49,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Can my team work together?',
-    a: 'Yes. Invite teammates with roles, keep separate applications for each brand, and answer chats and email replies together from a unified inbox. Everyone gets email alerts and push notifications from the installable app. On Pro, leads are assigned automatically and the sales rep role shows reps only their own leads, deals and tasks.',
+    a: 'Yes. Invite teammates with roles, keep separate applications for each brand, and answer chats and email replies together from a unified inbox. Everyone gets email alerts and push notifications from the installable app. The sales rep role shows reps only their own leads, deals and tasks, and on Pro leads are assigned automatically and you can make custom roles with the permissions you choose.',
   },
 ]
 

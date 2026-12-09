@@ -12,7 +12,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Forbidden, NotFound, ValidationFailed
-from app.core.permissions import ORG_WIDE_ROLES, Perm, Role, permissions_for
+from app.core.permissions import ORG_WIDE_ROLES, Perm, Role
 from app.models import ApplicationMember, Contact, Deal, OrganizationMember, User
 from app.models.chat import ChatAgent, ChatBot, ChatCannedResponse, ChatConversation, ChatMessage, ChatVisitor
 from app.schemas.chat import BusinessHours, CannedIn
@@ -20,7 +20,7 @@ from app.schemas.common import Page, PageParams
 from app.services.billing import plans
 from app.services.chat import conversations as convs
 from app.services.notification_service import notify
-from app.services.tenancy import effective_app_role
+from app.services.tenancy import effective_app_role, member_permissions
 from app.services.visibility import ensure_visible, member_can_see, scoped
 from app.utils.time import utcnow
 
@@ -71,7 +71,7 @@ def can_reply(db: Session, organization_id: str, application_id: str, user_id: s
     am = None if role in ORG_WIDE_ROLES else db.scalar(select(ApplicationMember).where(
         ApplicationMember.application_id == application_id, ApplicationMember.user_id == user_id))
     eff = effective_app_role(role, am)
-    return eff is not None and Perm.CHAT_REPLY in permissions_for(eff)
+    return eff is not None and Perm.CHAT_REPLY in member_permissions(db, om, eff)
 
 
 def add_agent(db: Session, organization_id: str, application_id: str, user_id: str) -> ChatAgent:
