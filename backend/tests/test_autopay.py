@@ -285,3 +285,21 @@ def test_without_gst_registration_debits_exactly_the_credit_and_issues_a_receipt
     inv = a.get(f"{a.b}/invoices").json()["items"][0]
     assert (inv["tax"], inv["total"], inv["tax_treatment"]) == (0, 1900, "no_gst")
     assert a.get(a.b).json()["balance"] == 1900
+
+
+def test_inactive_cashfree_profile_gets_a_clear_message_and_can_be_switched_off(ap, india, monkeypatch):  # noqa: F811
+    """Cashfree answers "Profile is inactive" until it activates Subscriptions (UPI AutoPay) on the account."""
+    from app.core.config import settings
+
+    a = india
+
+    def inactive(url, json=None, headers=None, timeout=None):
+        return FakeResp(400, {"message": "Profile is inactive.", "code": "request_invalid"})
+
+    monkeypatch.setattr(pp.httpx, "post", inactive)
+    r = a.post(f"{a.b}/autopay", json={"max_amount": "2000", "phone": "9876543210", "auto_renew": True})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "AUTOPAY_UNAVAILABLE"
+    assert "isn't available yet" in r.json()["error"]["message"]
+    monkeypatch.setattr(settings, "AUTOPAY_ENABLED", False)
+    s = a.get(f"{a.b}/autopay").json()
+    assert s["available"] is False and "not set up" in s["reason"]
