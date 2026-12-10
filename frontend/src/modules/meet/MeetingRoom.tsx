@@ -4,7 +4,7 @@
  * connect directly. Used by the public guest page (/m/:token) and the host's room in the app.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Mic, MicOff, MessageSquare, MonitorUp, PhoneOff, Send, Video, VideoOff, Wifi, WifiOff } from 'lucide-react'
+import { Circle, Mic, MicOff, MessageSquare, MonitorUp, PhoneOff, Send, Video, VideoOff, Wifi, WifiOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -33,6 +33,8 @@ interface ChatLine {
 }
 
 type Phase = 'lobby' | 'joining' | 'in-call' | 'left' | 'full' | 'ended' | 'error'
+type RecState = 'off' | 'pending' | 'on' | 'declined'
+const PIECE_MS = 60_000
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
@@ -42,12 +44,15 @@ export function MeetingRoom({
   defaultName,
   askName,
   join,
+  canRecord = false,
 }: {
   title: string
   subtitle?: string
   defaultName: string
   askName: boolean
   join: (name: string) => Promise<JoinResult>
+  /** The host can ask to record (audio, with everyone's consent) for AI notes. */
+  canRecord?: boolean
 }) {
   const [phase, setPhase] = useState<Phase>('lobby')
   const [error, setError] = useState('')
@@ -66,6 +71,9 @@ export function MeetingRoom({
   const [draft, setDraft] = useState('')
   const [elapsed, setElapsed] = useState(0)
   const [meetingEnd, setMeetingEnd] = useState<number | null>(null)
+  const [rec, setRec] = useState<RecState>('off')
+  const [recBy, setRecBy] = useState('')
+  const [myConsent, setMyConsent] = useState<'granted' | 'declined' | null>(null)
 
   const localVideo = useRef<HTMLVideoElement>(null)
   const remoteVideo = useRef<HTMLVideoElement>(null)
@@ -203,6 +211,7 @@ export function MeetingRoom({
       switch (msg.type) {
         case 'welcome': {
           setPhase('in-call')
+          setRec(msg.recording ?? 'off')
           const p = (msg.peers as Peer[])[0] ?? null
           peerRef.current = p
           setPeer(p)
@@ -226,6 +235,11 @@ export function MeetingRoom({
           break
         case 'state':
           setPeerState({ audio: msg.audio, video: msg.video, screen: msg.screen })
+          break
+        case 'recording':
+          setRec(msg.state)
+          if (msg.by) setRecBy(msg.by)
+          if (msg.state === 'off' || msg.state === 'declined') setMyConsent((c) => (c === 'declined' ? null : c))
           break
         case 'chat':
           setChat((c) => [...c, { from: msg.from, name: msg.name, text: msg.text, at: msg.at, mine: msg.from === j.participant_id }])
@@ -313,6 +327,61 @@ export function MeetingRoom({
     if (localVideo.current && local.current) localVideo.current.srcObject = local.current
   }, [phase])
 
+  // ------------------------------------------------------------ recording (own microphone only, with consent)
+
+  const recorder = useRef<MediaRecorder | null>(null)
+  const pieceSeq = useRef(0)
+  const recording = rec === 'on' && myConsent === 'granted' && phase === 'in-call'
+
+  const upload = (blob: Blob, startedAt: number, ms: number) => {
+    const j = me.current
+    if (!j || blob.size === 0) return
+    // Offsets count from the meeting's start, so both people's pieces line up in the transcript.
+    const base = j.meeting.scheduled_start ? new Date(j.meeting.scheduled_start).getTime() : 0
+    const qs = new URLSearchParams({ token: j.token, seq: String(pieceSeq.current++), offset_ms: String(Math.max(0, startedAt - base)), duration_ms: String(Math.round(ms)) })
+    void fetch(`/api/v1/public/meet/recording?${qs}`, { method: 'POST', body: blob, headers: { 'Content-Type': 'audio/webm' }, keepalive: blob.size < 60_000 }).catch(() => undefined)
+  }
+
+  useEffect(() => {
+    if (!recording || typeof MediaRecorder === 'undefined') return
+    const tracks = local.current?.getAudioTracks() ?? []
+    if (!tracks.length) return
+    const stream = new MediaStream(tracks)
+    const type = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : ''
+    let stopped = false
+    // Each piece is its own complete file (stop and start again every minute), so each can be transcribed alone.
+    const piece = () => {
+      if (stopped) return
+      const r = new MediaRecorder(stream, { mimeType: type || undefined, audioBitsPerSecond: 24_000 })
+      const startedAt = Date.now()
+      const chunks: Blob[] = []
+      r.ondataavailable = (e) => e.data.size && chunks.push(e.data)
+      r.onstop = () => {
+        upload(new Blob(chunks, { type: 'audio/webm' }), startedAt, Date.now() - startedAt)
+        if (!stopped) piece()
+      }
+      recorder.current = r
+      r.start()
+      window.setTimeout(() => r.state === 'recording' && r.stop(), PIECE_MS)
+    }
+    piece()
+    return () => {
+      stopped = true
+      if (recorder.current?.state === 'recording') recorder.current.stop()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recording])
+
+  const askToRecord = () => {
+    setMyConsent('granted')
+    send({ type: 'record', on: true })
+  }
+  const stopRecording = () => send({ type: 'record', on: false })
+  const answerConsent = (granted: boolean) => {
+    setMyConsent(granted ? 'granted' : 'declined')
+    send({ type: 'consent', granted })
+  }
+
   // ------------------------------------------------------------ controls
 
   useEffect(() => {
@@ -376,6 +445,7 @@ export function MeetingRoom({
     await sender?.replaceTrack(local.current?.getVideoTracks()[0] ?? null)
   }
   const leave = () => {
+    if (recorder.current?.state === 'recording') recorder.current.stop()
     leaving.current = true
     pc.current?.close()
     ws.current?.close()
@@ -461,6 +531,35 @@ export function MeetingRoom({
           )}
         </span>
       </header>
+      {rec !== 'off' && (
+        <div className={cn('px-4 py-1.5 text-center text-xs', rec === 'on' ? 'bg-red-600/90' : rec === 'declined' ? 'bg-neutral-800' : 'bg-amber-600/90')} role="status">
+          {rec === 'on'
+            ? '● Recording audio for meeting notes. Everyone agreed.'
+            : rec === 'pending'
+              ? 'Asking everyone to agree to recording. Nothing is recorded until they do.'
+              : `Not recorded: ${recBy || 'someone'} said no.`}
+        </div>
+      )}
+      {rec === 'pending' && myConsent !== 'granted' && myConsent !== 'declined' && (
+        <div className="fixed inset-0 z-10 grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="consent-title">
+          <div className="w-full max-w-sm rounded-xl bg-neutral-900 p-5 text-sm">
+            <h2 id="consent-title" className="text-base font-semibold">
+              {recBy ? `${recBy} wants to record this meeting` : 'Record this meeting?'}
+            </h2>
+            <p className="mt-2 text-neutral-300">
+              Only audio is recorded, to write meeting notes with AI. Nothing is recorded unless everyone agrees. The audio is deleted after a few weeks.
+            </p>
+            <div className="mt-4 flex gap-2">
+              <Button variant="outline" className="flex-1 text-black" onClick={() => answerConsent(false)} data-testid="consent-decline">
+                Don&apos;t record
+              </Button>
+              <Button className="flex-1" onClick={() => answerConsent(true)} data-testid="consent-accept">
+                I agree
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
       <main className="relative flex min-h-0 flex-1">
         <div className="relative m-2 flex-1 overflow-hidden rounded-xl bg-neutral-900">
           <video ref={remoteVideo} autoPlay playsInline className={cn('size-full object-contain', (!peer || !connected || (!peerState.video && !peerState.screen)) && 'invisible')} />
@@ -518,6 +617,18 @@ export function MeetingRoom({
         <RoundButton on={camOn && !audioOnly} onClick={toggleCam} label={camOn ? 'Turn camera off' : 'Turn camera on'} disabled={audioOnly}>
           {camOn && !audioOnly ? <Video /> : <VideoOff />}
         </RoundButton>
+        {canRecord && (
+          <button
+            type="button"
+            onClick={rec === 'on' || rec === 'pending' ? stopRecording : askToRecord}
+            disabled={!peer}
+            title={!peer ? 'Recording starts once the other person is here' : undefined}
+            className={cn('flex h-11 items-center gap-1.5 rounded-full px-4 text-xs', rec === 'on' ? 'bg-red-600' : 'bg-neutral-800', !peer && 'opacity-50')}
+            data-testid="meet-record"
+          >
+            <Circle className={cn('size-3', rec === 'on' && 'fill-current')} /> {rec === 'on' || rec === 'pending' ? 'Stop recording' : 'Record'}
+          </button>
+        )}
         <RoundButton on onClick={() => void toggleShare()} label={sharing ? 'Stop sharing' : 'Share your screen'} highlight={sharing}>
           <MonitorUp />
         </RoundButton>

@@ -7,10 +7,14 @@ directly. Nothing of the audio or video passes through, or is stored on, Lead Or
 
 * `Meeting`: the room. Guests join from its public link (/m/<token>) without an account; hosts from the app.
 * `MeetingParticipant`: one join of one person (a reconnect is the same row), with when they were there and how
-  their connection was made (direct / relay), which shows how often calls need the paid relay."""
+  their connection was made (direct / relay), which shows how often calls need the paid relay.
+* Recording (audio only, with everyone's consent): each browser records its own microphone in self-contained pieces
+  (`MeetingRecording`), uploaded during the call; after it, AI notes (transcript, summary, action items, a follow-up
+  email draft) are made through OpenRouter and charged from the wallet (services/meetings/notes.py). Audio is
+  deleted after MEET_RECORDING_RETENTION_DAYS; the transcript and notes stay."""
 from datetime import datetime
 
-from sqlalchemy import JSON, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.audience import TenantMixin
@@ -47,6 +51,20 @@ class Meeting(TenantMixin, TimestampMixin, Base):
     # Set by the no-show check: "guest" (the booked person never came) or "host".
     no_show: Mapped[str | None] = mapped_column(String(8), nullable=True)
     guest_waiting_notified_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # Recording: off | pending (asking everyone's consent; paused) | on | declined (someone said no)
+    recording: Mapped[str] = mapped_column(String(10), nullable=False, default="off")
+    recording_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    recording_deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # AI notes: none | queued | processing | ready | failed | no_credit
+    notes_status: Mapped[str] = mapped_column(String(12), nullable=False, default="none")
+    # [{"speaker", "role", "start_ms", "text"}] in time order
+    transcript: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # {"key_points": [...], "action_items": [{"title", "owner", "due_in_days", "task_id"}], "follow_up_email":
+    #  {"subject", "body"}, "next_step", "sentiment"}
+    notes: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    notes_charge: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    notes_error: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
 
@@ -66,4 +84,26 @@ class MeetingParticipant(TenantMixin, Base):
     # "relay_protocol", "rtt_ms", "network": "wifi|cellular|..."} (the last report).
     connection: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     user_agent: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    consent: Mapped[str | None] = mapped_column(String(10), nullable=True)  # granted | declined (to recording)
+    consent_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class MeetingRecording(TenantMixin, Base):
+    """One self-contained piece (WebM/Opus, about a minute) of one participant's own microphone."""
+
+    __tablename__ = "meeting_recordings"
+    __table_args__ = (UniqueConstraint("participant_id", "seq", name="uq_meeting_recordings_piece"),
+                      Index("ix_meeting_recordings_meeting", "meeting_id", "offset_ms"))
+
+    id: Mapped[str] = uuid_pk()
+    meeting_id: Mapped[str] = mapped_column(ForeignKey("meetings.id", ondelete="CASCADE"), nullable=False)
+    participant_id: Mapped[str] = mapped_column(ForeignKey("meeting_participants.id", ondelete="CASCADE"),
+                                                nullable=False)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    offset_ms: Mapped[int] = mapped_column(Integer, nullable=False)  # from the start of the recording
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    storage_key: Mapped[str | None] = mapped_column(String(300), nullable=True)  # None once deleted
+    bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str | None] = mapped_column(Text, nullable=True)  # its transcript
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)

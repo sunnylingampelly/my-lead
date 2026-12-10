@@ -19,6 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { formatDateTime } from '@/lib/utils'
 import { CopyButton } from '@/modules/forms/ui'
+import { OneOffEmailDialog } from '@/modules/crm/OneOffEmailDialog'
 import { MeetingRoom } from './MeetingRoom'
 
 const when = (iso: string | null) =>
@@ -86,6 +87,7 @@ export function HostRoomPage() {
         subtitle={m.scheduled_start ? when(m.scheduled_start) : undefined}
         defaultName=""
         askName={false}
+        canRecord
         join={async () => {
           const key = resumeKey(`host:${m.id}`)
           const out = await meetingsApi(appId).join(m.id, sessionStorage.getItem(key))
@@ -164,12 +166,19 @@ function MeetingsTable({ appId, when: w }: { appId: string; when: 'upcoming' | '
           {q.data.map((m) => (
             <TR key={m.id}>
               <TD>
-                <div className="font-medium">{m.title}</div>
+                <Link to={`/apps/${appId}/meetings/${m.id}`} className="font-medium hover:underline">
+                  {m.title}
+                </Link>
                 <div className="text-xs text-muted-foreground">{m.host?.name}</div>
               </TD>
               <TD className="whitespace-nowrap text-sm">{m.scheduled_start ? formatDateTime(m.scheduled_start) : '—'}</TD>
               <TD>
                 <Badge variant={STATUS[m.status][1]}>{STATUS[m.status][0]}</Badge>
+                {m.notes_status === 'ready' && (
+                  <Badge variant="success" className="ml-1">
+                    Notes
+                  </Badge>
+                )}
                 {m.no_show === 'guest' && (
                   <Badge variant="warning" className="ml-1">
                     No-show
@@ -274,5 +283,188 @@ function NewMeetingDialog({ appId, onClose }: { appId: string; onClose: () => vo
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+const NOTES_STATUS: Record<Meeting['notes_status'], string> = {
+  none: '',
+  queued: 'Making the notes…',
+  processing: 'Making the notes…',
+  ready: '',
+  failed: "The notes couldn't be made.",
+  no_credit: 'Add money to your wallet to make the notes.',
+}
+
+const clock = (ms: number) => `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
+
+/** /apps/:appId/meetings/:meetingId — attendance, AI notes (approve action items into tasks), follow-up email, transcript. */
+export function MeetingDetailPage() {
+  const { app, org, can } = useWorkspace()
+  const appId = app!.id
+  const { meetingId = '' } = useParams()
+  const qc = useQueryClient()
+  const q = useQuery({
+    queryKey: meetingKeys.one(appId, meetingId),
+    queryFn: () => meetingsApi(appId).get(meetingId),
+    refetchInterval: (query) => (['queued', 'processing'].includes(query.state.data?.notes_status ?? '') ? 4000 : false),
+  })
+  const [busy, setBusy] = useState(false)
+  const [emailOpen, setEmailOpen] = useState(false)
+  if (q.isLoading) return <LoadingRows rows={4} />
+  if (q.isError || !q.data) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
+  const m = q.data
+  const refresh = () => qc.invalidateQueries({ queryKey: meetingKeys.one(appId, meetingId) })
+  const act = async (fn: () => Promise<unknown>, done: string) => {
+    setBusy(true)
+    try {
+      await fn()
+      await refresh()
+      toast.success(done)
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const n = m.notes
+  return (
+    <>
+      <PageHeader
+        breadcrumbs={[{ label: org?.name ?? '' }, { label: app!.name, to: `/apps/${appId}` }, { label: 'Meetings', to: `/apps/${appId}/meetings` }, { label: m.title }]}
+        title={m.title}
+        description={[m.scheduled_start ? formatDateTime(m.scheduled_start) : null, m.host?.name, m.guest_name].filter(Boolean).join(' · ')}
+        actions={
+          (m.status === 'scheduled' || m.status === 'live') && (
+            <Button asChild>
+              <Link to={`/apps/${appId}/meetings/${m.id}/room`}>Join</Link>
+            </Button>
+          )
+        }
+      />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="space-y-4 p-5 lg:col-span-2" data-testid="meeting-notes">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-semibold">Meeting notes</h2>
+            {n?.simulated && <Badge variant="secondary">Simulated</Badge>}
+            {m.notes_charge && (
+              <span className="text-xs text-muted-foreground">
+                {m.notes_charge.currency} {m.notes_charge.amount.toFixed(2)} from your wallet
+              </span>
+            )}
+          </div>
+          {m.notes_status !== 'ready' ? (
+            <div className="space-y-3 text-sm text-muted-foreground">
+              {m.recorded ? (
+                <>
+                  <p>{NOTES_STATUS[m.notes_status] || 'This meeting was recorded. Make the notes when the call has ended.'}</p>
+                  {m.notes_error && <p className="text-xs">{m.notes_error}</p>}
+                  {can('forms.write') && !['queued', 'processing'].includes(m.notes_status) && m.status !== 'live' && !m.recording_deleted_at && (
+                    <Button size="sm" loading={busy} onClick={() => void act(() => meetingsApi(appId).makeNotes(m.id), 'Making the notes')}>
+                      {m.notes_status === 'none' ? 'Make AI notes' : 'Try again'}
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <p>Not recorded. In a call, the host can click Record: once everyone agrees, the audio is turned into notes after the call.</p>
+              )}
+            </div>
+          ) : (
+            n && (
+              <div className="space-y-4 text-sm">
+                <p className="whitespace-pre-line">{m.summary}</p>
+                {n.key_points.length > 0 && (
+                  <div>
+                    <h3 className="mb-1 font-medium">Key points</h3>
+                    <ul className="list-disc space-y-0.5 pl-5">
+                      {n.key_points.map((k, i) => (
+                        <li key={i}>{k}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {n.action_items.length > 0 && (
+                  <div>
+                    <h3 className="mb-1 font-medium">Action items</h3>
+                    <ul className="divide-y rounded-md border">
+                      {n.action_items.map((a, i) => (
+                        <li key={i} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                          <span className="flex-1">
+                            {a.title} <span className="text-xs text-muted-foreground">· {a.owner === 'host' ? 'you' : 'them'}, in {a.due_in_days} days</span>
+                          </span>
+                          {a.task_id ? (
+                            <Badge variant="success">Task created</Badge>
+                          ) : (
+                            can('crm.write') && (
+                              <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(() => meetingsApi(appId).actionTask(m.id, i), 'Task created')}>
+                                Create task
+                              </Button>
+                            )
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {n.next_step && (
+                  <p>
+                    <span className="font-medium">Next step:</span> {n.next_step}
+                  </p>
+                )}
+                {n.follow_up_email.body && (
+                  <div className="rounded-md border p-3">
+                    <div className="mb-1 flex items-center gap-2">
+                      <h3 className="flex-1 font-medium">Follow-up email draft</h3>
+                      <CopyButton text={`${n.follow_up_email.subject}\n\n${n.follow_up_email.body}`} label="Copy" />
+                      {m.contact_id && can('crm.write') && (
+                        <Button size="sm" onClick={() => setEmailOpen(true)}>
+                          Send…
+                        </Button>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground">{n.follow_up_email.subject}</p>
+                    <p className="mt-2 whitespace-pre-line">{n.follow_up_email.body}</p>
+                  </div>
+                )}
+              </div>
+            )
+          )}
+        </Card>
+        <Card className="space-y-3 p-5 text-sm">
+          <h2 className="font-semibold">Attendance</h2>
+          <p>{m.together_seconds ? `${Math.max(1, Math.round(m.together_seconds / 60))} minutes together` : m.no_show === 'guest' ? 'The guest didn’t join' : 'Not held yet'}</p>
+          <ul className="space-y-1">
+            {m.participants.map((p) => (
+              <li key={p.id} className="text-xs text-muted-foreground">
+                {p.name} ({p.role}) · {Math.round(p.seconds / 60)} min{p.consent ? ` · recording: ${p.consent}` : ''}
+                {p.connection.type ? ` · ${p.connection.type === 'relay' ? 'via relay' : 'direct'}` : ''}
+              </li>
+            ))}
+          </ul>
+          {m.recording_deleted_at && <p className="text-xs text-muted-foreground">The audio was deleted; the notes and transcript stay.</p>}
+        </Card>
+      </div>
+      {m.transcript.length > 0 && (
+        <Card className="mt-4 p-5 text-sm">
+          <h2 className="mb-2 font-semibold">Transcript</h2>
+          <div className="max-h-[480px] space-y-2 overflow-y-auto">
+            {m.transcript.map((t, i) => (
+              <p key={i}>
+                <span className="font-mono text-xs text-muted-foreground">{clock(t.start_ms)}</span> <span className="font-medium">{t.speaker}:</span> {t.text}
+              </p>
+            ))}
+          </div>
+        </Card>
+      )}
+      {m.contact_id && n && (
+        <OneOffEmailDialog
+          appId={appId}
+          contact={{ id: m.contact_id, name: m.guest_name ?? 'Guest' }}
+          open={emailOpen}
+          onOpenChange={setEmailOpen}
+          initialSubject={n.follow_up_email.subject}
+          initialBody={n.follow_up_email.body}
+        />
+      )}
+    </>
   )
 }

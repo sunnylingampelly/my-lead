@@ -2,8 +2,10 @@
 
 Client -> server: {"type": "signal", "to": <peer id>, "data": {...}} (WebRTC offer / answer / ICE candidate),
 {"type": "chat", "text"}, {"type": "state", "audio", "video", "screen"}, {"type": "stats", "connection": {...}},
-{"type": "ping"}.
-Server -> client: {"type": "welcome", "you", "peers": [{"id", "role", "name"}]}, {"type": "peer-joined", "peer"},
+{"type": "ping"}, {"type": "record", "on"} (host), {"type": "consent", "granted"}.
+Server -> client: {"type": "welcome", "you", "peers": [{"id", "role", "name"}], "recording"},
+{"type": "recording", "state": "off|pending|on|declined", "by"} (pending: everyone who hasn't agreed is asked, and
+nobody records until all have), {"type": "peer-joined", "peer"},
 {"type": "peer-left", "id"}, {"type": "signal", "from", "data"}, {"type": "chat", "from", "name", "text", "at"},
 {"type": "state", "from", ...}, {"type": "ended"}, {"type": "full"}, {"type": "pong"}.
 
@@ -49,6 +51,21 @@ def _stats(pid: str, report: dict) -> None:
         rooms.connection_report(db, pid, report)
 
 
+def _record(pid: str, on: bool, present: list[str]) -> str | None:
+    with SessionLocal() as db:
+        return rooms.set_recording(db, pid, on, present)
+
+
+def _consent(pid: str, granted: bool, present: list[str]) -> str | None:
+    with SessionLocal() as db:
+        return rooms.give_consent(db, pid, granted, present)
+
+
+def _room_recording(meeting_id: str, present: list[str]) -> str:
+    with SessionLocal() as db:
+        return rooms.recording_for_room(db, meeting_id, present)
+
+
 async def run(pid: str, receive: Receive, send: Send) -> None:
     me = await asyncio.to_thread(_load, pid)
     if me is None:
@@ -66,10 +83,13 @@ async def run(pid: str, receive: Receive, send: Send) -> None:
     info = {"id": pid, "role": me["role"], "name": me["name"], "since": since}
     sub = await h.subscribe(room)
     await h.enter(room, pid, info)
-    await send({"type": "welcome", "you": pid, "peers": [{k: v.get(k) for k in ("id", "role", "name")}
-                                                         for v in present.values()]})
+    recording = await asyncio.to_thread(_room_recording, room, [*present, pid])
+    await send({"type": "welcome", "you": pid, "recording": recording,
+                "peers": [{k: v.get(k) for k in ("id", "role", "name")} for v in present.values()]})
     await h.publish(room, {"type": "peer-joined", "from": pid,
                            "peer": {"id": pid, "role": me["role"], "name": me["name"]}})
+    if recording != "off":
+        await h.publish(room, {"type": "recording", "from": "server", "state": recording})
 
     async def from_hub():
         while True:
@@ -99,6 +119,15 @@ async def run(pid: str, receive: Receive, send: Send) -> None:
                                        **{k: bool(msg.get(k)) for k in ("audio", "video", "screen")}})
             elif kind == "stats" and isinstance(msg.get("connection"), dict):
                 await asyncio.to_thread(_stats, pid, msg["connection"])
+            elif kind in ("record", "consent"):
+                here = list((await h.present(room)).keys())
+                if kind == "record":
+                    state = await asyncio.to_thread(_record, pid, bool(msg.get("on")), here)
+                else:
+                    state = await asyncio.to_thread(_consent, pid, bool(msg.get("granted")), here)
+                if state is not None:
+                    await h.publish(room, {"type": "recording", "from": "server", "state": state,
+                                           "by": me["name"]})
 
     tasks = [asyncio.create_task(from_hub()), asyncio.create_task(from_client())]
     try:
@@ -115,6 +144,10 @@ async def run(pid: str, receive: Receive, send: Send) -> None:
             now = time.time()
             together = sum(int(now - max(since, float(o.get("since") or now))) for o in others.values())
             await asyncio.to_thread(_left, pid, int(now - since), min(together, int(now - since)), not others)
+            if others:  # someone who declined (or hadn't answered) left: recording may resume
+                state = await asyncio.to_thread(_room_recording, room, list(others))
+                if state != "off":
+                    await h.publish(room, {"type": "recording", "from": "server", "state": state})
 
         # The server may cancel this connection's task when the socket closes (or on a restart): the leave is
         # still recorded, so presence, attendance and the room's status stay right.

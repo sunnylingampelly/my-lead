@@ -11,6 +11,8 @@ export interface MeetingParticipant {
   left_at: string | null
   seconds: number
   connection: { type?: string; protocol?: string; network?: string; rtt_ms?: number }
+  /** Their answer to recording: granted | declined. */
+  consent: 'granted' | 'declined' | null
 }
 
 export interface Meeting {
@@ -30,8 +32,27 @@ export interface Meeting {
   guest_joined_at: string | null
   together_seconds: number
   no_show: 'guest' | 'host' | 'none' | null
+  recording: 'off' | 'pending' | 'on' | 'declined'
+  recorded: boolean
+  recording_deleted_at: string | null
+  notes_status: 'none' | 'queued' | 'processing' | 'ready' | 'failed' | 'no_credit'
+  summary: string | null
+  notes: MeetingNotes | null
+  notes_charge: { amount: number; currency: string } | null
+  notes_error: string | null
+  transcript: { speaker: string; role: string; start_ms: number; text: string }[]
   participants: MeetingParticipant[]
   created_at: string
+}
+
+export interface MeetingNotes {
+  key_points: string[]
+  action_items: { title: string; owner: 'host' | 'guest'; due_in_days: number; task_id: string | null }[]
+  follow_up_email: { subject: string; body: string }
+  next_step: string
+  sentiment: 'positive' | 'neutral' | 'negative'
+  simulated?: boolean
+  minutes?: number
 }
 
 export interface PublicMeetingInfo {
@@ -65,6 +86,8 @@ export const meetingsApi = (appId: string) => {
     create: (body: { title: string; minutes: number; contact_id?: string | null }) => data(http.post<Meeting>(b, body)),
     join: (id: string, resume?: string | null) => data(http.post<JoinResult>(`${b}/${id}/join`, { resume })),
     end: (id: string) => data(http.post<Meeting>(`${b}/${id}/end`)),
+    makeNotes: (id: string) => data(http.post<Meeting>(`${b}/${id}/notes`)),
+    actionTask: (id: string, index: number) => data(http.post<{ task_id: string }>(`${b}/${id}/action-items/${index}/task`)),
     relayStats: () => data(http.get<RelayStats>(`${b}/relay-stats`)),
   }
 }

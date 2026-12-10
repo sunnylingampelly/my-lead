@@ -14,7 +14,7 @@ from app.core.logging import get_logger
 from app.core.permissions import Perm
 from app.models import Contact, CrmTask, Organization, User
 from app.models.booking import Booking, BookingPage
-from app.models.meetings import Meeting, MeetingParticipant
+from app.models.meetings import Meeting, MeetingParticipant, MeetingRecording
 from app.services.email import tokens
 from app.utils.time import utcnow
 
@@ -246,8 +246,13 @@ def meeting_out(db: Session, m: Meeting) -> dict:
             "guest_name": m.guest_name, "scheduled_start": m.scheduled_start, "scheduled_end": m.scheduled_end,
             "started_at": m.started_at, "ended_at": m.ended_at, "host_joined_at": m.host_joined_at,
             "guest_joined_at": m.guest_joined_at, "together_seconds": m.together_seconds, "no_show": m.no_show,
+            "recording": m.recording, "recorded": m.recording_started_at is not None,
+            "recording_deleted_at": m.recording_deleted_at, "notes_status": m.notes_status, "summary": m.summary,
+            "notes": m.notes, "notes_charge": m.notes_charge, "notes_error": m.notes_error,
+            "transcript": m.transcript or [],
             "participants": [{"id": p.id, "role": p.role, "name": p.name, "joined_at": p.joined_at,
-                              "left_at": p.left_at, "seconds": p.seconds, "connection": p.connection or {}}
+                              "left_at": p.left_at, "seconds": p.seconds, "connection": p.connection or {},
+                              "consent": p.consent, "consent_at": p.consent_at}
                              for p in parts if p.joined_at],
             "created_at": m.created_at}
 
@@ -357,6 +362,11 @@ def sweep(db: Session, now: datetime | None = None) -> dict:
         b = db.get(Booking, m.booking_id) if m.booking_id else None
         if b is not None and b.status == "confirmed":
             b.status = "completed"
+        from app.services.meetings import notes
+
+        if m.recording_started_at is not None and m.notes_status == "none":
+            db.commit()
+            notes.queue(db, m)  # recorded: the AI notes are made now
         if m.contact_id and db.get(Contact, m.contact_id):
             mins = max(1, round((m.together_seconds or 0) / 60))
             consent_svc.record_activity(db, system_ctx(db, m.organization_id, m.application_id), m.contact_id,
@@ -390,3 +400,113 @@ def _guest_no_show(db: Session, m: Meeting, b: Booking) -> None:
 
         db.flush()
         dispatch(send_booking_email, b.id, "no_show")
+
+
+# ------------------------------------------------------------------ recording (with everyone's consent)
+
+
+def _recording_state(db: Session, m: Meeting, present: list[str]) -> str:
+    """Recompute the room's recording state from who is in it now and what each of them answered."""
+    if m.recording in ("off", "declined"):
+        return m.recording
+    people = [db.get(MeetingParticipant, pid) for pid in present]
+    people = [p for p in people if p is not None and p.meeting_id == m.id]
+    if any(p.consent == "declined" for p in people):
+        m.recording = "declined"
+    elif people and all(p.consent == "granted" for p in people):
+        m.recording = "on"
+        m.recording_started_at = m.recording_started_at or utcnow()
+    else:
+        m.recording = "pending"
+    return m.recording
+
+
+def set_recording(db: Session, pid: str, on: bool, present: list[str]) -> str | None:
+    """The host starts (asks everyone) or stops recording. None when this participant may not."""
+    p = db.get(MeetingParticipant, pid)
+    m = db.get(Meeting, p.meeting_id) if p else None
+    if p is None or m is None or p.role != "host":
+        return None
+    if on:
+        p.consent, p.consent_at = "granted", utcnow()  # asking is the host's own agreement
+        for other in present:
+            if other != pid:
+                o = db.get(MeetingParticipant, other)
+                if o is not None and o.consent == "declined":
+                    o.consent = None  # ask again
+        m.recording = "pending"
+        state = _recording_state(db, m, present)
+    else:
+        m.recording = state = "off"
+    db.commit()
+    return state
+
+
+def give_consent(db: Session, pid: str, granted: bool, present: list[str]) -> str | None:
+    p = db.get(MeetingParticipant, pid)
+    m = db.get(Meeting, p.meeting_id) if p else None
+    if p is None or m is None or m.recording not in ("pending", "on"):
+        return None
+    p.consent, p.consent_at = ("granted" if granted else "declined"), utcnow()
+    state = _recording_state(db, m, present)
+    db.commit()
+    return state
+
+
+def recording_for_room(db: Session, meeting_id: str, present: list[str]) -> str:
+    """Someone joined or left: a newcomer who hasn't agreed pauses recording until they answer."""
+    m = db.get(Meeting, meeting_id)
+    if m is None:
+        return "off"
+    state = _recording_state(db, m, present)
+    db.commit()
+    return state
+
+
+def save_piece(db: Session, pid: str, *, seq: int, offset_ms: int, duration_ms: int, data: bytes) -> dict:
+    """One recorded piece of a participant's own microphone (they agreed to recording)."""
+    from app.integrations.storage import build_key, get_storage
+
+    p = db.get(MeetingParticipant, pid)
+    m = db.get(Meeting, p.meeting_id) if p else None
+    if p is None or m is None:
+        raise NotFound("Meeting not found")
+    if p.consent != "granted" or m.recording_started_at is None or m.recording_deleted_at is not None:
+        raise Conflict("Recording isn't on for you", code="NOT_RECORDING")
+    if not data or len(data) > 8 * 1024 * 1024:
+        raise ValidationFailed("That recording piece is empty or too large", code="INVALID_PIECE")
+    existing = db.scalar(select(MeetingRecording).where(MeetingRecording.participant_id == p.id,
+                                                        MeetingRecording.seq == seq))
+    if existing is not None:
+        return {"ok": True, "duplicate": True}
+    key = get_storage().put(build_key(m.organization_id, m.application_id, "meetings", "webm"), data,
+                            "audio/webm")
+    db.add(MeetingRecording(organization_id=m.organization_id, application_id=m.application_id, meeting_id=m.id,
+                            participant_id=p.id, seq=seq, offset_ms=max(0, offset_ms),
+                            duration_ms=max(0, min(duration_ms, 15 * 60_000)), storage_key=key, bytes=len(data),
+                            created_at=utcnow()))
+    db.commit()
+    return {"ok": True}
+
+
+def delete_old_audio(db: Session, now: datetime | None = None) -> int:
+    """Audio is kept MEET_RECORDING_RETENTION_DAYS (the transcript and notes stay)."""
+    from app.integrations.storage import get_storage
+
+    now = now or utcnow()
+    cutoff = now - timedelta(days=settings.MEET_RECORDING_RETENTION_DAYS)
+    done = 0
+    for r in db.scalars(select(MeetingRecording).where(MeetingRecording.storage_key.is_not(None),
+                                                       MeetingRecording.created_at < cutoff).limit(500)):
+        try:
+            get_storage().delete(r.storage_key)
+        except Exception as exc:  # noqa: BLE001 - retried on the next run
+            log.warning("meet_audio_delete_failed", error=str(exc)[:100])
+            continue
+        r.storage_key = None
+        m = db.get(Meeting, r.meeting_id)
+        if m is not None and m.recording_deleted_at is None:
+            m.recording_deleted_at = now
+        done += 1
+    db.commit()
+    return done
