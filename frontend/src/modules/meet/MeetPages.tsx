@@ -5,9 +5,9 @@ import { createPortal } from 'react-dom'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Video } from 'lucide-react'
+import { Settings, Video } from 'lucide-react'
 import { errorMessage } from '@/api/client'
-import { meetingKeys, meetingsApi, publicMeetApi, useMeetings, type Meeting } from '@/api/meetings'
+import { meetingKeys, meetingsApi, publicMeetApi, useMeetings, type Meeting, type MeetSettings } from '@/api/meetings'
 import { EmptyState, ErrorState, LoadingRows, PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -58,7 +58,9 @@ export function PublicMeetPage() {
   return (
     <MeetingRoom
       title={m.title}
-      subtitle={[m.business, m.host_name ? `with ${m.host_name}` : null, when(m.scheduled_start)].filter(Boolean).join(' · ')}
+      subtitle={[m.host_name ? `with ${m.host_name}` : null, when(m.scheduled_start)].filter(Boolean).join(' · ')}
+      business={m.business}
+      registration={m.registration}
       defaultName={m.guest_name ?? ''}
       askName
       join={async (name) => {
@@ -72,7 +74,8 @@ export function PublicMeetPage() {
 
 /** /apps/:appId/meetings/:id/room — the host joins from the app. */
 export function HostRoomPage() {
-  const { app } = useWorkspace()
+  const { app, can } = useWorkspace()
+  const qc = useQueryClient()
   const { meetingId = '' } = useParams()
   const appId = app!.id
   const q = useQuery({ queryKey: meetingKeys.one(appId, meetingId), queryFn: () => meetingsApi(appId).get(meetingId) })
@@ -88,6 +91,19 @@ export function HostRoomPage() {
         defaultName=""
         askName={false}
         canRecord
+        onEndForEveryone={
+          can('forms.write')
+            ? async () => {
+                await meetingsApi(appId).end(m.id)
+                await qc.invalidateQueries({ queryKey: ['meetings', appId] })
+              }
+            : undefined
+        }
+        endedNote={
+          <Button asChild variant="outline" className="mt-4">
+            <Link to={`/apps/${appId}/meetings/${m.id}`}>Back to the meeting</Link>
+          </Button>
+        }
         join={async () => {
           const key = resumeKey(`host:${m.id}`)
           const out = await meetingsApi(appId).join(m.id, sessionStorage.getItem(key))
@@ -112,6 +128,7 @@ export function MeetingsPage() {
   const { app, org, can } = useWorkspace()
   const appId = app!.id
   const [creating, setCreating] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   return (
     <>
       <PageHeader
@@ -119,11 +136,16 @@ export function MeetingsPage() {
         title="Meetings"
         description="Free video calls in the browser. Booking pages set to Lead Orbit Meet get a room for every booking; you can also start one now and share the link."
         actions={
-          can('forms.write') && (
-            <Button onClick={() => setCreating(true)} data-testid="meeting-new">
-              <Video /> Start a meeting
+          <>
+            <Button variant="outline" onClick={() => setSettingsOpen(true)} data-testid="meet-settings">
+              <Settings /> Settings
             </Button>
-          )
+            {can('forms.write') && (
+              <Button onClick={() => setCreating(true)} data-testid="meeting-new">
+                <Video /> Start a meeting
+              </Button>
+            )}
+          </>
         }
       />
       <Tabs defaultValue="upcoming">
@@ -140,6 +162,7 @@ export function MeetingsPage() {
         </TabsContent>
       </Tabs>
       {creating && <NewMeetingDialog appId={appId} onClose={() => setCreating(false)} />}
+      {settingsOpen && <MeetSettingsDialog appId={appId} editable={can('settings.write')} onClose={() => setSettingsOpen(false)} />}
     </>
   )
 }
@@ -219,6 +242,117 @@ function RelayCard({ appId }: { appId: string }) {
         .map(([k, v]) => `${k}: ${v.relayed}/${v.connections}`)
         .join(' · ')}
     </p>
+  )
+}
+
+function MeetSettingsDialog({ appId, editable, onClose }: { appId: string; editable: boolean; onClose: () => void }) {
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: meetingKeys.settings(appId), queryFn: () => meetingsApi(appId).settings() })
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Meeting settings</DialogTitle>
+          <DialogDescription>Recording and what guests see in the room.</DialogDescription>
+        </DialogHeader>
+        {q.isLoading ? (
+          <LoadingRows rows={2} />
+        ) : q.isError || !q.data ? (
+          <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        ) : (
+          <MeetSettingsForm
+            s={q.data}
+            editable={editable}
+            onSaved={(s) => {
+              qc.setQueryData(meetingKeys.settings(appId), s)
+              onClose()
+            }}
+            save={(body) => meetingsApi(appId).updateSettings(body)}
+            onCancel={onClose}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function MeetSettingsForm({
+  s,
+  editable,
+  save,
+  onSaved,
+  onCancel,
+}: {
+  s: MeetSettings
+  editable: boolean
+  save: (body: { recording?: boolean; registration?: string }) => Promise<MeetSettings>
+  onSaved: (s: MeetSettings) => void
+  onCancel: () => void
+}) {
+  const [recording, setRecording] = useState(s.recording)
+  const [registration, setRegistration] = useState(s.registration ?? '')
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    setBusy(true)
+    try {
+      const out = await save({ ...(s.recording_locked ? {} : { recording }), registration })
+      toast.success('Meeting settings saved')
+      onSaved(out)
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void submit()
+      }}
+    >
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-primary"
+          checked={recording}
+          onChange={(e) => setRecording(e.target.checked)}
+          disabled={!editable || s.recording_locked}
+          data-testid="meet-setting-recording"
+        />
+        <span>
+          <span className="font-medium">Allow recording for AI notes</span>
+          <span className="block text-muted-foreground">
+            {s.recording_locked
+              ? 'Turned off for US clinics: recordings of patient calls are health information, which needs a HIPAA agreement Lead Orbit can’t offer yet.'
+              : 'The host can record the audio of a call once everyone in it agrees. After the call, AI writes the notes, charged from your wallet.'}
+          </span>
+        </span>
+      </label>
+      {s.draft_notes && !s.recording_locked && (
+        <p className="rounded-md bg-muted p-3 text-xs text-muted-foreground">
+          As a clinic, your AI notes are marked as a draft for the doctor to review. The AI only writes down what was said: it never suggests a diagnosis or medicine.
+        </p>
+      )}
+      <Field
+        label={s.clinic ? 'Doctor’s registration, shown to patients' : 'A line shown to guests (optional)'}
+        htmlFor="meet-registration"
+        hint={s.clinic ? 'Like: Dr. Asha Rao · Karnataka Medical Council Reg. No. 54321 (required for telemedicine in India)' : 'Like a licence or registration number'}
+      >
+        <Input id="meet-registration" maxLength={160} value={registration} onChange={(e) => setRegistration(e.target.value)} disabled={!editable} />
+      </Field>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          {editable ? 'Cancel' : 'Close'}
+        </Button>
+        {editable && (
+          <Button type="submit" loading={busy} data-testid="meet-settings-save">
+            Save
+          </Button>
+        )}
+      </DialogFooter>
+    </form>
   )
 }
 
@@ -346,6 +480,11 @@ export function MeetingDetailPage() {
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-semibold">Meeting notes</h2>
             {n?.simulated && <Badge variant="secondary">Simulated</Badge>}
+            {m.notes_draft && m.notes_status === 'ready' && (
+              <Badge variant="warning" data-testid="meeting-notes-draft">
+                Draft for doctor review
+              </Badge>
+            )}
             {m.notes_charge && (
               <span className="text-xs text-muted-foreground">
                 {m.notes_charge.currency} {m.notes_charge.amount.toFixed(2)} from your wallet

@@ -113,7 +113,14 @@ def public_info(db: Session, token: str) -> dict:
     return {"title": m.title, "business": _business(db, m), "host_name": (host.full_name or None) if host else None,
             "guest_name": m.guest_name, "scheduled_start": m.scheduled_start, "scheduled_end": m.scheduled_end,
             "status": m.status, "closed": _closed_reason(m), "opens_at": (m.scheduled_start - OPEN_BEFORE)
-            if m.scheduled_start else None, "booking_page_url": _page_url(page)}
+            if m.scheduled_start else None, "booking_page_url": _page_url(page),
+            "registration": _policy(db, m)["registration"]}
+
+
+def _policy(db: Session, m: Meeting) -> dict:
+    from app.services.meetings import policy
+
+    return policy.for_meeting(db, m)
 
 
 def _page_url(page: BookingPage | None) -> str | None:
@@ -147,7 +154,10 @@ def _join(db: Session, m: Meeting, role: str, name: str, user_id: str | None, ua
         db.flush()
     elif name:
         p.name = name[:160]
+    rules = _policy(db, m)
     return {"participant_id": p.id, "role": role, "name": p.name, "token": ws_token(p),
+            "business": _business(db, m), "registration": rules["registration"],
+            "can_record": role == "host" and rules["recording"],
             "ws_path": f"{settings.API_V1_PREFIX}/public/meet/ws", "ice_servers": ice.ice_servers(),
             "meeting": {"id": m.id, "title": m.title, "scheduled_start": m.scheduled_start,
                         "scheduled_end": m.scheduled_end, "status": m.status}}
@@ -249,6 +259,7 @@ def meeting_out(db: Session, m: Meeting) -> dict:
             "recording": m.recording, "recorded": m.recording_started_at is not None,
             "recording_deleted_at": m.recording_deleted_at, "notes_status": m.notes_status, "summary": m.summary,
             "notes": m.notes, "notes_charge": m.notes_charge, "notes_error": m.notes_error,
+            "notes_draft": bool((m.notes or {}).get("draft_for_review")),
             "transcript": m.transcript or [],
             "participants": [{"id": p.id, "role": p.role, "name": p.name, "joined_at": p.joined_at,
                               "left_at": p.left_at, "seconds": p.seconds, "connection": p.connection or {},
@@ -367,6 +378,11 @@ def sweep(db: Session, now: datetime | None = None) -> dict:
         if m.recording_started_at is not None and m.notes_status == "none":
             db.commit()
             notes.queue(db, m)  # recorded: the AI notes are made now
+        from app.services.crm.common import record_event
+
+        record_event(db, m.organization_id, m.application_id, "meeting_held", contact_id=m.contact_id,
+                     data={"meeting_id": m.id, "booking_id": m.booking_id,
+                           "minutes": max(1, round((m.together_seconds or 0) / 60))})
         if m.contact_id and db.get(Contact, m.contact_id):
             mins = max(1, round((m.together_seconds or 0) / 60))
             consent_svc.record_activity(db, system_ctx(db, m.organization_id, m.application_id), m.contact_id,
@@ -379,10 +395,12 @@ def sweep(db: Session, now: datetime | None = None) -> dict:
 
 def _guest_no_show(db: Session, m: Meeting, b: Booking) -> None:
     from app.services.audience import consent as consent_svc
-    from app.services.crm.common import system_ctx
+    from app.services.crm.common import record_event, system_ctx
 
     m.no_show = "guest"
     b.status = "no_show"
+    record_event(db, b.organization_id, b.application_id, "booking_no_show", contact_id=b.contact_id,
+                 data={"booking_id": b.id, "meeting_id": m.id, "booking_page_id": b.page_id})
     page = db.get(BookingPage, b.page_id)
     if b.contact_id and db.get(Contact, b.contact_id):
         consent_svc.record_activity(db, system_ctx(db, b.organization_id, b.application_id), b.contact_id,
@@ -427,6 +445,8 @@ def set_recording(db: Session, pid: str, on: bool, present: list[str]) -> str | 
     m = db.get(Meeting, p.meeting_id) if p else None
     if p is None or m is None or p.role != "host":
         return None
+    if on and not _policy(db, m)["recording"]:
+        return None  # recording is turned off for this business (settings, or a US clinic)
     if on:
         p.consent, p.consent_at = "granted", utcnow()  # asking is the host's own agreement
         for other in present:
@@ -473,6 +493,8 @@ def save_piece(db: Session, pid: str, *, seq: int, offset_ms: int, duration_ms: 
         raise NotFound("Meeting not found")
     if p.consent != "granted" or m.recording_started_at is None or m.recording_deleted_at is not None:
         raise Conflict("Recording isn't on for you", code="NOT_RECORDING")
+    if _policy(db, m)["recording_locked"]:
+        raise Conflict("Recording is turned off for this business", code="NOT_RECORDING")
     if not data or len(data) > 8 * 1024 * 1024:
         raise ValidationFailed("That recording piece is empty or too large", code="INVALID_PIECE")
     existing = db.scalar(select(MeetingRecording).where(MeetingRecording.participant_id == p.id,

@@ -40,6 +40,8 @@ export interface Meeting {
   notes: MeetingNotes | null
   notes_charge: { amount: number; currency: string } | null
   notes_error: string | null
+  /** Clinics: the AI notes are a draft for the doctor to review. */
+  notes_draft: boolean
   transcript: { speaker: string; role: string; start_ms: number; text: string }[]
   participants: MeetingParticipant[]
   created_at: string
@@ -66,6 +68,19 @@ export interface PublicMeetingInfo {
   closed: 'cancelled' | 'over' | null
   opens_at: string | null
   booking_page_url: string | null
+  /** A line shown to guests, e.g. a doctor's registration number. */
+  registration: string | null
+}
+
+export interface MeetSettings {
+  /** The host may record (audio, with everyone's consent) for AI notes. */
+  recording: boolean
+  /** US clinics: recording and AI notes are always off (no HIPAA agreement). */
+  recording_locked: boolean
+  clinic: boolean
+  /** Clinics: AI notes are labelled a draft for the doctor to review. */
+  draft_notes: boolean
+  registration: string | null
 }
 
 export interface RelayStats {
@@ -89,6 +104,8 @@ export const meetingsApi = (appId: string) => {
     makeNotes: (id: string) => data(http.post<Meeting>(`${b}/${id}/notes`)),
     actionTask: (id: string, index: number) => data(http.post<{ task_id: string }>(`${b}/${id}/action-items/${index}/task`)),
     relayStats: () => data(http.get<RelayStats>(`${b}/relay-stats`)),
+    settings: () => data(http.get<MeetSettings>(`${b}/settings`)),
+    updateSettings: (body: { recording?: boolean; registration?: string }) => data(http.patch<MeetSettings>(`${b}/settings`, body)),
   }
 }
 
@@ -102,6 +119,7 @@ export const meetingKeys = {
   list: (appId: string, when: string) => ['meetings', appId, when] as const,
   one: (appId: string, id: string) => ['meetings', appId, 'one', id] as const,
   relay: (appId: string) => ['meetings', appId, 'relay'] as const,
+  settings: (appId: string) => ['meetings', appId, 'settings'] as const,
 }
 
 export const useMeetings = (appId: string, when: 'upcoming' | 'past') =>

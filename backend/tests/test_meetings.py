@@ -108,6 +108,8 @@ def test_two_browsers_signal_through_the_room_and_a_third_is_refused(mt):
                 gs.send_text(json.dumps({"type": "chat", "text": "Hello!"}))
                 chat = hs.receive_json()
                 assert chat["text"] == "Hello!" and chat["name"] == "Ravi Kumar"
+                mine = gs.receive_json()  # the sender gets their own line back, so it shows in their chat panel
+                assert mine["type"] == "chat" and mine["from"] == guest["participant_id"] and mine["text"] == "Hello!"
                 gs.send_text(json.dumps({"type": "stats", "connection": {"type": "relay", "protocol": "udp",
                                                                          "network": "cellular", "junk": {"x": 1}}}))
                 gs.send_text(json.dumps({"type": "ping"}))

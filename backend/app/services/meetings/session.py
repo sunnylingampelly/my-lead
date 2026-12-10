@@ -94,7 +94,8 @@ async def run(pid: str, receive: Receive, send: Send) -> None:
     async def from_hub():
         while True:
             msg = await sub.get()
-            if msg.get("from") == pid or (msg.get("to") and msg["to"] != pid):
+            # Your own chat lines come back too, so they show in your panel (in order, with the server time).
+            if (msg.get("from") == pid and msg.get("type") != "chat") or (msg.get("to") and msg["to"] != pid):
                 continue
             await send({k: v for k, v in msg.items() if k != "to"})
             if msg.get("type") == "ended":

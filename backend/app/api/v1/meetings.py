@@ -35,6 +35,28 @@ def relay_stats(ctx: AppCtx, db: DB, days: int = Query(30, ge=1, le=365)):
     return rooms.relay_stats(db, ctx, days)
 
 
+class MeetSettingsIn(BaseModel):
+    recording: bool | None = None
+    registration: str | None = Field(None, max_length=160)
+
+
+@router.get("/settings")
+def get_settings(ctx: AppCtx, db: DB):
+    """Recording and AI notes on or off, the line shown to guests, and the clinic rules that apply."""
+    from app.services.meetings import policy
+
+    return policy.get_settings(db, ctx)
+
+
+@router.patch("/settings")
+def update_settings(body: MeetSettingsIn, ctx: AppCtx, db: DB):
+    from app.services.meetings import policy
+
+    out = policy.update_settings(db, ctx, recording=body.recording, registration=body.registration)
+    db.commit()
+    return out
+
+
 @router.post("", status_code=201)
 def create_meeting(body: MeetingIn, ctx: AppCtx, db: DB):
     m = rooms.create_now(db, ctx, title=body.title, contact_id=body.contact_id, minutes=body.minutes)
