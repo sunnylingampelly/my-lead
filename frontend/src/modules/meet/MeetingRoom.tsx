@@ -4,7 +4,7 @@
  * connect directly. Used by the public guest page (/m/:token) and the host's room in the app.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Circle, Mic, MicOff, MessageSquare, MonitorUp, PhoneOff, Send, Video, VideoOff, Wifi, WifiOff } from 'lucide-react'
+import { Circle, Mic, MicOff, MessageSquare, MonitorUp, PhoneOff, Send, Settings, Video, VideoOff, Wifi, WifiOff, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -15,6 +15,12 @@ export interface JoinResult {
   token: string
   ws_path: string
   ice_servers: RTCIceServer[]
+  /** The business's name, shown in the room. */
+  business?: string
+  /** A line shown to guests, e.g. a doctor's registration number. */
+  registration?: string | null
+  /** The host may ask to record (off in settings, and always for US clinics). */
+  can_record?: boolean
   meeting: { id: string; title: string; scheduled_start: string | null; scheduled_end: string | null; status: string }
 }
 
@@ -35,6 +41,16 @@ interface ChatLine {
 type Phase = 'lobby' | 'joining' | 'in-call' | 'left' | 'full' | 'ended' | 'error'
 type RecState = 'off' | 'pending' | 'on' | 'declined'
 const PIECE_MS = 60_000
+const DEVICE_KEY = { audioinput: 'meet.mic', videoinput: 'meet.cam', audiooutput: 'meet.speaker' } as const
+type DeviceKind = keyof typeof DEVICE_KEY
+const canPickSpeaker = typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype
+const savedDevice = (kind: DeviceKind) => {
+  try {
+    return localStorage.getItem(DEVICE_KEY[kind]) ?? ''
+  } catch {
+    return ''
+  }
+}
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
@@ -45,6 +61,10 @@ export function MeetingRoom({
   askName,
   join,
   canRecord = false,
+  business,
+  registration,
+  onEndForEveryone,
+  endedNote,
 }: {
   title: string
   subtitle?: string
@@ -53,6 +73,13 @@ export function MeetingRoom({
   join: (name: string) => Promise<JoinResult>
   /** The host can ask to record (audio, with everyone's consent) for AI notes. */
   canRecord?: boolean
+  /** Shown above the title (the guest page knows it before joining). */
+  business?: string
+  registration?: string | null
+  /** The host ends the meeting for everyone. */
+  onEndForEveryone?: () => Promise<void>
+  /** Shown under the "meeting ended" message (e.g. a link back to the meeting). */
+  endedNote?: React.ReactNode
 }) {
   const [phase, setPhase] = useState<Phase>('lobby')
   const [error, setError] = useState('')
@@ -74,6 +101,17 @@ export function MeetingRoom({
   const [rec, setRec] = useState<RecState>('off')
   const [recBy, setRecBy] = useState('')
   const [myConsent, setMyConsent] = useState<'granted' | 'declined' | null>(null)
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
+  const [picked, setPicked] = useState<Record<DeviceKind, string>>(() => ({
+    audioinput: savedDevice('audioinput'),
+    videoinput: savedDevice('videoinput'),
+    audiooutput: savedDevice('audiooutput'),
+  }))
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [confirmEnd, setConfirmEnd] = useState(false)
+  const [ending, setEnding] = useState(false)
+  const [endedByMe, setEndedByMe] = useState(false)
+  const [joined, setJoined] = useState<JoinResult | null>(null)
 
   const localVideo = useRef<HTMLVideoElement>(null)
   const remoteVideo = useRef<HTMLVideoElement>(null)
@@ -91,15 +129,19 @@ export function MeetingRoom({
   chatOpenRef.current = chatOpen
   const phaseRef = useRef<Phase>('lobby')
   phaseRef.current = phase
+  const chatEnd = useRef<HTMLDivElement>(null)
+  const pickedRef = useRef(picked)
+  pickedRef.current = picked
 
   // ------------------------------------------------------------ camera and microphone
 
   const startMedia = useCallback(async (video: boolean) => {
     local.current?.getTracks().forEach((t) => t.stop())
     try {
+      const { audioinput: mic, videoinput: cam } = pickedRef.current
       local.current = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: video ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24 } } : false,
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(mic ? { deviceId: { ideal: mic } } : {}) },
+        video: video ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24 }, ...(cam ? { deviceId: { ideal: cam } } : {}) } : false,
       })
     } catch {
       try {
@@ -113,7 +155,72 @@ export function MeetingRoom({
       }
     }
     if (localVideo.current) localVideo.current.srcObject = local.current
+    void refreshDevices()
   }, [])
+
+  // ------------------------------------------------------------ choosing the camera, microphone and speaker
+
+  /** Device names are only readable once the browser has camera or microphone permission. */
+  const refreshDevices = async () => {
+    const list = await navigator.mediaDevices?.enumerateDevices?.().catch(() => [])
+    setDevices((list ?? []).filter((d) => d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications'))
+  }
+
+  useEffect(() => {
+    const md = navigator.mediaDevices
+    if (!md?.addEventListener) return
+    const changed = () => void refreshDevices()
+    md.addEventListener('devicechange', changed)
+    return () => md.removeEventListener('devicechange', changed)
+  }, [])
+
+  const remember = (kind: DeviceKind, id: string) => {
+    setPicked((p) => ({ ...p, [kind]: id }))
+    try {
+      localStorage.setItem(DEVICE_KEY[kind], id)
+    } catch {
+      /* private mode */
+    }
+  }
+
+  const chooseDevice = async (kind: DeviceKind, id: string) => {
+    remember(kind, id)
+    if (kind === 'audiooutput') {
+      const el = remoteVideo.current as (HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> }) | null
+      await el?.setSinkId?.(id).catch(() => undefined)
+      return
+    }
+    const isVideo = kind === 'videoinput'
+    if (isVideo && audioOnly) return // used when the camera comes back on
+    const got = await navigator.mediaDevices
+      .getUserMedia(
+        isVideo
+          ? { video: { deviceId: { exact: id }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24 } } }
+          : { audio: { deviceId: { exact: id }, echoCancellation: true, noiseSuppression: true, autoGainControl: true } },
+      )
+      .catch(() => null)
+    const track = isVideo ? got?.getVideoTracks()[0] : got?.getAudioTracks()[0]
+    if (!track) {
+      setError('That device could not be started. Is another app using it?')
+      return
+    }
+    setError('')
+    if (!local.current) local.current = new MediaStream()
+    const old = isVideo ? local.current.getVideoTracks() : local.current.getAudioTracks()
+    old.forEach((t) => {
+      t.stop()
+      local.current!.removeTrack(t)
+    })
+    track.enabled = isVideo ? camOn : micOn
+    local.current.addTrack(track)
+    if (localVideo.current) localVideo.current.srcObject = local.current
+    const conn = pc.current
+    if (conn) {
+      const sender = conn.getSenders().find((s) => s.track?.kind === track.kind || (isVideo && s.track === null && !sharing))
+      if (sender && !(isVideo && sharing)) await sender.replaceTrack(track)
+      else if (!sender) conn.addTrack(track, local.current)
+    }
+  }
 
   useEffect(() => {
     void startMedia(true)
@@ -151,7 +258,11 @@ export function MeetingRoom({
       if (e.candidate) send({ type: 'signal', to: peerId, data: { candidate: e.candidate.toJSON() } })
     }
     conn.ontrack = (e) => {
-      if (remoteVideo.current && e.streams[0]) remoteVideo.current.srcObject = e.streams[0]
+      const el = remoteVideo.current as (HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> }) | null
+      if (el && e.streams[0]) {
+        el.srcObject = e.streams[0]
+        if (pickedRef.current.audiooutput) void el.setSinkId?.(pickedRef.current.audiooutput).catch(() => undefined)
+      }
     }
     conn.onconnectionstatechange = () => {
       const s = conn.connectionState
@@ -270,6 +381,7 @@ export function MeetingRoom({
     try {
       const j = await join(name.trim())
       me.current = j
+      setJoined(j)
       if (j.meeting.scheduled_end) setMeetingEnd(new Date(j.meeting.scheduled_end).getTime())
       connect()
       window.setTimeout(() => {
@@ -370,7 +482,7 @@ export function MeetingRoom({
       if (recorder.current?.state === 'recording') recorder.current.stop()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recording])
+  }, [recording, picked.audioinput])
 
   const askToRecord = () => {
     setMyConsent('granted')
@@ -407,7 +519,10 @@ export function MeetingRoom({
       local.current?.getVideoTracks().forEach((t) => t.stop())
       if (sender && !sharing) await sender.replaceTrack(null)
     } else {
-      const cam = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } }).catch(() => null)
+      const camId = pickedRef.current.videoinput
+      const cam = await navigator.mediaDevices
+        .getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, ...(camId ? { deviceId: { ideal: camId } } : {}) } })
+        .catch(() => null)
       const track = cam?.getVideoTracks()[0]
       if (track && local.current) {
         local.current.getVideoTracks().forEach((t) => local.current!.removeTrack(t))
@@ -453,6 +568,21 @@ export function MeetingRoom({
     screen.current?.getTracks().forEach((t) => t.stop())
     setPhase('left')
   }
+  const endForEveryone = async () => {
+    if (!onEndForEveryone) return
+    setEnding(true)
+    try {
+      await onEndForEveryone()
+      setEndedByMe(true)
+      leave()
+      setPhase('ended')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not end the meeting')
+    } finally {
+      setEnding(false)
+      setConfirmEnd(false)
+    }
+  }
   const sendChat = () => {
     const text = draft.trim()
     if (!text) return
@@ -460,18 +590,35 @@ export function MeetingRoom({
     setDraft('')
   }
 
+  useEffect(() => {
+    if (chatOpen) chatEnd.current?.scrollIntoView({ block: 'end' })
+  }, [chat.length, chatOpen])
+
+  const showRecord = canRecord && (joined?.can_record ?? true)
+  const brand = joined?.business ?? business
+  const reg = joined?.registration ?? registration
+
   // ------------------------------------------------------------ screens
 
   if (phase === 'left' || phase === 'full' || phase === 'ended') {
-    const msg = phase === 'left' ? 'You left the meeting.' : phase === 'full' ? 'This meeting already has two people in it.' : 'The host ended the meeting.'
+    const msg =
+      phase === 'left'
+        ? 'You left the meeting.'
+        : phase === 'full'
+          ? 'This meeting already has two people in it.'
+          : endedByMe
+            ? 'You ended the meeting for everyone.'
+            : 'The host ended the meeting.'
     return (
       <Centered>
+        {brand && <Brand name={brand} />}
         <h1 className="text-xl font-semibold">{msg}</h1>
         {phase === 'left' && (
           <Button className="mt-4" onClick={() => window.location.reload()}>
             Rejoin
           </Button>
         )}
+        {(phase === 'ended' || phase === 'left') && endedNote}
       </Centered>
     )
   }
@@ -479,8 +626,10 @@ export function MeetingRoom({
   if (phase === 'lobby' || phase === 'joining' || phase === 'error') {
     return (
       <Centered>
+        {brand && <Brand name={brand} />}
         <h1 className="text-xl font-semibold">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
+        {reg && <p className="mt-1 text-xs text-muted-foreground" data-testid="meet-registration">{reg}</p>}
         <div className="relative mt-5 aspect-video w-full max-w-lg overflow-hidden rounded-xl bg-neutral-900">
           <video ref={localVideo} autoPlay playsInline muted className={cn('size-full -scale-x-100 object-cover', !camOn && 'invisible')} />
           {!camOn && <div className="absolute inset-0 grid place-items-center text-sm text-neutral-300">Camera off</div>}
@@ -493,6 +642,7 @@ export function MeetingRoom({
             </RoundButton>
           </div>
         </div>
+        <DevicePicker className="mt-3 w-full max-w-lg text-left" devices={devices} picked={picked} onPick={(k, id) => void chooseDevice(k, id)} />
         {error && <p className="mt-3 text-sm text-danger-strong">{error}</p>}
         <div className="mt-5 flex w-full max-w-lg flex-col gap-3 sm:flex-row">
           {askName && (
@@ -510,6 +660,7 @@ export function MeetingRoom({
           </Button>
         </div>
         <p className="mt-3 text-xs text-muted-foreground">Works in your browser: nothing to install. Your call goes straight to the other person.</p>
+        <p className="mt-6 text-[11px] text-muted-foreground/70">Video calls by Lead Orbit</p>
       </Centered>
     )
   }
@@ -518,7 +669,11 @@ export function MeetingRoom({
   return (
     <div className="flex h-dvh flex-col bg-neutral-950 text-white">
       <header className="flex items-center gap-3 px-4 py-2 text-sm">
-        <span className="truncate font-medium">{title}</span>
+        {brand && <span className="hidden shrink-0 rounded bg-white/10 px-2 py-0.5 text-xs sm:inline">{brand}</span>}
+        <span className="min-w-0 truncate font-medium">
+          {title}
+          {reg && <span className="ml-2 hidden text-xs font-normal text-neutral-400 md:inline">{reg}</span>}
+        </span>
         <span className="ml-auto flex items-center gap-3 text-neutral-300">
           {connected && <span>{fmt(elapsed)}</span>}
           {remaining !== null && remaining < 300 && remaining > -3600 && (
@@ -585,7 +740,13 @@ export function MeetingRoom({
           </div>
         </div>
         {chatOpen && (
-          <aside className="m-2 ml-0 flex w-72 flex-col rounded-xl bg-neutral-900">
+          <aside className="absolute inset-2 z-10 flex flex-col rounded-xl bg-neutral-900 sm:static sm:inset-auto sm:m-2 sm:ml-0 sm:w-72" data-testid="meet-chat">
+            <div className="flex items-center justify-between border-b border-white/10 px-3 py-2 text-sm font-medium sm:hidden">
+              Chat
+              <button type="button" aria-label="Close chat" onClick={() => setChatOpen(false)}>
+                <X className="size-4" />
+              </button>
+            </div>
             <div className="flex-1 space-y-2 overflow-y-auto p-3 text-sm">
               {chat.length === 0 && <p className="text-neutral-400">Messages are seen only by people in the call.</p>}
               {chat.map((c, i) => (
@@ -594,6 +755,7 @@ export function MeetingRoom({
                   <div className="whitespace-pre-wrap break-words">{c.text}</div>
                 </div>
               ))}
+              <div ref={chatEnd} />
             </div>
             <form
               className="flex gap-2 border-t border-white/10 p-2"
@@ -610,6 +772,36 @@ export function MeetingRoom({
           </aside>
         )}
       </main>
+      {settingsOpen && (
+        <div className="mx-auto mb-1 w-full max-w-md rounded-xl bg-neutral-900 p-3 text-sm" role="dialog" aria-label="Devices">
+          <div className="mb-2 flex items-center justify-between font-medium">
+            Camera, microphone and speaker
+            <button type="button" aria-label="Close" onClick={() => setSettingsOpen(false)}>
+              <X className="size-4" />
+            </button>
+          </div>
+          <DevicePicker dark devices={devices} picked={picked} onPick={(k, id) => void chooseDevice(k, id)} />
+          {error && <p className="mt-2 text-xs text-red-300">{error}</p>}
+        </div>
+      )}
+      {confirmEnd && (
+        <div className="fixed inset-0 z-20 grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="end-title">
+          <div className="w-full max-w-sm rounded-xl bg-neutral-900 p-5 text-sm">
+            <h2 id="end-title" className="text-base font-semibold">
+              End the meeting for everyone?
+            </h2>
+            <p className="mt-2 text-neutral-300">The other person is taken out of the call and the link stops working.</p>
+            <div className="mt-4 flex gap-2">
+              <Button variant="outline" className="flex-1 text-black" onClick={() => setConfirmEnd(false)}>
+                Cancel
+              </Button>
+              <Button variant="destructive" className="flex-1" loading={ending} onClick={() => void endForEveryone()} data-testid="meet-end-confirm">
+                End meeting
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
       <footer className="flex flex-wrap items-center justify-center gap-2 p-3">
         <RoundButton on={micOn} onClick={toggleMic} label={micOn ? 'Mute' : 'Unmute'}>
           {micOn ? <Mic /> : <MicOff />}
@@ -617,7 +809,7 @@ export function MeetingRoom({
         <RoundButton on={camOn && !audioOnly} onClick={toggleCam} label={camOn ? 'Turn camera off' : 'Turn camera on'} disabled={audioOnly}>
           {camOn && !audioOnly ? <Video /> : <VideoOff />}
         </RoundButton>
-        {canRecord && (
+        {showRecord && (
           <button
             type="button"
             onClick={rec === 'on' || rec === 'pending' ? stopRecording : askToRecord}
@@ -649,9 +841,17 @@ export function MeetingRoom({
             {unread > 0 && <span className="absolute -right-2 -top-2 rounded-full bg-red-500 px-1 text-[10px]">{unread}</span>}
           </span>
         </RoundButton>
-        <button type="button" onClick={leave} aria-label="Leave" className="grid h-11 w-14 place-items-center rounded-full bg-red-600 hover:bg-red-500" data-testid="meet-leave">
+        <RoundButton on onClick={() => setSettingsOpen(!settingsOpen)} label="Camera, microphone and speaker" highlight={settingsOpen}>
+          <Settings />
+        </RoundButton>
+        <button type="button" onClick={leave} aria-label="Leave" title="Leave" className="grid h-11 w-14 place-items-center rounded-full bg-red-600 hover:bg-red-500" data-testid="meet-leave">
           <PhoneOff className="size-5" />
         </button>
+        {onEndForEveryone && (
+          <button type="button" onClick={() => setConfirmEnd(true)} className="h-11 rounded-full bg-red-700 px-4 text-xs hover:bg-red-600" data-testid="meet-end">
+            End for everyone
+          </button>
+        )}
       </footer>
     </div>
   )
@@ -673,6 +873,60 @@ function RoundButton({ on, onClick, label, children, disabled, highlight }: { on
     >
       {children}
     </button>
+  )
+}
+
+const DEVICE_LABEL: Record<DeviceKind, string> = { videoinput: 'Camera', audioinput: 'Microphone', audiooutput: 'Speaker' }
+
+function DevicePicker({
+  devices,
+  picked,
+  onPick,
+  dark,
+  className,
+}: {
+  devices: MediaDeviceInfo[]
+  picked: Record<DeviceKind, string>
+  onPick: (kind: DeviceKind, id: string) => void
+  dark?: boolean
+  className?: string
+}) {
+  const kinds = (['videoinput', 'audioinput', 'audiooutput'] as DeviceKind[]).filter(
+    (k) => (k !== 'audiooutput' || canPickSpeaker) && devices.filter((d) => d.kind === k).length > (dark ? 0 : 1),
+  )
+  if (!kinds.length) return null
+  return (
+    <div className={cn('grid gap-2 sm:grid-cols-3', className)} data-testid="meet-devices">
+      {kinds.map((k) => {
+        const list = devices.filter((d) => d.kind === k)
+        return (
+          <label key={k} className="block text-xs">
+            <span className={dark ? 'text-neutral-400' : 'text-muted-foreground'}>{DEVICE_LABEL[k]}</span>
+            <select
+              className={cn('mt-1 h-9 w-full truncate rounded-md border px-2 text-sm', dark ? 'border-white/10 bg-neutral-800 text-white' : 'bg-background')}
+              value={list.some((d) => d.deviceId === picked[k]) ? picked[k] : ''}
+              onChange={(e) => e.target.value && onPick(k, e.target.value)}
+            >
+              <option value="">Default</option>
+              {list.map((d, i) => (
+                <option key={d.deviceId} value={d.deviceId}>
+                  {d.label || `${DEVICE_LABEL[k]} ${i + 1}`}
+                </option>
+              ))}
+            </select>
+          </label>
+        )
+      })}
+    </div>
+  )
+}
+
+function Brand({ name }: { name: string }) {
+  return (
+    <div className="mb-3 flex items-center gap-2 text-sm font-medium" data-testid="meet-brand">
+      <span className="grid size-8 place-items-center rounded-full bg-primary text-primary-foreground">{name.slice(0, 1).toUpperCase()}</span>
+      {name}
+    </div>
   )
 }
 

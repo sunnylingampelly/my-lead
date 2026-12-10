@@ -64,6 +64,14 @@ SCHEMA = {
 }
 
 
+CLINIC_RULES = """
+
+This business is a clinic and the call was with a patient. The notes are a draft the doctor reviews:
+- Record only what the doctor and the patient said. Never suggest a diagnosis, treatment, medicine or dose that the \
+doctor did not say, and never give medical advice of your own.
+- The follow-up email must not contain medical advice beyond what the doctor said; it is a draft for the doctor."""
+
+
 def has_audio(db: Session, m: Meeting) -> bool:
     return db.scalar(select(MeetingRecording.id).where(MeetingRecording.meeting_id == m.id,
                                                        MeetingRecording.storage_key.is_not(None)).limit(1)) is not None
@@ -92,6 +100,11 @@ def request(db: Session, ctx, meeting_id: str) -> Meeting:
         raise Conflict("The notes are made when the call ends", code="MEETING_LIVE")
     if not has_audio(db, m):
         raise ValidationFailed("This meeting has no recording to make notes from", code="NO_RECORDING")
+    from app.services.meetings import policy
+
+    if policy.for_meeting(db, m)["recording_locked"]:
+        raise Conflict("AI notes are turned off for US clinics (patient health information)",
+                       code="NOTES_NOT_ALLOWED")
     metering.ensure_can_afford(db, ctx.organization_id)
     queue(db, m)
     return m
@@ -149,7 +162,12 @@ def process(db: Session, meeting_id: str) -> str:
         if simulated or not text.strip():
             data = _simulated(m, lines)
         else:
-            data, turn = llm.structured(SYSTEM.replace("{business}", _business(db, m)),
+            from app.services.meetings import policy
+
+            system = SYSTEM.replace("{business}", _business(db, m))
+            if policy.for_meeting(db, m)["draft_notes"]:
+                system += CLINIC_RULES
+            data, turn = llm.structured(system,
                                         f"Meeting: {m.title}\n\nTranscript:\n{text}", "meeting_notes", SCHEMA,
                                         fast=True, max_output_tokens=2500)
             meter.add(turn)
@@ -172,10 +190,18 @@ def process(db: Session, meeting_id: str) -> str:
                                    "body": str((data.get("follow_up_email") or {}).get("body") or "")[:5000]},
                "next_step": str(data.get("next_step") or "")[:500], "sentiment": data.get("sentiment") or "neutral",
                "simulated": simulated, "minutes": float(round(minutes, 1))}
+    from app.services.meetings import policy
+
+    if policy.for_meeting(db, m)["draft_notes"]:
+        m.notes["draft_for_review"] = True  # clinics: a draft the doctor reviews (Telemedicine Practice Guidelines)
     m.notes_charge = metering.charge(db, m.organization_id, m.application_id, meter, key=f"ai:meet:{m.id}",
                                      description=f"AI meeting notes · {m.title}"[:255], reference_type="meeting",
                                      reference_id=m.id, meta={"audio_minutes": float(minutes)})
     m.notes_status = "ready"
+    from app.services.crm.common import record_event
+
+    record_event(db, m.organization_id, m.application_id, "meeting_notes_ready", contact_id=m.contact_id,
+                 data={"meeting_id": m.id, "sentiment": (m.notes or {}).get("sentiment")})
     _announce(db, m)
     db.commit()
     return m.notes_status

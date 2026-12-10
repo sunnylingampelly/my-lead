@@ -66,11 +66,12 @@ test('host and guest meet in a Lead Orbit Meet room', async ({ page, browser }) 
   await page.getByTestId('meet-join').click()
   await expect(page.getByText('Waiting for the other person to join…')).toBeVisible()
 
-  // The guest joins from the link, in another browser, without an account.
-  const guestCtx = await browser.newContext({ permissions: ['camera', 'microphone'] })
+  // The guest joins from the link, in another browser on a phone-sized screen, without an account.
+  const guestCtx = await browser.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   const guest = await guestCtx.newPage()
   await guest.goto(new URL(link).pathname)
   await expect(guest.getByRole('heading', { name: 'Smile consultation' })).toBeVisible()
+  await expect(guest.getByTestId('meet-brand')).toContainText('Meet Clinic')
   await guest.getByLabel('Your name').fill('Ravi Guest')
   await guest.getByTestId('meet-join').click()
 
@@ -79,12 +80,24 @@ test('host and guest meet in a Lead Orbit Meet room', async ({ page, browser }) 
   await expect(page.getByText('Ravi Guest')).toBeVisible()
   if (process.env.MEET_SHOTS) await page.screenshot({ path: 'test-results/meet-host-in-call.png' })
 
-  // Chat goes both ways.
+  // Chat goes both ways, and each person sees their own messages too.
   await guest.getByRole('button', { name: 'Chat', exact: true }).click()
   await guest.getByLabel('Message').fill('Hello doctor')
   await guest.getByRole('button', { name: 'Send' }).click()
+  await expect(guest.getByTestId('meet-chat').getByText('Hello doctor')).toBeVisible()
   await page.getByRole('button', { name: 'Chat', exact: true }).click()
   await expect(page.getByText('Hello doctor')).toBeVisible()
+  await page.getByLabel('Message').fill('Hi Ravi')
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(page.getByTestId('meet-chat').getByText('Hi Ravi')).toBeVisible()
+  await expect(guest.getByTestId('meet-chat').getByText('Hi Ravi')).toBeVisible()
+  if (process.env.MEET_SHOTS) await guest.screenshot({ path: 'test-results/meet-guest-phone-chat.png' })
+  await guest.getByRole('button', { name: 'Close chat' }).click() // on a phone the chat covers the video
+
+  // The camera, microphone and speaker can be changed during the call.
+  await page.getByRole('button', { name: 'Camera, microphone and speaker' }).click()
+  await expect(page.getByTestId('meet-devices').getByText('Camera')).toBeVisible()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
 
   // Recording needs the guest's consent: asked, agreed, then both see that it's on.
   await page.getByTestId('meet-record').click()
@@ -100,6 +113,16 @@ test('host and guest meet in a Lead Orbit Meet room', async ({ page, browser }) 
   await guest.getByTestId('meet-leave').click()
   await expect(guest.getByText('You left the meeting.')).toBeVisible()
   await expect(page.getByText('Waiting for the other person to join…')).toBeVisible({ timeout: 15_000 })
+
+  // The guest comes back, and the host ends the meeting for everyone.
+  await guest.goto(new URL(link).pathname)
+  await guest.getByLabel('Your name').fill('Ravi Guest')
+  await guest.getByTestId('meet-join').click()
+  await remoteVideoPlaying(page)
+  await page.getByTestId('meet-end').click()
+  await page.getByTestId('meet-end-confirm').click()
+  await expect(page.getByText('You ended the meeting for everyone.')).toBeVisible()
+  await expect(guest.getByText('The host ended the meeting.')).toBeVisible({ timeout: 15_000 })
   await guestCtx.close()
   expect(errors()).toEqual([])
 })
