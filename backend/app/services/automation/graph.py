@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 CRM_TRIGGERS = ("deal_created", "deal_stage_changed", "deal_won", "deal_lost", "deal_rotting", "score_reached",
                 "sla_breached", "owner_assigned", "ai_call_completed", "chat_lead_captured",
                 "chat_conversation_closed", "form_submitted", "lead_received", "booking_created",
-                "prospect_replied")
+                "prospect_replied", "quote_sent", "quote_accepted", "quote_declined", "payment_received",
+                "booking_no_show", "meeting_held", "meeting_notes_ready")
 # Engagement triggers read the channel records: replies, clicks, answered calls and opt-outs.
 ENGAGEMENT_TRIGGERS = ("sms_replied", "email_clicked", "email_replied", "call_answered", "unsubscribed")
 TRIGGERS = ("contact_created", "added_to_list", "tag_added", "segment_entered", "date_reached", *ENGAGEMENT_TRIGGERS,
@@ -24,6 +25,9 @@ TRIGGER_NAMES = {
     "chat_lead_captured": "Chatbot captures a lead", "chat_conversation_closed": "Chat conversation ends",
     "form_submitted": "Form is submitted", "lead_received": "Lead arrives from a lead source",
     "booking_created": "Appointment is booked", "prospect_replied": "Prospect replies to outreach",
+    "quote_sent": "Quote is sent", "quote_accepted": "Quote is accepted", "quote_declined": "Quote is declined",
+    "payment_received": "Payment is confirmed", "booking_no_show": "Booked person doesn't show up",
+    "meeting_held": "Video meeting is held", "meeting_notes_ready": "Meeting notes are ready",
 }
 # Display names for step types (run history, issues and dry runs).
 STEP_NAMES = {"trigger": "Trigger", "send_email": "Send email", "send_sms": "Send SMS", "voice_call": "AI call",

@@ -9,7 +9,7 @@
 """
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Date, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.audience import TenantMixin
@@ -34,6 +34,9 @@ class QuoteSettings(Base):
     terms: Mapped[str | None] = mapped_column(Text, nullable=True)
     upi_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     payee_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Move deals from quotes and payments: an accepted quote takes the deal to its last open stage with the quote's
+    # total as the amount; payments confirmed for the full amount mark it won (services/crm/quotes.py).
+    auto_deal_rules: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow, onupdate=utcnow)
 
 

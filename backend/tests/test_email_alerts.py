@@ -54,12 +54,12 @@ def test_preferences_api_and_category_off_stops_emails(owner):
     rep = invite_and_join(a, "rep@example.com", "campaign_manager", [app_id])
 
     prefs = rep.get("/users/me/email-alerts").json()["categories"]
-    assert [c["key"] for c in prefs] == ["leads", "tasks", "chat", "privacy", "billing"] and all(c["enabled"] for c in prefs)
+    assert [c["key"] for c in prefs] == ["leads", "deals", "tasks", "chat", "privacy", "billing", "system"] and all(c["enabled"] for c in prefs)
     assert rep.put("/users/me/email-alerts", json={"sms": False}).status_code == 422
     r = rep.put("/users/me/email-alerts", json={"tasks": False})
     assert r.status_code == 200, r.text
     assert {c["key"]: c["enabled"] for c in r.json()["categories"]} == {
-        "leads": True, "tasks": False, "chat": True, "privacy": True, "billing": True}
+        "leads": True, "deals": True, "tasks": False, "chat": True, "privacy": True, "billing": True, "system": True}
     assert {c["key"]: c["enabled"] for c in rep.get("/users/me/email-alerts").json()["categories"]}["tasks"] is False
 
     a.post(f"/apps/{app_id}/crm/tasks", json={"title": "Call Asha", "assignee_id": rep.user["id"]})

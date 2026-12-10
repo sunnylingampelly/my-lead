@@ -401,6 +401,14 @@ def update_deal(db: Session, ctx, deal_id: str, data: DealUpdate) -> Deal:
                      deal_id=d.id, data={"owner_id": d.owner_id, "object": "deal"})
         system_activity(db, ctx.organization_id, ctx.application_id, "Deal owner changed", actor_id=ctx.user.id,
                         deal_id=d.id, contact_id=d.contact_id, meta={"owner_id": d.owner_id})
+        if d.owner_id and d.owner_id != (ctx.user.id if ctx.user else None):
+            from app.services.notification_service import notify
+
+            amount = f" · {d.currency or 'INR'} {float(d.amount):,.0f}" if d.amount else ""
+            notify(db, d.owner_id, type_="crm_deal_assigned", title=f"Deal assigned to you: {d.title}"[:160],
+                   body=f"{(ctx.user.full_name or ctx.user.email) if ctx.user else 'Lead Orbit'} gave you this deal"
+                        f"{amount}.", link=f"/apps/{d.application_id}/crm/deals/{d.id}", level="info",
+                   organization_id=d.organization_id, application_id=d.application_id)
     audit(db, ctx, "crm_deal.updated", "crm_deal", d.id, f"Updated deal {d.title}", {"fields": sorted(values)})
     return d
 
@@ -444,6 +452,13 @@ def move_deal(db: Session, ctx, deal_id: str, stage_id: str, position: int | Non
     if d.status in ("won", "lost") and old_status != d.status:
         record_event(db, ctx.organization_id, ctx.application_id, f"deal_{d.status}", contact_id=d.contact_id,
                      deal_id=d.id, data={"pipeline_id": d.pipeline_id, "amount": str(d.amount)})
+    if d.status == "won" and old_status != "won" and d.owner_id and d.owner_id != actor:
+        from app.services.notification_service import notify
+
+        amount = f"{d.currency or 'INR'} {float(d.amount):,.0f}" if d.amount else "No amount set"
+        notify(db, d.owner_id, type_="crm_deal_won", title=f"Deal won: {d.title}"[:160], body=amount,
+               link=f"/apps/{d.application_id}/crm/deals/{d.id}", level="success",
+               organization_id=d.organization_id, application_id=d.application_id)
     system_activity(db, ctx.organization_id, ctx.application_id,
                     f"Deal {'won' if d.status == 'won' else 'lost' if d.status == 'lost' else 'moved to ' + stage.name}",
                     actor_id=actor, contact_id=d.contact_id, deal_id=d.id, company_id=d.company_id,

@@ -114,7 +114,7 @@ def test_push_status_and_subscribe_unsubscribe(owner, monkeypatch):
     st = owner.get("/users/me/push").json()
     assert st["configured"] is True and st["public_key"] == public
     assert {c["key"]: c["enabled"] for c in st["categories"]} == {
-        "leads": True, "tasks": True, "chat": True, "privacy": True, "billing": True}
+        "leads": True, "deals": True, "tasks": True, "chat": True, "privacy": True, "billing": True, "system": True}
 
     # Only real push services, and real keys.
     bad = {**browser.subscription(), "endpoint": "https://169.254.169.254/latest"}

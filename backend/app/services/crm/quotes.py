@@ -58,13 +58,15 @@ def settings_out(s: QuoteSettings) -> dict:
     return {"business_name": s.business_name, "address": s.address, "gstin": s.gstin, "email": s.email,
             "phone": s.phone, "prefix": s.prefix, "next_number": s.next_number, "validity_days": s.validity_days,
             "default_tax_pct": float(s.default_tax_pct or 0), "terms": s.terms, "upi_id": s.upi_id,
-            "payee_name": s.payee_name}
+            "payee_name": s.payee_name, "auto_deal_rules": bool(s.auto_deal_rules)}
 
 
 def update_settings(db: Session, ctx, data: dict) -> dict:
     ctx.require(Perm.CRM_MANAGE)
     s = get_settings(db, ctx)
     for k, v in data.items():
+        if k == "auto_deal_rules" and v is None:
+            continue
         if isinstance(v, str):
             v = v.strip() or None
         if k == "gstin" and v:
@@ -307,6 +309,8 @@ def mark_sent(db: Session, ctx, quote_id: str) -> dict:
                         actor_id=ctx.user.id, contact_id=q.contact_id, deal_id=q.deal_id,
                         meta={"quote_id": q.id})
         audit(db, ctx, "crm.quote_sent", "quote", q.id, f"Sent quote {q.number}")
+        record_event(db, ctx.organization_id, ctx.application_id, "quote_sent", contact_id=q.contact_id,
+                     deal_id=q.deal_id, data={"quote_id": q.id, "total": float(q.total)})
     return quote_out(db, q)
 
 
@@ -340,15 +344,16 @@ def mark_viewed(db: Session, q: Quote) -> None:
     if q.viewed_at is None:
         q.viewed_at = utcnow()
         _notify_owner(db, q, f"Quote {q.number} opened", f"{(q.buyer or {}).get('name') or 'The buyer'} opened it.",
-                      "info")
+                      "info", type_="quote_viewed")
 
 
-def _notify_owner(db: Session, q: Quote, title: str, body: str, level: str = "success") -> None:
+def _notify_owner(db: Session, q: Quote, title: str, body: str, level: str = "success",
+                  type_: str = "quote_accepted") -> None:
     from app.services.notification_service import notify
 
     d = db.get(Deal, q.deal_id)
     uid = (d.owner_id if d else None) or q.created_by_id
-    notify(db, uid, type_="quote_update", title=title[:160], body=body, link=f"/apps/{q.application_id}/crm/deals/"
+    notify(db, uid, type_=type_, title=title[:160], body=body, link=f"/apps/{q.application_id}/crm/deals/"
            f"{q.deal_id}", level=level, organization_id=q.organization_id, application_id=q.application_id)
 
 
@@ -365,6 +370,8 @@ def accept(db: Session, q: Quote, name: str) -> PaymentRequest | None:
                  deal_id=q.deal_id, data={"quote_id": q.id, "total": float(q.total)})
     _notify_owner(db, q, f"Quote {q.number} accepted", f"{name} accepted {_fmt(q.total, q.currency)}.")
     s = db.get(QuoteSettings, q.application_id)
+    if s is None or s.auto_deal_rules:
+        _advance_on_accept(db, q)
     if s is not None and s.upi_id and q.currency == "INR" and _d(q.total) > 0:
         pr = PaymentRequest(organization_id=q.organization_id, application_id=q.application_id, deal_id=q.deal_id,
                             quote_id=q.id, contact_id=q.contact_id, amount=q.total, currency="INR",
@@ -378,6 +385,47 @@ def accept(db: Session, q: Quote, name: str) -> PaymentRequest | None:
     return None
 
 
+def _system(db: Session, organization_id: str, application_id: str):
+    from app.services.crm.common import system_ctx
+
+    return system_ctx(db, organization_id, application_id)
+
+
+def _advance_on_accept(db: Session, q: Quote) -> None:
+    """Default rule: an accepted quote moves its open deal forward to the last open stage (the one before Won) and
+    sets the deal's amount to the quote's total. Never moves a deal backwards or reopens a closed one."""
+    from app.models import PipelineStage
+    from app.services.crm import deals as deals_svc
+
+    d = db.get(Deal, q.deal_id)
+    if d is None or d.status != "open":
+        return
+    if q.currency == (d.currency or q.currency):
+        d.amount = q.total
+    stages = list(db.scalars(select(PipelineStage).where(PipelineStage.pipeline_id == d.pipeline_id,
+                                                         PipelineStage.kind == "open")
+                             .order_by(PipelineStage.position)))
+    cur = db.get(PipelineStage, d.stage_id)
+    if stages and cur is not None and stages[-1].position > cur.position:
+        deals_svc.move_deal(db, _system(db, q.organization_id, q.application_id), d.id, stages[-1].id)
+
+
+def _won_when_paid(db: Session, p: PaymentRequest) -> None:
+    """Default rule: once confirmed payments on a deal cover its amount (or its accepted quote), the deal is won."""
+    from app.services.crm import deals as deals_svc
+
+    d = db.get(Deal, p.deal_id)
+    if d is None or d.status != "open":
+        return
+    paid = sum((_d(x.amount) for x in db.scalars(select(PaymentRequest).where(
+        PaymentRequest.deal_id == d.id, PaymentRequest.status == "paid"))), Decimal(0))
+    accepted = db.scalar(select(Quote.total).where(Quote.deal_id == d.id, Quote.status == "accepted")
+                         .order_by(Quote.accepted_at.desc()).limit(1))
+    target = _d(accepted) if accepted else (_d(d.amount) if d.amount else None)
+    if target and paid >= target:
+        deals_svc.close_deal(db, _system(db, p.organization_id, p.application_id), d.id, "won", None, None)
+
+
 def decline(db: Session, q: Quote, reason: str | None) -> None:
     if effective_status(q) != "sent":
         raise Conflict("This quote can no longer be declined", code="QUOTE_CLOSED")
@@ -387,7 +435,8 @@ def decline(db: Session, q: Quote, reason: str | None) -> None:
                     contact_id=q.contact_id, deal_id=q.deal_id, meta={"quote_id": q.id, "reason": q.decline_reason})
     record_event(db, q.organization_id, q.application_id, "quote_declined", contact_id=q.contact_id,
                  deal_id=q.deal_id, data={"quote_id": q.id})
-    _notify_owner(db, q, f"Quote {q.number} declined", q.decline_reason or "No reason given.", "warning")
+    _notify_owner(db, q, f"Quote {q.number} declined", q.decline_reason or "No reason given.", "warning",
+                  type_="quote_declined")
 
 
 # ------------------------------------------------------------------ payment requests
@@ -486,6 +535,10 @@ def set_payment_status(db: Session, ctx, pid: str, action: str) -> dict:
                         meta={"payment_request_id": p.id})
         record_event(db, ctx.organization_id, ctx.application_id, "payment_received", contact_id=p.contact_id,
                      deal_id=p.deal_id, data={"payment_request_id": p.id, "amount": float(p.amount)})
+        s = db.get(QuoteSettings, p.application_id)
+        if p.deal_id and (s is None or s.auto_deal_rules):
+            db.flush()
+            _won_when_paid(db, p)
     elif action == "reject":
         if p.status != "claimed":
             raise Conflict("Nothing to reject: no reference was entered", code="NOT_CLAIMED")
@@ -531,7 +584,7 @@ def claim(db: Session, p: PaymentRequest, reference: str, name: str | None) -> N
             owner, where = (d.owner_id if d else None), "the deal"
             link = f"/apps/{p.application_id}/crm/deals/{p.deal_id}"
         if owner or p.created_by_id:
-            notify(db, owner or p.created_by_id, type_="quote_update",
+            notify(db, owner or p.created_by_id, type_="payment_reported",
                    title=f"Payment reported: {_fmt(p.amount, p.currency)}",
                    body=f"UTR {ref}. Check it in your bank account, then confirm it on {where}.",
                    link=link, level="success",

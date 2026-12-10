@@ -33,6 +33,7 @@ class QuoteIn(BaseModel):
 
 
 class QuoteSettingsIn(BaseModel):
+    auto_deal_rules: bool | None = None
     business_name: str | None = Field(None, max_length=200)
     address: str | None = Field(None, max_length=1000)
     gstin: str | None = Field(None, max_length=15)
