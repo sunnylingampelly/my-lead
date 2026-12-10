@@ -40,7 +40,7 @@ from app.services.crm.common import (
 )
 from app.services.notification_service import notify
 from app.services.visibility import default_owner, member_can_see, ownership_scope, scoped
-from app.utils.time import utcnow
+from app.utils.time import app_timezone, local_text, utcnow
 
 MENTION_RE = re.compile(r"@\[([^\]]{1,150})\]\(([0-9a-f-]{36})\)")  # @[Full Name](user-id)
 
@@ -148,7 +148,7 @@ def create_task(db: Session, ctx, data: TaskCreate, *, created_by: str | None = 
     actor = ctx.user.id if ctx.user else None
     if assignee and assignee != actor:
         notify(db, assignee, type_="crm_task_assigned", title=f"New task: {t.title}"[:160],
-               body=f"Due {t.due_at:%d %b %Y %H:%M} UTC" if t.due_at else None,
+               body=f"Due {local_text(t.due_at, app_timezone(db, ctx.application_id))}" if t.due_at else None,
                link=f"/apps/{ctx.application_id}/crm/tasks?task={t.id}", organization_id=ctx.organization_id,
                application_id=ctx.application_id)
     return t

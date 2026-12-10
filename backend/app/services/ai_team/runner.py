@@ -38,7 +38,9 @@ SCAN_LIMIT = 200
 RETRY_AFTER = timedelta(minutes=1)
 STALE_RUNNING = timedelta(minutes=10)
 CRM_EVENTS = ("form_submitted", "lead_received", "booking_created", "chat_lead_captured", "chat_conversation_closed",
-              "ai_call_completed", "deal_stage_changed", "deal_rotting", "score_reached")
+              "ai_call_completed", "deal_stage_changed", "deal_rotting", "score_reached", "deal_won", "deal_lost",
+              "quote_accepted", "quote_declined", "payment_received", "booking_no_show", "meeting_held",
+              "meeting_notes_ready", "prospect_replied")
 
 
 # ------------------------------------------------------------------ creating runs

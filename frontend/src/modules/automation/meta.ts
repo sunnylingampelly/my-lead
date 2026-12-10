@@ -60,10 +60,17 @@ export const TRIGGER_LABEL: Record<string, string> = {
   ai_call_completed: 'AI call completed',
   chat_lead_captured: 'Chatbot captures a lead',
   chat_conversation_closed: 'Chat conversation ends',
+  quote_sent: 'Quote is sent',
+  quote_accepted: 'Quote is accepted',
+  quote_declined: 'Quote is declined',
+  payment_received: 'Payment is confirmed',
+  booking_no_show: "Booked person doesn't show up",
+  meeting_held: 'Video meeting is held',
+  meeting_notes_ready: 'Meeting notes are ready',
 }
 
 /** Triggers fired from CRM events. Deal triggers can be narrowed to a pipeline (and stage). */
-export const CRM_TRIGGERS = ['deal_created', 'deal_stage_changed', 'deal_won', 'deal_lost', 'deal_rotting', 'score_reached', 'sla_breached', 'owner_assigned', 'ai_call_completed', 'chat_lead_captured', 'chat_conversation_closed', 'lead_received', 'booking_created', 'prospect_replied']
+export const CRM_TRIGGERS = ['deal_created', 'deal_stage_changed', 'deal_won', 'deal_lost', 'deal_rotting', 'score_reached', 'sla_breached', 'owner_assigned', 'ai_call_completed', 'chat_lead_captured', 'chat_conversation_closed', 'lead_received', 'booking_created', 'prospect_replied', 'quote_sent', 'quote_accepted', 'quote_declined', 'payment_received', 'booking_no_show', 'meeting_held', 'meeting_notes_ready']
 /**
  * "Chatbot & forms" blocks in the step palette. `trigger` blocks switch the workflow's trigger (a workflow has one);
  * `condition` blocks add a Yes/No step whose rule is already filled in (forms and chats are rule fields).

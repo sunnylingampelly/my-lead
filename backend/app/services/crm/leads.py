@@ -43,7 +43,7 @@ from app.services.crm.common import (
 )
 from app.services.notification_service import notify
 from app.services.visibility import scoped
-from app.utils.time import utcnow
+from app.utils.time import app_timezone, local_text, utcnow
 
 log = get_logger(__name__)
 OPEN_LIFECYCLE = ("subscriber", "lead", "mql", "sql", "opportunity")
@@ -113,7 +113,8 @@ def _assigned(db: Session, c: Contact, by_user: str | None = None, rule: Assignm
     if c.owner_id and c.owner_id != by_user:
         name = c.full_name or c.email or c.phone or "a contact"
         notify(db, c.owner_id, type_="crm_lead_assigned", title=f"New lead assigned: {name}"[:160],
-               body=f"Respond by {c.sla_due_at:%d %b %H:%M} UTC" if c.sla_due_at else None,
+               body=f"Respond by {local_text(c.sla_due_at, app_timezone(db, c.application_id), '%d %b, %I:%M %p')}"
+               if c.sla_due_at else None,
                link=f"/apps/{c.application_id}/audience/contacts/{c.id}", organization_id=c.organization_id,
                application_id=c.application_id, level="info")
 
@@ -579,12 +580,30 @@ def breach_slas(db: Session, application_id: str) -> int:
         record_event(db, c.organization_id, c.application_id, "sla_breached", contact_id=c.id,
                      data={"owner_id": c.owner_id, "due_at": c.sla_due_at.isoformat()})
         system_activity(db, c.organization_id, c.application_id, "First-response time missed", contact_id=c.id)
+        who = c.full_name or c.email or c.phone or "a lead"
         if c.owner_id:
-            notify(db, c.owner_id, type_="crm_sla_breached",
-                   title=f"Response overdue: {c.full_name or c.email or c.phone or 'a lead'}"[:160],
+            notify(db, c.owner_id, type_="crm_sla_breached", title=f"Response overdue: {who}"[:160],
                    link=f"/apps/{c.application_id}/audience/contacts/{c.id}", organization_id=c.organization_id,
                    application_id=c.application_id, level="warning")
+        _escalate_sla(db, c, who)
     return len(rows)
+
+
+def _escalate_sla(db: Session, c: Contact, who: str) -> None:
+    """A missed first response also goes to the people who manage the CRM, so a lead never waits unseen: they can
+    call it themselves or give it to someone. An unowned lead goes only to them."""
+    from app.models import User
+    from app.services.forms.service import members_with
+
+    owner = db.get(User, c.owner_id) if c.owner_id else None
+    body = (f"{owner.full_name or owner.email} hasn't responded yet." if owner else
+            "Nobody owns this lead yet. Assign it or respond now.")
+    for uid in members_with(db, c.organization_id, c.application_id, Perm.CRM_MANAGE):
+        if uid == c.owner_id:
+            continue
+        notify(db, uid, type_="crm_sla_escalated", title=f"Lead waiting too long: {who}"[:160], body=body,
+               link=f"/apps/{c.application_id}/audience/contacts/{c.id}", organization_id=c.organization_id,
+               application_id=c.application_id, level="warning")
 
 
 def flag_rotting(db: Session, application_id: str) -> int:
@@ -622,7 +641,21 @@ def remind_tasks(db: Session, application_id: str) -> int:
                    title=f"{'Overdue' if late else 'Due soon'}: {t.title}"[:160],
                    link=f"/apps/{t.application_id}/crm/tasks?task={t.id}", organization_id=t.organization_id,
                    application_id=t.application_id, level="warning" if late else "info")
-    return len(rows)
+        if t.due_at < now:
+            t.overdue_notified_at = now  # the reminder already said "Overdue"
+    db.flush()
+    # Reminded "due soon" earlier and now past due: one more, so an overdue task doesn't go quiet.
+    late = list(db.scalars(select(CrmTask).where(
+        CrmTask.application_id == application_id, CrmTask.status == "open", CrmTask.reminded_at.is_not(None),
+        CrmTask.overdue_notified_at.is_(None), CrmTask.due_at < now).limit(500)))
+    for t in late:
+        t.overdue_notified_at = now
+        if t.assignee_id:
+            notify(db, t.assignee_id, type_="crm_task_overdue", title=f"Overdue: {t.title}"[:160],
+                   link=f"/apps/{t.application_id}/crm/tasks?task={t.id}", organization_id=t.organization_id,
+                   application_id=t.application_id, level="warning")
+    db.flush()
+    return len(rows) + len(late)
 
 
 def tick(db: Session) -> dict:

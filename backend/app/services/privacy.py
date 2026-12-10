@@ -675,6 +675,9 @@ def _erase(db: Session, ctx, contact_id: str, ip: str | None, summary: str, sour
     _erase_forms(db, ctx, s, counts)
     _redact_mentions(db, ctx, s, counts)
     _erase_imports(db, ctx, s, counts)
+    _erase_bookings_and_meetings(db, ctx, s, counts)
+    _erase_inbox_and_outreach(db, ctx, s, counts)
+    _erase_deals_money(db, ctx, s, counts)
     _erase_privacy_records(db, ctx, c, counts)
     # Rows that belong to the contact are deleted outright: consent records with their raw evidence (the ledger
     # above keeps the pseudonymised history), activity, CRM notes/tasks/activities, tags, list memberships and
@@ -698,6 +701,94 @@ def _erase(db: Session, ctx, contact_id: str, ip: str | None, summary: str, sour
                          application_id=ctx.application_id, target_type="contact", target_id=contact_id,
                          summary=summary, meta=counts, ip_address=ip)
     return {"contact_id": contact_id, "already_erased": False, "erased_at": now, "details": counts}
+
+
+def _erase_bookings_and_meetings(db: Session, ctx, s: _Subject, counts: dict) -> None:
+    """Bookings keep their time, page and host (the team's schedule); meetings keep when and how long, not who said
+    what. Recorded audio is deleted from storage."""
+    from app.integrations.storage import get_storage
+    from app.models.booking import Booking
+    from app.models.meetings import Meeting, MeetingParticipant, MeetingRecording
+
+    app_id = ctx.application_id
+    who = [Booking.contact_id == s.id] + ([Booking.email == s.email] if s.email else []) + \
+        ([Booking.phone == s.phone] if s.phone else [])
+    bids = list(db.scalars(select(Booking.id).where(Booking.application_id == app_id, or_(*who))))
+    if bids:
+        _bump(counts, "bookings", db.execute(update(Booking).where(Booking.id.in_(bids)).values(
+            contact_id=None, name=ERASED, email=None, phone=None, answers={}, page_url=None, ip_hash=None,
+            cancel_reason=None)).rowcount)
+    mids = list(db.scalars(select(Meeting.id).where(Meeting.application_id == app_id, or_(
+        Meeting.contact_id == s.id, *([Meeting.booking_id.in_(bids)] if bids else [])))))
+    if not mids:
+        return
+    for r in db.scalars(select(MeetingRecording).where(MeetingRecording.meeting_id.in_(mids),
+                                                       MeetingRecording.storage_key.is_not(None))):
+        try:
+            get_storage().delete(r.storage_key)
+        except Exception as exc:  # noqa: BLE001 - the row goes anyway; storage retention removes leftovers
+            log.warning("erase_meeting_audio_failed", error=str(exc)[:100])
+    _bump(counts, "meeting_recordings", db.execute(delete(MeetingRecording).where(
+        MeetingRecording.meeting_id.in_(mids))).rowcount)
+    _bump(counts, "meetings", db.execute(update(Meeting).where(Meeting.id.in_(mids)).values(
+        contact_id=None, guest_name=None, title="Meeting", transcript=None, summary=None, notes=None)).rowcount)
+    db.execute(update(MeetingParticipant).where(MeetingParticipant.meeting_id.in_(mids),
+                                                MeetingParticipant.role == "guest").values(
+        name=ERASED, user_agent=None, connection={}))
+
+
+def _erase_inbox_and_outreach(db: Session, ctx, s: _Subject, counts: dict) -> None:
+    """Email conversations with them (the inbox and cold-outreach replies) and their prospect record."""
+    from app.models.inbox import EmailThread, EmailThreadMessage, InboundEmail
+    from app.models.outreach import OutreachReply
+    from app.models.prospects import ProspectFact, ProspectPerson
+
+    app_id = ctx.application_id
+    em = [EmailThread.from_email == s.email] if s.email else []
+    tids = list(db.scalars(select(EmailThread.id).where(EmailThread.application_id == app_id,
+                                                        or_(EmailThread.contact_id == s.id, *em))))
+    if tids:
+        _bump(counts, "email_thread_messages", db.execute(update(EmailThreadMessage).where(
+            EmailThreadMessage.thread_id.in_(tids)).values(body=ERASED, body_full=None, from_email=None,
+                                                         from_name=None, to_email=None, subject=None)).rowcount)
+        _bump(counts, "email_threads", db.execute(update(EmailThread).where(EmailThread.id.in_(tids)).values(
+            contact_id=None, from_email=None, from_name=None, subject=ERASED)).rowcount)
+    em = [InboundEmail.from_email == s.email] if s.email else []
+    conds = [InboundEmail.contact_id == s.id, *em] + ([InboundEmail.thread_id.in_(tids)] if tids else [])
+    _bump(counts, "inbound_emails", db.execute(update(InboundEmail).where(
+        InboundEmail.application_id == app_id, or_(*conds)).values(
+        contact_id=None, from_email=None, from_name=None, recipients=[], subject=None, parsed={}, raw=None)).rowcount)
+    if s.email:
+        _bump(counts, "outreach_replies", db.execute(update(OutreachReply).where(
+            OutreachReply.application_id == app_id, OutreachReply.from_email == s.email).values(
+            from_email=ERASED_ADDRESS, subject=None, body=None)).rowcount)
+    people = list(db.scalars(select(ProspectPerson).where(ProspectPerson.application_id == app_id, or_(
+        ProspectPerson.contact_id == s.id, *([ProspectPerson.email == s.email] if s.email else [])))))
+    for p in people:
+        if p.email:
+            db.execute(delete(ProspectFact).where(ProspectFact.company_id == p.company_id,
+                                                  ProspectFact.value == p.email))
+        db.delete(p)  # its outreach enrollments and the emails sent to them go too
+    _bump(counts, "prospect_people", len(people))
+
+
+def _erase_deals_money(db: Session, ctx, s: _Subject, counts: dict) -> None:
+    """Quotes and payment requests keep amounts and numbers (accounts); the buyer's personal details go. Lead-source
+    deliveries lose the payload they arrived with."""
+    from app.models.lead_sources import LeadSourceDelivery
+    from app.models.quotes import PaymentRequest, Quote
+
+    app_id = ctx.application_id
+    for q in db.scalars(select(Quote).where(Quote.application_id == app_id, Quote.contact_id == s.id)):
+        q.buyer = {k: v for k, v in (q.buyer or {}).items() if k in ("company", "gstin")}
+        q.accepted_by, q.contact_id = None, None
+        _bump(counts, "quotes", 1)
+    _bump(counts, "payment_requests", db.execute(update(PaymentRequest).where(
+        PaymentRequest.application_id == app_id, PaymentRequest.contact_id == s.id).values(
+        contact_id=None, payer_name=None)).rowcount)
+    _bump(counts, "lead_source_deliveries", db.execute(update(LeadSourceDelivery).where(
+        LeadSourceDelivery.application_id == app_id, LeadSourceDelivery.contact_id == s.id).values(
+        contact_id=None, payload=None, ip_hash=None)).rowcount)
 
 
 def _erase_privacy_records(db: Session, ctx, c: Contact, counts: dict) -> None:

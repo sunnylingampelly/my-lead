@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, Input, Textarea } from '@/components/ui/form-controls'
 
-type Form = Record<keyof Omit<QuoteSettings, 'next_number'>, string>
+type Form = Record<keyof Omit<QuoteSettings, 'next_number' | 'auto_deal_rules'>, string>
 
 /** CRM settings › Quotes: seller details printed on quotes, numbering, validity, default GST and the UPI ID. */
 export function QuoteSettingsTab({ appId, manage }: { appId: string; manage: boolean }) {
@@ -16,6 +16,7 @@ export function QuoteSettingsTab({ appId, manage }: { appId: string; manage: boo
   const q = useQuery({ queryKey: ['crm', appId, 'quote-settings'], queryFn: () => quotesApi(appId).settings() })
   const [v, setV] = useState<Form | null>(null)
   const [busy, setBusy] = useState(false)
+  const [rules, setRules] = useState(true)
   useEffect(() => {
     if (q.data) {
       const d = q.data
@@ -24,6 +25,7 @@ export function QuoteSettingsTab({ appId, manage }: { appId: string; manage: boo
         prefix: d.prefix, validity_days: String(d.validity_days), default_tax_pct: String(d.default_tax_pct), terms: d.terms ?? '',
         upi_id: d.upi_id ?? '', payee_name: d.payee_name ?? '',
       })
+      setRules(d.auto_deal_rules !== false)
     }
   }, [q.data])
   if (q.isLoading || (!v && !q.isError)) return <LoadingRows />
@@ -38,6 +40,7 @@ export function QuoteSettingsTab({ appId, manage }: { appId: string; manage: boo
         gstin: f.gstin.toUpperCase(),
         validity_days: Number(f.validity_days) || 15,
         default_tax_pct: Number(f.default_tax_pct) || 0,
+        auto_deal_rules: rules,
       })
       await qc.invalidateQueries({ queryKey: ['crm', appId] })
       toast.success('Quote settings saved')
@@ -69,6 +72,15 @@ export function QuoteSettingsTab({ appId, manage }: { appId: string; manage: boo
         <div />
         <Field label="UPI ID" htmlFor="qs-upi" hint="Like yourbusiness@okhdfcbank"><Input id="qs-upi" maxLength={100} value={f.upi_id} onChange={set('upi_id')} disabled={!manage} /></Field>
         <Field label="Payee name (shown in UPI apps)" htmlFor="qs-payee"><Input id="qs-payee" maxLength={100} value={f.payee_name} onChange={set('payee_name')} disabled={!manage} /></Field>
+        <label className="flex items-start gap-2 text-sm sm:col-span-2">
+          <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={rules} onChange={(e) => setRules(e.target.checked)} disabled={!manage} data-testid="quote-auto-deal-rules" />
+          <span>
+            <span className="font-medium">Move deals automatically</span>
+            <span className="block text-muted-foreground">
+              When a buyer accepts a quote, the deal moves to its last stage before Won and takes the quote&apos;s total as its amount. When payments for the full amount are confirmed, the deal is marked won.
+            </span>
+          </span>
+        </label>
         <Field label="Default terms and conditions" htmlFor="qs-terms" className="sm:col-span-2"><Textarea id="qs-terms" rows={3} maxLength={5000} value={f.terms} onChange={set('terms')} disabled={!manage} /></Field>
       </CardContent>
       {manage && (

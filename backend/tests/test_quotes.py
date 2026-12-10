@@ -94,7 +94,12 @@ def test_quote_totals_send_accept_and_pay(crm):  # noqa: F811
         assert db.scalar(select(CrmEvent).where(CrmEvent.kind == "quote_accepted", CrmEvent.deal_id == d["id"]))
         subjects = list(db.scalars(select(CrmActivity.subject).where(CrmActivity.deal_id == d["id"])))
         assert any("accepted by Ravi Kumar" in s for s in subjects)
-        assert db.scalar(select(Notification).where(Notification.type == "quote_update"))
+        assert db.scalar(select(Notification).where(Notification.type == "quote_accepted"))
+    # The accepted quote moved the deal to its last open stage, with the quote's total as the amount.
+    deal = a.get(f"{a.c}/deals/{d['id']}").json()
+    assert deal["status"] == "open" and float(deal["amount"]) == 155640
+    stages = [s for s in a.get(f"{a.c}/pipelines").json()[0]["stages"] if s["kind"] == "open"]
+    assert deal["stage_id"] == stages[-1]["id"]
 
     # Pay the payment request created on acceptance.
     listing = a.get(f"{a.c}/deals/{d['id']}/quotes").json()
@@ -110,6 +115,8 @@ def test_quote_totals_send_accept_and_pay(crm):  # noqa: F811
     _public(f"pay-requests/{ptoken}", method="POST", data={"reference": "412356789012"})
     r = a.post(f"{a.c}/payment-requests/{pr['id']}/confirm")
     assert r.status_code == 200 and r.json()["status"] == "paid" and r.json()["reference"] == "412356789012"
+    # Paid in full: the deal is won.
+    assert a.get(f"{a.c}/deals/{d['id']}").json()["status"] == "won"
     assert "Payment received" in _public(f"pay-requests/{ptoken}").text
     assert a.post(f"{a.c}/payment-requests/{pr['id']}/cancel").status_code == 409
 

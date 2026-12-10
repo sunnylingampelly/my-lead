@@ -98,6 +98,8 @@ export interface QuoteSettings {
   terms: string | null
   upi_id: string | null
   payee_name: string | null
+  /** Accepted quotes move the deal forward (and set its amount); full payment marks it won. */
+  auto_deal_rules: boolean
 }
 
 export const quotesApi = (appId: string) => {

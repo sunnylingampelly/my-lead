@@ -36,28 +36,54 @@ from app.models.notification import EmailAlertSend, Notification
 from app.services import mail_templates as mt
 from app.services import web_push
 from app.services.notifications import enqueue_system_email
-from app.utils.time import utcnow
+from app.utils.time import local_text, utcnow
 
 log = get_logger(__name__)
 
 # key -> (label, description), in the order the settings page shows them.
 CATEGORIES: dict[str, tuple[str, str]] = {
-    "leads": ("Leads", "A lead is assigned to you, becomes hot, is waiting too long for a first response, or books, "
-                       "cancels or reschedules an appointment with you, or replies to an email."),
-    "tasks": ("Tasks", "A task is assigned to you, is due soon or is overdue."),
+    "leads": ("Leads", "A lead is assigned to you or comes in from a lead source, becomes hot, is waiting too long "
+                       "for a first response, books, cancels or reschedules an appointment with you, waits for you in "
+                       "a video meeting, or replies to an email."),
+    "deals": ("Deals & payments", "A deal is given to you or won, a buyer opens, accepts or declines a quote, a "
+                                  "payment is reported, a deal goes quiet, or meeting notes are ready."),
+    "tasks": ("Tasks & mentions", "A task is assigned to you, is due soon or is overdue, or someone mentions you."),
     "chat": ("Live chat", "A website visitor asks for a person, a chat or an email conversation is assigned to you, "
                           "or a visitor leaves a message while nobody is online."),
     "privacy": ("Privacy requests", "Someone asks to see, correct or erase their data, withdraws consent or raises a "
                                     "grievance from your Manage my data page (people who handle privacy requests)."),
-    "billing": ("Billing", "Your wallet runs low or empty, a chatbot reaches its monthly spend cap, or a Pro renewal "
-                         "fails (owners and admins only)."),
+    "billing": ("Billing", "Your wallet runs low or empty, a chatbot reaches its monthly spend cap, a Pro renewal or "
+                         "an AutoPay debit fails, or a paid number can't be renewed."),
+    "system": ("Problems", "Something stopped working and needs you: a campaign or import failed, a mailbox, webhook "
+                           "or integration was turned off, or an AI agent failed."),
 }
 
 # notification type -> (category, button label)
 ALERT_TYPES: dict[str, tuple[str, str]] = {
     "crm_lead_assigned": ("leads", "View lead"),
+    "lead_received": ("leads", "View lead"),
+    "meeting_guest_waiting": ("leads", "Join meeting"),
+    "meeting_missed": ("leads", "View meeting"),
+    "crm_deal_assigned": ("deals", "Open deal"),
+    "crm_deal_won": ("deals", "Open deal"),
+    "crm_deal_rotting": ("deals", "Open deal"),
+    "quote_viewed": ("deals", "Open deal"),
+    "quote_accepted": ("deals", "Open deal"),
+    "quote_declined": ("deals", "Open deal"),
+    "payment_reported": ("deals", "Check payment"),
+    "meeting_notes_ready": ("deals", "Read notes"),
+    "crm_mention": ("tasks", "Open"),
+    "autopay_failed": ("billing", "Review billing"),
+    "receptionist_unpaid": ("billing", "Add credit"),
+    "campaign_failed": ("system", "Open campaign"),
+    "import_failed": ("system", "Open import"),
+    "outreach_mailbox_paused": ("system", "Fix mailbox"),
+    "webhook_disabled": ("system", "Fix webhook"),
+    "integration_disconnected": ("system", "Reconnect"),
+    "ai_agent_failed": ("system", "Open agent"),
     "crm_hot_lead": ("leads", "View lead"),
     "crm_sla_breached": ("leads", "Respond now"),
+    "crm_sla_escalated": ("leads", "Open lead"),
     "lead_source_pull_paused": ("leads", "Fix lead source"),
     "email_reply": ("leads", "Open reply"),
     "booking_created": ("leads", "View booking"),
@@ -66,6 +92,7 @@ ALERT_TYPES: dict[str, tuple[str, str]] = {
     "calendar_disconnected": ("leads", "Reconnect calendar"),
     "crm_task_assigned": ("tasks", "Open task"),
     "crm_task_due": ("tasks", "Open task"),
+    "crm_task_overdue": ("tasks", "Open task"),
     "chat_handoff": ("chat", "Open chat"),
     "chat_assigned": ("chat", "Open chat"),
     "email_thread_assigned": ("chat", "Open conversation"),
@@ -218,20 +245,23 @@ def deliver(bind, alerts: list[_Alert]) -> int:
             if not want_email:
                 continue
             email = alert_email(u.full_name, a.title, a.body, category, cta_label, a.link,
-                                org_name=org.name if org else None, app_name=app.name if app else None)
+                                org_name=org.name if org else None, app_name=app.name if app else None,
+                                tz_name=(app.timezone if app else None) or "Asia/Kolkata")
             if enqueue_system_email(f"alert_{a.type}", u.email, u.full_name, email, idempotency_key=f"alert:{a.id}"):
                 sent += 1
     return sent
 
 
 def alert_email(full_name: str | None, title: str, body: str | None, category: str, cta_label: str,
-                link: str | None, *, org_name: str | None = None, app_name: str | None = None) -> mt.RenderedEmail:
+                link: str | None, *, org_name: str | None = None, app_name: str | None = None,
+                tz_name: str | None = None) -> mt.RenderedEmail:
     app = settings.APP_NAME
     base = settings.FRONTEND_URL.rstrip("/")
     url = f"{base}{link}" if link and link.startswith("/") else base
     manage = f"{base}/account#email-alerts"
     label = CATEGORIES[category][0]
-    rows = [(k, v) for k, v in (("Organization", org_name), ("Workspace", app_name), ("When", mt._when())) if v]
+    rows = [(k, v) for k, v in (("Organization", org_name), ("Workspace", app_name),
+                                ("When", local_text(utcnow(), tz_name) if tz_name else mt._when())) if v]
     html_body = (mt.p(f"Hi {escape(mt._first(full_name))},") + (mt.p(escape(body)) if body else "")
                  + mt.details_table(rows))
     manage_html = (f'<p style="margin:22px 0 0;font-family:{mt.FONT};font-size:12px;line-height:18px;color:{mt.MUTED}">'
