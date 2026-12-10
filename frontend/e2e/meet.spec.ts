@@ -86,6 +86,16 @@ test('host and guest meet in a Lead Orbit Meet room', async ({ page, browser }) 
   await page.getByRole('button', { name: 'Chat', exact: true }).click()
   await expect(page.getByText('Hello doctor')).toBeVisible()
 
+  // Recording needs the guest's consent: asked, agreed, then both see that it's on.
+  await page.getByTestId('meet-record').click()
+  await expect(page.getByText('Asking everyone to agree to recording')).toBeVisible()
+  await expect(guest.getByRole('dialog', { name: 'Meera Host wants to record this meeting' })).toBeVisible()
+  await guest.getByTestId('consent-accept').click()
+  await expect(page.getByText('Recording audio for meeting notes')).toBeVisible()
+  await expect(guest.getByText('Recording audio for meeting notes')).toBeVisible()
+  await page.getByTestId('meet-record').click() // stop
+  await expect(page.getByText('Recording audio for meeting notes')).toBeHidden()
+
   // The guest leaves: the host is back to waiting.
   await guest.getByTestId('meet-leave').click()
   await expect(guest.getByText('You left the meeting.')).toBeVisible()

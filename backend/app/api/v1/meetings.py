@@ -54,6 +54,27 @@ def join_as_host(meeting_id: str, body: JoinIn, request: Request, ctx: AppCtx, d
     return out
 
 
+@router.post("/{meeting_id}/notes")
+def make_notes(meeting_id: str, ctx: AppCtx, db: DB):
+    """Make (or retry) the AI notes of a recorded meeting. Charged from the wallet when they're ready."""
+    from app.services.meetings import notes
+
+    m = notes.request(db, ctx, meeting_id)
+    db.commit()
+    db.refresh(m)
+    return rooms.meeting_out(db, m)
+
+
+@router.post("/{meeting_id}/action-items/{index}/task")
+def action_item_task(meeting_id: str, index: int, ctx: AppCtx, db: DB):
+    """Turn one suggested action item into a CRM task."""
+    from app.services.meetings import notes
+
+    item = notes.make_task(db, ctx, meeting_id, index)
+    db.commit()
+    return item
+
+
 @router.post("/{meeting_id}/end")
 async def end_meeting(meeting_id: str, ctx: AppCtx, db: DB):
     from app.services.meetings import session
@@ -74,6 +95,19 @@ def join_as_guest(token: str, body: JoinIn, request: Request, db: DB):
     out = rooms.join_guest(db, token, body.name, request.headers.get("user-agent"), body.resume)
     db.commit()
     return out
+
+
+@public.post("/recording", dependencies=[Depends(rate_limit("meet_piece", 120))])
+async def upload_piece(request: Request, db: DB, token: str = Query(..., max_length=200), seq: int = Query(..., ge=0,
+                       le=100_000), offset_ms: int = Query(0, ge=0), duration_ms: int = Query(0, ge=0)):
+    """One recorded piece of this participant's own microphone (they agreed to recording)."""
+    from app.core.errors import NotFound
+
+    pid = rooms.participant_for(token)
+    if not pid:
+        raise NotFound("Meeting not found")
+    data = await request.body()
+    return rooms.save_piece(db, pid, seq=seq, offset_ms=offset_ms, duration_ms=duration_ms, data=data)
 
 
 @public.websocket("/ws")

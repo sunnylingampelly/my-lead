@@ -46,4 +46,16 @@ def meeting_sweep() -> dict:
     from app.services.meetings import rooms
 
     with SessionLocal() as db:
-        return rooms.sweep(db)
+        out = rooms.sweep(db)
+        out["audio_deleted"] = rooms.delete_old_audio(db)
+        return out
+
+
+@celery_app.task(name="app.tasks.booking.make_meeting_notes", autoretry_for=(OperationalError,), retry_backoff=True,
+                 max_retries=3)
+def make_meeting_notes(meeting_id: str) -> str:
+    """Lead Orbit Meet: transcript and AI notes of a recorded call (services/meetings/notes.py)."""
+    from app.services.meetings import notes
+
+    with SessionLocal() as db:
+        return notes.process(db, meeting_id)

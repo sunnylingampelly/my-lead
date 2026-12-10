@@ -376,6 +376,12 @@ class Settings(BaseSettings):
     # Cloudflare dashboard > Realtime > TURN Server > create a key: its id and API token. Empty = STUN only.
     CLOUDFLARE_TURN_KEY_ID: str | None = None
     CLOUDFLARE_TURN_API_TOKEN: str | None = None
+    # Lead Orbit Meet recordings and AI notes: audio is deleted after this many days (transcripts and notes stay).
+    # Transcription runs through OpenRouter's speech-to-text endpoint; its cost per audio minute feeds the wallet
+    # charge (cost x AI_MARKUP like every AI feature). Check the model's current price on openrouter.ai.
+    MEET_RECORDING_RETENTION_DAYS: int = 30
+    MEET_TRANSCRIBE_MODEL: str = "openai/gpt-4o-mini-transcribe"
+    MEET_TRANSCRIBE_USD_PER_MINUTE: float = 0.003
     ZOOM_CLIENT_SECRET: str | None = None
     OUTREACH_OAUTH_TIMEOUT_SECONDS: float = 20.0
     OUTREACH_GRAPH_POLL_LIMIT: int = 100  # inbox messages read per mailbox per poll

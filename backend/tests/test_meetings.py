@@ -19,8 +19,9 @@ from app.core.database import SessionLocal
 from app.main import app
 from app.models import ContactActivity, CrmTask
 from app.models.booking import Booking
-from app.models.meetings import Meeting, MeetingParticipant
+from app.models.meetings import Meeting, MeetingParticipant, MeetingRecording
 from app.services.meetings import ice, rooms
+from app.utils.time import utcnow
 from tests.conftest import mailbox
 from tests.test_booking_pages import _book, _day, _ist, _page
 
@@ -92,7 +93,7 @@ def test_two_browsers_signal_through_the_room_and_a_third_is_refused(mt):
     with TestClient(app) as c:  # one event loop for every socket, like one server process
         with c.websocket_connect(f"/api/v1/public/meet/ws?token={host['token']}") as hs:
             hello = hs.receive_json()
-            assert hello == {"type": "welcome", "you": host["participant_id"], "peers": []}
+            assert hello == {"type": "welcome", "you": host["participant_id"], "peers": [], "recording": "off"}
             with c.websocket_connect(f"/api/v1/public/meet/ws?token={guest['token']}") as gs:
                 g_hello = gs.receive_json()
                 assert [p["role"] for p in g_hello["peers"]] == ["host"]
@@ -201,3 +202,159 @@ def test_turn_credentials_come_from_cloudflare(mt, monkeypatch):
 
     monkeypatch.setattr(ice, "transport", httpx.MockTransport(down))
     assert ice.ice_servers() == [ice.STUN]  # calls can still connect directly
+
+
+# ------------------------------------------------------------------ recording with consent, AI notes
+
+
+def _ws(c, token):
+    return c.websocket_connect(f"/api/v1/public/meet/ws?token={token}")
+
+
+def _until(ws, kind, state=None):
+    """The next message of this kind (and recording state), skipping others."""
+    while True:
+        msg = ws.receive_json()
+        if msg["type"] == kind and (state is None or msg.get("state") == state):
+            return msg
+
+
+def test_recording_needs_everyone_to_agree(mt):
+    a = mt
+    _, bid = _booked(a)
+    m = _meeting_for(bid)
+    host = a.post(f"{a.m}/{m.id}/join", json={}).json()
+    guest = a.client.post(f"/api/v1/public/meet/{m.token}/join", json={"name": "Ravi"}).json()
+    piece = b"\x1aE\xdf\xa3fake-webm"
+    up = "/api/v1/public/meet/recording"
+    with TestClient(app) as c:
+        with _ws(c, host["token"]) as hs, _ws(c, guest["token"]) as gs:
+            _until(hs, "peer-joined")
+            gs.send_text(json.dumps({"type": "record", "on": True}))  # only the host may start it
+            hs.send_text(json.dumps({"type": "record", "on": True}))
+            _until(gs, "recording", "pending")
+            # Nobody records before everyone agreed.
+            r = c.post(f"{up}?token={host['token']}&seq=0&offset_ms=0&duration_ms=60000", content=piece)
+            assert r.status_code == 409 and r.json()["error"]["code"] == "NOT_RECORDING"
+            gs.send_text(json.dumps({"type": "consent", "granted": False}))
+            assert _until(hs, "recording", "declined")["by"] == "Ravi"
+            # Asked again, the guest agrees: recording is on for both.
+            hs.send_text(json.dumps({"type": "record", "on": True}))
+            _until(gs, "recording", "pending")
+            gs.send_text(json.dumps({"type": "consent", "granted": True}))
+            _until(hs, "recording", "on")
+            for p, seq, off in ((host, 0, 0), (guest, 0, 1000), (host, 1, 60000)):
+                r = c.post(f"{up}?token={p['token']}&seq={seq}&offset_ms={off}&duration_ms=60000", content=piece)
+                assert r.status_code == 200, r.text
+            assert c.post(f"{up}?token={host['token']}&seq=0&offset_ms=0&duration_ms=60000",
+                          content=piece).json()["duplicate"]
+            hs.send_text(json.dumps({"type": "record", "on": False}))
+            _until(gs, "recording", "off")
+    with SessionLocal() as db:
+        g = db.get(MeetingParticipant, guest["participant_id"])
+        assert g.consent == "granted" and g.consent_at is not None
+        assert len(list(db.scalars(select(MeetingRecording).where(MeetingRecording.meeting_id == m.id)))) == 3
+
+
+def _recorded_meeting(a):
+    from app.integrations.storage import build_key, get_storage
+
+    _, bid = _booked(a)
+    m = _meeting_for(bid)
+    host = a.post(f"{a.m}/{m.id}/join", json={}).json()
+    guest = a.client.post(f"/api/v1/public/meet/{m.token}/join", json={"name": "Ravi"}).json()
+    with SessionLocal() as db:
+        db.execute(update(Meeting).where(Meeting.id == m.id).values(
+            recording="off", recording_started_at=m.scheduled_start, status="ended", started_at=m.scheduled_start,
+            host_joined_at=m.scheduled_start, guest_joined_at=m.scheduled_start, together_seconds=900))
+        for i, (p, off) in enumerate(((host, 0), (guest, 30_000))):
+            key = get_storage().put(build_key(m.organization_id, m.application_id, "meetings", "webm"), b"audio",
+                                    "audio/webm")
+            db.add(MeetingRecording(organization_id=m.organization_id, application_id=m.application_id,
+                                    meeting_id=m.id, participant_id=p["participant_id"], seq=i, offset_ms=off,
+                                    duration_ms=60_000, storage_key=key, bytes=5, created_at=utcnow()))
+        db.commit()
+    return m, bid
+
+
+def test_ai_notes_from_the_recording_are_charged_and_become_tasks(mt, monkeypatch):
+    from decimal import Decimal
+
+    from app.services.ai_team import llm
+    from app.services.billing import wallet as wl
+    from app.services.meetings import notes
+
+    a = mt
+    m, bid = _recorded_meeting(a)
+    seen = {}
+
+    def stt(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/audio/transcriptions")
+        assert b"openai/gpt-4o-mini-transcribe" in request.content and request.headers["authorization"] == "Bearer k"
+        return httpx.Response(200, json={"text": "We need solar for 3 floors." if len(seen) == 0 else "Budget 4 lakh."})
+
+    def fake_structured(instructions, user_text, name, schema, **kw):
+        seen["prompt"] = user_text
+        return ({"summary": "Ravi wants solar for 3 floors, budget 4 lakh.", "key_points": ["3 floors", "4 lakh"],
+                 "action_items": [{"title": "Send a quote", "owner": "host", "due_in_days": 2}],
+                 "follow_up_email": {"subject": "Your solar quote", "body": "Hi Ravi, ..."},
+                 "next_step": "Send quote", "sentiment": "positive"},
+                llm.Turn(text="{}", input_tokens=900, output_tokens=200, model="openai/gpt-6-luna"))
+
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "k")
+    monkeypatch.setattr(notes, "transport", httpx.MockTransport(stt))
+    monkeypatch.setattr(llm, "structured", fake_structured)
+    with SessionLocal() as db:
+        w = wl.get_wallet(db, a.org["id"])
+        wl.post(db, w, "adjustment", Decimal("500"), description="Test", idempotency_key=f"t:{utcnow().timestamp()}")
+        db.commit()
+        before = wl.dec(wl.get_wallet(db, a.org["id"]).balance)
+        out = rooms.sweep(db, now=m.scheduled_end + timedelta(minutes=31))  # the call is over: notes are made
+        assert out["completed"] == 1
+    got = a.get(f"{a.m}/{m.id}").json()
+    assert got["notes_status"] == "ready" and got["summary"].startswith("Ravi wants solar")
+    assert [t["speaker"] for t in got["transcript"]] == ["Olivia Owner", "Ravi"]
+    assert "Olivia Owner (host): We need solar" in seen["prompt"]
+    assert got["notes"]["minutes"] == 2.0 and got["notes_charge"]["amount"] > 0
+    with SessionLocal() as db:
+        assert wl.dec(wl.get_wallet(db, a.org["id"]).balance) < before
+    # The team approves the suggested action item: it becomes a task (once).
+    r = a.post(f"{a.m}/{m.id}/action-items/0/task")
+    assert r.status_code == 200 and r.json()["task_id"]
+    assert a.post(f"{a.m}/{m.id}/action-items/0/task").json()["task_id"] == r.json()["task_id"]
+    with SessionLocal() as db:
+        t = db.get(CrmTask, r.json()["task_id"])
+        assert t.title == "Send a quote" and t.contact_id == got["contact_id"]
+        act = db.scalar(select(ContactActivity).where(ContactActivity.type == "meeting_notes"))
+        assert act is not None and "solar" in act.description
+
+
+def test_notes_wait_for_credit_and_simulate_without_a_key(mt, monkeypatch):
+    from app.services.ai_team import metering
+    from app.services.meetings import notes
+
+    a = mt
+    m, _ = _recorded_meeting(a)
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "k")
+    monkeypatch.setattr(metering, "can_afford", lambda db, org: False)
+    with SessionLocal() as db:
+        mm = db.get(Meeting, m.id)
+        mm.notes_status = "queued"
+        db.commit()
+        assert notes.process(db, m.id) == "no_credit"
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", None)
+    r = a.post(f"{a.m}/{m.id}/notes")
+    assert r.status_code == 200, r.text
+    got = a.get(f"{a.m}/{m.id}").json()
+    assert got["notes_status"] == "ready" and got["notes"]["simulated"] and got["notes_charge"] is None
+
+
+def test_recording_audio_is_deleted_after_the_retention_period(mt):
+    a = mt
+    m, _ = _recorded_meeting(a)
+    with SessionLocal() as db:
+        assert rooms.delete_old_audio(db) == 0
+        assert rooms.delete_old_audio(db, now=utcnow() + timedelta(days=settings.MEET_RECORDING_RETENTION_DAYS + 1)) == 2
+        assert all(r.storage_key is None for r in db.scalars(select(MeetingRecording).where(
+            MeetingRecording.meeting_id == m.id)))
+        assert db.get(Meeting, m.id).recording_deleted_at is not None
