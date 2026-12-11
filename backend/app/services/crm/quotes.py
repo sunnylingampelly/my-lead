@@ -249,6 +249,10 @@ def get_quote(db: Session, ctx, quote_id: str) -> dict:
 def create_quote(db: Session, ctx, deal_id: str, data: dict) -> dict:
     ctx.require(Perm.CRM_WRITE)
     d = get_in_app(db, ctx, Deal, deal_id, "Deal", write=True)
+    from app.services.billing import plans
+
+    plans.check_limit(db, ctx.organization_id, "quotes_per_month",
+                      plans.count_usage(db, ctx.organization_id, "quotes_per_month"))
     s = get_settings(db, ctx)
     q = Quote(organization_id=ctx.organization_id, application_id=ctx.application_id, deal_id=d.id,
               contact_id=d.contact_id, number=_next_number(db, ctx), revision=1, status="draft",

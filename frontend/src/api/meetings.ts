@@ -99,6 +99,8 @@ export interface MeetSettings {
   recording: boolean
   /** US clinics: recording and AI notes are always off (no HIPAA agreement). */
   recording_locked: boolean
+  /** Starter: recording and AI notes are part of Pro. */
+  recording_needs_pro: boolean
   clinic: boolean
   /** Clinics: AI notes are labelled a draft for the doctor to review. */
   draft_notes: boolean

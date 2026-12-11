@@ -118,6 +118,9 @@ def request(db: Session, ctx, meeting_id: str) -> Meeting:
     if policy.for_meeting(db, m)["recording_locked"]:
         raise Conflict("AI notes are turned off for US clinics (patient health information)",
                        code="NOTES_NOT_ALLOWED")
+    from app.services.billing import plans
+
+    plans.require_feature(db, ctx.organization_id, "meet_ai_notes")
     metering.ensure_can_afford(db, ctx.organization_id)
     queue(db, m)
     return m

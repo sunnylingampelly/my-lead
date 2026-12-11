@@ -49,6 +49,9 @@ FEATURES: dict[str, str] = {
     "custom_roles": "Custom roles with the permissions you choose",
     "booking_round_robin": "Round-robin booking across several hosts",
     "ab_testing": "Email A/B testing",
+    "meet_ai_notes": "Meeting recording and AI meeting notes",
+    "paid_booking": "Paid booking pages (take payment when someone books)",
+    "sheets_sync": "Google Sheets sync",
     # Not a Pro-only feature: Pro includes one AI receptionist number (others pay the monthly fee).
     "receptionist_number": "One AI receptionist number included",
 }
@@ -66,13 +69,14 @@ PLANS: dict[str, dict] = {
                    "ai_assistant_messages_per_day": 200, "ai_agent_runs_per_day": 300,
                    # A taste of cold outbound: Prospects and Outreach work on Starter within these.
                    "outreach_mailboxes": 1, "outreach_sequences": 1, "outreach_emails_per_day": 50,
-                   "prospects_per_month": 100},
+                   "prospects_per_month": 100, "quotes_per_month": 10},
         # The sales rep role is on every plan (telecallers are often a business's first hires).
         "includes": frozenset({"prospects", "sales_rep_role"}),
         "features": ["Email campaigns and AI calls, pay as you go", "CRM with contacts, companies and 1 deal pipeline",
                      "3 lead forms", "2 lead sources (JustDial, IndiaMART, Google Ads and more)",
                      "Try cold outbound: 100 new prospects a month, 1 mailbox, 1 sequence, 50 cold emails a day",
-                     "1 booking page for appointments",
+                     "1 booking page for appointments, with free 1:1 video calls (Lead Orbit Meet)",
+                     "10 quotes a month with UPI payment links",
                      "1 AI website chatbot with 3 knowledge sources", "2 live-chat agents",
                      "1 AI calling agent", "2 automation workflows", "Up to 3 team members and 10,000 contacts",
                      "Sales rep role: reps see only their own leads, deals and tasks",
@@ -92,13 +96,15 @@ PLANS: dict[str, dict] = {
                    "booking_pages": None,
                    "ai_assistant_messages_per_day": 2000, "ai_agent_runs_per_day": 5000,
                    "outreach_mailboxes": None, "outreach_sequences": None, "outreach_emails_per_day": None,
-                   "prospects_per_month": None},
+                   "prospects_per_month": None, "quotes_per_month": None},
         "includes": frozenset(FEATURES),
         "features": ["Everything in Starter", "20% off usage incl. AI (calls excluded)", "Unlimited automation workflows",
                      "Lead scoring and automatic lead assignment", "Up to 20 deal pipelines",
                      "Unlimited prospects, mailboxes and cold email sequences", "AI agents and Slack integration",
                      "Multi-step forms with conditional logic", "Unlimited lead sources",
-                     "Unlimited booking pages with round-robin hosts",
+                     "Unlimited booking pages with round-robin hosts, and paid bookings",
+                     "Meeting recording with AI notes, action items and deal updates",
+                     "Unlimited quotes", "Google Sheets sync",
                      "Email subject A/B tests that send the winner automatically",
                      "Unlimited chatbot knowledge, plus AI suggestions",
                      "No Lead Orbit branding on forms and chat", "Up to 20 AI calling agents and 10 chatbots",
@@ -117,7 +123,8 @@ LIMIT_LABELS = {"applications": "applications", "members": "team members", "voic
                 "ai_assistant_messages_per_day": "AI Assistant messages a day",
                 "ai_agent_runs_per_day": "AI agent runs a day", "outreach_mailboxes": "cold email mailboxes",
                 "outreach_sequences": "active cold email sequences",
-                "outreach_emails_per_day": "cold emails a day", "prospects_per_month": "new prospects a month"}
+                "outreach_emails_per_day": "cold emails a day", "prospects_per_month": "new prospects a month",
+                "quotes_per_month": "quotes a month"}
 
 # Grace period after a failed Pro renewal before the organization moves to Starter.
 GRACE_DAYS = 7
@@ -232,6 +239,16 @@ def _count_rows(model_name: str) -> UsageCounter:
     return count
 
 
+def _count_quotes_this_month(db: Session, organization_id: str) -> int:
+    from app.models.quotes import Quote
+    from app.utils.time import utcnow
+
+    start = utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return db.scalar(select(func.count(Quote.id)).where(Quote.organization_id == organization_id,
+                                                        Quote.created_at >= start)) or 0
+
+
 register_usage_counter("workflows", _count_rows("Workflow"))
+register_usage_counter("quotes_per_month", _count_quotes_this_month)
 register_usage_counter("knowledge_sources", _count_rows("ChatKnowledgeSource"))
 register_usage_counter("contact_fields", _count_rows("ContactAttributeDefinition"))
