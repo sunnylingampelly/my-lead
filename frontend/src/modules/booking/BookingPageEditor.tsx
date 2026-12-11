@@ -233,7 +233,7 @@ function DetailsTab({ draft, set, meta }: { draft: Draft; set: (p: Partial<Draft
             .
           </p>
         )}
-        <Field label="Price (₹)" htmlFor="bp-price" hint="Leave empty for free bookings. Visitors get a UPI payment link after booking (your UPI ID in CRM settings > Quotes and payments); you confirm the payment on the booking.">
+        <Field label="Price (₹)" htmlFor="bp-price" hint="Leave empty for free bookings. Visitors get a UPI payment link after booking (your UPI ID in CRM settings > Quotes and payments); you confirm the payment on the booking. Paid bookings are part of Pro.">
           <Input
             id="bp-price"
             type="number"

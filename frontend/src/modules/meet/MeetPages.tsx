@@ -290,13 +290,14 @@ function MeetSettingsForm({
   onSaved: (s: MeetSettings) => void
   onCancel: () => void
 }) {
+  const { org } = useWorkspace()
   const [recording, setRecording] = useState(s.recording)
   const [registration, setRegistration] = useState(s.registration ?? '')
   const [busy, setBusy] = useState(false)
   const submit = async () => {
     setBusy(true)
     try {
-      const out = await save({ ...(s.recording_locked ? {} : { recording }), registration })
+      const out = await save({ ...(s.recording_locked || s.recording_needs_pro ? {} : { recording }), registration })
       toast.success('Meeting settings saved')
       onSaved(out)
     } catch (e) {
@@ -319,13 +320,22 @@ function MeetSettingsForm({
           className="mt-0.5 size-4 accent-primary"
           checked={recording}
           onChange={(e) => setRecording(e.target.checked)}
-          disabled={!editable || s.recording_locked}
+          disabled={!editable || s.recording_locked || s.recording_needs_pro}
           data-testid="meet-setting-recording"
         />
         <span>
           <span className="font-medium">Allow recording for AI notes</span>
           <span className="block text-muted-foreground">
-            {s.recording_locked
+            {s.recording_needs_pro && !s.recording_locked ? (
+              <>
+                Recording with AI notes, action items and deal updates is part of Pro.{' '}
+                {org && (
+                  <Link to={`/orgs/${org.id}/billing#plan`} className="font-medium text-primary underline">
+                    Upgrade to Pro
+                  </Link>
+                )}
+              </>
+            ) : s.recording_locked
               ? 'Turned off for US clinics: recordings of patient calls are health information, which needs a HIPAA agreement Lead Orbit can’t offer yet.'
               : 'The host can record the audio of a call once everyone in it agrees. After the call, AI writes the notes, charged from your wallet.'}
           </span>

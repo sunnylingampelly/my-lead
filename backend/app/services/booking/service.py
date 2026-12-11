@@ -211,6 +211,8 @@ def update_page(db: Session, ctx, page_id: str, body: BookingPageUpdate) -> Book
         if price and price < 1:
             raise ValidationFailed("Enter a price of at least ₹1, or leave it empty for free bookings",
                                    code="INVALID_PRICE", details={"field": "price"})
+        if price and not p.price:
+            plans.require_feature(db, ctx.organization_id, "paid_booking")
         if price:
             from app.models.quotes import QuoteSettings
 

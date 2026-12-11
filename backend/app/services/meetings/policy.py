@@ -45,8 +45,12 @@ def rules(db: Session, organization_id: str, application_id: str) -> dict:
     meet = dict(((s.extra or {}) if s else {}).get("meet") or {})
     clinic = _is_clinic(db, organization_id, application_id)
     us_clinic = clinic and _is_us(db, organization_id, application_id)
+    from app.services.billing import plans
+
+    pro = plans.has_feature(db, organization_id, "meet_ai_notes")
     return {
-        "recording": bool(meet.get("recording", True)) and not us_clinic,
+        "recording": bool(meet.get("recording", True)) and not us_clinic and pro,
+        "recording_needs_pro": not pro,  # Starter: recording and AI notes are part of Pro
         "recording_locked": us_clinic,  # can't be turned on (HIPAA)
         "clinic": clinic,
         "draft_notes": clinic,
@@ -70,6 +74,10 @@ def update_settings(db: Session, ctx, *, recording: bool | None, registration: s
         raise ValidationFailed("Recording is turned off for US clinics: recordings of patient calls are health "
                                "information, which needs a HIPAA agreement Lead Orbit can't offer yet.",
                                code="RECORDING_NOT_ALLOWED")
+    if recording and current["recording_needs_pro"]:
+        from app.services.billing import plans
+
+        plans.require_feature(db, ctx.organization_id, "meet_ai_notes")
     s = _settings_row(db, ctx.application_id)
     if s is None:
         s = ApplicationSettings(organization_id=ctx.organization_id, application_id=ctx.application_id, extra={})

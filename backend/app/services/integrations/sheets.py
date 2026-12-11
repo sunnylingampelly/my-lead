@@ -102,6 +102,9 @@ def _hash(v: str) -> str:
 
 def start(db: Session, ctx, session_id: str | None) -> tuple[str, str]:
     ctx.require(Perm.SETTINGS_WRITE)
+    from app.services.billing import plans
+
+    plans.require_feature(db, ctx.organization_id, "sheets_sync")
     if not configured():
         raise ValidationFailed("Google isn't set up on this server.", code="SHEETS_NOT_CONFIGURED")
     sess = db.get(UserSession, session_id) if session_id else None
@@ -298,6 +301,9 @@ def columns_for(db: Session, event: str, form: LeadForm | None) -> list[dict]:
 
 def create_feed(db: Session, ctx, *, name: str, event: str, form_id: str | None) -> SheetFeed:
     ctx.require(Perm.SETTINGS_WRITE)
+    from app.services.billing import plans
+
+    plans.require_feature(db, ctx.organization_id, "sheets_sync")
     if event not in SHEET_EVENTS:
         raise ValidationFailed("Choose what to send to the sheet", code="INVALID_EVENT", details={"field": "event"})
     c = get(db, ctx.application_id)
@@ -419,6 +425,10 @@ def append(db: Session, feed_id: str, events: list[dict]) -> int:
     c = get(db, f.application_id)
     if c is None or c.status != "connected":
         return 0
+    from app.services.billing import plans
+
+    if not plans.has_feature(db, f.organization_id, "sheets_sync"):
+        return 0  # moved to Starter: rows stop until they're on Pro again
     app = db.get(Application, f.application_id)
     try:
         tz = ZoneInfo((app.timezone if app else None) or "Asia/Kolkata")

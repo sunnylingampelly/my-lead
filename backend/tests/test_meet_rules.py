@@ -26,8 +26,8 @@ def _clinic(a, country: str) -> None:
 def test_settings_show_the_registration_to_guests_and_can_turn_recording_off(mt):  # noqa: F811
     a = mt
     s = a.get(f"{a.m}/settings").json()
-    assert s == {"recording": True, "recording_locked": False, "clinic": False, "draft_notes": False,
-                 "registration": None}
+    assert s == {"recording": True, "recording_locked": False, "recording_needs_pro": False, "clinic": False,
+                 "draft_notes": False, "registration": None}
     r = a.patch(f"{a.m}/settings", json={"registration": "  Dr. Asha Rao · KMC Reg. No. 54321  "})
     assert r.status_code == 200 and r.json()["registration"] == "Dr. Asha Rao · KMC Reg. No. 54321"
 

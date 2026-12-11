@@ -102,3 +102,33 @@ def test_public_pricing_lists_pro_features_and_live_call_markets(monkeypatch):
     assert Api().client.get("/api/v1/public/pricing?currency=USD").json()["channels"] == {"voice": True}
     monkeypatch.setattr(settings, "VOICE_LIVE_COUNTRIES", ["US", "IN"])
     assert Api().client.get("/api/v1/public/pricing?currency=INR").json()["channels"] == {"voice": True}
+
+
+def test_meet_notes_paid_bookings_sheets_and_quotes_push_starter_to_pro(owner):
+    """Recording with AI notes, paid booking pages and Google Sheets sync are Pro; Starter gets 10 quotes a month."""
+    a = owner
+    base, org = f"/apps/{a.app['id']}", a.org["id"]
+    # Meet: recording is off on Starter (the settings say why) and can't be turned on.
+    s = a.get(f"{base}/meetings/settings").json()
+    assert s["recording"] is False and s["recording_needs_pro"] is True
+    _feature(a.patch(f"{base}/meetings/settings", json={"recording": True}), "meet_ai_notes")
+    # Paid booking pages.
+    page = a.post(f"{base}/bookings/pages", json={"name": "Consultation"}).json()
+    _feature(a.patch(f"{base}/bookings/pages/{page['id']}", json={"price": 500}), "paid_booking")
+    # Google Sheets.
+    _feature(a.post(f"{base}/integrations/google-sheets/connect"), "sheets_sync")
+    # Quotes: 10 a month on Starter.
+    from tests.test_quotes import ITEMS
+
+    deal = a.post(f"{base}/crm/deals", json={"title": "Solar"}).json()
+    for _ in range(10):
+        assert a.post(f"{base}/crm/deals/{deal['id']}/quotes", json={"items": ITEMS}).status_code == 201
+    _limit(a.post(f"{base}/crm/deals/{deal['id']}/quotes", json={"items": ITEMS}), "quotes_per_month", 10)
+    assert a.get(f"/organizations/{org}/billing/plan").json()["usage"]["quotes_per_month"] == 10
+
+    make_pro(org)
+    s = a.get(f"{base}/meetings/settings").json()
+    assert s["recording"] is True and s["recording_needs_pro"] is False
+    assert a.post(f"{base}/crm/deals/{deal['id']}/quotes", json={"items": ITEMS}).status_code == 201
+    r = a.patch(f"{base}/bookings/pages/{page['id']}", json={"price": 500})
+    assert r.json()["error"]["code"] == "NO_UPI_ID"  # past the plan check: now it only needs the UPI ID

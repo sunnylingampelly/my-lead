@@ -100,6 +100,7 @@ function SheetsCard({ appId }: { appId: string }) {
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           <FileSpreadsheet className="size-5 text-success-strong" /> Google Sheets
+          <Badge variant="secondary">Pro</Badge>
           {s.connected ? <Badge variant="success">Connected</Badge> : s.status === 'revoked' ? <Badge variant="warning">Needs reconnecting</Badge> : null}
         </CardTitle>
         <CardDescription>
