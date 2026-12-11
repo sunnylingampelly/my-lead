@@ -66,7 +66,14 @@ def create_meeting(body: MeetingIn, ctx: AppCtx, db: DB):
 
 @router.get("/{meeting_id}")
 def get_meeting(meeting_id: str, ctx: AppCtx, db: DB):
-    return rooms.meeting_out(db, rooms.get(db, ctx, meeting_id))
+    return _detail(db, ctx, rooms.get(db, ctx, meeting_id))
+
+
+def _detail(db, ctx, m) -> dict:
+    """One meeting for its page: also the deal it's about (when the user can see the CRM)."""
+    from app.services.meetings import notes
+
+    return {**rooms.meeting_out(db, m), "deal": notes.deal_brief(db, ctx, m)}
 
 
 @router.post("/{meeting_id}/join")
@@ -84,7 +91,7 @@ def make_notes(meeting_id: str, ctx: AppCtx, db: DB):
     m = notes.request(db, ctx, meeting_id)
     db.commit()
     db.refresh(m)
-    return rooms.meeting_out(db, m)
+    return _detail(db, ctx, m)
 
 
 @router.post("/{meeting_id}/action-items/{index}/task")
@@ -95,6 +102,26 @@ def action_item_task(meeting_id: str, index: int, ctx: AppCtx, db: DB):
     item = notes.make_task(db, ctx, meeting_id, index)
     db.commit()
     return item
+
+
+@router.post("/{meeting_id}/crm-updates/{index}/apply")
+def apply_crm_update(meeting_id: str, index: int, ctx: AppCtx, db: DB):
+    """Apply one CRM update the notes suggested (a stage move, the amount or the close date) to the deal."""
+    from app.services.meetings import notes
+
+    notes.apply_crm_update(db, ctx, meeting_id, index)
+    db.commit()
+    return _detail(db, ctx, rooms.get(db, ctx, meeting_id))
+
+
+@router.post("/{meeting_id}/deal")
+def create_deal(meeting_id: str, ctx: AppCtx, db: DB):
+    """Create a deal for the meeting's contact, with the notes' suggested stage, amount and close date."""
+    from app.services.meetings import notes
+
+    notes.create_deal(db, ctx, meeting_id)
+    db.commit()
+    return _detail(db, ctx, rooms.get(db, ctx, meeting_id))
 
 
 @router.post("/{meeting_id}/end")

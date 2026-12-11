@@ -45,6 +45,27 @@ export interface Meeting {
   transcript: { speaker: string; role: string; start_ms: number; text: string }[]
   participants: MeetingParticipant[]
   created_at: string
+  /** On the meeting page only: the deal it's about (the one the notes looked at, else the guest's open deal). */
+  deal?: MeetingDeal | null
+}
+
+export interface MeetingDeal {
+  id: string
+  title: string
+  status: 'open' | 'won' | 'lost'
+  stage: string | null
+  amount: number
+  currency: string
+  expected_close_date: string | null
+}
+
+/** CRM updates the AI notes suggest; the team applies each one. */
+export interface MeetingCrmSuggestions {
+  deal_id: string | null
+  pipeline_id: string
+  currency: string
+  reason: string
+  suggestions: { field: 'stage' | 'amount' | 'expected_close_date'; value: string; label: string; status: 'pending' | 'applied' }[]
 }
 
 export interface MeetingNotes {
@@ -55,6 +76,7 @@ export interface MeetingNotes {
   sentiment: 'positive' | 'neutral' | 'negative'
   simulated?: boolean
   minutes?: number
+  crm?: MeetingCrmSuggestions | null
 }
 
 export interface PublicMeetingInfo {
@@ -103,6 +125,8 @@ export const meetingsApi = (appId: string) => {
     end: (id: string) => data(http.post<Meeting>(`${b}/${id}/end`)),
     makeNotes: (id: string) => data(http.post<Meeting>(`${b}/${id}/notes`)),
     actionTask: (id: string, index: number) => data(http.post<{ task_id: string }>(`${b}/${id}/action-items/${index}/task`)),
+    applyCrmUpdate: (id: string, index: number) => data(http.post<Meeting>(`${b}/${id}/crm-updates/${index}/apply`)),
+    createDeal: (id: string) => data(http.post<Meeting>(`${b}/${id}/deal`)),
     relayStats: () => data(http.get<RelayStats>(`${b}/relay-stats`)),
     settings: () => data(http.get<MeetSettings>(`${b}/settings`)),
     updateSettings: (body: { recording?: boolean; registration?: string }) => data(http.patch<MeetSettings>(`${b}/settings`, body)),

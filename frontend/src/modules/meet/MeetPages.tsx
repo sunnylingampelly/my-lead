@@ -17,6 +17,7 @@ import { Badge } from '@/components/ui/misc'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useWorkspace } from '@/hooks/useWorkspace'
+import { formatMoney } from '@/lib/money'
 import { formatDateTime } from '@/lib/utils'
 import { CopyButton } from '@/modules/forms/ui'
 import { OneOffEmailDialog } from '@/modules/crm/OneOffEmailDialog'
@@ -568,19 +569,71 @@ export function MeetingDetailPage() {
             )
           )}
         </Card>
-        <Card className="space-y-3 p-5 text-sm">
-          <h2 className="font-semibold">Attendance</h2>
-          <p>{m.together_seconds ? `${Math.max(1, Math.round(m.together_seconds / 60))} minutes together` : m.no_show === 'guest' ? 'The guest didn’t join' : 'Not held yet'}</p>
-          <ul className="space-y-1">
-            {m.participants.map((p) => (
-              <li key={p.id} className="text-xs text-muted-foreground">
-                {p.name} ({p.role}) · {Math.round(p.seconds / 60)} min{p.consent ? ` · recording: ${p.consent}` : ''}
-                {p.connection.type ? ` · ${p.connection.type === 'relay' ? 'via relay' : 'direct'}` : ''}
-              </li>
-            ))}
-          </ul>
-          {m.recording_deleted_at && <p className="text-xs text-muted-foreground">The audio was deleted; the notes and transcript stay.</p>}
-        </Card>
+        <div className="space-y-4">
+          {m.contact_id && can('crm.read') && (
+            <Card className="space-y-3 p-5 text-sm" data-testid="meeting-deal">
+              <h2 className="font-semibold">Deal</h2>
+              {m.deal ? (
+                <Link to={`/apps/${appId}/crm/deals/${m.deal.id}`} className="block rounded-md border p-3 hover:bg-muted/50">
+                  <span className="block font-medium">{m.deal.title}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {[
+                      m.deal.status === 'open' ? m.deal.stage : m.deal.status === 'won' ? 'Won' : 'Lost',
+                      formatMoney(m.deal.amount, m.deal.currency),
+                      m.deal.expected_close_date ? `closes ${m.deal.expected_close_date}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </Link>
+              ) : (
+                <p className="text-muted-foreground">No open deal for {m.guest_name ?? 'this contact'} yet.</p>
+              )}
+              {n?.crm && n.crm.suggestions.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="font-medium">Suggested from the call</h3>
+                  {n.crm.reason && <p className="text-xs text-muted-foreground">“{n.crm.reason}”</p>}
+                  <ul className="divide-y rounded-md border">
+                    {n.crm.suggestions.map((s, i) => (
+                      <li key={i} className="flex items-center gap-2 px-3 py-2">
+                        <span className="flex-1">{s.label}</span>
+                        {s.status === 'applied' ? (
+                          <Badge variant="success">Done</Badge>
+                        ) : (
+                          m.deal?.status === 'open' &&
+                          m.deal.id === n.crm?.deal_id &&
+                          can('crm.write') && (
+                            <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(() => meetingsApi(appId).applyCrmUpdate(m.id, i), 'Deal updated')}>
+                              Apply
+                            </Button>
+                          )
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {!m.deal && can('crm.write') && m.status !== 'live' && (
+                <Button size="sm" loading={busy} onClick={() => void act(() => meetingsApi(appId).createDeal(m.id), 'Deal created')}>
+                  {n?.crm?.suggestions.some((s) => s.status === 'pending') ? 'Create deal with these details' : 'Create deal'}
+                </Button>
+              )}
+            </Card>
+          )}
+          <Card className="space-y-3 p-5 text-sm">
+            <h2 className="font-semibold">Attendance</h2>
+            <p>{m.together_seconds ? `${Math.max(1, Math.round(m.together_seconds / 60))} minutes together` : m.no_show === 'guest' ? 'The guest didn’t join' : 'Not held yet'}</p>
+            <ul className="space-y-1">
+              {m.participants.map((p) => (
+                <li key={p.id} className="text-xs text-muted-foreground">
+                  {p.name} ({p.role}) · {Math.round(p.seconds / 60)} min{p.consent ? ` · recording: ${p.consent}` : ''}
+                  {p.connection.type ? ` · ${p.connection.type === 'relay' ? 'via relay' : 'direct'}` : ''}
+                </li>
+              ))}
+            </ul>
+            {m.recording_deleted_at && <p className="text-xs text-muted-foreground">The audio was deleted; the notes and transcript stay.</p>}
+          </Card>
+        </div>
       </div>
       {m.transcript.length > 0 && (
         <Card className="mt-4 p-5 text-sm">

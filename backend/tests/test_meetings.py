@@ -331,6 +331,93 @@ def test_ai_notes_from_the_recording_are_charged_and_become_tasks(mt, monkeypatc
         assert act is not None and "solar" in act.description
 
 
+def _notes_with_crm(a, monkeypatch, crm_update, seen=None, m=None):
+    """A recorded meeting whose (faked) AI notes suggest `crm_update`."""
+    from app.services.ai_team import llm, metering
+    from app.services.meetings import notes
+
+    m = m or _recorded_meeting(a)[0]
+
+    def fake_structured(instructions, user_text, name, schema, **kw):
+        if seen is not None:
+            seen["prompt"] = user_text
+        return ({"summary": "Ravi wants solar.", "key_points": [], "action_items": [],
+                 "follow_up_email": {"subject": "Quote", "body": "Hi Ravi"}, "next_step": "Send quote",
+                 "sentiment": "positive", "crm_update": crm_update},
+                llm.Turn(text="{}", input_tokens=10, output_tokens=10, model="openai/gpt-6-luna"))
+
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "k")
+    monkeypatch.setattr(notes, "transport", httpx.MockTransport(lambda r: httpx.Response(200, json={"text": "hi"})))
+    monkeypatch.setattr(llm, "structured", fake_structured)
+    monkeypatch.setattr(metering, "can_afford", lambda db, org: True)
+    monkeypatch.setattr(metering, "charge", lambda *a, **k: None)
+    with SessionLocal() as db:
+        db.get(Meeting, m.id).notes_status = "queued"
+        db.commit()
+        assert notes.process(db, m.id) == "ready"
+    return m
+
+
+def test_notes_suggest_deal_updates_that_the_team_applies(mt, monkeypatch):
+    a = mt
+    seen = {}
+    # The guest already has an open deal at "Qualified"; the call agreed a price and a date.
+    m, _ = _recorded_meeting(a)
+    contact_id = m.contact_id
+    deal = a.post(f"/apps/{a.app_id}/crm/deals", json={"title": "Solar for Ravi", "contact_id": contact_id,
+                                                       "amount": "300000"}).json()
+    stages = {s["name"]: s["id"] for s in a.get(f"/apps/{a.app_id}/crm/pipelines").json()[0]["stages"]}
+    a.post(f"/apps/{a.app_id}/crm/deals/{deal['id']}/move", json={"stage_id": stages["Qualified"]})
+    close = (utcnow() + timedelta(days=20)).date().isoformat()
+    m = _notes_with_crm(a, monkeypatch, {"stage": "proposal sent", "amount": 400000,
+                                         "expected_close_date": close, "reason": "Agreed 4 lakh"}, seen, m)
+    assert "Solar for Ravi" in seen["prompt"] and "stage Qualified" in seen["prompt"]
+    got = a.get(f"{a.m}/{m.id}").json()
+    crm = got["notes"]["crm"]
+    assert crm["deal_id"] == deal["id"] and crm["reason"] == "Agreed 4 lakh"
+    assert [s["field"] for s in crm["suggestions"]] == ["stage", "amount", "expected_close_date"]
+    assert crm["suggestions"][0]["label"] == "Move to Proposal sent"
+    assert got["deal"]["id"] == deal["id"] and got["deal"]["stage"] == "Qualified"
+    # Nothing changed until the team applies each suggestion.
+    for i in range(3):
+        r = a.post(f"{a.m}/{m.id}/crm-updates/{i}/apply")
+        assert r.status_code == 200, r.text
+    got = r.json()
+    assert all(s["status"] == "applied" for s in got["notes"]["crm"]["suggestions"])
+    assert got["deal"]["stage"] == "Proposal sent" and got["deal"]["amount"] == 400000
+    assert got["deal"]["expected_close_date"] == close
+    d = a.get(f"/apps/{a.app_id}/crm/deals/{deal['id']}").json()
+    assert d["stage_id"] == stages["Proposal sent"] and float(d["amount"]) == 400000
+    # Applying again is a no-op; a bad index is refused.
+    assert a.post(f"{a.m}/{m.id}/crm-updates/0/apply").status_code == 200
+    assert a.post(f"{a.m}/{m.id}/crm-updates/9/apply").json()["error"]["code"] == "INVALID_ITEM"
+
+
+def test_bad_crm_suggestions_are_dropped_and_a_deal_can_be_created(mt, monkeypatch):
+    a = mt
+    # No deal yet; the AI's stage is "Lost" (never suggested), the date is in the past: only the amount stays.
+    m = _notes_with_crm(a, monkeypatch, {"stage": "Lost", "amount": 250000, "expected_close_date": "2001-01-01",
+                                         "reason": "Budget 2.5 lakh"})
+    got = a.get(f"{a.m}/{m.id}").json()
+    crm = got["notes"]["crm"]
+    assert crm["deal_id"] is None and [s["field"] for s in crm["suggestions"]] == ["amount"]
+    assert got["deal"] is None
+    assert a.post(f"{a.m}/{m.id}/crm-updates/0/apply").json()["error"]["code"] == "NO_DEAL"
+    r = a.post(f"{a.m}/{m.id}/deal")
+    assert r.status_code == 200, r.text
+    got = r.json()
+    assert got["deal"]["amount"] == 250000 and got["deal"]["stage"] == "New" and got["deal"]["status"] == "open"
+    assert got["notes"]["crm"]["deal_id"] == got["deal"]["id"]
+    assert got["notes"]["crm"]["suggestions"][0]["status"] == "applied"
+    # Creating again returns the same deal.
+    assert a.post(f"{a.m}/{m.id}/deal").json()["deal"]["id"] == got["deal"]["id"]
+    with SessionLocal() as db:
+        from app.models import Deal
+
+        d = db.get(Deal, got["deal"]["id"])
+        assert d.contact_id == got["contact_id"] and d.source == "meeting"
+
+
 def test_notes_wait_for_credit_and_simulate_without_a_key(mt, monkeypatch):
     from app.services.ai_team import metering
     from app.services.meetings import notes
