@@ -128,6 +128,10 @@ def launch(campaign_id: str, max_wait_seconds: float = 0) -> str:
             sender = db.get(EmailSender, c.sender_id)
             c.from_name, c.from_email = sender.from_name, sender.from_email
             ab_test.assign(db, c)  # subject A/B test: split the recipients (no-op without one)
+            if c.smart_send:  # hold each message until its recipient's usual opening hour (within 24 hours)
+                from app.services.email import smart_send
+
+                smart_send.plan(db, c)
             c.status, c.launched_at = "sending", utcnow()
             db.commit()
             log.info("email_campaign_launched", campaign_id=c.id, recipients=c.recipient_count, provider=pname)

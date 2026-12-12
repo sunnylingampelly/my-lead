@@ -255,3 +255,16 @@ def test_organization_health_signals(owner, admin):
     assert h["label"] == "at_risk" and h["failed_payments_30d"] == 1 and h["usage_30d"] == 5
     assert "No sign-in for 20 days" in h["reasons"] and "1 failed payment this month" in h["reasons"]
     assert "1 open support ticket" in h["reasons"] and h["open_tickets"] == 1
+
+
+def test_set_password_from_the_server(api_factory):
+    a = api_factory().register("boss@example.com", "The Boss")
+    assert cli(["set-password", "nobody@example.com", "a-very-long-password"]) == 1
+    assert cli(["set-password", "boss@example.com", "short"]) == 1
+    assert cli(["set-password", "boss@example.com", "a-brand-new-password-1"]) == 0
+    # Signed out everywhere: the old session can't refresh; the new password works, the old one doesn't.
+    assert a.post("/auth/refresh").status_code == 401
+    assert api_factory().post("/auth/login", json={"email": "boss@example.com",
+                                                   "password": "a-brand-new-password-1"}).status_code == 200
+    assert api_factory().post("/auth/login", json={"email": "boss@example.com",
+                                                   "password": "Sup3rSecretPass"}).status_code == 401

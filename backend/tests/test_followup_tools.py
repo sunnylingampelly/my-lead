@@ -96,3 +96,44 @@ def test_where_people_stop_on_a_form(fa):  # noqa: F811
         assert a.client.post(pub, json={"type": "abandon", "field": field}).status_code == 204
     rows = a.get(f"{a.f}/{form['id']}/analytics?days=7").json()["dropoffs"]
     assert rows == [{"value": second["label"], "count": 2}, {"value": first["label"], "count": 1}]
+
+
+def test_send_at_each_persons_best_time(em):  # noqa: F811
+    from app.services.email import engine
+    from app.utils.time import utcnow
+
+    a = em
+    # Can't be combined with a subject A/B test.
+    c0 = make_campaign(a)
+    r = a.patch(f"{a.e}/campaigns/{c0['id']}", json={"smart_send": True, "ab_test": {
+        "enabled": True, "variants": [{"subject": "B subject"}]}})
+    assert r.json()["error"]["code"] in ("SMART_SEND_WITH_AB_TEST", "PLAN_FEATURE")
+
+    # History: Asha opened the first campaign at a set hour (a few hours from now); Ravi has no opens.
+    first = make_campaign(a)
+    assert a.post(f"{a.e}/campaigns/{first['id']}/send").status_code == 200
+    now = utcnow()
+    her_hour = (now + timedelta(hours=3)).replace(minute=5, second=0, microsecond=0)
+    with SessionLocal() as db:
+        db.execute(update(EmailMessage).where(EmailMessage.campaign_id == first["id"],
+                                              EmailMessage.to_email == "asha@example.com")
+                   .values(first_opened_at=her_hour - timedelta(days=1)))
+        db.commit()
+    before_asha, before_ravi = len(mailbox("asha@example.com")), len(mailbox("ravi@example.com"))
+
+    c = make_campaign(a, smart_send=True, subject="Best time test")
+    assert c["smart_send"] is True
+    assert a.post(f"{a.e}/campaigns/{c['id']}/send").status_code == 200
+    assert len(mailbox("ravi@example.com")) == before_ravi + 1  # no history: straight away
+    assert len(mailbox("asha@example.com")) == before_asha  # held until her usual hour
+    with SessionLocal() as db:
+        m = db.scalar(select(EmailMessage).where(EmailMessage.campaign_id == c["id"],
+                                                 EmailMessage.to_email == "asha@example.com"))
+        assert m.status == "queued" and m.next_attempt_at.hour == her_hour.hour
+        assert now < m.next_attempt_at <= now + timedelta(hours=24)
+        assert db.get(EmailCampaign, c["id"]).status == "sending"
+        # Her hour comes: the campaign finishes.
+        m.next_attempt_at = utcnow() - timedelta(minutes=1)
+        db.commit()
+    assert engine.send(c["id"]) == "completed"
+    assert len(mailbox("asha@example.com")) == before_asha + 1
