@@ -81,6 +81,11 @@ class Settings(BaseSettings):
     # Where replies to platform emails go (defaults to the from address) and the help address shown in them.
     SYSTEM_EMAIL_REPLY_TO: str | None = None
     SUPPORT_EMAIL: str | None = None
+    # Help and support tickets (Help > Contact support): every new ticket and customer reply is emailed here, with
+    # the customer as Reply-To. Attachments: up to SUPPORT_MAX_FILES files per message, SUPPORT_UPLOAD_MAX_BYTES each.
+    SUPPORT_TICKETS_EMAIL: str = "support@leadorbit.si"
+    SUPPORT_MAX_FILES: int = 5
+    SUPPORT_UPLOAD_MAX_BYTES: int = 10 * 1024 * 1024
     # Owner email alerts (new lead assigned, hot lead, task due, SLA missed, chat handoff, low balance...), on top of
     # the in-app bell. At most one email per user and alert target (type + link) per THROTTLE_MINUTES, and at most
     # MAX_PER_HOUR emails per user and alert type. Users turn categories off under Account > Email alerts.

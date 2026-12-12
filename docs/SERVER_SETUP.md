@@ -211,6 +211,8 @@ SYSTEM_EMAIL_MODE=live
 SYSTEM_EMAIL_FROM_NAME=Lead Orbit
 SYSTEM_EMAIL_FROM_ADDRESS=admin.leadorbit@gmail.com
 SUPPORT_EMAIL=admin.leadorbit@gmail.com
+# Help and support tickets (Help > Contact support) are emailed here; the default is support@leadorbit.si.
+SUPPORT_TICKETS_EMAIL=support@leadorbit.si
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_SECURITY=starttls
@@ -627,6 +629,13 @@ Businesses take a dedicated US number under **Voice > AI receptionist**; their A
 
 - In Telnyx, every pool number must be on the Call Control application `TELNYX_CONNECTION_ID` (Numbers > My Numbers > Connection). Incoming calls then reach `/api/v1/webhooks/voice/telnyx` like outbound ones; calls to a number no business has are hung up.
 - Price: `RECEPTIONIST_NUMBER_MONTHLY_USD` (default 3.0) a month from the wallet, one number included on Pro; `RECEPTIONIST_GRACE_DAYS` (default 7) before an unpaid number is released. Call minutes are charged at the AI call rate.
+
+### Help and support tickets
+
+Customers raise requests from the **?** Help menu > **Contact support** (category, description, up to 5 files of
+10 MB). Each new request and each customer reply is emailed to `SUPPORT_TICKETS_EMAIL` with the customer as
+Reply-To, and shows in **Platform admin > Support tickets**, where staff reply (the customer gets an email and an
+in-app notification) or add internal notes. Make sure that mailbox exists and receives mail.
 
 ### Push notifications
 

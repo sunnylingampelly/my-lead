@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeft, BookOpen, Check, ChevronsUpDown, Keyboard, LogOut, Menu, Monitor, Moon, Plus, Search, ShieldCheck, Sun, User as UserIcon } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, ChevronsUpDown, Inbox, Keyboard, LifeBuoy, LogOut, Menu, Monitor, Moon, Plus, Search, ShieldCheck, Sun, User as UserIcon } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { billingApi, bqk } from '@/api/billing'
 import { CountryFlag } from '@/components/CountryFlag'
@@ -65,7 +65,8 @@ export function Topbar({ onMenu, onSearch, onShortcuts }: { onMenu: () => void; 
   const workspace = useWorkspace()
   const { orgs, apps, app, canOrg } = workspace
   // The admin console is platform-wide: no organization/application switchers or wallet in its header.
-  const adminArea = useLocation().pathname.startsWith('/admin')
+  const { pathname } = useLocation()
+  const adminArea = pathname.startsWith('/admin')
   const org = adminArea ? null : workspace.org
   // Low-balance chip: the wallet is organization-wide.
   const wallet = useQuery({
@@ -192,6 +193,18 @@ export function Topbar({ onMenu, onSearch, onShortcuts }: { onMenu: () => void; 
           </Tooltip>
           <DropdownMenuContent align="end" className="w-60">
             <DropdownMenuLabel>Help</DropdownMenuLabel>
+            {!adminArea && (
+              <>
+                <DropdownMenuItem onSelect={() => navigate('/support?new=1', { state: { from: pathname } })} data-testid="help-contact-support">
+                  <LifeBuoy /> Contact support
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link to="/support">
+                    <Inbox /> My support requests
+                  </Link>
+                </DropdownMenuItem>
+              </>
+            )}
             <DropdownMenuItem onSelect={onShortcuts}>
               <Keyboard /> Keyboard shortcuts <span className="ml-auto font-mono text-xs text-muted-foreground">?</span>
             </DropdownMenuItem>
