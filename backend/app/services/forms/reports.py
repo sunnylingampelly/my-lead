@@ -195,4 +195,15 @@ def analytics(db: Session, ctx, form_id: str, days: int) -> AnalyticsOut:
         start_rate=_pct(starts, views), completion_rate=_pct(subs, starts), daily=daily,
         top_pages=_top(_page(p) for p, _, _ in recent),
         top_referrers=_top((urlparse(r).netloc or None) if r else None for _, r, _ in recent),
-        top_utm_sources=_top(str((u or {}).get("utm_source") or "")[:100] or None for _, _, u in recent))
+        top_utm_sources=_top(str((u or {}).get("utm_source") or "")[:100] or None for _, _, u in recent),
+        dropoffs=_dropoffs(db, f, start))
+
+
+def _dropoffs(db: Session, f, start) -> list[CountRow]:
+    from app.models.forms import LeadFormFieldDropoff
+
+    labels = {x["id"]: x.get("label") or x["id"] for x in (f.published or f.draft or {}).get("fields", [])}
+    rows = db.execute(select(LeadFormFieldDropoff.field_id, func.sum(LeadFormFieldDropoff.count)).where(
+        LeadFormFieldDropoff.form_id == f.id, LeadFormFieldDropoff.day >= start)
+        .group_by(LeadFormFieldDropoff.field_id).order_by(func.sum(LeadFormFieldDropoff.count).desc()))
+    return [CountRow(value=labels.get(fid, fid), count=int(n or 0)) for fid, n in rows]

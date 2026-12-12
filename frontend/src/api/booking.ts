@@ -17,6 +17,8 @@ export const bookingApi = (appId: string) => {
     remove: (id: string) => data(http.delete(`${b}/pages/${id}`)),
     bookings: (f: BookingFilters) => data(http.get<Booking[]>(b, { params: clean(f) })),
     booking: (id: string) => data(http.get<Booking>(`${b}/${id}`)),
+    /** Email the guest that you're running `minutes` late (5, 10, 15, 20 or 30). */
+    runningLate: (id: string, minutes: number) => data(http.post<Booking>(`${b}/${id}/running-late`, { minutes })),
     setStatus: (id: string, body: { status: Exclude<BookingStatus, 'rescheduled'>; reason?: string; notify_visitor?: boolean }) =>
       data(http.post<Booking>(`${b}/${id}/status`, body)),
   }

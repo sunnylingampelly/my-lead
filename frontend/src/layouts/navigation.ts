@@ -127,6 +127,7 @@ export function appNav(app: Application | null): NavItem[] {
             to: `${base}/crm/deals`,
             shortcut: 'G R',
             children: [
+              { label: 'My day', to: `${base}/crm/today` },
               { label: 'Deals', to: `${base}/crm/deals` },
               { label: 'Leads', to: `${base}/crm/leads` },
               { label: 'Companies', to: `${base}/crm/companies` },
@@ -196,6 +197,7 @@ function salesRepNav(base: string, can: (p: string) => boolean): NavItem[] {
       to: `${base}/crm/deals`,
       shortcut: 'G R',
       children: [
+        { label: 'My day', to: `${base}/crm/today` },
         { label: 'Deals', to: `${base}/crm/deals` },
         { label: 'My tasks', to: `${base}/crm/tasks` },
         { label: 'My numbers', to: `${base}/crm/reports` },

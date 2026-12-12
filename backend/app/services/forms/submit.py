@@ -66,10 +66,26 @@ def bump(db: Session, form: LeadForm, column: str) -> None:
     db.execute(stmt.on_duplicate_key_update(**{column: getattr(LeadFormDailyStat, column) + 1}))
 
 
-def track_event(db: Session, form: LeadForm, kind: str, ip: str) -> None:
+def track_event(db: Session, form: LeadForm, kind: str, ip: str, field: str | None = None) -> None:
     if security.over_limit("event_ip", f"{ip}:{form.id}"):
         return  # silently ignored: analytics pings must never error on a customer's site
+    if kind == "abandon":
+        _dropoff(db, form, field)
+        return
     bump(db, form, "views" if kind == "view" else "starts")
+
+
+def _dropoff(db: Session, form: LeadForm, field: str | None) -> None:
+    """Someone started the form and left without submitting; count the last field they were in (only real fields
+    of the published form, so the table can't be filled with junk)."""
+    from app.models.forms import LeadFormFieldDropoff
+
+    known = {f["id"] for f in (form.published or {}).get("fields", []) if f.get("type") != "hidden"}
+    if not field or field not in known:
+        return
+    stmt = mysql_insert(LeadFormFieldDropoff).values(form_id=form.id, day=utcnow().date(), field_id=field,
+                                                     application_id=form.application_id, count=1)
+    db.execute(stmt.on_duplicate_key_update(count=LeadFormFieldDropoff.count + 1))
 
 
 # ------------------------------------------------------------------ validation

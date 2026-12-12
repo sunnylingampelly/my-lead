@@ -275,6 +275,29 @@ export interface Task {
   created_at: string
 }
 
+/** My day: what the signed-in person should do today (application time zone). */
+export interface MyDay {
+  date: string
+  timezone: string
+  overdue: Task[]
+  today: Task[]
+  agenda: {
+    kind: 'booking' | 'meeting'
+    id: string
+    title: string
+    start: string
+    end: string | null
+    contact_id: string | null
+    join_url: string | null
+    can_run_late: boolean
+    past: boolean
+    live?: boolean
+  }[]
+  deals_going_cold: { id: string; title: string; stage: string; amount: number; currency: string; idle_days: number | null }[]
+  new_leads: { id: string; name: string; email: string | null; phone: string | null; created_at: string; lead_score: number }[]
+  counts: { overdue: number; today: number; agenda: number; deals_going_cold: number; new_leads: number }
+}
+
 export interface TaskInput {
   title?: string
   type?: TaskType

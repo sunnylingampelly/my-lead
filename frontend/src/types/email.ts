@@ -80,9 +80,21 @@ export interface Campaign {
   completed_at: string | null
   error: string | null
   ab_test?: AbTestConfig | null
+  /** Resend to people who didn't open, `after_hours` after the campaign finished. Once done: child_id / skipped / error. */
+  resend?: ResendConfig | null
   created_at: string
   updated_at: string
   stats: CampaignStats | null
+}
+
+export interface ResendConfig {
+  enabled: boolean
+  after_hours: number
+  subject?: string | null
+  child_id?: string | null
+  done_at?: string | null
+  skipped?: string | null
+  error?: string | null
 }
 
 /** Subject A/B test (Pro). Variant A is the campaign's own subject; `variants` are B and C. */

@@ -145,12 +145,24 @@ def audience_condition(db: Session, ctx, audience: dict):
             raise ValidationFailed("Some of the chosen contacts no longer exist in this application",
                                    code="INVALID_AUDIENCE")
         parts.append(Contact.id.in_(contact_ids))
+    if audience.get("non_openers_of"):  # set by the automatic resend (services/email/resend.py), never by hand
+        parts.append(Contact.id.in_(_non_openers(audience["non_openers_of"], ctx.application_id)))
     return or_(*parts) if parts else false()
+
+
+def _non_openers(campaign_id: str, application_id: str):
+    """People a campaign reached who didn't open it, bounce, unsubscribe or complain."""
+    m = EmailMessage
+    return select(m.contact_id).where(
+        m.campaign_id == campaign_id, m.application_id == application_id, m.contact_id.is_not(None),
+        m.accepted_at.is_not(None), m.bounced_at.is_(None), m.first_opened_at.is_(None),
+        m.unsubscribed_at.is_(None), m.complained_at.is_(None))
 
 
 def audience_chosen(audience: dict | None) -> bool:
     a = audience or {}
-    return bool(a.get("all") or a.get("list_ids") or a.get("segment_ids") or a.get("contact_ids"))
+    return bool(a.get("all") or a.get("list_ids") or a.get("segment_ids") or a.get("contact_ids")
+                or a.get("non_openers_of"))
 
 
 def initial_audience(db: Session, ctx, audience) -> dict:
@@ -344,6 +356,11 @@ def update_campaign(db: Session, ctx: AppContext, campaign_id: str, data: Campai
             raise ValidationFailed(f"The email design is too large to save ({size // 1_000_000} MB; the limit is "
                                    f"{MAX_DESIGN_BYTES // 1_000_000} MB). Remove embedded images or large blocks.",
                                    code="DESIGN_TOO_LARGE")
+    if (changes.get("resend") or {}).get("enabled"):
+        if not changes.get("track_opens", c.track_opens):
+            raise ValidationFailed("Turn on open tracking to resend to people who didn't open",
+                                   code="RESEND_NEEDS_OPENS")
+        changes["resend"] = {k: v for k, v in changes["resend"].items() if k in ("enabled", "after_hours", "subject")}
     if changes.get("ab_test") is not None and changes["ab_test"].get("enabled"):
         from app.services.billing import plans
 

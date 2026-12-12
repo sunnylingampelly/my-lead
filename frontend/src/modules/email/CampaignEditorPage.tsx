@@ -39,7 +39,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { formatCount } from '@/lib/regions'
 import { TIMEZONES } from '@/lib/timezones'
 import { cn } from '@/lib/utils'
-import type { AbTestConfig, Campaign, CampaignAudience, EditorKind } from '@/types/email'
+import type { AbTestConfig, Campaign, CampaignAudience, EditorKind, ResendConfig } from '@/types/email'
 import { AudiencePicker, money, ReadinessList, SaveIndicator, StepNav, useCampaignAutosave, WalletLine } from './campaignKit'
 import { CampaignStatusBadge, DeviceToggle, EmailFrame, HtmlEditor, VariablePicker } from './components'
 import { AddSenderDialog } from './senderDialog'
@@ -272,6 +272,7 @@ function SetupStep({ draft, update }: { draft: Draft; update: (p: Draft) => void
             </label>
           </CardContent>
         </Card>
+        <ResendCard draft={draft} update={update} />
       </div>
       <AddSenderDialog open={adding} onOpenChange={setAdding} onCreated={(s) => update({ sender_id: s.id, from_name: s.from_name, from_email: s.from_email })} />
       <SubjectIdeasDialog
@@ -304,6 +305,57 @@ const AB_DEFAULT: AbTestConfig = { enabled: false, variants: [], test_percent: 2
 const WAIT_HOURS = [1, 2, 4, 6, 12, 24, 48]
 
 /** Subject A/B test (Pro): up to three subjects; a share of the audience gets them evenly, the winner goes to the rest. */
+/** Send the campaign again, after a delay, to people who didn't open it (with an optional new subject). */
+function ResendCard({ draft, update }: { draft: Draft; update: (p: Draft) => void }) {
+  const cfg: ResendConfig = { enabled: false, after_hours: 48, subject: '', ...(draft.resend ?? {}) }
+  const set = (p: Partial<ResendConfig>) => update({ resend: { enabled: cfg.enabled, after_hours: cfg.after_hours, subject: cfg.subject || null, ...p } })
+  const tracking = draft.track_opens ?? true
+  return (
+    <Card data-testid="resend-card">
+      <CardHeader>
+        <CardTitle className="text-sm">Resend to people who didn't open</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        <label className="flex items-start gap-2">
+          <Checkbox className="mt-0.5" checked={cfg.enabled && tracking} disabled={!tracking} onChange={(e) => set({ enabled: e.target.checked })} data-testid="resend-enabled" />
+          <span>
+            Send it again automatically
+            <span className="block text-xs text-muted-foreground">
+              {tracking
+                ? 'Only to people it reached who didn’t open it. Anyone who bounced, unsubscribed or complained is left out.'
+                : 'Turn on “Track opens” to use this.'}
+            </span>
+          </span>
+        </label>
+        {cfg.enabled && tracking && (
+          <div className="space-y-3 pl-6">
+            <label className="block space-y-1">
+              <span className="text-xs font-medium">After</span>
+              <Select value={String(cfg.after_hours)} onChange={(e) => set({ after_hours: Number(e.target.value) })}>
+                <option value="24">1 day</option>
+                <option value="48">2 days</option>
+                <option value="72">3 days</option>
+                <option value="120">5 days</option>
+                <option value="168">7 days</option>
+              </Select>
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium">New subject (optional)</span>
+              <Input value={cfg.subject ?? ''} maxLength={255} placeholder={draft.subject || 'Same subject as the first send'} onChange={(e) => set({ subject: e.target.value })} />
+              <span className="block text-xs text-muted-foreground">A different subject often gets more opens the second time.</span>
+            </label>
+          </div>
+        )}
+        {cfg.done_at && (
+          <p className="rounded-md bg-muted p-2 text-xs">
+            {cfg.child_id ? 'The resend has been sent; it’s in your campaign list.' : cfg.skipped ? cfg.skipped : cfg.error ? `Couldn’t resend: ${cfg.error}` : null}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 function AbTestCard({ draft, update }: { draft: Draft; update: (p: Draft) => void }) {
   const { app } = useWorkspace()
   const [busy, setBusy] = useState(false)

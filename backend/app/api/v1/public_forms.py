@@ -25,9 +25,10 @@ def form_config(public_id: str, db: DB, response: Response):
 
 @router.post("/event", status_code=status.HTTP_204_NO_CONTENT)
 def form_event(public_id: str, body: EventIn, request: Request, db: DB):
-    """A view or the first interaction (start), for the funnel. Cheap and silently rate limited."""
+    """A view, the first interaction (start), or leaving after starting without submitting (abandon, with the
+    last field), for the funnel. Cheap and silently rate limited."""
     f = svc.public_form(db, public_id)
-    svc.track_event(db, f, body.type, client_ip(request))
+    svc.track_event(db, f, body.type, client_ip(request), body.field)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

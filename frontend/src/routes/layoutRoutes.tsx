@@ -21,6 +21,7 @@ const CRM_SECTIONS: Record<string, string> = {
   leads: 'Leads',
   companies: 'Companies',
   tasks: 'Tasks',
+  today: 'My day',
   reports: 'Reports',
   settings: 'CRM settings',
 }

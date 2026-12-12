@@ -328,7 +328,7 @@ def test_ai_notes_from_the_recording_are_charged_and_become_tasks(mt, monkeypatc
         t = db.get(CrmTask, r.json()["task_id"])
         assert t.title == "Send a quote" and t.contact_id == got["contact_id"]
         act = db.scalar(select(ContactActivity).where(ContactActivity.type == "meeting_notes"))
-        assert act is not None and "solar" in act.description
+        assert act is not None and "solar" in act.meta["summary"] and act.meta["meeting_id"] == m.id
 
 
 def _notes_with_crm(a, monkeypatch, crm_update, seen=None, m=None):

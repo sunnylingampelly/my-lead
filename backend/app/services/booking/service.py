@@ -388,6 +388,32 @@ def get_booking(db: Session, ctx, booking_id: str) -> Booking:
     return visibility.ensure_visible(db, ctx, b, "Booking")
 
 
+def running_late(db: Session, ctx, booking_id: str, minutes: int) -> Booking:
+    """Email the guest that the host is running `minutes` late (once per booking and number of minutes), and note it
+    on the contact's timeline. Only for a confirmed booking starting within the next 3 hours or up to 1 hour ago."""
+    from app.services.booking.emails import LATE_MINUTES
+
+    if not (ctx.has(Perm.FORMS_WRITE) or ctx.has(Perm.CRM_WRITE)):
+        ctx.require(Perm.FORMS_WRITE)
+    b = get_booking(db, ctx, booking_id)
+    if minutes not in LATE_MINUTES:
+        raise ValidationFailed("Choose 5, 10, 15, 20 or 30 minutes", code="INVALID_MINUTES")
+    now = utcnow()
+    if b.status != "confirmed" or not (now - timedelta(hours=1) <= b.start_at <= now + timedelta(hours=3)):
+        raise ValidationFailed("You can only send this for a confirmed booking that starts soon",
+                               code="NOT_STARTING_SOON")
+    if not b.email:
+        raise ValidationFailed("This booking has no email address to tell", code="NO_EMAIL")
+    if b.contact_id:
+        from app.services.crm.common import system_activity
+
+        system_activity(db, ctx.organization_id, ctx.application_id,
+                        f"Told {b.name} you're running about {minutes} minutes late",
+                        actor_id=ctx.user.id if ctx.user else None, contact_id=b.contact_id,
+                        meta={"booking_id": b.id, "minutes": minutes})
+    return b
+
+
 def one_out(db: Session, b: Booking) -> BookingOut:
     page = db.get(BookingPage, b.page_id)
     host = db.get(User, b.host_id) if b.host_id else None

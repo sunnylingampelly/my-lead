@@ -81,6 +81,18 @@ class LeadFormSubmission(TenantMixin, Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
 
 
+class LeadFormFieldDropoff(Base):
+    """People who started a form and left without submitting, by the last field they were in (per form, UTC day)."""
+
+    __tablename__ = "lead_form_field_dropoffs"
+
+    form_id: Mapped[str] = mapped_column(ForeignKey("lead_forms.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    field_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    application_id: Mapped[str] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), nullable=False)
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
 class LeadFormDailyStat(Base):
     """Views, starts (first interaction) and submissions per form per UTC day. Cheap upserts."""
 

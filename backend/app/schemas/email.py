@@ -130,6 +130,13 @@ class AbTestConfig(BaseModel):
     wait_hours: int = Field(default=4, ge=1, le=48)
 
 
+class ResendConfig(BaseModel):
+    """Send the campaign again to people who didn't open it, `after_hours` after it finished (needs open tracking)."""
+    enabled: bool = False
+    after_hours: int = Field(default=48, ge=24, le=168)
+    subject: str | None = Field(default=None, max_length=255)  # empty: the original subject
+
+
 class CampaignUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=160)
     description: str | None = Field(default=None, max_length=500)
@@ -146,6 +153,7 @@ class CampaignUpdate(BaseModel):
     track_opens: bool | None = None
     track_clicks: bool | None = None
     ab_test: AbTestConfig | None = None
+    resend: ResendConfig | None = None
 
 
 class CampaignStats(BaseModel):
@@ -193,6 +201,7 @@ class CampaignOut(ORMModel):
     completed_at: datetime | None
     error: str | None
     ab_test: dict | None = None
+    resend: dict | None = None
     created_at: datetime
     updated_at: datetime
     stats: CampaignStats | None = None

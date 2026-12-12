@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowLeft, Bot, CheckCircle2, ExternalLink, Lock, Mail, MessageSquareText, RotateCcw, Search, Send, Settings2, Trash2, UserPlus, Wand2 } from 'lucide-react'
+import { ArrowLeft, Bot, CheckCircle2, ExternalLink, Lock, Mail, MessageSquareText, RotateCcw, Search, Send, Settings2, Sparkles, Trash2, UserPlus, Wand2 } from 'lucide-react'
 import { chatApi, cqk } from '@/api/chat'
 import { errorMessage } from '@/api/client'
 import { EmptyState, ErrorState, LoadingRows, PageHeader } from '@/components/page'
@@ -265,6 +265,21 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
   const [note, setNote] = useState(false)
   const [busy, setBusy] = useState(false)
   const [improve, setImprove] = useState<InboxMessage | null>(null)
+  const [drafting, setDrafting] = useState(false)
+  // AI draft of the next reply: it lands in the box for the agent to edit and send.
+  const suggestReply = async () => {
+    setDrafting(true)
+    try {
+      const r = await api.suggest(id)
+      setNote(false)
+      setText(r.text)
+      if (r.simulated) toast.info('Simulated suggestion (no AI key on the server)')
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setDrafting(false)
+    }
+  }
   const listRef = useRef<HTMLDivElement>(null)
   const lastCount = useRef(0)
   const refresh = useCallback(() => {
@@ -373,7 +388,17 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
               <button type="button" className={cn('flex items-center gap-1 rounded px-2 py-1', note ? 'bg-warning-soft text-warning-strong' : 'hover:bg-muted')} onClick={() => setNote(true)}>
                 <Lock className="size-3" /> Internal note
               </button>
-              <span className="ml-auto self-center text-muted-foreground">Type / for canned responses</span>
+              <button
+                type="button"
+                className="ml-auto flex items-center gap-1 rounded px-2 py-1 font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
+                onClick={() => void suggestReply()}
+                disabled={drafting || closed}
+                title="Draft a reply from your chatbot's knowledge. You edit it before sending."
+                data-testid="suggest-reply"
+              >
+                <Sparkles className={cn('size-3', drafting && 'animate-pulse')} /> {drafting ? 'Drafting…' : 'Suggest reply'}
+              </button>
+              <span className="self-center text-muted-foreground">Type / for canned responses</span>
             </div>
             <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send() }}>
               <Textarea

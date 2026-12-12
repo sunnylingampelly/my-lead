@@ -32,6 +32,15 @@ def launch_email_campaign(campaign_id: str) -> str:
     return status
 
 
+@celery_app.task(name="app.tasks.email.resend_to_non_openers")
+def resend_to_non_openers() -> int:
+    """Finished campaigns set to resend to people who didn't open them, once their delay has passed."""
+    from app.services.email import resend
+
+    with SessionLocal() as db:
+        return resend.run_due(db)
+
+
 @celery_app.task(name="app.tasks.email.continue_email_campaign", autoretry_for=(OperationalError,),
                  retry_backoff=True, max_retries=5)
 def continue_email_campaign(campaign_id: str) -> str:
