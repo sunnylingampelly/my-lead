@@ -4,7 +4,7 @@ from tests.conftest import invite_and_join
 from tests.test_sms import india, ready_india  # noqa: F401 (fixture)
 
 # No phone number step: calls come from Lead Orbit-managed numbers.
-ORDER = ["invite_team", "import_contacts", "lead_form", "verify_sender", "first_email", "sms_setup", "first_workflow", "first_deal", "add_chatbot", "create_segment"]
+ORDER = ["invite_team", "import_contacts", "lead_form", "verify_sender", "top_up", "first_email", "sms_setup", "first_workflow", "first_deal", "add_chatbot", "create_segment"]
 
 
 def _items(a, app_id):
@@ -86,3 +86,23 @@ def test_providers_status(owner):
     assert all(isinstance(v, bool) for ch in s["providers"].values() for v in ch.values())
     r = owner.patch(f"/applications/{owner.app['id']}/settings", json={"default_voice_provider": "telnyx"})
     assert r.status_code == 200 and r.json()["default_voice_provider"] == "telnyx"
+
+
+def test_top_up_step_needs_a_real_top_up_when_payments_are_live(owner, monkeypatch):
+    from decimal import Decimal
+
+    from app.core.config import settings
+    from app.core.database import SessionLocal
+    from app.services.billing import wallet as wl
+
+    a = owner
+    # Test mode: nothing to buy, so the step counts as done.
+    assert _items(a, a.app["id"])["top_up"]["done"] is True
+    monkeypatch.setattr(settings, "PAYMENTS_MODE", "live")
+    step = _items(a, a.app["id"])["top_up"]
+    assert step["done"] is False and step["href"] == f"/orgs/{a.org['id']}/billing?topup=1"
+    with SessionLocal() as db:
+        w = wl.get_wallet(db, a.org["id"])
+        wl.post(db, w, "credit", Decimal("500"), description="Top-up", idempotency_key="test-topup-1")
+        db.commit()
+    assert _items(a, a.app["id"])["top_up"]["done"] is True
