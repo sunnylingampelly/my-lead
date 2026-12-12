@@ -19,7 +19,9 @@ def _local_wait() -> float:
 
 def _continue_later(campaign_id: str, status: str) -> None:
     if status.startswith("retry:") and not settings.CELERY_TASK_ALWAYS_EAGER:
-        continue_email_campaign.apply_async(args=[campaign_id], countdown=int(status.split(":")[1]))
+        # Waits can be hours (retries, best-time sending). Check back within 50 minutes at most: a Redis broker
+        # redelivers tasks held longer than its visibility timeout (1 hour), and sending is safe to resume.
+        continue_email_campaign.apply_async(args=[campaign_id], countdown=min(int(status.split(":")[1]), 3000))
 
 
 @celery_app.task(name="app.tasks.email.launch_email_campaign", autoretry_for=(OperationalError,),

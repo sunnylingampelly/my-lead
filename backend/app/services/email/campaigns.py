@@ -356,6 +356,10 @@ def update_campaign(db: Session, ctx: AppContext, campaign_id: str, data: Campai
             raise ValidationFailed(f"The email design is too large to save ({size // 1_000_000} MB; the limit is "
                                    f"{MAX_DESIGN_BYTES // 1_000_000} MB). Remove embedded images or large blocks.",
                                    code="DESIGN_TOO_LARGE")
+    ab_on = (changes["ab_test"] or {}).get("enabled") if "ab_test" in changes else (c.ab_test or {}).get("enabled")
+    if changes.get("smart_send", c.smart_send) and ab_on:
+        raise ValidationFailed("Send at each person's best time can't be combined with a subject A/B test. "
+                               "Turn one of them off.", code="SMART_SEND_WITH_AB_TEST")
     if (changes.get("resend") or {}).get("enabled"):
         if not changes.get("track_opens", c.track_opens):
             raise ValidationFailed("Turn on open tracking to resend to people who didn't open",
@@ -390,6 +394,7 @@ def duplicate_campaign(db: Session, ctx: AppContext, campaign_id: str) -> EmailC
                       reply_to=src.reply_to, subject=src.subject, preheader=src.preheader, editor=src.editor,
                       design=src.design, html=src.html, text=src.text, audience=dict(src.audience or {}),
                       track_opens=src.track_opens, track_clicks=src.track_clicks, created_by_id=ctx.user.id,
+                      smart_send=src.smart_send,
                       ab_test={k: v for k, v in src.ab_test.items() if k != "state"} if src.ab_test else None)
     db.add(c)
     db.flush()

@@ -82,6 +82,8 @@ export interface Campaign {
   ab_test?: AbTestConfig | null
   /** Resend to people who didn't open, `after_hours` after the campaign finished. Once done: child_id / skipped / error. */
   resend?: ResendConfig | null
+  /** Send each person the campaign at the hour they usually open email (within 24 hours). */
+  smart_send?: boolean
   created_at: string
   updated_at: string
   stats: CampaignStats | null

@@ -154,6 +154,7 @@ class CampaignUpdate(BaseModel):
     track_clicks: bool | None = None
     ab_test: AbTestConfig | None = None
     resend: ResendConfig | None = None
+    smart_send: bool | None = None
 
 
 class CampaignStats(BaseModel):
@@ -202,6 +203,7 @@ class CampaignOut(ORMModel):
     error: str | None
     ab_test: dict | None = None
     resend: dict | None = None
+    smart_send: bool = False
     created_at: datetime
     updated_at: datetime
     stats: CampaignStats | None = None

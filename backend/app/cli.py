@@ -4,6 +4,7 @@
     python -m app.cli grant-admin someone@example.com      (make an existing user a super admin)
     python -m app.cli grant-support someone@example.com    (platform support: answers tickets, read-only elsewhere)
     python -m app.cli revoke-admin someone@example.com
+    python -m app.cli set-password someone@example.com   (prompts twice; signs the account out everywhere)
     python -m app.cli settle-usage
     python -m app.cli sync-rbac        (roles and permissions; migrations do this automatically)
     python -m app.cli generate-vapid-keys   (a key pair for web push: WEB_PUSH_VAPID_PUBLIC_KEY / _PRIVATE_KEY)
@@ -35,6 +36,38 @@ def _set_admin(email: str, value: bool, role: str = "super_admin") -> int:
         db.commit()
         print(f"{u.email} is {'now a platform ' + role.replace('_', ' ') if value else 'no longer platform staff'}.")
         return 0
+
+
+def _set_password(email: str, password: str | None = None) -> int:
+    """Set a new password for an account (e.g. a super admin who can't receive the reset email). Like a reset, it
+    signs the account out of every session and is recorded in the audit log. Two-factor authentication stays on."""
+    import getpass
+
+    from app.core.security import hash_password
+    from app.services import audit_service
+    from app.services.auth_service import revoke_all_sessions
+
+    with SessionLocal() as db:
+        u = db.scalar(select(User).where(func.lower(User.email) == email.strip().lower(), User.deleted_at.is_(None)))
+        if u is None:
+            print(f"No user with email {email}.")
+            return 1
+        if password is None:
+            password = getpass.getpass("New password (12+ characters): ")
+            if password != getpass.getpass("Repeat it: "):
+                print("The passwords don't match. Nothing was changed.")
+                return 1
+        if len(password) < 12:
+            print("Use at least 12 characters. Nothing was changed.")
+            return 1
+        u.password_hash = hash_password(password)
+        revoke_all_sessions(db, u.id, reason="password_reset")
+        audit_service.record(db, "user.password_changed", actor_user_id=None, target_type="user", target_id=u.id,
+                             summary=f"{u.email}: password set from the server (CLI)")
+        db.commit()
+        print(f"Password changed for {u.email}. They were signed out everywhere"
+              + (" and still need their two-factor code to sign in." if u.mfa_enabled else "."))
+    return 0
 
 
 def _create_superadmin(email: str, name: str, password: str | None) -> int:
@@ -85,6 +118,8 @@ def _import_overture(path: str, release: str | None, country: str | None) -> int
 def main(argv: list[str]) -> int:
     if len(argv) >= 2 and argv[0] == "create-superadmin":
         return _create_superadmin(argv[1], argv[2] if len(argv) > 2 else "", argv[3] if len(argv) > 3 else None)
+    if len(argv) >= 2 and argv[0] == "set-password":
+        return _set_password(argv[1], argv[2] if len(argv) > 2 else None)
     if len(argv) >= 2 and argv[0] in ("grant-admin", "revoke-admin", "grant-support"):
         return _set_admin(argv[1], argv[0] != "revoke-admin", "support" if argv[0] == "grant-support" else "super_admin")
     if argv[:1] == ["sync-rbac"]:

@@ -272,6 +272,7 @@ function SetupStep({ draft, update }: { draft: Draft; update: (p: Draft) => void
             </label>
           </CardContent>
         </Card>
+        <SmartSendCard draft={draft} update={update} />
         <ResendCard draft={draft} update={update} />
       </div>
       <AddSenderDialog open={adding} onOpenChange={setAdding} onCreated={(s) => update({ sender_id: s.id, from_name: s.from_name, from_email: s.from_email })} />
@@ -305,6 +306,31 @@ const AB_DEFAULT: AbTestConfig = { enabled: false, variants: [], test_percent: 2
 const WAIT_HOURS = [1, 2, 4, 6, 12, 24, 48]
 
 /** Subject A/B test (Pro): up to three subjects; a share of the audience gets them evenly, the winner goes to the rest. */
+/** Send each person the campaign at the hour they usually open email, within 24 hours of launch. */
+function SmartSendCard({ draft, update }: { draft: Draft; update: (p: Draft) => void }) {
+  const abOn = !!draft.ab_test?.enabled
+  return (
+    <Card data-testid="smart-send-card">
+      <CardHeader>
+        <CardTitle className="text-sm">Delivery</CardTitle>
+      </CardHeader>
+      <CardContent className="text-sm">
+        <label className="flex items-start gap-2">
+          <Checkbox className="mt-0.5" checked={!!draft.smart_send && !abOn} disabled={abOn} onChange={(e) => update({ smart_send: e.target.checked })} data-testid="smart-send" />
+          <span>
+            Send at each person’s best time
+            <span className="block text-xs text-muted-foreground">
+              {abOn
+                ? 'Not available with a subject A/B test.'
+                : 'Each person gets it at the hour they usually open your emails, within 24 hours of sending. People you have no history for get it straight away.'}
+            </span>
+          </span>
+        </label>
+      </CardContent>
+    </Card>
+  )
+}
+
 /** Send the campaign again, after a delay, to people who didn't open it (with an optional new subject). */
 function ResendCard({ draft, update }: { draft: Draft; update: (p: Draft) => void }) {
   const cfg: ResendConfig = { enabled: false, after_hours: 48, subject: '', ...(draft.resend ?? {}) }
@@ -973,6 +999,8 @@ function ReviewStep({ draft, goTo, flush }: { draft: Draft; goTo: (s: StepKey) =
                 ['Recipients', ready.data?.estimate ? `${f(eligible)} reachable contacts` : '—', 'audience'],
                 ['Estimated cost', ready.data?.cost ? `${money(ready.data.cost.total, ready.data.cost.currency)} (${money(ready.data.cost.unit_price, ready.data.cost.currency)} per email)` : '—', 'audience'],
                 ['Tracking', `${draft.track_opens ? 'Opens' : 'No opens'} · ${draft.track_clicks ? 'clicks' : 'no clicks'}`, 'setup'],
+                ['Delivery', draft.smart_send && !draft.ab_test?.enabled ? 'Each person’s best time, within 24 hours' : 'Everyone at once', 'setup'],
+                ...(draft.resend?.enabled && draft.track_opens !== false ? [['Resend', `To non-openers after ${draft.resend.after_hours / 24} day${draft.resend.after_hours === 24 ? '' : 's'}`, 'setup']] : []),
               ].map(([k, v, step]) => (
                 <div key={k} className="flex items-center gap-3 py-2.5 sm:gap-4">
                   <dt className="w-24 shrink-0 text-muted-foreground sm:w-28">{k}</dt>
