@@ -309,6 +309,7 @@
       S.identity = { name: m.data.name ? String(m.data.name).slice(0, 200) : null, email: m.data.email ? String(m.data.email).slice(0, 320) : null, phone: m.data.phone ? String(m.data.phone).slice(0, 40) : null };
       syncIdentity();
     } else if (m.type === "attributes" && m.data) { S.attrs = m.data; syncIdentity(); }
+    else if (m.type === "send" && typeof m.text === "string") { send(m.text); }  // a quick reply clicked in the welcome popup
     else if (m.type === "proactive" || m.type === "proactive_shown") {
       if (!S.conv && typeof m.text === "string") { S.proactive = m.text.slice(0, 300); render(); }
     }
