@@ -161,7 +161,7 @@ export function Topbar({ onMenu, onSearch, onShortcuts }: { onMenu: () => void; 
         {org && wallet.data && <WalletMenu orgId={org.id} data={wallet.data} />}
         {adminArea && (
           <Button variant="outline" size="sm" asChild className="hidden sm:inline-flex">
-            <Link to="/">
+            <Link to="/?workspace" data-testid="admin-my-workspace">
               <ArrowLeft /> My workspace
             </Link>
           </Button>

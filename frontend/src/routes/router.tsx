@@ -45,9 +45,12 @@ function GuestOnly() {
 function HomeRedirect() {
   const { user } = useAuth()
   const orgs = useOrganizations()
+  // "My workspace" in the admin console links here with ?workspace: then platform staff without an organization
+  // of their own are offered to create one, instead of being sent back to the console.
+  const wantsWorkspace = new URLSearchParams(useLocation().search).has('workspace')
   if (orgs.isLoading) return <FullPageSpinner />
   const list = orgs.data ?? []
-  if (list.length === 0 && user?.platform_role) return <Navigate to="/admin" replace />
+  if (list.length === 0 && user?.platform_role && !wantsWorkspace) return <Navigate to="/admin" replace />
   if (list.length === 0) return <Navigate to={user?.email_verified ? '/onboarding/organization' : '/verify-email-sent'} replace />
   if (user?.last_application_id) return <Navigate to={`/apps/${user.last_application_id}`} replace />
   const org = list.find((o) => o.id === user?.last_organization_id) ?? list[0]!

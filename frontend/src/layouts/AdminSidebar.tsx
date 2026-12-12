@@ -142,7 +142,7 @@ export function AdminSidebar({ collapsed = false, onToggle, onNavigate }: { coll
         ))}
         <div className="mt-4 space-y-0.5">
           {collapsed ? <div className="mx-auto mb-2 h-px w-6 bg-sidebar-border" /> : <div className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">Workspace</div>}
-          <Link to="/" onClick={onNavigate} className={cn(rowBase, collapsed ? 'mx-auto w-8 justify-center' : 'px-2.5', 'text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-white')} data-testid="admin-back-to-workspace">
+          <Link to="/?workspace" onClick={onNavigate} className={cn(rowBase, collapsed ? 'mx-auto w-8 justify-center' : 'px-2.5', 'text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-white')} data-testid="admin-back-to-workspace">
             <ArrowLeft className="size-4 shrink-0" />
             {!collapsed && <span className="truncate">Back to my workspace</span>}
           </Link>
