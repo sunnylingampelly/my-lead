@@ -1,13 +1,15 @@
 /** The platform admin console's sidebar: same look as the workspace sidebar, admin sections instead of app pages. */
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Building2, ChevronsLeft, ChevronsRight, LayoutDashboard, LifeBuoy, PhoneCall, Receipt, Settings, ShieldCheck, Users, Webhook, type LucideIcon } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft, Building2, ChevronsLeft, ChevronsRight, Inbox, LayoutDashboard, LifeBuoy, PhoneCall, Receipt, Settings, ShieldCheck, Users, Webhook, type LucideIcon } from 'lucide-react'
 import { useAdminOverview } from '@/api/admin'
+import { adminSupportApi } from '@/api/support'
 import { Logo } from '@/components/logo'
 import { Tooltip } from '@/components/ui/tooltip'
 import { useUser } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
 
-export type AdminTab = 'overview' | 'organizations' | 'users' | 'transactions' | 'support' | 'staff' | 'numbers' | 'webhooks' | 'settings'
+export type AdminTab = 'overview' | 'organizations' | 'users' | 'transactions' | 'tickets' | 'support' | 'staff' | 'numbers' | 'webhooks' | 'settings'
 
 export const ADMIN_SECTIONS: { title: string; items: { tab: AdminTab; label: string; icon: LucideIcon; superOnly?: boolean }[] }[] = [
   {
@@ -17,6 +19,7 @@ export const ADMIN_SECTIONS: { title: string; items: { tab: AdminTab; label: str
       { tab: 'organizations', label: 'Organizations', icon: Building2 },
       { tab: 'users', label: 'Users', icon: Users },
       { tab: 'transactions', label: 'Transactions', icon: Receipt, superOnly: true },
+      { tab: 'tickets', label: 'Support tickets', icon: Inbox },
     ],
   },
   {
@@ -53,6 +56,13 @@ export function AdminSidebar({ collapsed = false, onToggle, onNavigate }: { coll
   const overview = useAdminOverview()
   const live = overview.data?.communication_mode === 'live'
   const onAdmin = pathname === '/admin'
+  // New tickets and customer replies nobody on the team has opened yet.
+  const tickets = useQuery({
+    queryKey: ['admin', 'support-tickets', 'unread'],
+    queryFn: () => adminSupportApi.list({ status: 'active', limit: 1 }),
+    refetchInterval: 60_000,
+  })
+  const unread = tickets.data?.unread ?? 0
 
   const item = (i: (typeof ADMIN_SECTIONS)[number]['items'][number]) => {
     const Icon = i.icon
@@ -73,6 +83,14 @@ export function AdminSidebar({ collapsed = false, onToggle, onNavigate }: { coll
       >
         <Icon className="size-4 shrink-0" />
         {!collapsed && <span className="truncate">{i.label}</span>}
+        {i.tab === 'tickets' && unread > 0 && (
+          <span
+            className={cn('rounded-full bg-indigo-500 px-1.5 text-[10px] font-semibold leading-4 text-white', collapsed ? 'absolute -right-1 -top-1' : 'ml-auto')}
+            data-testid="tickets-unread"
+          >
+            {unread > 99 ? '99+' : unread}
+          </span>
+        )}
       </Link>
     )
     return collapsed ? (

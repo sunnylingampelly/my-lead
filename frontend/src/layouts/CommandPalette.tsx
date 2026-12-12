@@ -24,6 +24,7 @@ import {
   Sun,
   Upload,
   User,
+  LifeBuoy,
   UserPlus,
   UserRound,
 } from 'lucide-react'
@@ -177,6 +178,7 @@ export function CommandPalette({ open, onOpenChange, onShortcuts }: { open: bool
       }
     }
     list.push({ id: 'n-account', group: 'Go to', label: 'Account and security', icon: User, run: go('/account'), keywords: 'profile password sessions' })
+    list.push({ id: 'n-support', group: 'Go to', label: 'Help and support', icon: LifeBuoy, run: go('/support'), keywords: 'help ticket problem contact support bug' })
 
     for (const c of contacts.data?.items ?? [])
       list.push({
