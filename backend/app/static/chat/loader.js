@@ -102,6 +102,10 @@
       ".btn{display:flex;align-items:center;justify-content:center;gap:8px;height:58px;min-width:58px;padding:0 16px;border:0;border-radius:29px;background:var(--c);background-image:linear-gradient(135deg,var(--c) 0%,color-mix(in srgb,var(--c) 72%,#1e1b4b) 100%);color:#fff;cursor:pointer;box-shadow:0 10px 28px -6px color-mix(in srgb,var(--c) 60%,transparent),0 4px 12px rgba(15,23,42,.18),inset 0 1px 0 rgba(255,255,255,.18);transition:transform .2s ease,box-shadow .2s ease;font-size:15px;font-weight:600;letter-spacing:-.01em;position:relative}" +
       ".btn:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 14px 34px -6px color-mix(in srgb,var(--c) 65%,transparent),0 6px 16px rgba(15,23,42,.2),inset 0 1px 0 rgba(255,255,255,.18)}" +
       ".btn:active{transform:scale(.97)}" +
+      // With a text label the launcher is a slimmer pill; icon-only stays a round 58px button.
+      ".btn.text{height:46px;min-width:46px;border-radius:23px;padding:0 18px 0 14px;font-size:14px}" +
+      ".btn.text svg{width:20px;height:20px}" +
+      ".btn.text .dot{bottom:1px;width:12px;height:12px}" +
       ".btn:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px var(--c)}" +
       // Attention: a soft ring pulses a few times after the page loads, until the visitor interacts.
       ".btn.pulse::before,.btn.pulse::after{content:'';position:absolute;inset:0;border-radius:inherit;border:2px solid var(--c);opacity:0;animation:ring 2.4s ease-out 1.2s 3;pointer-events:none}" +
@@ -157,7 +161,7 @@
     bubble.setAttribute("role", "status");
     var btn = d.createElement("button");
     btn.type = "button";
-    btn.className = "btn pulse";
+    btn.className = "btn pulse" + (a.launcher_text ? " text" : "");
     btn.setAttribute("aria-label", "Open chat");
     btn.setAttribute("aria-expanded", "false");
     btn.innerHTML = launcherHtml(a);
@@ -196,7 +200,7 @@
     ui.wrap.classList.add("open");
     ui.btn.setAttribute("aria-expanded", "true");
     ui.btn.setAttribute("aria-label", "Close chat");
-    ui.btn.classList.remove("pulse");
+    ui.btn.classList.remove("pulse", "text");
     setLauncher(svg("close") + '<span class="badge" hidden></span>');
     post({ type: "open" });
     if (focus) setTimeout(function () { try { frame.focus(); } catch (e) { /* ignore */ } }, 50);
@@ -210,6 +214,7 @@
     ui.wrap.classList.remove("open");
     var a = ui.a;
     ui.btn.setAttribute("aria-expanded", "false");
+    if (a.launcher_text) ui.btn.classList.add("text");
     setLauncher(launcherHtml(a));
     setTimeout(function () { setBadge(0); }, 130);
     post({ type: "close" });
