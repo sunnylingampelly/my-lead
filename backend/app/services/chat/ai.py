@@ -334,6 +334,7 @@ def stream_reply(bot: dict, messages: list[dict], knowledge: str, retrieved: lis
         yield "error", "rate_limited"
     except openai.APIStatusError as exc:
         log.warning("chat_ai_api_error", status=exc.status_code, retryable=exc.status_code >= 500)
+        oai.report_account_problem(exc)
         yield "error", "server" if exc.status_code >= 500 else "request"
     except openai.APIConnectionError:
         log.warning("chat_ai_connection_error")
@@ -412,6 +413,7 @@ def summarise(messages: list[dict], facts: dict, business: str) -> dict:
         raise
     except openai.APIStatusError as exc:
         log.warning("chat_summary_api_error", status=exc.status_code)
+        oai.report_account_problem(exc)
         if exc.status_code >= 500:
             raise
         return {**unavailable, "error": "request"}

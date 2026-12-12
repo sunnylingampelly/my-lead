@@ -55,6 +55,14 @@ def configured() -> bool:
     return bool(settings.OPENROUTER_API_KEY)
 
 
+def _account_problem(exc: BaseException) -> None:
+    """The platform's OpenRouter account is out of credits or its key is bad: say so plainly (admins are alerted)."""
+    from app.services import ai_client
+
+    if ai_client.report_account_problem(exc):
+        raise LlmError(ai_client.ACCOUNT_MESSAGE) from exc
+
+
 def model_for(fast: bool = False) -> str:
     return (settings.AI_MODEL_FAST or settings.AI_MODEL) if fast else settings.AI_MODEL
 
@@ -144,6 +152,7 @@ def complete(instructions: str, input_items: list[dict], tools: list[dict] | Non
         resp = _client().responses.create(**req)
     except Exception as exc:  # noqa: BLE001 - network, auth and API errors all surface the same way
         log.warning("ai_request_failed", error=type(exc).__name__)
+        _account_problem(exc)
         raise LlmError("The AI service is unavailable right now. Please try again in a moment.") from exc
     turn = _turn_from_response(resp)
     turn.model = req["model"]
@@ -159,6 +168,7 @@ def structured(instructions: str, user_text: str, name: str, schema: dict, *, fa
         resp = _client().responses.create(**req)
     except Exception as exc:  # noqa: BLE001
         log.warning("ai_request_failed", error=type(exc).__name__)
+        _account_problem(exc)
         raise LlmError("The AI service is unavailable right now. Please try again in a moment.") from exc
     turn = _turn_from_response(resp)
     turn.model = req["model"]
@@ -190,6 +200,7 @@ def stream(instructions: str, input_items: list[dict], tools: list[dict] | None 
         raise
     except Exception as exc:  # noqa: BLE001
         log.warning("ai_stream_failed", error=type(exc).__name__)
+        _account_problem(exc)
         raise LlmError("The AI service is unavailable right now. Please try again in a moment.") from exc
     if final is None:
         raise LlmError("The AI service stopped before finishing. Please try again.")

@@ -266,7 +266,8 @@ The model (`services/billing/plans.py`, `wallet.py`, `subscriptions.py`):
   invoice with a gap-free number is issued in the same transaction (`billing/gst.py`, `invoices.py`).
   `GST_REGISTERED=false` switches to plain receipts.
 * **Plans**: Starter (free, modest limits) and Pro (₹4,999 / $49 / AED 179 a month, debited from the wallet; 20%
-  off usage except calls; Pro-only features such as custom roles, API access, lead scoring, AI agents). `plans.py`
+  off usage except calls; Pro-only features such as custom roles, API access, lead scoring, AI agents, Meet
+  recording with AI notes, paid booking pages and Google Sheets sync; Starter gets 10 quotes a month). `plans.py`
   is the single contract: `current_plan`, `limit`, `check_limit`, `require_feature`, `usage_multiplier`.
   Failed renewals go `past_due`, are retried each run, and drop to Starter after 7 days.
 * **Ledger**: `wallet_transactions` is append-only. `wallet.post()` checks the idempotency key, re-reads the
@@ -372,8 +373,10 @@ The model (`services/billing/plans.py`, `wallet.py`, `subscriptions.py`):
    (`MAX_PEOPLE = 2`) send audio and video directly between browsers; the server only relays signalling (offers,
    answers, ICE candidates, chat, mute state) over a WebSocket. Cost is close to zero: no media server, and
    Cloudflare TURN ($0.05/GB) only for calls that can't connect directly. Trade-off: no group calls and no
-   server-side recording; recording and AI notes (work in progress on the current branch) capture each
-   participant's own microphone in the browser, require everyone's consent, and upload ~1-minute pieces.
+   server-side recording. Recording (Pro) captures each participant's own microphone in the browser, needs
+   everyone's consent, and uploads ~1-minute pieces; after the call they're transcribed through OpenRouter and
+   summarised into notes, action items, a follow-up email and suggested deal updates (stage, amount, close date),
+   which the team applies one by one (`services/meetings/notes.py`).
 2. **Redis pub/sub for signalling across workers** (`services/meetings/hub.py`). With `uvicorn --workers 2`, two
    participants can land on different processes. Presence is a Redis hash (`meet:{room}:who`) with heartbeats
    (entries older than 75 s ignored) and messages go over a per-room channel. Tests and single-process dev use an

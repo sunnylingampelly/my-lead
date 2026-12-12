@@ -194,7 +194,11 @@ def process(db: Session, meeting_id: str) -> str:
     except (httpx.HTTPError, llm.LlmError, ValueError, OSError) as exc:
         db.rollback()
         m = db.get(Meeting, meeting_id)
-        m.notes_status, m.notes_error = "failed", str(exc)[:255]
+        from app.services import ai_client
+
+        account = ai_client.report_account_problem(exc)
+        m.notes_status = "failed"
+        m.notes_error = (ai_client.ACCOUNT_MESSAGE if account else str(exc))[:255]
         db.commit()
         log.warning("meet_notes_failed", meeting_id=meeting_id, error=str(exc)[:200])
         return m.notes_status
