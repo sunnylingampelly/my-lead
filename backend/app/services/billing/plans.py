@@ -130,9 +130,20 @@ LIMIT_LABELS = {"applications": "applications", "members": "team members", "voic
 GRACE_DAYS = 7
 
 
+def is_platform(db: Session, organization_id: str) -> bool:
+    """Lead Orbit's own internal workspace (services/platform_assistant): Pro with no fee, no wallet charges."""
+    from app.models import Organization
+
+    org = db.get(Organization, organization_id)
+    return bool(org is not None and org.is_platform)
+
+
 def current_plan(db: Session, organization_id: str) -> dict:
     """The organization's plan, with its subscription status (active | past_due)."""
     from app.services.billing import subscriptions  # persistence lives there
+
+    if is_platform(db, organization_id):
+        return {**PLANS[PRO], "price": {k: Decimal(0) for k in PLANS[PRO]["price"]}, "status": "active"}
 
     sub = subscriptions.get(db, organization_id)
     plan = dict(PLANS.get(sub.plan if sub else STARTER, PLANS[STARTER]))

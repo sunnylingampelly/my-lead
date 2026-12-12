@@ -630,6 +630,18 @@ Businesses take a dedicated US number under **Voice > AI receptionist**; their A
 - In Telnyx, every pool number must be on the Call Control application `TELNYX_CONNECTION_ID` (Numbers > My Numbers > Connection). Incoming calls then reach `/api/v1/webhooks/voice/telnyx` like outbound ones; calls to a number no business has are hung up.
 - Price: `RECEPTIONIST_NUMBER_MONTHLY_USD` (default 3.0) a month from the wallet, one number included on Pro; `RECEPTIONIST_GRACE_DAYS` (default 7) before an unpaid number is released. Call minutes are charged at the AI call rate.
 
+### Website assistant (the chatbot on leadorbit.si)
+
+Open **Platform admin > Website assistant** as a super admin. The first visit creates an internal workspace,
+"Lead Orbit (website)", with the assistant and its built-in knowledge: every product page and FAQ, plus plans and
+prices read live from the billing code (refreshed every 6 hours and on each visit). Add your own FAQs, text, files
+or links under Training, try it in the test chat, then click **Publish**: the marketing site loads it automatically,
+with no install code. It needs `OPENROUTER_API_KEY` (without it, replies are simulated). Its AI cost is shown on that
+page and is not charged to any wallet. Leads and chats are in the internal workspace's CRM and chat inbox.
+
+When the product pages change, run `node scripts/export-assistant-knowledge.mjs` in `frontend/` and commit the
+updated `backend/app/services/platform_assistant/knowledge/products.md`.
+
 ### Help and support tickets
 
 Customers raise requests from the **?** Help menu > **Contact support** (category, description, up to 5 files of
