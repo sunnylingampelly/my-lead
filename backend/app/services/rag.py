@@ -87,8 +87,9 @@ def embed_query(text: str, timeout: float = 4.0) -> array | None:
         return None
     try:
         return normalise(embed([text], timeout=timeout)[0])
-    except Exception:  # noqa: BLE001 - meaning search is an enhancement; keyword search still answers
+    except Exception as exc:  # noqa: BLE001 - meaning search is an enhancement; keyword search still answers
         log.warning("rag_query_embed_failed")
+        ai_client.report_account_problem(exc)
         return None
 
 

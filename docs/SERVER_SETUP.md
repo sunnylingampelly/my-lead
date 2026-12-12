@@ -750,6 +750,7 @@ source ~/.bashrc
 | Website loads but sign-in fails | `FRONTEND_URL`, `CORS_ORIGINS` and the address in the browser must all be exactly `https://app.yourdomain.com`. |
 | No emails arrive | Run the test in step 11. `auth_failed` means the Gmail App Password is wrong (no spaces) or 2-Step Verification was turned off on the Gmail account. Also look in spam. Gmail allows about 500 emails a day. |
 | Chat widget or form doesn't show on a customer's website | Open `https://app.yourdomain.com/embed/chat.js` in a browser: it must load. Check the bot's **Allowed domains** setting. |
+| AI says "paused for a short while" (or "unavailable") | You also get an alert email. OpenRouter answered 402 (the account behind `OPENROUTER_API_KEY` has no credits: top up at openrouter.ai/settings/credits, and turn on auto top-up) or 401 (the key is wrong, expired or revoked: create a key with no expiry on the account that has the credits). After changing the key, recreate the containers: `lo up -d --force-recreate backend worker scheduler` (a restart keeps the old key). |
 | AI call connects but is silent | `lo logs backend | grep -i relay`. Caddy and nginx must pass WebSockets (the configs above do). |
 | HTTPS certificate error | DNS (step 1) must point here and ports 80 and 443 must be open (`sudo ufw status`). `sudo journalctl -u caddy --no-pager | tail -50`. |
 | Server slow or out of memory | `free -h`, `docker stats`. Move to 8 GB RAM, or lower `--concurrency` of the worker in `docker-compose.prod.yml`. |

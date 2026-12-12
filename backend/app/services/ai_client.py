@@ -60,3 +60,38 @@ def usage(response: Any) -> dict | None:
     details = _get(u, "input_tokens_details", None)
     return {"input": _get(u, "input_tokens"), "output": _get(u, "output_tokens"),
             "cache_read": _get(details, "cached_tokens") if details is not None else None}
+
+
+# ------------------------------------------------------------------ the platform's OpenRouter account
+
+# Shown to customers when the platform's own AI account is the problem (not their wallet or their request).
+ACCOUNT_MESSAGE = "Lead Orbit's AI is paused for a short while. Our team has been told; please try again later."
+
+
+def status_of(exc: BaseException) -> int | None:
+    """The HTTP status of an openai SDK or httpx error, if it has one."""
+    code = getattr(exc, "status_code", None)
+    if code is None:
+        code = getattr(getattr(exc, "response", None), "status_code", None)
+    return code if isinstance(code, int) else None
+
+
+def report_account_problem(exc: BaseException) -> bool:
+    """401 (the key is wrong, expired or revoked) or 402 (no credits) means the platform's OpenRouter account needs
+    attention, and every AI feature fails until it gets it. Emails the platform admins (throttled by ops alerts).
+    True when it was one of those."""
+    code = status_of(exc)
+    if code not in (401, 402):
+        return False
+    from app.services.ops import alerts
+
+    if code == 402:
+        alerts.alert("openrouter_credits", "OpenRouter is out of credits",
+                     "OpenRouter answered 402 Payment Required: the account behind OPENROUTER_API_KEY has no credits. "
+                     "Every AI feature (assistant, agents, chatbots, AI calls, meeting notes) fails until it's topped "
+                     "up at openrouter.ai/settings/credits. Turning on auto top-up there prevents this.")
+    else:
+        alerts.alert("openrouter_key", "OpenRouter rejected the API key",
+                     "OpenRouter answered 401: OPENROUTER_API_KEY is wrong, expired or revoked. Put a working key in "
+                     ".env.production and recreate the backend, worker and scheduler containers.")
+    return True

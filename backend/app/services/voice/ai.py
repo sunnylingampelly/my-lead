@@ -294,6 +294,7 @@ async def stream_reply(agent: dict, messages: list[dict], values: dict[str, str]
         yield "error", "rate_limited"
     except openai.APIStatusError as exc:
         log.warning("ai_agent_api_error", status=exc.status_code, retryable=exc.status_code >= 500)
+        oai.report_account_problem(exc)
         yield "error", "server" if exc.status_code >= 500 else "request"
     except openai.APIConnectionError:
         log.warning("ai_agent_connection_error")
