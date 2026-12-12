@@ -57,6 +57,11 @@ export function WalletMenu({ orgId, data }: { orgId: string; data: BillingSummar
             <div>
               <div className="text-xs font-medium text-muted-foreground">Available to spend</div>
               <div className={cn('mt-0.5 text-2xl font-semibold tabular-nums tracking-tight', data.low && 'text-danger-strong')}>{money(data.available)}</div>
+              {data.forecast?.days_left != null && (
+                <div className={cn('mt-0.5 text-xs', data.forecast.days_left <= 7 ? 'font-medium text-warning-strong' : 'text-muted-foreground')} data-testid="wallet-days-left">
+                  {data.forecast.days_left < 1 ? 'Runs out today at your current pace' : `About ${data.forecast.days_left} day${data.forecast.days_left === 1 ? '' : 's'} left at your current pace`}
+                </div>
+              )}
             </div>
             <span className="flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground">
               <WalletIcon className="size-4" />

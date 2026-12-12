@@ -10,6 +10,14 @@ export interface BillingSummary {
   low_balance_threshold: number
   low: boolean
   month_usage: { total: number; by_channel: Record<string, number> }
+  /** The last 30 days, whole organization: how long the balance lasts at that pace, and (Starter) what Pro's usage
+   * discount would have saved. `days_left` is null with no usage. */
+  forecast?: {
+    usage_30d: number
+    daily_average: number
+    days_left: number | null
+    pro_savings: { discount: number; pro_price: number; net: number } | null
+  }
   daily_usage: { date: string; amount: number }[]
   per_application: { application_id: string | null; application: string; spend: number }[]
   holds: { id: string; description: string; amount: number; created_at: string; application_id: string | null }[]

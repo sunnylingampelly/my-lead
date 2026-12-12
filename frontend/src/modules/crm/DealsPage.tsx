@@ -23,6 +23,7 @@ import type { Board, Deal, DealStatus, Ref } from '@/types/crm'
 import { CompanyPicker, DealFormDialog, LostReasonDialog, OwnerAvatar } from './components'
 import { useDebounced } from './hooks'
 import { money, moneyCompact, num, shortDate } from './format'
+import { SavedViews } from './SavedViews'
 
 export function DealStatusBadge({ status }: { status: DealStatus }) {
   return <Badge variant={status === 'won' ? 'success' : status === 'lost' ? 'destructive' : 'secondary'}>{status === 'open' ? 'Open' : status === 'won' ? 'Won' : 'Lost'}</Badge>
@@ -776,6 +777,21 @@ export function DealsPage() {
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
+        <SavedViews
+          appId={appId}
+          page="deals"
+          current={(() => {
+            const q = new URLSearchParams(params)
+            for (const k of ['new', 'q']) q.delete(k)
+            if (searchText.trim()) q.set('q', searchText.trim())
+            return q.toString()
+          })()}
+          onApply={(query) => {
+            const q = new URLSearchParams(query)
+            setSearchText(q.get('q') ?? '')
+            setParams(q, { replace: true })
+          }}
+        />
         <Select aria-label="Pipeline" value={pipelineId ?? ''} onChange={(e) => set('pipeline', e.target.value)} className="w-full sm:w-52">
           {pipelines.data?.map((p) => (
             <option key={p.id} value={p.id}>

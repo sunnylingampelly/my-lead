@@ -207,3 +207,28 @@ def test_analytics_cross_channel_and_csv(india):
     assert a.get(f"{a.base}/analytics?start=2024-01-01&end=2026-01-01").status_code == 422
     viewer = invite_and_join(a, "viewer2@example.com", "viewer", [a.app_id])
     assert viewer.get(f"{a.base}/analytics").status_code == 200
+
+
+def test_forecast_shows_days_left_and_what_pro_would_save(india):
+    from decimal import Decimal
+
+    from app.services.billing import plans
+    from app.services.billing import wallet as wl
+    from tests.conftest import make_pro
+
+    a = india
+    f = a.get(a.b).json()["forecast"]
+    assert f["days_left"] is None and f["pro_savings"] is None  # no usage yet
+    with SessionLocal() as db:
+        w = wl.get_wallet(db, a.org["id"])
+        wl.post(db, w, "usage", Decimal("-300"), description="Email", idempotency_key="fc-1", channel="email")
+        wl.post(db, w, "usage", Decimal("-300"), description="Calls", idempotency_key="fc-2", channel="voice")
+        db.commit()
+    f = a.get(a.b).json()["forecast"]
+    # 600 spent in 30 days = 20 a day; 400 left (1000 trial - 600) lasts 20 days.
+    assert f["usage_30d"] == 600 and f["daily_average"] == 20 and f["days_left"] == 20
+    # Pro takes 20% off everything but calls: 300 x 20% = 60, far below the 4,999 fee.
+    assert f["pro_savings"] == {"discount": 60, "pro_price": float(plans.plan_price(plans.PRO, "INR")),
+                                "net": 60 - float(plans.plan_price(plans.PRO, "INR"))}
+    make_pro(a.org["id"])
+    assert a.get(a.b).json()["forecast"]["pro_savings"] is None  # already on Pro

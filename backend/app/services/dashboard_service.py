@@ -157,6 +157,14 @@ def _live_chatbots(db: Session, app_id: str) -> int:
     return _count(db, ChatBot, ChatBot.application_id == app_id, ChatBot.status == "live")
 
 
+def _topped_up(db: Session, organization_id: str) -> bool:
+    """The organization has added money to its wallet at least once (a paid top-up is a `credit`)."""
+    from app.models.billing import Wallet, WalletTransaction
+
+    return db.scalar(select(WalletTransaction.id).join(Wallet, Wallet.id == WalletTransaction.wallet_id).where(
+        Wallet.organization_id == organization_id, WalletTransaction.type == "credit").limit(1)) is not None
+
+
 def _facts(db: Session, ctx: AppContext) -> dict:
     org_id, app_id = ctx.organization_id, ctx.application_id
     country = ctx.application.default_country or getattr(ctx.organization, "country", None)
@@ -176,6 +184,7 @@ def _facts(db: Session, ctx: AppContext) -> dict:
         "deals": _count(db, Deal, Deal.application_id == app_id, *_mine(ctx, Deal)),
         "live_forms": _count(db, LeadForm, LeadForm.application_id == app_id, LeadForm.published_version.is_not(None)),
         "live_chatbots": _live_chatbots(db, app_id),
+        "topped_up": _topped_up(db, org_id),
         **_industry_facts(db, ctx),
     }
 
@@ -248,6 +257,10 @@ def checklist(db: Session, ctx: AppContext, facts: dict | None = None) -> list[d
              f"{a}/forms", "Create form", Perm.FORMS_WRITE),
         item("verify_sender", "Verify an email sender", f["verified_senders"] > 0,
              f"{a}/email/senders", "Add sender", Perm.SETTINGS_WRITE),
+        # Usage (email, AI calls, AI) is paid from the wallet. Without live payments there is nothing to buy yet.
+        item("top_up", "Add money to your wallet", f.get("topped_up") or not settings.payments_live,
+             f"/orgs/{ctx.organization_id}/billing?topup=1", "Top up", Perm.BILLING_MANAGE,
+             detail="Emails, AI calls and AI are paid from your wallet as you use them."),
         item("first_email", "Send your first email campaign", f["emails_launched"] > 0,
              f"{a}/email/campaigns", "Create campaign", Perm.CAMPAIGNS_WRITE),
         item("sms_setup", sms["label"], sms["done"], sms["href"],

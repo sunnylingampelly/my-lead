@@ -870,6 +870,17 @@ export function BillingPage() {
               <div>The balance is below your alert level of {formatMoney(s.low_balance_threshold, cur)}. Campaigns that need more than the available credit will not start.</div>
             </div>
           )}
+          {s.forecast?.pro_savings && s.forecast.pro_savings.net > 0 && (
+            <div className="flex flex-col gap-3 rounded-lg border border-primary/20 bg-accent px-4 py-3 text-sm sm:flex-row sm:items-center" data-testid="pro-savings">
+              <Sparkles className="size-4 shrink-0 text-primary" />
+              <div className="flex-1">
+                <strong>Pro would have saved you {formatMoney(s.forecast.pro_savings.net, cur)} in the last 30 days.</strong> Pro takes 20% off usage ({formatMoney(s.forecast.pro_savings.discount, cur)} on what you spent), more than its {formatMoney(s.forecast.pro_savings.pro_price, cur)} monthly fee, and adds lead scoring, AI agents and unlimited workflows.
+              </div>
+              <Button size="sm" asChild>
+                <a href="#plan">See Pro</a>
+              </Button>
+            </div>
+          )}
           {(apps.length > 1 || appFilter) && (
             <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 px-4 py-3 sm:flex-row sm:items-center" data-testid="billing-app-filter">
               <label htmlFor="billing-app" className="text-sm font-medium">
@@ -887,7 +898,18 @@ export function BillingPage() {
             </div>
           )}
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4" data-testid="wallet-kpis">
-            <StatCard label="Balance" value={formatMoney(s.balance, cur)} icon={Wallet} hint={`${cur} wallet`} />
+            <StatCard
+              label="Balance"
+              value={formatMoney(s.balance, cur)}
+              icon={Wallet}
+              hint={
+                s.forecast?.days_left == null
+                  ? `${cur} wallet`
+                  : s.forecast.days_left < 1
+                    ? 'Runs out today at your current pace'
+                    : `Lasts about ${s.forecast.days_left} day${s.forecast.days_left === 1 ? '' : 's'} at your current pace`
+              }
+            />
             <StatCard label="Available" value={formatMoney(s.available, cur)} icon={Lock} tone={s.available > 0 ? 'success' : undefined} hint={s.held ? `${formatMoney(s.held, cur)} held for running campaigns` : 'Nothing held'} />
             <StatCard label={filteredApp ? `${filteredApp.name} this month` : 'Spent this month'} value={formatMoney(s.month_usage.total, cur)} icon={TrendingDown} hint={Object.entries(s.month_usage.by_channel).map(([k, v]) => `${CHANNEL_LABEL[k]} ${formatMoney(v, cur)}`).join(' · ') || 'No usage yet'} />
             <button className="text-left" onClick={() => s.can_manage && setThreshold(true)} disabled={!s.can_manage} aria-label="Low balance alert">

@@ -114,6 +114,7 @@ from app.models.prospects import (
     ProspectSignal,
 )
 from app.models.quotes import PaymentRequest, Quote, QuoteSettings
+from app.models.saved_views import SavedView
 from app.models.sheets import SheetFeed, SheetsConnection
 from app.models.sms import SmsCampaign, SmsDltConfiguration, SmsEvent, SmsInbound, SmsMessage, SmsSender, SmsTemplate
 from app.models.support import SupportGrant
@@ -188,6 +189,7 @@ __all__ = [
     "PipelineStage",
     "ScoringRule",
     "SupportGrant",
+    "SavedView",
     "SupportAttachment",
     "SupportMessage",
     "SupportTicket",

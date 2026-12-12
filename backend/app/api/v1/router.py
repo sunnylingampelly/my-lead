@@ -42,6 +42,7 @@ from app.api.v1 import (
     public_sms,
     public_voice,
     quotes,
+    saved_views,
     sheets,
     sms,
     support_tickets,
@@ -100,6 +101,7 @@ api_router.include_router(analytics.router)
 api_router.include_router(admin.router)
 api_router.include_router(admin.public)
 api_router.include_router(support_tickets.router)
+api_router.include_router(saved_views.router)
 api_router.include_router(support_tickets.admin_router)
 api_router.include_router(public_voice.router)
 api_router.include_router(inbox.router)

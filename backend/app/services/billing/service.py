@@ -23,6 +23,29 @@ def _app_filter(application_id: str | None):
     return [WalletTransaction.application_id == application_id] if application_id else []
 
 
+def _forecast(db: Session, organization_id: str, w, available: Decimal, since) -> dict:
+    """How long the balance lasts at the last 30 days' pace (whole organization), and on Starter what Pro's usage
+    discount would have saved over those 30 days (calls are not discounted)."""
+    from app.services.billing import plans
+
+    by_channel = {ch: -wl.dec(v or 0) for ch, v in db.execute(
+        select(WalletTransaction.channel, func.sum(WalletTransaction.amount)).where(
+            WalletTransaction.wallet_id == w.id, WalletTransaction.type == "usage",
+            WalletTransaction.created_at >= since).group_by(WalletTransaction.channel))}
+    total = sum(by_channel.values(), Decimal(0))
+    daily = total / 30
+    days_left = int(available / daily) if daily > 0 and available > 0 else (0 if daily > 0 else None)
+    out = {"usage_30d": float(round(total, 2)), "daily_average": float(round(daily, 2)), "days_left": days_left,
+           "pro_savings": None}
+    if plans.current_plan(db, organization_id)["key"] == plans.STARTER and total > 0:
+        discountable = sum((v for ch, v in by_channel.items() if ch != "voice"), Decimal(0))
+        saved = discountable * plans.PLANS[plans.PRO]["usage_discount"]
+        price = plans.plan_price(plans.PRO, w.currency)
+        out["pro_savings"] = {"discount": float(round(saved, 2)), "pro_price": float(price),
+                              "net": float(round(saved - price, 2))}
+    return out
+
+
 def summary(db: Session, ctx, application_id: str | None = None) -> dict:
     ctx.require(Perm.BILLING_READ)
     w = wl.get_wallet(db, ctx.organization_id)
@@ -50,11 +73,13 @@ def summary(db: Session, ctx, application_id: str | None = None) -> dict:
                for a, v in db.execute(select(WalletTransaction.application_id, func.sum(WalletTransaction.amount)).where(
                    WalletTransaction.wallet_id == w.id, WalletTransaction.type == "usage",
                    WalletTransaction.created_at >= month_start).group_by(WalletTransaction.application_id))]
+    available = wl.available(db, w)
     return {
+        "forecast": _forecast(db, ctx.organization_id, w, available, since),
         "currency": w.currency,
         "balance": float(wl.dec(w.balance)),
         "held": float(wl.held(db, w)),
-        "available": float(wl.available(db, w)),
+        "available": float(available),
         "low_balance_threshold": float(w.low_balance_threshold),
         "low": wl.dec(w.balance) < wl.dec(w.low_balance_threshold),
         "month_usage": {"total": round(sum(by_channel.values()), 2), "by_channel": by_channel},

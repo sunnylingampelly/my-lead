@@ -22,6 +22,7 @@ import { GradeBadge, LifecycleBadge, OwnerAvatar, SlaStatus } from './components
 import { AddTagDialog, AddToListDialog, EnrollDialog } from './connect'
 import { useDebounced } from './hooks'
 import { LIFECYCLE_LABEL, LIFECYCLES } from './format'
+import { SavedViews } from './SavedViews'
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -154,6 +155,26 @@ export function LeadsPage() {
         actions={headerActions}
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
+        <SavedViews
+          appId={appId}
+          page="leads"
+          current={(() => {
+            const q = new URLSearchParams(params)
+            q.delete('page')
+            q.delete('q')
+            q.delete('min')
+            if (searchText.trim()) q.set('q', searchText.trim())
+            if (minScore !== '') q.set('min', minScore)
+            return q.toString()
+          })()}
+          onApply={(query) => {
+            const q = new URLSearchParams(query)
+            setSearchText(q.get('q') ?? '')
+            setMinScore(q.get('min') ?? '')
+            setParams(q, { replace: true })
+            setSelected(new Set())
+          }}
+        />
         <div className="relative w-full sm:w-auto">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
           <Input
