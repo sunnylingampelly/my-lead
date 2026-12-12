@@ -2,7 +2,7 @@
 
     python -m app.cli create-superadmin someone@example.com "Full Name"   (prompts for a password)
     python -m app.cli grant-admin someone@example.com      (make an existing user a super admin)
-    python -m app.cli grant-support someone@example.com    (read-only platform support)
+    python -m app.cli grant-support someone@example.com    (platform support: answers tickets, read-only elsewhere)
     python -m app.cli revoke-admin someone@example.com
     python -m app.cli settle-usage
     python -m app.cli sync-rbac        (roles and permissions; migrations do this automatically)

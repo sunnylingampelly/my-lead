@@ -86,6 +86,9 @@ class Settings(BaseSettings):
     SUPPORT_TICKETS_EMAIL: str = "support@leadorbit.si"
     SUPPORT_MAX_FILES: int = 5
     SUPPORT_UPLOAD_MAX_BYTES: int = 10 * 1024 * 1024
+    # Resolved and closed tickets (their messages and files) are deleted after this many days without activity.
+    # 0 keeps them forever.
+    SUPPORT_TICKET_RETENTION_DAYS: int = 365
     # Owner email alerts (new lead assigned, hot lead, task due, SLA missed, chat handoff, low balance...), on top of
     # the in-app bell. At most one email per user and alert target (type + link) per THROTTLE_MINUTES, and at most
     # MAX_PER_HOUR emails per user and alert type. Users turn categories off under Account > Email alerts.

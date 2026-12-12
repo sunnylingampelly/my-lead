@@ -25,7 +25,7 @@ workspace to **capture** leads, **work** them, and **convert** them:
 
 Users are: **organization members** (owner, admin, application manager, campaign manager, analyst, viewer, sales
 rep, or a custom role), **their leads** (who only ever see public pages: forms, booking pages, chat widget, quote
-pages, meeting links, the "Manage my data" portal) and **platform staff** (super admin and read-only support).
+pages, meeting links, the "Manage my data" portal) and **platform staff** (super admin, and support staff who answer tickets and are read-only elsewhere).
 
 Scale of the codebase today: ~78k lines of Python in `backend/app`, ~67k lines of TypeScript in `frontend/src`,
 ~181 SQLAlchemy tables, ~750 route handlers, 59 Alembic migrations, ~770 pytest tests and 25 Playwright specs.

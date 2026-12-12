@@ -28,6 +28,8 @@ export function SupportPage() {
   const { search, state } = useLocation()
   const [open, setOpen] = useState(() => new URLSearchParams(search).has('new'))
   const from = (state as { from?: string } | null)?.from ?? null
+  // From an error screen's "Contact support": start with the error, as a bug report.
+  const seenError = (state as { error?: string } | null)?.error ?? null
   const q = useQuery({ queryKey: supportKeys.mine, queryFn: supportApi.list })
   return (
     <>
@@ -75,19 +77,19 @@ export function SupportPage() {
           ))}
         </Card>
       )}
-      <NewTicketDialog open={open} onOpenChange={setOpen} from={from} />
+      <NewTicketDialog open={open} onOpenChange={setOpen} from={from} seenError={seenError} />
     </>
   )
 }
 
-function NewTicketDialog({ open, onOpenChange, from }: { open: boolean; onOpenChange: (o: boolean) => void; from: string | null }) {
+function NewTicketDialog({ open, onOpenChange, from, seenError }: { open: boolean; onOpenChange: (o: boolean) => void; from: string | null; seenError: string | null }) {
   const { org, app } = useWorkspace()
   const opts = useSupportOptions()
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [category, setCategory] = useState('')
+  const [category, setCategory] = useState(seenError ? 'bug' : '')
   const [subject, setSubject] = useState('')
-  const [description, setDescription] = useState('')
+  const [description, setDescription] = useState(seenError ? `I saw this error: “${seenError}”\n\nWhat I was doing: ` : '')
   const [priority, setPriority] = useState<TicketPriority>('normal')
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)

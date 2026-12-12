@@ -3,7 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Building2, CheckCircle2, Eye, LifeBuoy, Mail, PhoneCall, Plus, RotateCw, Search, ShieldAlert, Trash2, Users, Wallet, Workflow, XCircle } from 'lucide-react'
-import { adminApi, type AdminOrg, type BackupStatus, type OpsStatus, type AdminUser, staffApi, useAdminOrg, useAdminOrgs, useAdminOverview, useAdminSettings, useAdminUsers, useAdminWebhooks, useStaff, useSupportSessions } from '@/api/admin'
+import { adminApi, type AdminOrg, type OrgHealth, type BackupStatus, type OpsStatus, type AdminUser, staffApi, useAdminOrg, useAdminOrgs, useAdminOverview, useAdminSettings, useAdminUsers, useAdminWebhooks, useStaff, useSupportSessions } from '@/api/admin'
 import { errorMessage } from '@/api/client'
 import { qk } from '@/api/queries'
 import { orgApi } from '@/api/services'
@@ -24,7 +24,7 @@ import { Transactions } from './Transactions'
 import { ADMIN_TAB_LABEL, useAdminTab } from '@/layouts/AdminSidebar'
 import { SupportTickets } from './SupportTickets'
 
-const ROLE_LABEL = { super_admin: 'Super admin', support: 'Support (read-only)' } as const
+const ROLE_LABEL = { super_admin: 'Super admin', support: 'Support (answers tickets)' } as const
 const useIsSuper = () => useUser().platform_role === 'super_admin'
 
 function useDebounced(v: string) {
@@ -217,6 +217,39 @@ function OrgDetail({ id, onClose }: { id: string | null; onClose: () => void }) 
               )}
             </span>
           </div>
+          {o.health && (
+            <div className="space-y-2 rounded-lg border p-3" data-testid="org-health">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium">Health</span>
+                <HealthBadge health={o.health} />
+              </div>
+              <dl className="grid grid-cols-2 gap-2 text-xs">
+                <div>
+                  <dt className="text-muted-foreground">Last active</dt>
+                  <dd className="font-medium">{o.health.last_active_at ? timeAgo(o.health.last_active_at) : 'Never'}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Spent, last 30 days</dt>
+                  <dd className="font-medium tabular-nums">{formatMoney(o.health.usage_30d, o.wallet.currency)}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Failed payments, 30 days</dt>
+                  <dd className="font-medium tabular-nums">{o.health.failed_payments_30d}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Open support tickets</dt>
+                  <dd className="font-medium tabular-nums">{o.health.open_tickets}</dd>
+                </div>
+              </dl>
+              {o.health.reasons.length > 0 && (
+                <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
+                  {o.health.reasons.map((r) => (
+                    <li key={r}>{r}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-3 rounded-lg border p-3">
             <div>
               <div className="text-xs text-muted-foreground">Balance</div>
@@ -328,6 +361,23 @@ function OrgDetail({ id, onClose }: { id: string | null; onClose: () => void }) 
   )
 }
 
+const HEALTH: Record<OrgHealth['label'], { label: string; variant: 'success' | 'warning' | 'secondary' }> = {
+  healthy: { label: 'Healthy', variant: 'success' },
+  at_risk: { label: 'At risk', variant: 'warning' },
+  inactive: { label: 'Inactive', variant: 'secondary' },
+}
+
+function HealthBadge({ health }: { health: OrgHealth }) {
+  const h = HEALTH[health.label]
+  return (
+    <span title={health.reasons.join('\n') || 'Active recently, no problems'}>
+      <Badge variant={h.variant} data-testid="org-health-badge">
+        {h.label}
+      </Badge>
+    </span>
+  )
+}
+
 function Organizations() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
@@ -362,6 +412,8 @@ function Organizations() {
                 <TH className="text-right">Members</TH>
                 <TH className="text-right">Apps</TH>
                 <TH className="text-right">Wallet</TH>
+                <TH>Health</TH>
+                <TH>Last active</TH>
                 <TH>Created</TH>
               </TR>
             </THead>
@@ -378,6 +430,8 @@ function Organizations() {
                   <TD className="text-right tabular-nums">{o.members}</TD>
                   <TD className="text-right tabular-nums">{o.applications}</TD>
                   <TD className="text-right tabular-nums">{o.wallet ? formatMoney(o.wallet.balance, o.wallet.currency) : '—'}</TD>
+                  <TD>{o.health && <HealthBadge health={o.health} />}</TD>
+                  <TD className="text-xs text-muted-foreground">{o.health?.last_active_at ? timeAgo(o.health.last_active_at) : 'Never'}</TD>
                   <TD className="text-xs text-muted-foreground">{formatDate(o.created_at)}</TD>
                 </TR>
               ))}
@@ -623,7 +677,7 @@ function StaffTab() {
       <Card>
         <CardHeader>
           <CardTitle>Platform staff</CardTitle>
-          <CardDescription>Super admins run the platform. Support staff can look at everything and open read-only sessions, but cannot change anything.</CardDescription>
+          <CardDescription>Super admins run the platform. Support staff answer support tickets, and can look at everything and open read-only sessions, but cannot change anything else.</CardDescription>
         </CardHeader>
         {isSuper && (
           <CardContent className="flex flex-wrap items-end gap-3 border-b pb-5">
@@ -632,7 +686,7 @@ function StaffTab() {
             </Field>
             <Field label="Role" htmlFor="staff-role">
               <Select id="staff-role" value={role} onChange={(e) => setRole(e.target.value)}>
-                <option value="support">Support (read-only)</option>
+                <option value="support">Support (answers tickets)</option>
                 <option value="super_admin">Super admin</option>
               </Select>
             </Field>

@@ -124,7 +124,7 @@ export function AdminSidebar({ collapsed = false, onToggle, onNavigate }: { coll
           </span>
           <div className="min-w-0">
             <div className="truncate text-[13px] font-semibold text-white">Platform admin</div>
-            <div className="truncate text-[11px] text-sidebar-muted">{user.platform_role === 'super_admin' ? 'Super admin · full control' : 'Support · read-only'}</div>
+            <div className="truncate text-[11px] text-sidebar-muted">{user.platform_role === 'super_admin' ? 'Super admin · full control' : 'Support · answers tickets'}</div>
           </div>
         </div>
       )}

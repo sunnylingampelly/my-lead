@@ -4,13 +4,15 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Inbox, Search } from 'lucide-react'
+import { Inbox, Pencil, Plus, Search, Timer, Trash2 } from 'lucide-react'
 import { staffApi } from '@/api/admin'
 import { errorMessage } from '@/api/client'
-import { adminSupportApi, PRIORITY_LABEL, supportKeys, useSupportOptions, type AdminTicket, type TicketPriority, type TicketStatus } from '@/api/support'
+import { adminSupportApi, duration, PRIORITY_LABEL, supportKeys, useSupportOptions, type AdminTicket, type SavedReply, type TicketPriority, type TicketStatus } from '@/api/support'
 import { EmptyState, ErrorState, LoadingRows } from '@/components/page'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Input, Select } from '@/components/ui/form-controls'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
 import { Pagination } from '@/components/audience'
 import { cn, formatDateTime, timeAgo } from '@/lib/utils'
 import { PriorityBadge, ReplyBox, StatusBadge, Thread } from '@/modules/support/ui'
@@ -53,6 +55,11 @@ export function SupportTickets() {
     <div className="grid gap-4 xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)]" data-testid="admin-tickets">
       <Card className="flex min-h-[560px] flex-col overflow-hidden">
         <div className="space-y-3 border-b p-3">
+          {list.data?.first_response.median_minutes != null && (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="first-response-median">
+              <Timer className="size-3.5" /> Typical first reply: <span className="font-medium text-foreground">{duration(list.data.first_response.median_minutes)}</span> ({list.data.first_response.answered} answered in the last 30 days)
+            </p>
+          )}
           <div className="flex flex-wrap gap-1">
             {STATUS_TABS.map((t) => {
               const n = t.key === 'active' ? (counts ? counts.open + counts.in_progress + counts.waiting : undefined) : t.key ? counts?.[t.key as TicketStatus] : undefined
@@ -166,6 +173,9 @@ function TicketPanel({ id }: { id: string }) {
   const q = useQuery({ queryKey: supportKeys.adminOne(id), queryFn: () => adminSupportApi.get(id) })
   const [internal, setInternal] = useState(false)
   const [after, setAfter] = useState<TicketStatus>('waiting')
+  const replies = useQuery({ queryKey: supportKeys.savedReplies, queryFn: adminSupportApi.savedReplies, staleTime: 5 * 60_000 })
+  const [manage, setManage] = useState(false)
+  const [saveAs, setSaveAs] = useState<string | null>(null)
   if (q.isLoading) return <Card className="p-5"><LoadingRows rows={6} /></Card>
   if (q.isError || !q.data) return <Card><ErrorState error={q.error} onRetry={() => q.refetch()} /></Card>
   const t = q.data
@@ -186,6 +196,7 @@ function TicketPanel({ id }: { id: string }) {
     ['Organization', t.organization ? `${t.organization.name}${t.application ? ` · ${t.application.name}` : ''}` : '—'],
     ['Category', t.category_label],
     ['Opened', formatDateTime(t.created_at)],
+    ['First reply', t.first_response_minutes == null ? 'Not answered yet' : `${duration(t.first_response_minutes)} after it was opened`],
     ['Page', t.page_url ?? '—'],
     ['Browser', t.user_agent ? <span key="b" className="line-clamp-2 break-all text-xs">{t.user_agent}</span> : '—'],
   ]
@@ -251,6 +262,10 @@ function TicketPanel({ id }: { id: string }) {
             <ReplyBox
               placeholder={internal ? 'A note for the team. The customer never sees it.' : 'Reply to the customer. They get it by email and in the app.'}
               sendLabel={internal ? 'Add note' : 'Send reply'}
+              savedReplies={replies.data ?? []}
+              firstName={(t.requester.name ?? '').split(' ')[0]}
+              onManageReplies={() => setManage(true)}
+              onSaveAsReply={(body) => setSaveAs(body)}
               limits={{ maxFiles: opts.data.max_files, maxMb: opts.data.max_file_mb, types: opts.data.file_types }}
               onSend={async (body, files) => {
                 done(await adminSupportApi.reply(t.id, body, { internal, status: internal ? null : after }, files))
@@ -278,6 +293,116 @@ function TicketPanel({ id }: { id: string }) {
           </div>
         )}
       </div>
+      <SavedRepliesDialog open={manage} onOpenChange={setManage} replies={replies.data ?? []} />
+      <SavedRepliesDialog open={saveAs !== null} onOpenChange={(o) => !o && setSaveAs(null)} replies={replies.data ?? []} startWith={saveAs ?? undefined} />
     </Card>
+  )
+}
+
+/** Add, edit and delete staff saved replies. `startWith` opens straight on a new reply with that text. */
+function SavedRepliesDialog({ open, onOpenChange, replies, startWith }: { open: boolean; onOpenChange: (o: boolean) => void; replies: SavedReply[]; startWith?: string }) {
+  const qc = useQueryClient()
+  const [editing, setEditing] = useState<SavedReply | 'new' | null>(null)
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [shown, setShown] = useState(false)
+  if (open && !shown) {
+    setShown(true)
+    if (startWith !== undefined) {
+      setEditing('new')
+      setTitle('')
+      setBody(startWith)
+    } else setEditing(null)
+  }
+  if (!open && shown) setShown(false)
+  const refresh = () => qc.invalidateQueries({ queryKey: supportKeys.savedReplies })
+  const edit = (r: SavedReply | 'new') => {
+    setEditing(r)
+    setTitle(r === 'new' ? '' : r.title)
+    setBody(r === 'new' ? '' : r.body)
+  }
+  const save = async () => {
+    setBusy(true)
+    try {
+      if (editing === 'new') await adminSupportApi.addSavedReply({ title, body })
+      else if (editing) await adminSupportApi.editSavedReply(editing.id, { title, body })
+      await refresh()
+      toast.success('Saved reply saved')
+      if (startWith !== undefined) onOpenChange(false)
+      else setEditing(null)
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{editing ? (editing === 'new' ? 'New saved reply' : 'Edit saved reply') : 'Saved replies'}</DialogTitle>
+          <DialogDescription>Answers your team sends often. Write {'{first_name}'} where the customer's first name should go.</DialogDescription>
+        </DialogHeader>
+        {editing ? (
+          <div className="space-y-4">
+            <Field label="Title" htmlFor="sr-title">
+              <Input id="sr-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="e.g. Verify your sender email" data-testid="saved-reply-title" />
+            </Field>
+            <Field label="Reply" htmlFor="sr-body">
+              <Textarea id="sr-body" rows={8} value={body} onChange={(e) => setBody(e.target.value)} maxLength={10000} />
+            </Field>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => (startWith !== undefined ? onOpenChange(false) : setEditing(null))}>
+                Cancel
+              </Button>
+              <Button loading={busy} disabled={!title.trim() || !body.trim()} onClick={() => void save()} data-testid="saved-reply-save">
+                Save
+              </Button>
+            </DialogFooter>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {replies.length ? (
+              <ul className="max-h-96 divide-y overflow-y-auto rounded-md border">
+                {replies.map((r) => (
+                  <li key={r.id} className="flex items-start gap-2 px-3 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium">{r.title}</div>
+                      <div className="line-clamp-2 text-xs text-muted-foreground">{r.body}</div>
+                    </div>
+                    <Button variant="ghost" size="icon" aria-label={`Edit ${r.title}`} onClick={() => edit(r)}>
+                      <Pencil />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Delete ${r.title}`}
+                      onClick={async () => {
+                        try {
+                          await adminSupportApi.removeSavedReply(r.id)
+                          await refresh()
+                        } catch (e) {
+                          toast.error(errorMessage(e))
+                        }
+                      }}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">No saved replies yet.</p>
+            )}
+            <DialogFooter>
+              <Button onClick={() => edit('new')}>
+                <Plus /> New saved reply
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -42,6 +42,7 @@ class SupportTicket(TimestampMixin, Base):
     customer_unread: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)  # a staff reply they haven't seen
     staff_unread: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)  # new ticket or customer reply
     resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    first_response_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)  # staff's first reply
 
 
 class SupportMessage(Base):
@@ -70,3 +71,13 @@ class SupportAttachment(Base):
     size: Mapped[int] = mapped_column(Integer, nullable=False)
     storage_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class SupportSavedReply(TimestampMixin, Base):
+    """A reply staff reuse (e.g. "How to verify your sender"). {first_name} becomes the customer's first name."""
+    __tablename__ = "support_saved_replies"
+
+    id: Mapped[str] = uuid_pk()
+    title: Mapped[str] = mapped_column(String(80), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

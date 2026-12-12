@@ -223,3 +223,35 @@ def test_create_superadmin_cli():
     assert a.user["platform_role"] == "super_admin"
     assert a.get("/admin/overview").status_code == 200
     assert cli(["create-superadmin", "boss@example.com"]) == 0  # existing user: just ensures the role
+
+
+def test_organization_health_signals(owner, admin):
+    from datetime import timedelta
+    from decimal import Decimal
+
+    from app.core.database import SessionLocal
+    from app.models import User
+    from app.models.payment import Payment
+    from app.services.billing import wallet as wl
+    from app.utils.time import utcnow
+
+    org = owner.org["id"]
+    row = next(o for o in admin.get("/admin/organizations").json()["items"] if o["id"] == org)
+    assert row["health"]["label"] == "healthy" and row["health"]["last_active_at"] and row["health"]["reasons"] == []
+    # (Any request by a member counts as activity, so the ticket is raised before the sign-ins are backdated.)
+    owner.post("/support/tickets", data={"category": "other", "subject": "Need help", "description": "Hi",
+                                         "organization_id": org})
+    with SessionLocal() as db:
+        u = db.get(User, owner.user["id"])
+        u.last_login_at = utcnow() - timedelta(days=20)
+        from app.models import UserSession
+        db.query(UserSession).filter(UserSession.user_id == u.id).update({"last_used_at": utcnow() - timedelta(days=20)})
+        db.add(Payment(organization_id=org, status="failed", amount=Decimal("500"), currency="USD",
+                       provider="cashfree", created_at=utcnow()))
+        w = wl.get_wallet(db, org)
+        wl.post(db, w, "usage", Decimal("-5"), description="Email", idempotency_key="health-1", channel="email")
+        db.commit()
+    h = admin.get(f"/admin/organizations/{org}").json()["health"]
+    assert h["label"] == "at_risk" and h["failed_payments_30d"] == 1 and h["usage_30d"] == 5
+    assert "No sign-in for 20 days" in h["reasons"] and "1 failed payment this month" in h["reasons"]
+    assert "1 open support ticket" in h["reasons"] and h["open_tickets"] == 1
