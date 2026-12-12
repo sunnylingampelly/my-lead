@@ -40,6 +40,9 @@ def test_setup_knowledge_and_access(root, owner, api_factory):
         from app.services.chat import billing
 
         assert billing.can_afford(db, bot) is True  # never paused for an empty wallet
+        # It starts with the welcome popup on and the "Ask AI" launcher.
+        assert bot.proactive["enabled"] is True and bot.proactive["delay_seconds"] == 6
+        assert bot.appearance["launcher_icon"] == "sparkles" and bot.appearance["launcher_text"] == "Ask AI"
         pricing = db.query(ChatKnowledgeSource).filter_by(bot_id=bot.id, title="Lead Orbit · Plans and prices").one()
         assert "4,999" in pricing.content and "Starter is free" in pricing.content
     # Customers and read-only support staff can't reach it.

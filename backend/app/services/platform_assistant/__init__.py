@@ -65,6 +65,16 @@ WELCOME = ("Hi! I'm Lead Orbit's assistant. Ask me anything about lead forms, CR
            "which plan fits your team.")
 QUICK_REPLIES = ["What does Lead Orbit do?", "How much does it cost?", "Which plan is right for me?",
                  "Talk to sales"]
+# The welcome popup and launcher it starts with (staff can change both under Widget and Behaviour).
+PROACTIVE = {"enabled": True, "delay_seconds": 6, "paths": [],
+             "message": "Hi there! 👋 Want a quick tour of Lead Orbit, or help picking the right plan?"}
+LAUNCHER = {"launcher_icon": "sparkles", "launcher_text": "Ask AI", "subtitle": "AI assistant · replies instantly"}
+
+
+def avatar_url() -> str | None:
+    """The Lead Orbit app icon, shown as the assistant's face (only over https, which the widget requires)."""
+    base = (settings.FRONTEND_URL or "").rstrip("/")
+    return f"{base}/icons/icon-192.png" if base.startswith("https://") else None
 
 
 # ------------------------------------------------------------------ the internal workspace
@@ -120,7 +130,9 @@ def ensure(db: Session, staff: User) -> tuple[Organization, Application, ChatBot
         bot = bots.create_bot(db, actx, BotCreate(name=BOT_NAME, website=SITE_DOMAINS[0]))
         bot.instructions, bot.welcome_message, bot.quick_replies = INSTRUCTIONS, WELCOME, list(QUICK_REPLIES)
         bot.allowed_domains = _domains()
-        bot.appearance = {**(bot.appearance or {}), "title": "Lead Orbit"}
+        bot.appearance = {**(bot.appearance or {}), "title": "Lead Orbit", **LAUNCHER}
+        bot.proactive = dict(PROACTIVE)
+        bot.avatar_url = avatar_url()
         bot.lead_capture = {**(bot.lead_capture or {}), "mode": "when_needed",
                             "prompt": "Share your details and our team will get back to you, usually the same day."}
         db.flush()
