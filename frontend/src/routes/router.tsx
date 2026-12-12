@@ -7,7 +7,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { AdminGuard, CrmCrumbs } from './layoutRoutes'
 import { RouteError } from '@/components/RouteError'
 import {
-  AcceptInvitePage, AccountPage, SupportPage, SupportTicketPage, SiteAssistantEntry, SiteAssistantPage, AnalyticsPage, AppLayout, HomePage, MarketingLayout, PricingPage, ProductPage, ContactPage, TermsPage, RefundPolicyPage, PrivacyPolicyPage, LoginPage, ApplicationsPage, AppSettingsPage, AudienceOverviewPage, AuditLogPage, AutomationPage, BillingPage,
+  AcceptInvitePage, AccountPage, MyDayPage, SupportPage, SupportTicketPage, SiteAssistantEntry, SiteAssistantPage, AnalyticsPage, AppLayout, HomePage, MarketingLayout, PricingPage, ProductPage, ContactPage, TermsPage, RefundPolicyPage, PrivacyPolicyPage, LoginPage, ApplicationsPage, AppSettingsPage, AudienceOverviewPage, AuditLogPage, AutomationPage, BillingPage,
   CampaignEditorPage, CampaignReportPage, CampaignsPage, ChatAnalyticsPage, ChatBotEditorPage, ChatBotsPage, ChatInboxPage, CompaniesPage,
   CompanyDetailPage, ContactProfilePage, ContactsPage, CreateApplicationPage, CreateOrganizationPage, CrmSettingsPage, DashboardPage, DealDetailPage,
   DealsPage, DevCallLogPage, DevelopersPage, AppIntegrationsPage, ReceptionistPage, PublicMeetPage, HostRoomPage, MeetingsPage, MeetingDetailPage, DevMailboxPage, EmailOverviewPage, FieldsPage, ForgotPasswordPage, FormDetailPage, FormsPage, ProspectsPage, SequenceDetailPage,
@@ -226,7 +226,8 @@ const routes: RouteObject[] = [
               { path: '/apps/:appId/crm/leads', element: <AppScoped><LeadsPage /></AppScoped> },
               { path: '/apps/:appId/crm/companies', element: <AppScoped><CompaniesPage /></AppScoped> },
               { path: '/apps/:appId/crm/companies/:companyId', element: <AppScoped><CompanyDetailPage /></AppScoped> },
-              { path: '/apps/:appId/crm/tasks', element: <AppScoped><TasksPage /></AppScoped> },
+              { path: '/apps/:appId/crm/today', element: <AppScoped><MyDayPage /></AppScoped> },
+          { path: '/apps/:appId/crm/tasks', element: <AppScoped><TasksPage /></AppScoped> },
               { path: '/apps/:appId/crm/reports', element: <AppScoped><ReportsPage /></AppScoped> },
               { path: '/apps/:appId/crm/settings', element: <AppScoped><CrmSettingsPage /></AppScoped> },
             ],

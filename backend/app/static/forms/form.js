@@ -255,6 +255,18 @@
   form.addEventListener('input', function (ev) { markStarted(); applyConditions(); var f = byId[(ev.target.name || '')]; if (f && ev.target.getAttribute('aria-invalid')) setError(f, check(f)) })
   form.addEventListener('change', function () { markStarted(); applyConditions() })
   form.addEventListener('focusin', markStarted)
+  // Where people stop: remember the last field the visitor was in; if they leave the page after starting
+  // without submitting, report it once (keepalive, so it survives the page closing).
+  var lastField = null, finished = false, abandonSent = false
+  form.addEventListener('focusin', function (ev) { var n = ev.target && ev.target.name; if (n && byId[n]) lastField = n })
+  window.addEventListener('pagehide', function () {
+    if (!started || finished || abandonSent || !lastField) return
+    abandonSent = true
+    try {
+      fetch(cfg.api + '/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true, credentials: 'omit',
+        body: JSON.stringify({ type: 'abandon', field: lastField }) }).catch(function () {})
+    } catch (e) { /* ignore */ }
+  })
 
   function randomId() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID().replace(/-/g, '')
@@ -264,6 +276,7 @@
   }
   function safeUrl(u) { return typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null }
   function done(res) {
+    finished = true
     post('submitted', { redirect: safeUrl(res.redirect_url) || null })
     var url = safeUrl(res.redirect_url)
     var succ = document.querySelector('[data-sc-success]')

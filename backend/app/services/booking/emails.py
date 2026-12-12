@@ -23,7 +23,9 @@ from app.utils.time import utcnow
 log = get_logger(__name__)
 # meeting_link: the Google Meet / Teams link, sent once the host's calendar made it (after the confirmation).
 # no_show: Lead Orbit Meet saw they never joined; invites them to book a new time.
-KINDS = ("confirmed", "rescheduled", "cancelled", "reminder_24h", "reminder_1h", "meeting_link", "no_show")
+KINDS = ("confirmed", "rescheduled", "cancelled", "reminder_24h", "reminder_1h", "meeting_link", "no_show",
+         "running_late")
+LATE_MINUTES = (5, 10, 15, 20, 30)
 
 
 def manage_url(b: Booking) -> str:
@@ -90,7 +92,7 @@ def calendar_links(b: Booking, page: BookingPage, business: str) -> dict[str, st
 
 
 def render_email(b: Booking, page: BookingPage, business: str, kind: str,
-                 payment: dict | None = None) -> RenderedEmail:
+                 payment: dict | None = None, minutes: int | None = None, host_name: str | None = None) -> RenderedEmail:
     tz = b.visitor_timezone or "UTC"
     when = when_text(b, tz)
     first = (b.name or "there").split(" ")[0]
@@ -105,6 +107,20 @@ def render_email(b: Booking, page: BookingPage, business: str, kind: str,
         text = f"Hi {first},\n\nYour booking with {business} has been cancelled.\n\n{page.name}\n{when}\n{where}"
         return RenderedEmail(subject=subject[:200], text=text, html=_layout(
             "Booking cancelled", body, None, None, "Want a new time? Visit the booking page again.", brand=business))
+    if kind == "running_late":
+        who = host_name or business
+        late = f"about {minutes} minutes" if minutes else "a few minutes"
+        subject = f"Running {late} late: {page.name}"
+        url = meeting_url(b)
+        body = (f"<p>Hi {escape(first)},</p><p>{escape(who)} is running {escape(late)} late for your booking. "
+                "Sorry for the wait; please keep your time, we'll start as soon as we can.</p>" + detail_rows
+                + (f'<p><a href="{escape(url)}">Join link</a> (still the same)</p>' if url else ""))
+        text = (f"Hi {first},\n\n{who} is running {late} late for your booking. Sorry for the wait; please keep "
+                f"your time, we'll start as soon as we can.\n\n{page.name}\n{when}\n{where}"
+                + (f"\nJoin link (still the same): {url}" if url else ""))
+        return RenderedEmail(subject=subject[:200], text=text, html=_layout(
+            f"Running {late} late", body, "Join" if url else None, url, "You get this email because you booked "
+            "this time.", brand=business))
     if kind == "no_show":
         from app.services.booking.service import hosted_url
 
@@ -159,7 +175,7 @@ def render_email(b: Booking, page: BookingPage, business: str, kind: str,
         brand=business))
 
 
-def send(db: Session, booking_id: str, kind: str) -> bool:
+def send(db: Session, booking_id: str, kind: str, minutes: int | None = None) -> bool:
     """Send one visitor email now (from a task, after the commit)."""
     from app.providers.email.base import OutboundEmail
     from app.providers.email.factory import get_system_email_provider
@@ -177,9 +193,10 @@ def send(db: Session, booking_id: str, kind: str) -> bool:
 
         p = for_booking(db, b.id)
         pay = payment_out(db, p) if p is not None and p.status in ("pending", "claimed") else None
-    mail = render_email(b, page, business, kind, pay)
+    mail = render_email(b, page, business, kind, pay, minutes=minutes,
+                        host_name=(host.full_name or None) if host else None)
     cancel = kind == "cancelled"
-    attach = () if kind in ("reminder_1h", "no_show") else (
+    attach = () if kind in ("reminder_1h", "no_show", "running_late") else (
         ("cancel.ics" if cancel else "invite.ics", "text/calendar; charset=utf-8; method="
          + ("CANCEL" if cancel else "REQUEST"),
          ics(b, page, business, host, cancel=cancel, sequence=1 if kind == "meeting_link" else None)),)
@@ -188,7 +205,8 @@ def send(db: Session, booking_id: str, kind: str) -> bool:
             to_email=b.email, to_name=b.name, subject=mail.subject, html=mail.html, text=mail.text,
             from_email=settings.SYSTEM_EMAIL_FROM_ADDRESS, from_name=business[:80],
             reply_to=(host.email if host and host.email else settings.SYSTEM_EMAIL_REPLY_TO),
-            tags=(f"system:booking_{kind}",), idempotency_key=f"booking:{b.id}:{kind}", attachments=attach))
+            tags=(f"system:booking_{kind}",), attachments=attach,
+            idempotency_key=f"booking:{b.id}:{kind}" + (f":{minutes}" if kind == "running_late" else "")))
         return res.accepted
     except Exception:  # noqa: BLE001 - logged; the booking itself is saved
         log.exception("booking_email_failed", kind=kind)

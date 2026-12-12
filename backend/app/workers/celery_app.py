@@ -83,6 +83,10 @@ celery_app.conf.update(
             "task": "app.tasks.email.dispatch_due_email_campaigns",
             "schedule": 60.0,
         },
+        "resend-email-to-non-openers": {
+            "task": "app.tasks.email.resend_to_non_openers",
+            "schedule": crontab(minute="*/10"),
+        },
         "decide-email-ab-tests": {
             "task": "app.tasks.email.decide_ab_tests",
             "schedule": 60.0,

@@ -121,6 +121,12 @@ export function AnalyticsTab({ appId, form }: { appId: string; form: FormOut }) 
             </Card>
           </div>
 
+          <TopList
+            title="Where people stop"
+            hint="People who started the form and left without sending it, by the last field they were in. A field near the top here is worth shortening, making optional or explaining."
+            rows={a.dropoffs ?? []}
+            empty="No one has left the form part-way in this period."
+          />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <TopList title="Top pages" rows={a.top_pages} empty="No page data yet." />
             <TopList title="Top referrers" rows={a.top_referrers} empty="No referrers yet. Direct visits have none." />
@@ -132,12 +138,13 @@ export function AnalyticsTab({ appId, form }: { appId: string; form: FormOut }) 
   )
 }
 
-function TopList({ title, rows, empty }: { title: string; rows: CountRow[]; empty: string }) {
+function TopList({ title, rows, empty, hint }: { title: string; rows: CountRow[]; empty: string; hint?: string }) {
   const max = Math.max(1, ...rows.map((r) => r.count))
   return (
     <Card className="min-w-0">
       <CardHeader>
         <CardTitle>{title}</CardTitle>
+        {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
       </CardHeader>
       <CardContent>
         {rows.length === 0 ? (

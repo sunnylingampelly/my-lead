@@ -61,6 +61,8 @@ export const chatApi = (appId: string) => {
       data(http.get<InboxMessage[]>(`${b}/inbox/conversations/${id}/messages`, { params: after ? { after } : {} })),
     join: (id: string) => data(http.post<ConversationDetail>(`${b}/inbox/conversations/${id}/join`)),
     reply: (id: string, body: string, internal = false) => data(http.post<InboxMessage>(`${b}/inbox/conversations/${id}/messages`, { body, internal })),
+    /** An AI draft of the next reply for the agent to edit (charged like a bot reply). */
+    suggest: (id: string) => data(http.post<{ text: string; simulated: boolean }>(`${b}/inbox/conversations/${id}/suggest`)),
     assign: (id: string, user_id: string | null) => data(http.post<ConversationDetail>(`${b}/inbox/conversations/${id}/assign`, { user_id })),
     tags: (id: string, tags: string[]) => data(http.post<{ tags: string[] }>(`${b}/inbox/conversations/${id}/tags`, { tags })),
     close: (id: string) => data(http.post<ConversationDetail>(`${b}/inbox/conversations/${id}/close`)),

@@ -236,8 +236,13 @@ def _announce(db: Session, m: Meeting) -> None:
 
     if m.contact_id and db.get(Contact, m.contact_id):
         consent_svc.record_activity(db, system_ctx(db, m.organization_id, m.application_id), m.contact_id,
-                                    "meeting_notes", f"Meeting notes: {m.summary or m.title}"[:255],
-                                    {"meeting_id": m.id})
+                                    "meeting_notes", f"Meeting notes: {m.title}"[:255],
+                                    # Shown as a card on the contact's timeline (with a link to the full notes).
+                                    {"meeting_id": m.id, "summary": (m.summary or "")[:1200],
+                                     "key_points": list((m.notes or {}).get("key_points") or [])[:5],
+                                     "next_step": (m.notes or {}).get("next_step") or None,
+                                     "sentiment": (m.notes or {}).get("sentiment") or None,
+                                     "action_items": len((m.notes or {}).get("action_items") or [])})
     if m.host_id:
         notify(db, m.host_id, type_="meeting_notes_ready", title=f"Notes ready: {m.title}"[:160],
                body=(m.summary or "")[:300], link=f"/apps/{m.application_id}/meetings/{m.id}", level="success",

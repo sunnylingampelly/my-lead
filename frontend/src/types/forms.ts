@@ -305,6 +305,8 @@ export interface AnalyticsOut {
   top_pages: CountRow[]
   top_referrers: CountRow[]
   top_utm_sources: CountRow[]
+  /** Where people stop: started, then left without submitting, by the last field they were in. */
+  dropoffs?: CountRow[]
 }
 
 export interface TemplateOut {

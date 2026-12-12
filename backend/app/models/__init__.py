@@ -68,7 +68,7 @@ from app.models.email import (
     EmailTemplate,
     WebhookEvent,
 )
-from app.models.forms import LeadForm, LeadFormDailyStat, LeadFormSubmission, LeadFormVersion
+from app.models.forms import LeadForm, LeadFormDailyStat, LeadFormFieldDropoff, LeadFormSubmission, LeadFormVersion
 from app.models.inbox import EmailThread, EmailThreadMessage, InboundEmail
 from app.models.lead_sources import LeadSource, LeadSourceDelivery, LeadSourceExternalId
 from app.models.meetings import Meeting, MeetingParticipant, MeetingRecording
@@ -235,6 +235,7 @@ __all__ = [
     "WebhookEvent",
     "LeadForm",
     "LeadFormDailyStat",
+    "LeadFormFieldDropoff",
     "LeadFormSubmission",
     "LeadFormVersion",
     "LeadSource",

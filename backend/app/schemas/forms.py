@@ -426,6 +426,8 @@ class AnalyticsOut(BaseModel):
     top_pages: list[CountRow]
     top_referrers: list[CountRow]
     top_utm_sources: list[CountRow]
+    # Where people stop: started, left without submitting, by the last field they were in (most first).
+    dropoffs: list[CountRow] = []
 
 
 class TemplateOut(BaseModel):
@@ -450,4 +452,5 @@ class SubmitIn(BaseModel):
 
 
 class EventIn(BaseModel):
-    type: Literal["view", "start"]
+    type: Literal["view", "start", "abandon"]
+    field: str | None = Field(default=None, max_length=64)  # abandon: the last field the visitor was in

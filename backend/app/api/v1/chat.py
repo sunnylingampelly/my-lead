@@ -249,6 +249,16 @@ def inbox_reply(conv_id: str, body: AgentReply, ctx: AppCtx, db: DB):
     return inbox.message_out(m, {ctx.user.id: ctx.user})
 
 
+@router.post("/inbox/conversations/{conv_id}/suggest")
+def inbox_suggest(conv_id: str, ctx: AppCtx, db: DB):
+    """An AI draft of the next reply, for the agent to edit and send (charged like a bot reply)."""
+    from app.services.chat import suggest
+
+    out = suggest.suggest(db, ctx, conv_id)
+    db.commit()
+    return out
+
+
 @router.post("/inbox/conversations/{conv_id}/assign")
 def inbox_assign(conv_id: str, body: AssignBody, ctx: AppCtx, db: DB):
     inbox.assign(db, ctx, conv_id, body.user_id)

@@ -82,6 +82,9 @@ class EmailCampaign(TenantMixin, TimestampMixin, Base):
     # Subject A/B test (Pro; services/email/ab_test.py): {"enabled", "variants": [{"subject", "preheader"}],
     # "test_percent", "metric", "wait_hours"}, plus "state" once launched. Variant 0 is the campaign's own subject.
     ab_test: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Resend to people who didn't open (services/email/resend.py): {enabled, after_hours, subject} plus, once done,
+    # {child_id, done_at} or {error}.
+    resend: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
 

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Bot, CalendarClock, CheckSquare, ListTodo, Mail, Pencil, Phone, Pin, PinOff, StickyNote, Trash2, PhoneCall } from 'lucide-react'
+import { Bot, CalendarClock, CheckSquare, ListTodo, Mail, Pencil, Phone, Pin, PinOff, StickyNote, Trash2, PhoneCall, Video } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { errorMessage } from '@/api/client'
@@ -44,6 +44,7 @@ const PROFILE_LABEL: Record<string, string> = {
   booking_no_show: 'Booking',
   booking_completed: 'Booking',
   booking_confirmed: 'Booking',
+  meeting_notes: 'Meeting',
 }
 
 // ------------------------------------------------------------------ feed
@@ -132,6 +133,7 @@ function TimelineEntry({ it }: { it: TimelineItem }) {
   const campaign = it.meta.campaign as string | undefined
   if (it.type === 'ai_call') return <AiCallEntry it={it} />
   if (it.type === 'chat') return <ChatEntry it={it} />
+  if (it.kind === 'profile' && it.type === 'meeting_notes') return <MeetingNotesEntry it={it} />
   return (
     <li className="relative" data-kind={it.kind}>
       <span className={cn('absolute -left-[37px] top-0 flex size-6 items-center justify-center rounded-full ring-4 ring-card', meta.tone)}>
@@ -180,6 +182,54 @@ function ChatEntry({ it }: { it: TimelineItem }) {
             {' · '}
             <Link className="font-medium text-primary hover:underline" to={`/apps/${appId}/chat/inbox?c=${m.conversation_id}`}>
               View chat
+            </Link>
+          </>
+        )}
+      </p>
+    </li>
+  )
+}
+
+/** AI notes from a Lead Orbit Meet call: summary, key points and next step, with a link to the full notes. */
+function MeetingNotesEntry({ it }: { it: TimelineItem }) {
+  const { appId } = useParams()
+  const m = it.meta as { meeting_id?: string; summary?: string; key_points?: string[]; next_step?: string | null; sentiment?: string | null; action_items?: number }
+  const meta = KIND_META.system!
+  return (
+    <li className="relative" data-kind="meeting_notes" data-testid="timeline-meeting-notes">
+      <span className={cn('absolute -left-[37px] top-0 flex size-6 items-center justify-center rounded-full ring-4 ring-card', meta.tone)}>
+        <Video className="size-3.5" />
+      </span>
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className="text-sm font-medium">{it.title}</span>
+        <Badge variant="secondary">Meeting notes</Badge>
+        {m.sentiment && <Badge variant={m.sentiment === 'positive' ? 'success' : m.sentiment === 'negative' ? 'destructive' : 'outline'}>{m.sentiment}</Badge>}
+      </div>
+      {(m.summary || m.key_points?.length || m.next_step) && (
+        <div className="mt-1.5 space-y-1.5 rounded-md border bg-muted/30 p-2.5 text-sm">
+          {m.summary && <p className="whitespace-pre-wrap">{m.summary}</p>}
+          {!!m.key_points?.length && (
+            <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+              {m.key_points.map((k, i) => (
+                <li key={i}>{k}</li>
+              ))}
+            </ul>
+          )}
+          {m.next_step && (
+            <p className="text-xs">
+              <span className="font-medium">Next step:</span> {m.next_step}
+            </p>
+          )}
+        </div>
+      )}
+      <p className="mt-0.5 text-xs text-muted-foreground" title={formatDateTime(it.occurred_at)}>
+        {timeAgo(it.occurred_at)}
+        {!!m.action_items && ` · ${m.action_items} action item${m.action_items === 1 ? '' : 's'}`}
+        {appId && m.meeting_id && (
+          <>
+            {' · '}
+            <Link className="font-medium text-primary hover:underline" to={`/apps/${appId}/meetings/${m.meeting_id}`}>
+              Open notes and transcript
             </Link>
           </>
         )}

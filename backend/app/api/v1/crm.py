@@ -344,6 +344,15 @@ def list_tasks(ctx: AppCtx, db: DB, paging: Paging, assignee_id: str | None = No
                            due=due, contact_id=contact_id, deal_id=deal_id, company_id=company_id)
 
 
+@router.get("/my-day")
+def my_day(ctx: AppCtx, db: DB):
+    """Today for the signed-in user: overdue and due tasks, their bookings and meetings, deals going cold and new
+    leads assigned to them."""
+    from app.services.crm import myday
+
+    return myday.my_day(db, ctx)
+
+
 @router.get("/tasks/summary")
 def task_summary(ctx: AppCtx, db: DB):
     """Counts for the signed-in user: open, overdue and due today."""

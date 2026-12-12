@@ -12,11 +12,11 @@ log = get_logger(__name__)
 
 @celery_app.task(name="app.tasks.booking.send_booking_email", autoretry_for=(OperationalError,),
                  retry_backoff=True, max_retries=3)
-def send_booking_email(booking_id: str, kind: str) -> bool:
+def send_booking_email(booking_id: str, kind: str, minutes: int | None = None) -> bool:
     from app.services.booking import emails
 
     with SessionLocal() as db:
-        return emails.send(db, booking_id, kind)
+        return emails.send(db, booking_id, kind, minutes=minutes)
 
 
 @celery_app.task(name="app.tasks.booking.sync_calendar_event", autoretry_for=(OperationalError, GoogleUnavailable),

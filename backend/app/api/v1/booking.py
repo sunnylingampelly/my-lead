@@ -2,6 +2,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, Query, Response, status
+from pydantic import BaseModel, Field
 
 from app.api.deps import DB, AppCtx
 from app.core.permissions import Perm
@@ -63,6 +64,22 @@ def get_booking(booking_id: str, ctx: AppCtx, db: DB):
     # CRM access alone opens a booking from a contact's page (sales reps: only bookings they can see).
     ctx.require(Perm.FORMS_READ if ctx.has(Perm.FORMS_READ) else Perm.CRM_READ)
     return service.one_out(db, service.get_booking(db, ctx, booking_id))
+
+
+class RunningLateIn(BaseModel):
+    minutes: int = Field(ge=5, le=30)
+
+
+@router.post("/{booking_id}/running-late", response_model=BookingOut)
+def running_late(booking_id: str, body: RunningLateIn, ctx: AppCtx, db: DB):
+    """Tell the guest by email that you're running late."""
+    b = service.running_late(db, ctx, booking_id, body.minutes)
+    db.commit()
+    from app.tasks.booking import send_booking_email
+    from app.workers.dispatch import dispatch
+
+    dispatch(send_booking_email, b.id, "running_late", body.minutes)
+    return service.one_out(db, b)
 
 
 @router.post("/{booking_id}/status", response_model=BookingOut)
