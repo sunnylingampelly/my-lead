@@ -55,6 +55,65 @@ def overview(db: Session) -> dict:
 # ------------------------------------------------------------------ organizations
 
 
+def health(db: Session, ids: list[str]) -> dict[str, dict]:
+    """Signals that a customer is fine or slipping away, per organization:
+    * last_active_at: the latest sign-in or session use by any member;
+    * usage_30d: what they spent from the wallet in the last 30 days;
+    * failed_payments_30d, open_tickets, low balance (below their own alert level).
+    `label` is healthy, at_risk or inactive, with plain `reasons`."""
+    from app.models.payment import Payment
+    from app.models.support_tickets import SupportTicket
+
+    if not ids:
+        return {}
+    now = utcnow()
+    month = now - timedelta(days=30)
+    login = dict(db.execute(select(OrganizationMember.organization_id, func.max(User.last_login_at))
+                            .join(User, User.id == OrganizationMember.user_id)
+                            .where(OrganizationMember.organization_id.in_(ids))
+                            .group_by(OrganizationMember.organization_id)).all())
+    used = dict(db.execute(select(OrganizationMember.organization_id, func.max(UserSession.last_used_at))
+                           .join(UserSession, UserSession.user_id == OrganizationMember.user_id)
+                           .where(OrganizationMember.organization_id.in_(ids))
+                           .group_by(OrganizationMember.organization_id)).all())
+    spend = dict(db.execute(select(Wallet.organization_id, func.sum(WalletTransaction.amount))
+                            .join(WalletTransaction, WalletTransaction.wallet_id == Wallet.id)
+                            .where(Wallet.organization_id.in_(ids), WalletTransaction.type == "usage",
+                                   WalletTransaction.created_at >= month).group_by(Wallet.organization_id)).all())
+    failed = dict(db.execute(select(Payment.organization_id, func.count()).where(
+        Payment.organization_id.in_(ids), Payment.status == "failed", Payment.created_at >= month)
+        .group_by(Payment.organization_id)).all())
+    tickets = dict(db.execute(select(SupportTicket.organization_id, func.count()).where(
+        SupportTicket.organization_id.in_(ids), SupportTicket.status.in_(("open", "in_progress", "waiting")))
+        .group_by(SupportTicket.organization_id)).all())
+    wallets = {w.organization_id: w for w in db.scalars(select(Wallet).where(Wallet.organization_id.in_(ids)))}
+    out = {}
+    for oid in ids:
+        seen = [x for x in (login.get(oid), used.get(oid)) if x is not None]
+        last = max(seen) if seen else None
+        w = wallets.get(oid)
+        low = bool(w and wl.dec(w.balance) < wl.dec(w.low_balance_threshold))
+        usage = float(-(spend.get(oid) or 0))
+        reasons = []
+        idle = None if last is None else (now - last).days
+        if idle is None or idle >= 30:
+            reasons.append("No one has signed in for 30 days" if idle is not None else "No one has signed in yet")
+        elif idle >= 14:
+            reasons.append(f"No sign-in for {idle} days")
+        if failed.get(oid):
+            reasons.append(f"{failed[oid]} failed payment{'s' if failed[oid] > 1 else ''} this month")
+        if low and usage > 0:
+            reasons.append("Wallet below their alert level while still using it")
+        if tickets.get(oid):
+            reasons.append(f"{tickets[oid]} open support ticket{'s' if tickets[oid] > 1 else ''}")
+        label = ("inactive" if idle is None or idle >= 30 else
+                 "at_risk" if (idle >= 14 or failed.get(oid) or (low and usage > 0)) else "healthy")
+        out[oid] = {"label": label, "reasons": reasons, "last_active_at": last.isoformat() if last else None,
+                    "usage_30d": round(usage, 2), "failed_payments_30d": int(failed.get(oid, 0)),
+                    "open_tickets": int(tickets.get(oid, 0)), "low_balance": low}
+    return out
+
+
 def list_organizations(db: Session, params: PageParams, search: str | None, status: str | None) -> Page:
     q = select(Organization)
     if search:
@@ -70,7 +129,9 @@ def list_organizations(db: Session, params: PageParams, search: str | None, stat
     apps = dict(db.execute(select(Application.organization_id, func.count()).where(
         Application.organization_id.in_(ids)).group_by(Application.organization_id)).all())
     wallets = {w.organization_id: w for w in db.scalars(select(Wallet).where(Wallet.organization_id.in_(ids)))}
+    signals = health(db, ids)
     items = [{"id": o.id, "name": o.name, "slug": o.slug, "country": o.country, "status": o.status,
+              "health": signals.get(o.id),
               "created_at": o.created_at.isoformat(), "members": members.get(o.id, 0), "applications": apps.get(o.id, 0),
               "wallet": ({"currency": wallets[o.id].currency, "balance": float(wallets[o.id].balance)}
                          if o.id in wallets else None)}
@@ -97,6 +158,7 @@ def organization_detail(db: Session, org_id: str) -> dict:
         "applications": [{"id": i, "name": n, "country": c, "created_at": t.isoformat()} for i, n, c, t in apps],
         "wallet": {"currency": w.currency, "balance": float(w.balance), "available": float(wl.available(db, w)),
                    "held": float(wl.held(db, w))},
+        "health": health(db, [o.id]).get(o.id),
         "transactions": [{"id": t.id, "type": t.type, "amount": float(t.amount), "description": t.description,
                           "balance_after": float(t.balance_after), "created_at": t.created_at.isoformat()} for t in tx],
     }

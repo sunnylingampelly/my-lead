@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useInRouterContext, useLocation } from 'react-router-dom'
 import { AlertTriangle, ChevronRight, Inbox, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/misc'
@@ -91,7 +91,22 @@ export function ErrorState({ error, onRetry, className }: { error: unknown; onRe
           <RefreshCw /> Try again
         </Button>
       )}
+      {useInRouterContext() && <ContactSupportLink message={errorMessage(error)} />}
     </div>
+  )
+}
+
+/** Inside the signed-in app: a way to report the problem, with the page and the error filled in. */
+function ContactSupportLink({ message }: { message: string }) {
+  const { pathname } = useLocation()
+  if (!/^\/(apps|orgs|account)(\/|$)/.test(pathname)) return null
+  return (
+    <p className="mt-3 text-xs text-muted-foreground">
+      Still not working?{' '}
+      <Link to="/support?new=1" state={{ from: pathname, error: message }} className="font-medium text-primary hover:underline" data-testid="error-contact-support">
+        Contact support
+      </Link>
+    </p>
   )
 }
 

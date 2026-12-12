@@ -1,10 +1,11 @@
 /** Pieces shared by the customer's Help and support pages and the admin console's Support tickets. */
 import { useRef, useState } from 'react'
-import { Download, FileText, ImageIcon, Lock, Paperclip, Send, Video, X } from 'lucide-react'
+import { BookmarkPlus, Download, FileText, ImageIcon, Lock, MessageSquareText, Paperclip, Send, Settings2, Video, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { errorMessage } from '@/api/client'
 import { PRIORITY_LABEL, type TicketAttachment, type TicketMessage, type TicketPriority, type TicketStatus } from '@/api/support'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Textarea } from '@/components/ui/form-controls'
 import { Avatar, Badge } from '@/components/ui/misc'
 import { downloadFile } from '@/lib/download'
@@ -208,12 +209,21 @@ export function ReplyBox({
   limits,
   extra,
   sendLabel = 'Send reply',
+  savedReplies,
+  firstName,
+  onManageReplies,
+  onSaveAsReply,
 }: {
   onSend: (body: string, files: File[]) => Promise<unknown>
   placeholder: string
   limits: { maxFiles: number; maxMb: number; types: string[] }
   extra?: React.ReactNode
   sendLabel?: string
+  /** Staff: replies to insert; {first_name} becomes `firstName`. */
+  savedReplies?: { id: string; title: string; body: string }[]
+  firstName?: string
+  onManageReplies?: () => void
+  onSaveAsReply?: (body: string) => void
 }) {
   const [body, setBody] = useState('')
   const [files, setFiles] = useState<File[]>([])
@@ -246,6 +256,41 @@ export function ReplyBox({
       />
       <FilePicker files={files} onChange={setFiles} maxFiles={limits.maxFiles} maxMb={limits.maxMb} types={limits.types} />
       <div className="flex flex-wrap items-center justify-end gap-3">
+        {savedReplies && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="sm" className="mr-auto" data-testid="saved-replies">
+                <MessageSquareText /> Saved replies
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="max-h-80 w-72 overflow-y-auto">
+              {savedReplies.length > 0 && <DropdownMenuLabel>Insert a reply</DropdownMenuLabel>}
+              {savedReplies.map((r) => (
+                <DropdownMenuItem
+                  key={r.id}
+                  onSelect={() => {
+                    const text = r.body.replace(/\{first_name\}/g, firstName || 'there')
+                    setBody((b) => (b.trim() ? `${b.trimEnd()}\n\n${text}` : text))
+                  }}
+                >
+                  <span className="truncate">{r.title}</span>
+                </DropdownMenuItem>
+              ))}
+              {!savedReplies.length && <p className="px-2 py-2 text-sm text-muted-foreground">No saved replies yet. Write a reply, then save it here to reuse it.</p>}
+              <DropdownMenuSeparator />
+              {onSaveAsReply && (
+                <DropdownMenuItem disabled={!body.trim()} onSelect={() => onSaveAsReply(body.trim())}>
+                  <BookmarkPlus /> Save this text as a reply…
+                </DropdownMenuItem>
+              )}
+              {onManageReplies && (
+                <DropdownMenuItem onSelect={onManageReplies}>
+                  <Settings2 /> Manage saved replies
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         {extra}
         <Button onClick={() => void send()} loading={busy} disabled={!body.trim()} data-testid="ticket-send">
           <Send /> {sendLabel}

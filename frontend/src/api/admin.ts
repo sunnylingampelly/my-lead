@@ -50,6 +50,18 @@ export interface AdminOrg {
   members: number
   applications: number
   wallet: { currency: string; balance: number } | null
+  health: OrgHealth | null
+}
+
+/** Signals a customer is doing fine or slipping away. */
+export interface OrgHealth {
+  label: 'healthy' | 'at_risk' | 'inactive'
+  reasons: string[]
+  last_active_at: string | null
+  usage_30d: number
+  failed_payments_30d: number
+  open_tickets: number
+  low_balance: boolean
 }
 
 export interface AdminOrgDetail extends Omit<AdminOrg, 'members' | 'applications' | 'wallet'> {

@@ -28,6 +28,17 @@ def purge_expired_auth_records() -> dict:
     return {"verifications": v, "resets": p, "sessions": s}
 
 
+@celery_app.task(name="app.tasks.maintenance.purge_old_support_tickets")
+def purge_old_support_tickets() -> dict:
+    """Data retention: resolved and closed support tickets, with their files, after SUPPORT_TICKET_RETENTION_DAYS."""
+    from app.services import support_tickets
+
+    with session_scope() as db:
+        n = support_tickets.purge_closed(db)
+    log.info("purged_support_tickets", tickets=n)
+    return {"tickets": n}
+
+
 @celery_app.task(name="app.tasks.maintenance.purge_import_row_data")
 def purge_import_row_data(retention_days: int = 30) -> dict:
     """Data minimisation: raw values kept for failed import rows are cleared after the retention

@@ -136,6 +136,36 @@ def admin_tickets(_: Admin, db: DB, status_: Annotated[str | None, Query(alias="
                               limit=limit, offset=offset)
 
 
+class SavedReplyIn(BaseModel):
+    title: str = Field(max_length=200)
+    body: str = Field(max_length=support.MAX_BODY)
+
+
+@admin_router.get("/saved-replies")
+def saved_replies(_: Admin, db: DB):
+    return support.list_saved_replies(db)
+
+
+@admin_router.post("/saved-replies", status_code=status.HTTP_201_CREATED)
+def add_saved_reply(body: SavedReplyIn, me: Admin, db: DB):
+    r = support.save_reply(db, me, title=body.title, body=body.body)
+    db.commit()
+    return support.saved_reply_out(r)
+
+
+@admin_router.put("/saved-replies/{reply_id}")
+def edit_saved_reply(reply_id: str, body: SavedReplyIn, me: Admin, db: DB):
+    r = support.save_reply(db, me, title=body.title, body=body.body, reply_id=reply_id)
+    db.commit()
+    return support.saved_reply_out(r)
+
+
+@admin_router.delete("/saved-replies/{reply_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_saved_reply(reply_id: str, _: Admin, db: DB):
+    support.delete_reply(db, reply_id)
+    db.commit()
+
+
 @admin_router.get("/{ticket_id}")
 def admin_ticket(ticket_id: str, _: Admin, db: DB):
     out = support.admin_get(db, ticket_id)

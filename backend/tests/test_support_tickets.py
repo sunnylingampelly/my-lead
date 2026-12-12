@@ -161,3 +161,43 @@ def test_an_organization_you_are_not_in_is_not_recorded(owner, staff, api_factor
     d = staff.get(f"/admin/support-tickets/{t['id']}").json()
     assert d["organization"] is None and d["application"] is None
     assert "Acme Corp" not in mailbox("support@leadorbit.si")[-1]["text"]
+
+
+def test_first_reply_time_saved_replies_and_cleanup(owner, staff):
+    from datetime import timedelta
+
+    from app.core.database import SessionLocal
+    from app.models.support_tickets import SupportAttachment, SupportTicket
+    from app.services import support_tickets as support
+    from app.utils.time import utcnow
+
+    a = owner
+    t = _raise(a, files=[("files", ("screen.png", PNG, "image/png"))]).json()
+    assert staff.get(f"/admin/support-tickets/{t['id']}").json()["first_response_minutes"] is None
+    staff.post(f"/admin/support-tickets/{t['id']}/messages", data={"body": "A note", "internal": "true"})
+    assert staff.get(f"/admin/support-tickets/{t['id']}").json()["first_response_minutes"] is None  # notes don't count
+    staff.post(f"/admin/support-tickets/{t['id']}/messages", data={"body": "On it"})
+    assert staff.get(f"/admin/support-tickets/{t['id']}").json()["first_response_minutes"] == 0
+    fr = staff.get("/admin/support-tickets").json()["first_response"]
+    assert fr == {"median_minutes": 0, "answered": 1}
+
+    # Saved replies: any staff member adds, edits and deletes them; customers can't reach them.
+    r = staff.post("/admin/support-tickets/saved-replies", json={"title": "Verify sender", "body": "Hi {first_name}, ..."})
+    assert r.status_code == 201, r.text
+    rid = r.json()["id"]
+    assert staff.put(f"/admin/support-tickets/saved-replies/{rid}", json={"title": "Verify your sender",
+                                                                         "body": "Hi {first_name}!"}).status_code == 200
+    assert [x["title"] for x in staff.get("/admin/support-tickets/saved-replies").json()] == ["Verify your sender"]
+    assert a.get("/admin/support-tickets/saved-replies").status_code == 403
+    assert staff.delete(f"/admin/support-tickets/saved-replies/{rid}").status_code == 204
+
+    # Retention: a closed ticket idle for over a year goes, with its files; open ones stay.
+    staff.patch(f"/admin/support-tickets/{t['id']}", json={"status": "closed"})
+    keep = _raise(a).json()
+    with SessionLocal() as db:
+        assert support.purge_closed(db) == 0  # not old enough
+        later = utcnow() + timedelta(days=400)
+        assert support.purge_closed(db, now=later) == 1
+        db.commit()
+        assert db.get(SupportTicket, t["id"]) is None and db.get(SupportTicket, keep["id"]) is not None
+        assert db.query(SupportAttachment).filter(SupportAttachment.ticket_id == t["id"]).count() == 0

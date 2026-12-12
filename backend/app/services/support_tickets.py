@@ -13,6 +13,7 @@ SUPPORT_MAX_FILES attachments. Platform staff answer it in the admin console (Su
 * Emails go out after the database commit: each function returns an `Outbox` the route sends with `send()`."""
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from html import escape
 
 from sqlalchemy import func, or_, select
@@ -23,7 +24,7 @@ from app.core.config import settings
 from app.core.errors import Forbidden, NotFound, ValidationFailed
 from app.core.logging import get_logger
 from app.models import Application, Organization, OrganizationMember, User
-from app.models.support_tickets import SupportAttachment, SupportMessage, SupportTicket
+from app.models.support_tickets import SupportAttachment, SupportMessage, SupportSavedReply, SupportTicket
 from app.services import audit_service
 from app.services import mail_templates as mt
 from app.utils.time import utcnow
@@ -125,6 +126,10 @@ def _text(body: str) -> str:
     if not body:
         raise ValidationFailed("Write a message", code="EMPTY_MESSAGE", details={"field": "body"})
     return body[:MAX_BODY]
+
+
+def _minutes(start: datetime | None, end: datetime | None) -> int | None:
+    return max(0, int((end - start).total_seconds() // 60)) if start and end else None
 
 
 def _html_text(body: str) -> str:
@@ -237,7 +242,8 @@ def detail(db: Session, t: SupportTicket, *, staff: bool = False) -> dict:
                     "application": {"id": app.id, "name": app.name} if app else None,
                     "requester": {"id": t.user_id, "name": t.requester_name, "email": t.requester_email},
                     "assigned_to": {"id": who.id, "name": who.full_name or who.email} if who else None,
-                    "page_url": t.page_url, "user_agent": t.user_agent})
+                    "page_url": t.page_url, "user_agent": t.user_agent,
+                    "first_response_minutes": _minutes(t.created_at, t.first_response_at)})
     return out
 
 
@@ -381,8 +387,15 @@ def admin_list(db: Session, *, status: str | None = None, category: str | None =
                       "organization": org.name if org else None,
                       "assigned_to": (who.full_name or who.email) if who else None})
     counts = dict(db.execute(select(SupportTicket.status, func.count()).group_by(SupportTicket.status)).all())
+    since = utcnow() - timedelta(days=30)
+    answered = sorted(_minutes(c, f) for c, f in db.execute(
+        select(SupportTicket.created_at, SupportTicket.first_response_at).where(
+            SupportTicket.created_at >= since, SupportTicket.first_response_at.is_not(None))))
     return {"items": items, "total": total, "counts": {k: int(counts.get(k, 0)) for k in STATUSES},
-            "unread": int(db.scalar(select(func.count()).where(SupportTicket.staff_unread.is_(True))) or 0)}
+            "unread": int(db.scalar(select(func.count()).where(SupportTicket.staff_unread.is_(True))) or 0),
+            # Last 30 days: the typical (median) time to the first staff reply, and how many were answered.
+            "first_response": {"median_minutes": answered[len(answered) // 2] if answered else None,
+                               "answered": len(answered)}}
 
 
 def admin_get(db: Session, ticket_id: str) -> dict:
@@ -412,6 +425,8 @@ def staff_reply(db: Session, staff: User, ticket_id: str, body: str, *, internal
     if not internal:
         _set_status(t, status or "waiting")
         t.customer_unread, t.last_activity_at = True, now
+        if t.first_response_at is None:
+            t.first_response_at = now
         if t.assigned_to_id is None:
             t.assigned_to_id = staff.id
         person = db.get(User, t.user_id) if t.user_id else None  # their address now, if they changed it
@@ -481,3 +496,65 @@ def attachment(db: Session, user: User, attachment_id: str) -> tuple[SupportAtta
         raise Forbidden("This file is no longer available", code="FILE_GONE")
     return a, get_storage().get(a.storage_key)
 
+
+
+# ------------------------------------------------------------------ saved replies (staff)
+
+
+def saved_reply_out(r: SupportSavedReply) -> dict:
+    return {"id": r.id, "title": r.title, "body": r.body}
+
+
+def list_saved_replies(db: Session) -> list[dict]:
+    return [saved_reply_out(r) for r in db.scalars(select(SupportSavedReply).order_by(func.lower(SupportSavedReply.title)))]
+
+
+def save_reply(db: Session, staff: User, *, title: str, body: str, reply_id: str | None = None) -> SupportSavedReply:
+    title = " ".join((title or "").split())[:80]
+    if not title:
+        raise ValidationFailed("Give the reply a title", code="TITLE_REQUIRED", details={"field": "title"})
+    text = _text(body)
+    if reply_id:
+        r = db.get(SupportSavedReply, reply_id)
+        if r is None:
+            raise NotFound("Saved reply not found")
+        r.title, r.body = title, text
+    else:
+        if (db.scalar(select(func.count()).select_from(SupportSavedReply)) or 0) >= 200:
+            raise ValidationFailed("You can keep up to 200 saved replies", code="TOO_MANY_REPLIES")
+        r = SupportSavedReply(title=title, body=text, created_by_id=staff.id)
+        db.add(r)
+    db.flush()
+    return r
+
+
+def delete_reply(db: Session, reply_id: str) -> None:
+    r = db.get(SupportSavedReply, reply_id)
+    if r is None:
+        raise NotFound("Saved reply not found")
+    db.delete(r)
+
+
+# ------------------------------------------------------------------ retention
+
+
+def purge_closed(db: Session, now: datetime | None = None) -> int:
+    """Delete resolved and closed tickets (messages, files) idle for SUPPORT_TICKET_RETENTION_DAYS. 0 = keep."""
+    from app.integrations.storage import get_storage
+
+    days = settings.SUPPORT_TICKET_RETENTION_DAYS
+    if days <= 0:
+        return 0
+    cutoff = (now or utcnow()) - timedelta(days=days)
+    old = list(db.scalars(select(SupportTicket).where(SupportTicket.status.in_(("resolved", "closed")),
+                                                      SupportTicket.last_activity_at < cutoff).limit(500)))
+    for t in old:
+        for a in db.scalars(select(SupportAttachment).where(SupportAttachment.ticket_id == t.id)):
+            if a.storage_key:
+                try:
+                    get_storage().delete(a.storage_key)
+                except Exception:  # noqa: BLE001 - an orphaned file is harmless; the row is gone
+                    log.warning("support_file_delete_failed", ticket_id=t.id)
+        db.delete(t)
+    db.flush()
+    return len(old)
