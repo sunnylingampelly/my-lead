@@ -39,6 +39,15 @@ def purge_old_support_tickets() -> dict:
     return {"tickets": n}
 
 
+@celery_app.task(name="app.tasks.maintenance.sync_site_assistant_knowledge")
+def sync_site_assistant_knowledge() -> dict | None:
+    """Keep the leadorbit.si assistant's built-in knowledge (products, live plans and prices) current."""
+    from app.services import platform_assistant
+
+    with session_scope() as db:
+        return platform_assistant.sync_if_present(db)
+
+
 @celery_app.task(name="app.tasks.maintenance.purge_import_row_data")
 def purge_import_row_data(retention_days: int = 30) -> dict:
     """Data minimisation: raw values kept for failed import rows are cleared after the retention

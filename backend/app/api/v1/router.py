@@ -44,6 +44,7 @@ from app.api.v1 import (
     quotes,
     saved_views,
     sheets,
+    site_assistant,
     sms,
     support_tickets,
     users,
@@ -102,6 +103,8 @@ api_router.include_router(admin.router)
 api_router.include_router(admin.public)
 api_router.include_router(support_tickets.router)
 api_router.include_router(saved_views.router)
+api_router.include_router(site_assistant.router)
+api_router.include_router(site_assistant.public)
 api_router.include_router(support_tickets.admin_router)
 api_router.include_router(public_voice.router)
 api_router.include_router(inbox.router)

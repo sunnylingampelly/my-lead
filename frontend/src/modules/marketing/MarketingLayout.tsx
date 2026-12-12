@@ -30,6 +30,30 @@ function ScrollManager() {
   return null
 }
 
+/** Lead Orbit’s own website assistant (Platform admin > Website assistant): loaded only when it is live. */
+function SiteAssistant() {
+  useEffect(() => {
+    if (document.getElementById('lo-site-assistant')) return
+    let cancelled = false
+    fetch('/api/v1/public/site-assistant')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((cfg: { enabled: boolean; bot?: string; script?: string } | null) => {
+        if (cancelled || !cfg?.enabled || !cfg.bot || !cfg.script || document.getElementById('lo-site-assistant')) return
+        const s = document.createElement('script')
+        s.id = 'lo-site-assistant'
+        s.src = cfg.script
+        s.async = true
+        s.dataset.bot = cfg.bot
+        document.body.appendChild(s)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return null
+}
+
 function PageFallback() {
   return <div className="mk-ink min-h-[80vh]" aria-busy="true" />
 }
@@ -50,6 +74,7 @@ export function MarketingLayout({ children }: { children?: ReactNode }) {
           <Suspense fallback={<PageFallback />}>{children ?? <Outlet />}</Suspense>
         </main>
         <Footer />
+        <SiteAssistant />
       </div>
     </MotionConfig>
   )

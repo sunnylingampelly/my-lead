@@ -39,6 +39,9 @@ class Organization(TimestampMixin, SoftDeleteMixin, Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     slug: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")  # active | suspended
+    # Lead Orbit's own internal workspace (the leadorbit.si website assistant and its leads): Pro features with no
+    # fee and no wallet charges. See services/platform_assistant.
+    is_platform: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     industry: Mapped[str | None] = mapped_column(String(80), nullable=True)
     website: Mapped[str | None] = mapped_column(String(255), nullable=True)
     country: Mapped[str | None] = mapped_column(String(2), nullable=True)

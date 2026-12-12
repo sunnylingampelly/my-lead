@@ -21,7 +21,7 @@ workspace to **capture** leads, **work** them, and **convert** them:
 | Capture | Lead forms (embeddable), lead sources (IndiaMART push/pull, JustDial, Google Ads lead forms, generic webhooks), website AI chatbot, booking pages, prospect finder (open data), AI receptionist (inbound calls) |
 | Work | Contacts/audience (import, segments, consent), CRM (companies, pipelines, deals, tasks, notes, timeline, scoring, assignment, SLA), unified inbox, live chat, Lead Orbit Meet video calls, quotes and UPI payment requests |
 | Convert / nurture | Email campaigns (A/B subject tests), cold email outreach sequences from the customer's own mailboxes, AI voice calls (Telnyx), automation workflows, AI Team (assistant + agents + Slack) |
-| Platform | Organizations, applications, RBAC and custom roles, prepaid wallet and Starter/Pro plans, developer API + webhooks, Google Sheets / Zapier / Make, DPDP privacy tooling, Help and support tickets, platform admin console |
+| Platform | Organizations, applications, RBAC and custom roles, prepaid wallet and Starter/Pro plans, developer API + webhooks, Google Sheets / Zapier / Make, DPDP privacy tooling, Help and support tickets, the leadorbit.si website assistant, platform admin console |
 
 Users are: **organization members** (owner, admin, application manager, campaign manager, analyst, viewer, sales
 rep, or a custom role), **their leads** (who only ever see public pages: forms, booking pages, chat widget, quote

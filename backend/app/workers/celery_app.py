@@ -179,6 +179,10 @@ celery_app.conf.update(
             "task": "app.tasks.privacy.deadlines_tick",
             "schedule": crontab(minute=22),
         },
+        "sync-site-assistant-knowledge": {
+            "task": "app.tasks.maintenance.sync_site_assistant_knowledge",
+            "schedule": crontab(minute=7, hour="*/6"),
+        },
         "purge-old-support-tickets": {
             "task": "app.tasks.maintenance.purge_old_support_tickets",
             "schedule": crontab(minute=51, hour=3),

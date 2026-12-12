@@ -48,6 +48,8 @@ def reply_price(db: Session, bot: ChatBot, wallet=None, usage: dict | None = Non
 
 
 def can_afford(db: Session, bot: ChatBot) -> bool:
+    if plans.is_platform(db, bot.organization_id):
+        return True  # Lead Orbit's own website assistant: paid by the platform, not a wallet
     w = wl.get_wallet(db, bot.organization_id)
     amount, _, _ = reply_price(db, bot, w)
     return wl.available(db, w) >= amount
@@ -55,6 +57,9 @@ def can_afford(db: Session, bot: ChatBot) -> bool:
 
 def charge_reply(db: Session, bot: ChatBot, conversation_id: str, message_id: str, usage: dict | None = None):
     """Debit one AI reply. Returns the ledger entry, or None if this message was already charged."""
+    if plans.is_platform(db, bot.organization_id):
+        _record_platform_cost(db, message_id, usage)
+        return None
     w = wl.get_wallet(db, bot.organization_id)
     amount, row, cost = reply_price(db, bot, w, usage)
     if amount <= 0:
@@ -68,6 +73,19 @@ def charge_reply(db: Session, bot: ChatBot, conversation_id: str, message_id: st
                          "cached_tokens": int((usage or {}).get("cache_read") or 0),
                          "output_tokens": int((usage or {}).get("output") or 0),
                          "bot_id": bot.id, "conversation_id": conversation_id})
+
+
+def _record_platform_cost(db: Session, message_id: str, usage: dict | None) -> None:
+    """Lead Orbit's own assistant isn't charged; keep the model cost (USD) on the message so the admin console can
+    show what it costs."""
+    from app.services.ai_team.metering import call_cost
+
+    m = db.get(ChatMessage, message_id)
+    if m is None or not usage:
+        return
+    cost = call_cost(settings.CHAT_AI_MODEL, int(usage.get("input") or 0), int(usage.get("cache_read") or 0),
+                     int(usage.get("output") or 0))
+    m.meta = {**(m.meta or {}), "cost_usd": float(cost)}
 
 
 def notify_paused(db: Session, bot: ChatBot) -> bool:
