@@ -335,7 +335,8 @@ test('booking pages: create, availability, book on the public page, list and tim
   // Open every day of the week so a slot is always available.
   await page.getByRole('tab', { name: 'Availability' }).click()
   for (const d of [5, 6]) await page.getByTestId(`day-${d}`).getByRole('checkbox').check()
-  await expect(page.getByTestId('day-6').getByLabel('From')).toHaveValue('09:00')
+  // The From/To controls are time pickers (buttons), so check the time they show ("9:00 AM" or "09:00").
+  await expect(page.getByTestId('day-6').getByLabel('From')).toContainText(/\b0?9:00\b/)
   await page.getByTestId('save-booking-page').click()
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
   const hosted = await page.getByRole('link', { name: 'Preview' }).getAttribute('href')

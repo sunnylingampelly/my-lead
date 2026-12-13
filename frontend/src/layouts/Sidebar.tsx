@@ -220,6 +220,18 @@ function SetupPill({ appId, collapsed, onNavigate }: { appId: string; collapsed:
   )
 }
 
+/** Consecutive items grouped by their `section` (the first group has no title). */
+function sections(items: NavItem[]): [string, NavItem[]][] {
+  const out: [string, NavItem[]][] = []
+  for (const i of items) {
+    const title = i.section ?? ''
+    const last = out[out.length - 1]
+    if (last && last[0] === title) last[1].push(i)
+    else out.push([title, [i]])
+  }
+  return out
+}
+
 export function Sidebar({ collapsed = false, onToggle, onNavigate }: { collapsed?: boolean; onToggle?: () => void; onNavigate?: () => void }) {
   const { app, org } = useWorkspace()
   const all = appNav(app)
@@ -257,18 +269,21 @@ export function Sidebar({ collapsed = false, onToggle, onNavigate }: { collapsed
       )}
 
       <nav className={cn('sidebar-scroll flex-1 overflow-y-auto py-3', collapsed ? 'px-0' : 'px-2.5')} aria-label="Main">
-        <div className="space-y-0.5">
-          {live
-            .filter((i) => i.label !== 'Settings')
-            .map((i) => (
+        {sections(live).map(([title, items], idx) => (
+          <div key={title || 'top'} className={cn('space-y-0.5', idx > 0 && 'mt-4')}>
+            {title &&
+              (collapsed ? (
+                <div className="mx-auto mb-2 h-px w-6 bg-sidebar-border" />
+              ) : (
+                <div className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">{title}</div>
+              ))}
+            {items.map((i) => (
               <Item key={i.label} item={i} collapsed={collapsed} onNavigate={onNavigate} />
             ))}
+          </div>
+        ))}
+        <div className="mt-1">
           <ComingSoon items={soon} collapsed={collapsed} />
-          {live
-            .filter((i) => i.label === 'Settings')
-            .map((i) => (
-              <Item key={i.label} item={i} collapsed={collapsed} onNavigate={onNavigate} />
-            ))}
         </div>
         {orgItems.length > 0 && (
           <div className="mt-4 space-y-0.5">

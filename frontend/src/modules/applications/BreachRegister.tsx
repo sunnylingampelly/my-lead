@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input, Textarea } from '@/components/ui/form-controls'
+import { DateTimePicker } from '@/components/ui/date-picker'
 import { Badge } from '@/components/ui/misc'
 import { formatDateTime } from '@/lib/utils'
 
@@ -94,10 +95,10 @@ function BreachFields({ value, onChange, categories }: { value: BreachInput; onC
         <Input id="br-title" maxLength={200} value={value.title ?? ''} onChange={(e) => set({ title: e.target.value })} placeholder="Leads sheet shared publicly" />
       </Field>
       <Field label="When you found out" htmlFor="br-detected">
-        <Input id="br-detected" type="datetime-local" value={toLocal(value.detected_at)} onChange={(e) => set({ detected_at: fromLocal(e.target.value) ?? undefined })} />
+        <DateTimePicker id="br-detected" value={toLocal(value.detected_at)} onChange={(v) => set({ detected_at: fromLocal(v) ?? undefined })} />
       </Field>
       <Field label="When it happened (if known)" htmlFor="br-occurred">
-        <Input id="br-occurred" type="datetime-local" value={toLocal(value.occurred_at)} onChange={(e) => set({ occurred_at: fromLocal(e.target.value) })} />
+        <DateTimePicker id="br-occurred" value={toLocal(value.occurred_at)} onChange={(v) => set({ occurred_at: fromLocal(v) })} placeholder="Not known" />
       </Field>
       <Field label="What happened" htmlFor="br-desc" className="sm:col-span-2">
         <Textarea id="br-desc" rows={3} maxLength={10000} value={value.description ?? ''} onChange={(e) => set({ description: e.target.value })} />

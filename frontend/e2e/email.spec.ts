@@ -8,7 +8,7 @@ test('sender, campaign from a starter, send, report, open tracking and unsubscri
   await createOrgAndApp(page, 'Chai Co', 'Chai Online')
 
   // Sender: add and confirm through the emailed link.
-  await navTo(page, 'Senders')
+  await navTo(page, 'Sender addresses')
   await page.getByRole('button', { name: 'Add sender' }).first().click()
   const senderEmail = `offers.${tag}@chai.example`
   await page.getByLabel('From name').fill('Chai Offers')

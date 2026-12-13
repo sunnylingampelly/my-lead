@@ -8,7 +8,7 @@ import { cqk, crmApi } from '@/api/crm'
 import { EmptyState, ErrorState, LoadingRows } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/form-controls'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Badge, Skeleton } from '@/components/ui/misc'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { StatCard } from '@/components/audience'
@@ -88,9 +88,9 @@ export function LeadSourcesReport({ appId }: { appId: string }) {
         </div>
         {preset === 'custom' && (
           <div className="flex items-center gap-2">
-            <Input type="date" aria-label="From" className="w-40" value={custom.start} max={custom.end} onChange={(e) => e.target.value && setCustom((c) => ({ ...c, start: e.target.value }))} />
+            <DatePicker aria-label="From" className="w-40" value={custom.start} max={custom.end} clearable={false} onChange={(v) => v && setCustom((c) => ({ ...c, start: v }))} />
             <span className="text-sm text-muted-foreground">to</span>
-            <Input type="date" aria-label="To" className="w-40" value={custom.end} min={custom.start} onChange={(e) => e.target.value && setCustom((c) => ({ ...c, end: e.target.value }))} />
+            <DatePicker aria-label="To" className="w-40" value={custom.end} min={custom.start} clearable={false} onChange={(v) => v && setCustom((c) => ({ ...c, end: v }))} />
           </div>
         )}
         <div className="flex rounded-lg border bg-card p-0.5" role="radiogroup" aria-label="Group by">

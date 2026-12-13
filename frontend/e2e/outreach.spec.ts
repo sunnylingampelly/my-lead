@@ -13,7 +13,7 @@ test('outreach: sequence with AI draft, add prospects from results, launch needs
   await page.reload()
   const errors = watchErrors(page)
 
-  await navTo(page, 'Prospects')
+  await navTo(page, 'Prospect finder')
   await page.getByTestId('new-search').click()
   const dlg = page.getByRole('dialog')
   // Tap a business type and a city; the summary and the button follow.
@@ -113,7 +113,7 @@ test('outreach results: empty at first, then the numbers, steps, mailboxes and a
   await page.reload()
   const errors = watchErrors(page)
 
-  await navTo(page, 'Prospects')
+  await navTo(page, 'Prospect finder')
   await page.getByTestId('results-tab').click()
   await expect(page).toHaveURL(/tab=results/)
   await expect(page.getByText('No results yet')).toBeVisible()

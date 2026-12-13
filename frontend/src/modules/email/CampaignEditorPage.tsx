@@ -32,6 +32,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
+import { DateTimePicker } from '@/components/ui/date-picker'
 import { Skeleton } from '@/components/ui/misc'
 import { Checkbox } from '@/components/audience'
 import { useUser } from '@/hooks/useAuth'
@@ -1062,7 +1063,7 @@ function ReviewStep({ draft, goTo, flush }: { draft: Draft; goTo: (s: StepKey) =
             {mode === 'schedule' && (
               <div className="grid gap-3">
                 <Field label="Date and time" htmlFor="s-when">
-                  <Input id="s-when" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+                  <DateTimePicker id="s-when" value={when} onChange={setWhen} />
                 </Field>
                 <Field label="Time zone" htmlFor="s-tz">
                   <Select id="s-tz" value={tz} onChange={(e) => setTz(e.target.value)}>

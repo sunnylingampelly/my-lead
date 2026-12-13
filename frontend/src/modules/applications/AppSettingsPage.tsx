@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { FlaskConical, Trash2, UserMinus } from 'lucide-react'
@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Field, Input, Select } from '@/components/ui/form-controls'
+import { TimePicker } from '@/components/ui/date-picker'
 import { Avatar, Badge } from '@/components/ui/misc'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -123,7 +124,7 @@ function DeliveryTab() {
   const { app, can } = useWorkspace()
   const q = useAppSettings(app!.id)
   const qc = useQueryClient()
-  const { register, handleSubmit, formState } = useForm<ApplicationSettings>({ values: q.data })
+  const { register, control, handleSubmit, formState } = useForm<ApplicationSettings>({ values: q.data })
   const editable = can('settings.write')
   const providers = useProvidersStatus(app!.id)
   const p = providers.data?.providers
@@ -191,10 +192,10 @@ function DeliveryTab() {
             </Field>
             <div />
             <Field label="Quiet hours start" htmlFor="qs" hint="Promotional calls wait until quiet hours end.">
-              <Input id="qs" type="time" {...register('quiet_hours_start')} />
+              <Controller control={control} name="quiet_hours_start" render={({ field }) => <TimePicker id="qs" value={field.value} onChange={field.onChange} disabled={field.disabled} />} />
             </Field>
             <Field label="Quiet hours end" htmlFor="qe" hint={`In each recipient's time zone, or ${app!.timezone} when unknown.`}>
-              <Input id="qe" type="time" {...register('quiet_hours_end')} />
+              <Controller control={control} name="quiet_hours_end" render={({ field }) => <TimePicker id="qe" value={field.value} onChange={field.onChange} disabled={field.disabled} />} />
             </Field>
           </fieldset>
         </CardContent>

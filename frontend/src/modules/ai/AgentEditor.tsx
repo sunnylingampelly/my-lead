@@ -11,6 +11,7 @@ import { useForms } from '@/api/forms'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
+import { TimePicker } from '@/components/ui/date-picker'
 import { Checkbox } from '@/components/audience'
 import { cn } from '@/lib/utils'
 import type { Agent, AgentConfig, AgentTrigger } from '@/types/ai'
@@ -206,7 +207,7 @@ export function AgentEditor({
                   </Field>
                 ) : (
                   <Field label="At" htmlFor="ag-time" hint="In the application's time zone">
-                    <Input id="ag-time" type="time" value={t.time ?? '09:00'} onChange={(e) => setTrigger({ ...t, time: e.target.value })} />
+                    <TimePicker id="ag-time" value={t.time ?? '09:00'} onChange={(time) => setTrigger({ ...t, time })} />
                   </Field>
                 )}
               </div>

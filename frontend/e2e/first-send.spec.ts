@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { createOrgAndApp, linkFromMailbox, registerAndVerify, uniqueEmail } from './helpers'
+import { createOrgAndApp, linkFromMailbox, pickTime, registerAndVerify, uniqueEmail } from './helpers'
 
 /**
  * A brand-new user sends their first email and voice campaign (SMS is not offered) using only the guidance inside the
@@ -58,8 +58,8 @@ test('India: first email and voice campaign from inside the editors', async ({ p
   const hh = (h: number) => `${String(h % 24).padStart(2, '0')}:00`
   await page.goto(`${base}/settings`)
   await page.getByRole('tab', { name: 'Delivery' }).click()
-  await page.getByLabel('Quiet hours start').fill(hh(istHour + 3))
-  await page.getByLabel('Quiet hours end').fill(hh(istHour + 4))
+  await pickTime(page, page.getByLabel('Quiet hours start'), hh(istHour + 3))
+  await pickTime(page, page.getByLabel('Quiet hours end'), hh(istHour + 4))
   await page.getByRole('button', { name: 'Save settings' }).click()
   await expect(page.getByRole('button', { name: 'Save settings' })).toBeDisabled()
 

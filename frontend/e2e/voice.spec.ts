@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createOrgAndApp, navTo, registerAndVerify, uniqueEmail } from './helpers'
+import { createOrgAndApp, navTo, pickTime, registerAndVerify, uniqueEmail } from './helpers'
 
 // Set SHOTS=<dir> to save screenshots of the main voice screens for visual review.
 const shot = async (page: import('@playwright/test').Page, name: string) => {
@@ -32,8 +32,8 @@ test('India voice: managed numbers, AI calls only, an AI agent, a campaign, outc
   const hh = (h: number) => `${String(h % 24).padStart(2, '0')}:00`
   await navTo(page, 'Settings')
   await page.getByRole('tab', { name: 'Delivery' }).click()
-  await page.getByLabel('Quiet hours start').fill(hh(istHour + 3))
-  await page.getByLabel('Quiet hours end').fill(hh(istHour + 4))
+  await pickTime(page, page.getByLabel('Quiet hours start'), hh(istHour + 3))
+  await pickTime(page, page.getByLabel('Quiet hours end'), hh(istHour + 4))
   await page.getByRole('button', { name: 'Save settings' }).click()
   await expect(page.getByRole('button', { name: 'Save settings' })).toBeDisabled()
 
@@ -45,7 +45,7 @@ test('India voice: managed numbers, AI calls only, an AI agent, a campaign, outc
   await expect(page.getByTestId('registration-confirmed')).toBeVisible()
 
   // Phone numbers are Lead Orbit's job: nothing to get, choose or pay for, and no page for it.
-  await navTo(page, 'Voice')
+  await navTo(page, 'AI calls')
   await expect(page.getByTestId('voice-setup')).not.toContainText('phone number')
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Phone numbers' })).toHaveCount(0)
   const appId = page.url().match(/\/apps\/([^/?#]+)/)![1]
@@ -69,7 +69,7 @@ test('India voice: managed numbers, AI calls only, an AI agent, a campaign, outc
 
   // ---------------------------------------------------------------- AI agent
   // Create from a template, test it in the browser (simulated without an API key), teach it a rule.
-  await navTo(page, 'AI agents')
+  await navTo(page, 'Calling agents')
   await page.getByTestId('new-agent').click()
   const na = page.getByRole('dialog')
   await expect(na.getByRole('radio', { name: /Lead qualification/ })).toHaveAttribute('aria-checked', 'true')
@@ -102,7 +102,7 @@ test('India voice: managed numbers, AI calls only, an AI agent, a campaign, outc
   await expect(page.getByTestId('agent-status')).toHaveText('Active')
 
   // A campaign where the AI agent holds the conversation.
-  await navTo(page, 'Calls')
+  await navTo(page, 'Call campaigns')
   await page.getByRole('button', { name: 'New voice campaign' }).first().click()
   await expect(page.getByLabel('Campaign name')).toBeVisible()
   await page.getByLabel('Campaign name').fill('Chai AI follow-up')

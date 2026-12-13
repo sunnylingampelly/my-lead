@@ -15,6 +15,7 @@ import { useBots } from '@/api/chat'
 import { useAssignmentRules, useCrmSettings, useCrmTeam, usePipelines, useScoringRules } from '@/api/crm'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
+import { TimePicker } from '@/components/ui/date-picker'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn } from '@/lib/utils'
 import type { SegmentGroup } from '@/types/audience'
@@ -975,7 +976,7 @@ function DateTriggerForm({ d, set, str, appId, base }: FormProps) {
           <div />
         )}
         <Field label="At" htmlFor="t-date-time">
-          <Input id="t-date-time" type="time" value={str('time') || '09:00'} onChange={(e) => set({ time: e.target.value })} />
+          <TimePicker id="t-date-time" value={str('time') || '09:00'} onChange={(time) => set({ time })} />
         </Field>
         <label className="mt-6 flex items-center gap-2 text-sm">
           <input type="checkbox" checked={!!d.yearly} onChange={(e) => set({ yearly: e.target.checked })} data-testid="date-yearly" />

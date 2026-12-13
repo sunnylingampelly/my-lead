@@ -10,6 +10,7 @@ import { ErrorState, LoadingRows, PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
+import { DatePicker, TimePicker } from '@/components/ui/date-picker'
 import { Badge } from '@/components/ui/misc'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useWorkspace } from '@/hooks/useWorkspace'
@@ -329,9 +330,9 @@ function RangesEditor({ ranges, onChange, idPrefix }: { ranges: TimeRange[]; onC
     <div className="space-y-2">
       {ranges.map((r, i) => (
         <div key={i} className="flex items-center gap-2">
-          <Input aria-label="From" id={`${idPrefix}-s${i}`} type="time" className="w-32" value={r.start} onChange={(e) => onChange(ranges.map((x, j) => (j === i ? { ...x, start: e.target.value } : x)))} />
+          <TimePicker aria-label="From" id={`${idPrefix}-s${i}`} className="w-32" value={r.start} onChange={(start) => onChange(ranges.map((x, j) => (j === i ? { ...x, start } : x)))} />
           <span className="text-muted-foreground">–</span>
-          <Input aria-label="To" type="time" className="w-32" value={r.end === '24:00' ? '23:59' : r.end} onChange={(e) => onChange(ranges.map((x, j) => (j === i ? { ...x, end: e.target.value } : x)))} />
+          <TimePicker aria-label="To" className="w-32" value={r.end === '24:00' ? '23:59' : r.end} onChange={(end) => onChange(ranges.map((x, j) => (j === i ? { ...x, end } : x)))} />
           <Button variant="ghost" size="icon" aria-label="Remove time range" onClick={() => onChange(ranges.filter((_, j) => j !== i))}>
             <X />
           </Button>
@@ -396,7 +397,7 @@ function AvailabilityTab({ draft, set, meta }: { draft: Draft; set: (p: Partial<
         <ul className="space-y-3">
           {draft.overrides.map((o, i) => (
             <li key={i} className="flex flex-wrap items-start gap-3 rounded-md border p-3" data-testid="override-row">
-              <Input type="date" aria-label="Date" className="w-40" value={o.date} onChange={(e) => setOverride(i, { date: e.target.value })} />
+              <DatePicker aria-label="Date" className="w-40" value={o.date} onChange={(date) => setOverride(i, { date })} />
               <Select aria-label="Applies to" className="w-44" value={o.host_id ?? ''} onChange={(e) => setOverride(i, { host_id: e.target.value || null })}>
                 <option value="">Every host</option>
                 {draft.host_ids.map((h) => <option key={h} value={h}>{name(h)}</option>)}

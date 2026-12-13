@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Input, Select } from '@/components/ui/form-controls'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Badge } from '@/components/ui/misc'
 import { Sheet } from '@/components/ui/sheet'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
@@ -130,23 +131,23 @@ export function SubmissionsTab({ appId, form, write }: { appId: string; form: Fo
                 </option>
               ))}
             </Select>
-            <Input
-              type="date"
+            <DatePicker
               aria-label="From date"
+              placeholder="From date"
               value={from}
               max={to || undefined}
-              onChange={(e) => {
-                setFrom(e.target.value)
+              onChange={(v) => {
+                setFrom(v)
                 setPage(1)
               }}
             />
-            <Input
-              type="date"
+            <DatePicker
               aria-label="To date"
+              placeholder="To date"
               value={to}
               min={from || undefined}
-              onChange={(e) => {
-                setTo(e.target.value)
+              onChange={(v) => {
+                setTo(v)
                 setPage(1)
               }}
             />

@@ -15,11 +15,11 @@ import {
   ScrollText,
   Settings,
   Sparkles,
+  Sun,
   Users,
   UsersRound,
   Webhook,
   Workflow,
-  Video,
 } from 'lucide-react'
 import type { Application, Organization } from '@/types/api'
 
@@ -44,22 +44,38 @@ export interface NavItem {
   end?: boolean
   shortcut?: string
   children?: NavChild[]
+  /** The sidebar section this item starts or belongs to (e.g. "Get leads"); none = the top group. */
+  section?: string
 }
 
-/** Single source of truth for navigation: the sidebar, command palette and shortcuts all use it. */
+/** Single source of truth for navigation: the sidebar, command palette and shortcuts all use it.
+ * Items are grouped into sections named after what people want to do (the sidebar shows the section titles). */
 export function appNav(app: Application | null): NavItem[] {
   if (!app) return []
   const base = `/apps/${app.id}`
   const can = (p: string) => app.permissions.includes(p)
   if (app.role === 'sales_rep') return salesRepNav(base, can)
   return [
-    { label: 'Overview', icon: LayoutDashboard, to: base, end: true, shortcut: 'G D' },
+    { label: 'Home', icon: LayoutDashboard, to: base, end: true, shortcut: 'G D' },
+    ...(can('crm.read') ? [{ label: 'My day', icon: Sun, to: `${base}/crm/today` }] : []),
+
+    // Get leads: everything that brings new people in.
+    ...(can('forms.read')
+      ? [
+          { label: 'Lead forms', icon: ClipboardList, to: `${base}/forms`, shortcut: 'G F', section: 'Get leads' },
+          { label: 'Lead sources', icon: Webhook, to: `${base}/lead-sources`, section: 'Get leads' },
+        ]
+      : []),
+    ...(can('crm.read') ? [{ label: 'Prospect finder', icon: Radar, to: `${base}/prospects`, section: 'Get leads' }] : []),
+
+    // Manage leads: the people, the sales pipeline and appointments with them.
     {
-      label: 'Audience',
+      label: 'Contacts',
       icon: UsersRound,
       to: `${base}/audience`,
       end: true,
       shortcut: 'G A',
+      section: 'Manage leads',
       children: [
         { label: 'All contacts', to: `${base}/audience/contacts`, shortcut: 'G C' },
         { label: 'Segments', to: `${base}/audience/segments`, shortcut: 'G S' },
@@ -67,94 +83,111 @@ export function appNav(app: Application | null): NavItem[] {
         { label: 'Tags', to: `${base}/audience/tags` },
         ...(can('audience.write') ? [{ label: 'Import', to: `${base}/audience/import`, shortcut: 'G I' }] : []),
         { label: 'Custom fields', to: `${base}/audience/fields` },
-        { label: 'Suppression', to: `${base}/audience/suppression` },
+        { label: 'Do not contact', to: `${base}/audience/suppression` },
       ],
     },
-    ...(can('crm.read') ? [{ label: 'Prospects', icon: Radar, to: `${base}/prospects` }] : []),
-    ...(can('forms.read')
-      ? [
-          { label: 'Lead forms', icon: ClipboardList, to: `${base}/forms`, shortcut: 'G F' },
-          { label: 'Lead sources', icon: Webhook, to: `${base}/lead-sources` },
-          { label: 'Bookings', icon: CalendarCheck, to: `${base}/bookings` },
-          { label: 'Meetings', icon: Video, to: `${base}/meetings` },
-        ]
-      : []),
-    ...(can('chat.read')
+    ...(can('crm.read')
       ? [
           {
-            label: 'Chat',
-            icon: MessagesSquare,
-            to: `${base}/chat`,
-            end: true,
-            shortcut: 'G H',
+            label: 'Sales pipeline',
+            icon: Handshake,
+            to: `${base}/crm/deals`,
+            shortcut: 'G R',
+            section: 'Manage leads',
             children: [
-              { label: 'Inbox', to: `${base}/chat/inbox` },
-              { label: 'Chatbots', to: `${base}/chat/bots` },
-              { label: 'Analytics', to: `${base}/chat`, end: true },
+              { label: 'Deals', to: `${base}/crm/deals` },
+              { label: 'Leads', to: `${base}/crm/leads` },
+              { label: 'Companies', to: `${base}/crm/companies` },
+              { label: 'Tasks', to: `${base}/crm/tasks` },
+              { label: 'Sales reports', to: `${base}/crm/reports` },
+              { label: 'Pipeline settings', to: `${base}/crm/settings` },
             ],
           },
         ]
       : []),
+    ...(can('forms.read')
+      ? [
+          {
+            label: 'Appointments',
+            icon: CalendarCheck,
+            to: `${base}/bookings`,
+            section: 'Manage leads',
+            children: [
+              { label: 'Bookings', to: `${base}/bookings` },
+              { label: 'Video meetings', to: `${base}/meetings` },
+            ],
+          },
+        ]
+      : []),
+
+    // Talk to customers: every channel you reach people on.
     {
       label: 'Email',
       icon: Mail,
       to: `${base}/email`,
       end: true,
       shortcut: 'G M',
+      section: 'Talk to customers',
       children: [
         { label: 'Campaigns', to: `${base}/email/campaigns` },
         { label: 'Templates', to: `${base}/email/templates` },
-        ...(can('settings.read') ? [{ label: 'Senders', to: `${base}/email/senders` }] : []),
+        ...(can('settings.read') ? [{ label: 'Sender addresses', to: `${base}/email/senders` }] : []),
       ],
     },
     {
-      label: 'Voice',
+      label: 'AI calls',
       icon: PhoneCall,
       to: `${base}/voice`,
       end: true,
       shortcut: 'G V',
+      section: 'Talk to customers',
       children: [
-        { label: 'Calls', to: `${base}/voice/campaigns` },
-        { label: 'AI agents', to: `${base}/voice/agents` },
+        { label: 'Call campaigns', to: `${base}/voice/campaigns` },
+        { label: 'Calling agents', to: `${base}/voice/agents` },
         { label: 'AI receptionist', to: `${base}/voice/receptionist` },
       ],
     },
-    ...(can('crm.read')
+    ...(can('chat.read')
       ? [
           {
-            label: 'CRM',
-            icon: Handshake,
-            to: `${base}/crm/deals`,
-            shortcut: 'G R',
+            label: 'Website chat',
+            icon: MessagesSquare,
+            to: `${base}/chat`,
+            end: true,
+            shortcut: 'G H',
+            section: 'Talk to customers',
             children: [
-              { label: 'My day', to: `${base}/crm/today` },
-              { label: 'Deals', to: `${base}/crm/deals` },
-              { label: 'Leads', to: `${base}/crm/leads` },
-              { label: 'Companies', to: `${base}/crm/companies` },
-              { label: 'Tasks', to: `${base}/crm/tasks` },
-              { label: 'Reports', to: `${base}/crm/reports` },
-              { label: 'CRM settings', to: `${base}/crm/settings` },
+              { label: 'Inbox', to: `${base}/chat/inbox` },
+              { label: 'Chatbots', to: `${base}/chat/bots` },
+              { label: 'Chat reports', to: `${base}/chat`, end: true },
             ],
           },
         ]
       : []),
-    { label: 'Automation', icon: Workflow, to: `${base}/automation`, shortcut: 'G W' },
+
+    // Automate: work that runs by itself.
+    { label: 'Workflows', icon: Workflow, to: `${base}/automation`, shortcut: 'G W', section: 'Automate' },
     ...(can('ai.use')
       ? [
           {
             label: 'AI Team',
             icon: Sparkles,
             to: `${base}/ai/agents`,
+            section: 'Automate',
             children: [
               { label: 'AI Assistant', to: `${base}/ai/assistant`, action: 'assistant' as const },
-              { label: 'AI Agents', to: `${base}/ai/agents` },
+              { label: 'AI agents', to: `${base}/ai/agents` },
               ...(can('ai.manage') ? [{ label: 'Approvals', to: `${base}/ai/approvals`, badgeKey: 'approvals' as const }] : []),
-              { label: 'Integrations', to: `${base}/ai/integrations` },
+              { label: 'Connections', to: `${base}/ai/integrations` },
             ],
           },
         ]
       : []),
-    ...(can('analytics.read') ? [{ label: 'Analytics', icon: BarChart3, to: `${base}/analytics`, shortcut: 'G Y' }] : []),
+
+    // Reports and settings.
+    ...(can('analytics.read')
+      ? [{ label: 'Analytics', icon: BarChart3, to: `${base}/analytics`, shortcut: 'G Y', section: 'Reports and settings' }]
+      : []),
     ...(can('settings.read')
       ? [
           {
@@ -162,6 +195,7 @@ export function appNav(app: Application | null): NavItem[] {
             icon: Settings,
             to: `${base}/settings`,
             shortcut: 'G E',
+            section: 'Reports and settings',
             children: [
               { label: 'General', to: `${base}/settings` },
               { label: 'Integrations', to: `${base}/integrations` },

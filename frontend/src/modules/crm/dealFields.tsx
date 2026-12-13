@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import type { Attribute } from '@/types/audience'
 import { shortDate } from './format'
@@ -62,10 +63,11 @@ export function FieldInput({ f, id, value, onChange, disabled }: { f: Attribute;
         )}
       </Select>
     )
+  if (f.data_type === 'date') return <DatePicker id={id} value={s} disabled={disabled} placeholder="—" onChange={(v) => onChange(fromInput(f, v))} />
   return (
     <Input
       id={id}
-      type={f.data_type === 'number' ? 'number' : f.data_type === 'date' ? 'date' : 'text'}
+      type={f.data_type === 'number' ? 'number' : 'text'}
       step={f.data_type === 'number' ? 'any' : undefined}
       maxLength={f.data_type === 'text' ? 500 : undefined}
       value={s}

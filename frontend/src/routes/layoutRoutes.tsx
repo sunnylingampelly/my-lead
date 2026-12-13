@@ -22,8 +22,8 @@ const CRM_SECTIONS: Record<string, string> = {
   companies: 'Companies',
   tasks: 'Tasks',
   today: 'My day',
-  reports: 'Reports',
-  settings: 'CRM settings',
+  reports: 'Sales reports',
+  settings: 'Pipeline settings',
 }
 
 /** Breadcrumbs for CRM list pages (detail pages render their own). */
@@ -41,7 +41,7 @@ export function CrmCrumbs() {
           </Link>
           <ChevronRight className="size-3 shrink-0" />
           <Link to={`/apps/${app.id}/crm/deals`} className="hover:text-foreground">
-            CRM
+            Sales pipeline
           </Link>
           <ChevronRight className="size-3 shrink-0" />
           <span className="text-foreground/80">{label}</span>

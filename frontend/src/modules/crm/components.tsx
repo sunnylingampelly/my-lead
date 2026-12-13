@@ -9,6 +9,7 @@ import { PhoneNumberInput } from '@/components/PhoneInput'
 import { browserCountry } from '@/lib/regions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DatePicker, DateTimePicker } from '@/components/ui/date-picker'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
 import { Avatar, Badge } from '@/components/ui/misc'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -645,7 +646,7 @@ export function DealFormDialog({
             <Input id="deal-amount" type="number" min={0} step="0.01" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </Field>
           <Field label="Expected close date" htmlFor="deal-close">
-            <Input id="deal-close" type="date" value={close} onChange={(e) => setClose(e.target.value)} />
+            <DatePicker id="deal-close" value={close} onChange={setClose} placeholder="No date" />
           </Field>
           <Field label="Pipeline" htmlFor="deal-pipeline">
             <Select
@@ -835,7 +836,7 @@ export function TaskFields({ appId, v, set, idPrefix }: { appId: string; v: Task
         </Select>
       </Field>
       <Field label="Due" htmlFor={`${idPrefix}-due`}>
-        <Input id={`${idPrefix}-due`} type="datetime-local" value={v.due} onChange={(e) => set({ due: e.target.value })} />
+        <DateTimePicker id={`${idPrefix}-due`} value={v.due} onChange={(due) => set({ due })} placeholder="No due date" />
       </Field>
       <Field label="Assignee" htmlFor={`${idPrefix}-assignee`}>
         <OwnerSelect appId={appId} id={`${idPrefix}-assignee`} value={v.assignee} onChange={(a) => set({ assignee: a })} noneLabel="Record owner / me" />

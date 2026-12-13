@@ -9,6 +9,7 @@ import { ErrorState, FullPageSpinner, PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
+import { DatePicker } from '@/components/ui/date-picker'
 import { CHANNEL_META, OFFERED_CHANNELS, StatusBadge } from '@/components/audience'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { formatCount } from '@/lib/regions'
@@ -85,7 +86,7 @@ function ValueInput({ field, op, value, onChange, catalog }: { field?: FieldDef;
     )
   if (op === 'in_last_days')
     return <Input {...common} type="number" min={1} max={3650} placeholder="Days" value={String(value ?? '')} onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))} />
-  if (field.type === 'date') return <Input {...common} type="date" value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} />
+  if (field.type === 'date') return <DatePicker {...common} value={String(value ?? '')} onChange={onChange} />
   if (field.type === 'number')
     return <Input {...common} type="number" step="any" value={String(value ?? '')} onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))} />
   return <Input {...common} placeholder="Value" value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} />
