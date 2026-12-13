@@ -1,4 +1,4 @@
-import { Ban, Bot, ClipboardCheck, Clock, Flag, Flame, GitBranch, Handshake, Mail, MessagesSquare, PhoneCall, Sparkles, Split, UserCog, Webhook, Zap } from 'lucide-react'
+import { Ban, Bot, ClipboardCheck, Clock, Flag, Flame, GitBranch, Handshake, Mail, MessageCircle, MessagesSquare, PhoneCall, Sparkles, Split, UserCog, Webhook, Zap } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { SlackLogo } from '@/components/SlackLogo'
 import type { FlowEdge, FlowNode, NodeType, WorkflowGraph } from '@/api/automation'
@@ -18,6 +18,7 @@ export const NODE_META: Record<NodeType, NodeMeta> = {
   send_email: { label: 'Send email', description: 'Email from a template', icon: Mail, tone: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300', group: 'Messages', outputs: [null] },
   // A retired step type that older workflows may still contain: shown only so it can be removed.
   send_sms: { label: 'Unavailable step', description: 'No longer offered', icon: Ban, tone: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-500/20 dark:text-zinc-300', group: 'Messages', outputs: [null] },
+  send_whatsapp: { label: 'Send WhatsApp', description: 'Send an approved WhatsApp template (Pro)', icon: MessageCircle, tone: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300', group: 'Messages', outputs: [null] },
   voice_call: { label: 'AI call', description: 'An AI agent calls the contact', icon: PhoneCall, tone: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', group: 'Messages', outputs: [null] },
   wait: { label: 'Wait', description: 'Pause before the next step', icon: Clock, tone: 'bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300', group: 'Flow', outputs: [null] },
   condition: { label: 'Condition', description: 'Yes / no branch', icon: GitBranch, tone: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300', group: 'Flow', outputs: ['yes', 'no'] },
@@ -67,10 +68,11 @@ export const TRIGGER_LABEL: Record<string, string> = {
   booking_no_show: "Booked person doesn't show up",
   meeting_held: 'Video meeting is held',
   meeting_notes_ready: 'Meeting notes are ready',
+  whatsapp_received: 'WhatsApp message received',
 }
 
 /** Triggers fired from CRM events. Deal triggers can be narrowed to a pipeline (and stage). */
-export const CRM_TRIGGERS = ['deal_created', 'deal_stage_changed', 'deal_won', 'deal_lost', 'deal_rotting', 'score_reached', 'sla_breached', 'owner_assigned', 'ai_call_completed', 'chat_lead_captured', 'chat_conversation_closed', 'lead_received', 'booking_created', 'prospect_replied', 'quote_sent', 'quote_accepted', 'quote_declined', 'payment_received', 'booking_no_show', 'meeting_held', 'meeting_notes_ready']
+export const CRM_TRIGGERS = ['deal_created', 'deal_stage_changed', 'deal_won', 'deal_lost', 'deal_rotting', 'score_reached', 'sla_breached', 'owner_assigned', 'ai_call_completed', 'chat_lead_captured', 'chat_conversation_closed', 'lead_received', 'booking_created', 'prospect_replied', 'quote_sent', 'quote_accepted', 'quote_declined', 'payment_received', 'booking_no_show', 'meeting_held', 'meeting_notes_ready', 'whatsapp_received']
 /**
  * "Chatbot & forms" blocks in the step palette. `trigger` blocks switch the workflow's trigger (a workflow has one);
  * `condition` blocks add a Yes/No step whose rule is already filled in (forms and chats are rule fields).
@@ -133,6 +135,7 @@ export const DEFAULT_DATA: Record<NodeType, Record<string, unknown>> = {
   ai_step: { mode: 'classify', prompt: '', categories: ['pricing', 'support', 'other'], output_field: '' },
   slack_message: { message: 'New lead: {{contact.first_name}} {{contact.last_name}} ({{contact.email}})' },
   webhook: { url: '' },
+  send_whatsapp: { template_id: '', variables: {} },
   end: {},
 }
 

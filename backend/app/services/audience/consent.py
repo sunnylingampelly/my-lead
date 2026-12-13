@@ -19,12 +19,12 @@ from app.services.tenancy import AppContext
 from app.utils.contact_normalize import identifier_hash, mask_email, mask_phone
 from app.utils.time import utcnow
 
-CHANNELS = ("email", "sms", "voice")
-CHANNEL_LABEL = {"email": "Email", "sms": "SMS", "voice": "Voice"}
+CHANNELS = ("email", "sms", "voice", "whatsapp")
+CHANNEL_LABEL = {"email": "Email", "sms": "SMS", "voice": "Voice", "whatsapp": "WhatsApp"}
 
 
 def jurisdiction(contact: Contact, channel: str) -> str | None:
-    if channel in ("sms", "voice"):
+    if channel in ("sms", "voice", "whatsapp"):
         return contact.phone_country or contact.country
     return contact.country or contact.phone_country
 

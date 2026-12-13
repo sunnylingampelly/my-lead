@@ -139,6 +139,8 @@ export interface Application {
   updated_at: string
   role: RoleKey
   permissions: string[]
+  /** WhatsApp is switched on for this server (the WhatsApp module and its options are shown). */
+  whatsapp_enabled?: boolean
 }
 
 export interface ApplicationSettings {

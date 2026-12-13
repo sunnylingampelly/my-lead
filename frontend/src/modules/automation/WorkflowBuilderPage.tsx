@@ -23,6 +23,7 @@ import { useLists, useSegments, useTags } from '@/api/audience'
 import { errorMessage } from '@/api/client'
 import { useSenders, useTemplates } from '@/api/email'
 import { useAgents } from '@/api/voice'
+import { useWhatsAppTemplates } from '@/api/whatsapp'
 import { useAssignmentRules, useCrmTeam, usePipelines } from '@/api/crm'
 import { ErrorState, FullPageSpinner } from '@/components/page'
 import { Button } from '@/components/ui/button'
@@ -44,7 +45,7 @@ import { CRM_ACTION_LABEL, DEFAULT_DATA, LEAD_PRESETS, type LeadPreset, NODE_MET
 import { RunsPanel, WorkflowStatusBadge } from './RunsPanel'
 
 const nodeTypes = Object.fromEntries(Object.keys(NODE_META).map((k) => [k, FlowNodeCard]))
-const PALETTE: NodeType[] = ['send_email', 'voice_call', 'wait', 'condition', 'split', 'update_contact', 'crm_action', 'ai_step', 'slack_message', 'webhook', 'end']
+const PALETTE: NodeType[] = ['send_email', 'send_whatsapp', 'voice_call', 'wait', 'condition', 'split', 'update_contact', 'crm_action', 'ai_step', 'slack_message', 'webhook', 'end']
 const UNTITLED = 'Untitled workflow'
 const HISTORY = 30
 
@@ -66,6 +67,8 @@ function useSummaries(appId: string) {
   const pipelines = usePipelines(appId, true)
   const team = useCrmTeam(appId)
   const rules = useAssignmentRules(appId)
+  const { app } = useWorkspace()
+  const waTemplates = useWhatsAppTemplates(appId, !!app?.whatsapp_enabled)
   return useCallback(
     (_id: string, type: NodeType, d: Record<string, unknown>): string => {
       const name = <T extends { id: string }>(xs: T[] | undefined, id: unknown, f: (x: T) => string) => {
@@ -94,6 +97,8 @@ function useSummaries(appId: string) {
           return name(templates.data, d.template_id, (t) => t.name) || 'Choose a template'
         case 'send_sms':
           return 'Remove this step'
+        case 'send_whatsapp':
+          return name(waTemplates.data, d.template_id, (t) => t.name) || 'Choose a template'
         case 'voice_call':
           return name(agents.data, d.agent_id, (a) => `AI agent: ${a.name}`) || 'Choose an AI agent'
         case 'wait':
@@ -138,7 +143,7 @@ function useSummaries(appId: string) {
           return 'Journey ends'
       }
     },
-    [senders.data, templates.data, agents.data, lists.data, tags.data, segments.data, pipelines.data, team.data, rules.data], // eslint-disable-line react-hooks/exhaustive-deps
+    [senders.data, templates.data, agents.data, lists.data, tags.data, segments.data, pipelines.data, team.data, rules.data, waTemplates.data], // eslint-disable-line react-hooks/exhaustive-deps
   )
 }
 
@@ -188,6 +193,9 @@ function LeadPresets({ disabled, onPreset, onPicked }: { disabled: boolean; onPr
 }
 
 function Palette({ disabled, onAdd, onPreset, onPicked }: { disabled: boolean; onAdd: (t: NodeType) => void; onPreset: (p: LeadPreset) => void; onPicked?: () => void }) {
+  const { app } = useWorkspace()
+  // WhatsApp steps are offered only when WhatsApp is switched on.
+  const offered = PALETTE.filter((t) => t !== 'send_whatsapp' || !!app?.whatsapp_enabled)
   return (
     <>
       {(['Messages', 'Chatbot & forms', 'Flow', 'Contact', 'CRM', 'AI'] as const).map((group) =>
@@ -197,7 +205,7 @@ function Palette({ disabled, onAdd, onPreset, onPicked }: { disabled: boolean; o
         <div key={group}>
           <div className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{group}</div>
           <div className="space-y-1">
-            {PALETTE.filter((t) => NODE_META[t].group === group).map((t) => {
+            {offered.filter((t) => NODE_META[t].group === group).map((t) => {
               const m = NODE_META[t]
               const Icon = m.icon
               return (

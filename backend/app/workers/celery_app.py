@@ -16,7 +16,7 @@ celery_app = Celery(
              "app.tasks.voice", "app.tasks.automation", "app.tasks.billing", "app.tasks.payments", "app.tasks.crm",
              "app.tasks.chat", "app.tasks.ai_team", "app.tasks.prospects", "app.tasks.outreach", "app.tasks.webhooks",
              "app.tasks.web_push", "app.tasks.lead_sources", "app.tasks.booking",
-             "app.tasks.privacy", "app.tasks.ops"],
+             "app.tasks.privacy", "app.tasks.ops", "app.tasks.whatsapp"],
 )
 
 celery_app.conf.update(
@@ -41,6 +41,8 @@ celery_app.conf.update(
         "app.tasks.imports.*": {"queue": "imports"},
         "app.tasks.email.*": {"queue": "campaigns"},
         "app.tasks.sms.*": {"queue": "campaigns"},
+        "app.tasks.whatsapp.process_meta_webhook": {"queue": "webhooks"},
+        "app.tasks.whatsapp.*": {"queue": "campaigns"},
         "app.tasks.voice.*": {"queue": "campaigns"},
         "app.tasks.automation.*": {"queue": "campaigns"},
         "app.tasks.crm.*": {"queue": "default"},
@@ -89,6 +91,10 @@ celery_app.conf.update(
         },
         "decide-email-ab-tests": {
             "task": "app.tasks.email.decide_ab_tests",
+            "schedule": 60.0,
+        },
+        "dispatch-due-whatsapp-campaigns": {
+            "task": "app.tasks.whatsapp.dispatch_due_whatsapp_campaigns",
             "schedule": 60.0,
         },
         "dispatch-due-sms-campaigns": {

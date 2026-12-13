@@ -175,7 +175,8 @@ def collect(db: Session, ctx: AppContext, c: Contact) -> dict:
     profile = _row(c, ["id", "first_name", "last_name", "email", "phone", "phone_country", "phone_type", "company",
                        "country", "state", "city", "postal_code", "timezone", "source", "status", "lifecycle_stage",
                        "lead_score", "fit_score", "engagement_score", "email_consent", "sms_consent", "voice_consent",
-                       "email_unsubscribed_at", "sms_unsubscribed_at", "voice_unsubscribed_at", "last_activity_at",
+                       "whatsapp_consent", "email_unsubscribed_at", "sms_unsubscribed_at", "voice_unsubscribed_at",
+                       "whatsapp_unsubscribed_at", "last_activity_at",
                        "created_at", "updated_at"])
     owners = _user_names(db, {c.owner_id})
     profile["owner"] = owners.get(c.owner_id)
@@ -242,6 +243,10 @@ def collect(db: Session, ctx: AppContext, c: Contact) -> dict:
                              "ai_outcomes", "ai_next_step", "created_at"]),
                   "campaign": v_camp.get(m.campaign_id)} for m in calls]
 
+    # WhatsApp
+    wa_out = [_row(m, ["direction", "kind", "body", "media", "category", "status", "created_at", "sent_at",
+                       "delivered_at", "read_at", "failed_at"]) for m in _wa_messages(db, app_id, subject)]
+
     # Chat
     visitors = _chat_visitors(db, ctx, subject)
     convs = _chat_conversations(db, ctx, subject, {v.id for v in visitors})
@@ -298,7 +303,7 @@ def collect(db: Session, ctx: AppContext, c: Contact) -> dict:
         "tags": tags, "lists": lists,
         "suppressions": suppressions, "activity": activity,
         "messages": {"email": email_out, "sms": sms_out, "sms_replies": sms_in, "voice_calls": calls_out,
-                     "chat_conversations": chat_out},
+                     "chat_conversations": chat_out, "whatsapp": wa_out},
         "chat_visitor_profiles": visitors_out, "form_submissions": subs_out, "crm": crm,
         "automation": automation,
     }
@@ -481,6 +486,51 @@ def _erase_messages(db: Session, ctx: AppContext, s: _Subject, counts: dict) -> 
         db.execute(update(VoiceEvent).where(VoiceEvent.call_id.in_(ids)).values(contact_id=None, meta={}))
 
 
+def _wa_id(s: "_Subject") -> str | None:
+    digits = re.sub(r"\D", "", s.phone or "")
+    return digits or None
+
+
+def _wa_conversations(db: Session, app_id: str, s: "_Subject") -> list:
+    from app.models.whatsapp import WaConversation
+
+    conds = [WaConversation.contact_id == s.id] + ([WaConversation.wa_id == _wa_id(s)] if _wa_id(s) else [])
+    return list(db.scalars(select(WaConversation).where(WaConversation.application_id == app_id, or_(*conds))))
+
+
+def _wa_messages(db: Session, app_id: str, s: "_Subject") -> list:
+    from app.models.whatsapp import WaMessage
+
+    conv_ids = [c.id for c in _wa_conversations(db, app_id, s)]
+    conds = [WaMessage.contact_id == s.id] + ([WaMessage.to_wa_id == _wa_id(s)] if _wa_id(s) else []) + \
+        ([WaMessage.conversation_id.in_(conv_ids)] if conv_ids else [])
+    return list(db.scalars(select(WaMessage).where(WaMessage.application_id == app_id, or_(*conds))
+                           .order_by(WaMessage.created_at)))
+
+
+def _erase_whatsapp(db: Session, ctx: AppContext, s: _Subject, counts: dict) -> None:
+    """Message rows stay for broadcast statistics and billing, without the number or any content; conversations
+    (number, profile name, preview) and the inbox notifications about them are removed."""
+    from app.models import Notification
+    from app.models.whatsapp import WaConversation, WaMessage
+
+    app_id = ctx.application_id
+    convs = _wa_conversations(db, app_id, s)
+    ids = [m.id for m in _wa_messages(db, app_id, s)]
+    if ids:
+        _bump(counts, "whatsapp_messages", db.execute(update(WaMessage).where(WaMessage.id.in_(ids)).values(
+            contact_id=None, conversation_id=None, to_wa_id=ERASED_ADDRESS, body=None, template_vars=None,
+            media=None, error_message=None)).rowcount)
+    for cv in convs:
+        db.execute(update(Notification).where(Notification.application_id == app_id,
+                                              Notification.type == "whatsapp_message",
+                                              Notification.link.like(f"%c={cv.id}%")).values(
+            title="WhatsApp message", body=None).execution_options(synchronize_session=False))
+    if convs:
+        _bump(counts, "whatsapp_conversations", db.execute(delete(WaConversation).where(
+            WaConversation.id.in_([cv.id for cv in convs]))).rowcount)
+
+
 def _erase_chat(db: Session, ctx: AppContext, s: _Subject, counts: dict) -> None:
     visitors = _chat_visitors(db, ctx, s)
     vids = {v.id for v in visitors}
@@ -609,7 +659,8 @@ def _rewrite_import_file(imp: Import, s: _Subject) -> bool:
 
 def _erase_elsewhere(db: Session, ctx: AppContext, s: _Subject, counts: dict) -> None:
     # Raw provider callbacks (bounces, delivery receipts, inbound SMS) carry the address in their payload.
-    terms = [t for t in (s.email, s.phone) if t]
+    # WhatsApp (Meta) payloads carry the number as digits only, without the "+".
+    terms = [t for t in (s.email, s.phone, _wa_id(s) if s.phone else None) if t]
     if terms:
         text = func.lower(cast(WebhookEvent.payload, Text))
         _bump(counts, "webhook_events", db.execute(update(WebhookEvent).where(
@@ -671,6 +722,7 @@ def _erase(db: Session, ctx, contact_id: str, ip: str | None, summary: str, sour
     _bump(counts, "consent_ledger_pseudonymised", ledger.pseudonymise(db, ctx.application_id, c.id))
     _suppress_forever(db, ctx, c, counts)
     _erase_messages(db, ctx, s, counts)
+    _erase_whatsapp(db, ctx, s, counts)
     _erase_chat(db, ctx, s, counts)
     _erase_forms(db, ctx, s, counts)
     _redact_mentions(db, ctx, s, counts)

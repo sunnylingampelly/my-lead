@@ -21,6 +21,9 @@ def _redact(_, __, event_dict):
 def configure_logging(level: str = "INFO", json_logs: bool = False) -> None:
     lvl = getattr(logging, level.upper(), logging.INFO)
     logging.basicConfig(format="%(message)s", stream=sys.stdout, level=lvl)
+    # httpx logs every request URL at INFO; some provider APIs take tokens in the query string.
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     renderer = structlog.processors.JSONRenderer() if json_logs else structlog.dev.ConsoleRenderer(colors=False)
     structlog.configure(
         processors=[

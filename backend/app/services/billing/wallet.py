@@ -278,6 +278,7 @@ def _usage_rows(db: Session):
     from app.models.email import EmailCampaign, EmailMessage
     from app.models.sms import SmsCampaign, SmsMessage
     from app.models.voice import VoiceCall, VoiceCampaign
+    from app.models.whatsapp import WaCampaign, WaMessage
 
     final_states = ("completed", "cancelled", "failed")
     open_settled = select(UsageSettlement.campaign_id).where(UsageSettlement.final.is_(True))
@@ -291,7 +292,8 @@ def _usage_rows(db: Session):
         price, cur = email_price(country)
         yield "email", c, dec(price * sent), cur, c.status in final_states, sent
     for model, msg, cost_col, channel in ((SmsCampaign, SmsMessage, SmsMessage.cost, "sms"),
-                                          (VoiceCampaign, VoiceCall, VoiceCall.cost, "voice")):
+                                          (VoiceCampaign, VoiceCall, VoiceCall.cost, "voice"),
+                                          (WaCampaign, WaMessage, WaMessage.fee, "whatsapp")):
         for c, total, n in db.execute(
                 select(model, func.coalesce(func.sum(cost_col), 0),
                        func.sum(case((cost_col > 0, 1), else_=0)))
@@ -333,7 +335,7 @@ def settle_usage(db: Session) -> int:
         due = dec(convert(total, cur or w.currency, w.currency) * mult)
         delta = due - dec(s.charged)
         if delta > 0:
-            label = {"email": "Email", "sms": "SMS", "voice": "Voice"}[channel]
+            label = {"email": "Email", "sms": "SMS", "voice": "Voice", "whatsapp": "WhatsApp"}[channel]
             tx = post(db, w, "usage", -delta, description=f"{label} usage: {c.name}"[:255],
                       idempotency_key=f"usage:{channel}:{c.id}:{due}", application_id=c.application_id,
                       channel=channel, reference_type=f"{channel}_campaign", reference_id=c.id,
@@ -354,8 +356,10 @@ def release_finished_holds(db: Session) -> int:
     from app.models.email import EmailCampaign
     from app.models.sms import SmsCampaign
     from app.models.voice import VoiceCampaign
+    from app.models.whatsapp import WaCampaign
 
-    models = {"email_campaign": EmailCampaign, "sms_campaign": SmsCampaign, "voice_campaign": VoiceCampaign}
+    models = {"email_campaign": EmailCampaign, "sms_campaign": SmsCampaign, "voice_campaign": VoiceCampaign,
+              "whatsapp_campaign": WaCampaign}
     n = 0
     for h in list(db.scalars(select(WalletHold).where(WalletHold.status == "open"))):
         c = db.get(models.get(h.reference_type, EmailCampaign), h.reference_id)
@@ -389,7 +393,8 @@ def hold_or_fail(db: Session, c, channel: str, amount, currency: str | None) -> 
     """Place a launch hold; return an error message instead of raising."""
     try:
         place_hold(db, c.organization_id, c.application_id, f"{channel}_campaign", c.id, amount, currency,
-                   f"{ {'email': 'Email', 'sms': 'SMS', 'voice': 'Voice'}[channel]} campaign: {c.name}")
+                   f"{ {'email': 'Email', 'sms': 'SMS', 'voice': 'Voice', 'whatsapp': 'WhatsApp'}[channel]} "
+                   f"campaign: {c.name}")
         return None
     except ValidationFailed as exc:
         return exc.message

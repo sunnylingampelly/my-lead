@@ -75,6 +75,18 @@ def eligibility_condition(channel: str):
         else:
             conds.append(Contact.dncr_registered.is_(False))  # UAE Do Not Call Registry: never called
         return and_(*conds)
+    if channel == "whatsapp":
+        # WhatsApp: an opt-in for WhatsApp messages (Meta requires it for business-initiated messages), a mobile
+        # number, not opted out (STOP) or suppressed.
+        return and_(
+            _not_unconsented_minor(),
+            Contact.phone.is_not(None),
+            Contact.whatsapp_consent.is_(True),
+            Contact.whatsapp_unsubscribed_at.is_(None),
+            Contact.status != "blocked",
+            _not_suppressed("whatsapp", Contact.phone_hash),
+            or_(Contact.phone_type.is_(None), Contact.phone_type != "landline"),
+        )
     raise ValidationFailed(f"Unknown channel {channel}")
 
 

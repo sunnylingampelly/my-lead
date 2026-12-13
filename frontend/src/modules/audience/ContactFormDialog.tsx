@@ -93,7 +93,7 @@ export function ContactFormDialog({
   const [phoneCountry, setPhoneCountry] = useState(defaultCountry)
   const [tagIds, setTagIds] = useState<string[]>([])
   const [listIds, setListIds] = useState<string[]>([])
-  const [consent, setConsent] = useState({ email: false, sms: false, voice: false, source: '', evidence: '', consent_reference: '' })
+  const [consent, setConsent] = useState({ email: false, sms: false, voice: false, whatsapp: false, source: '', evidence: '', consent_reference: '' })
   const [error, setError] = useState<string | null>(null)
   const [company, setCompany] = useState<Ref | null>(null)
   const [companyTouched, setCompanyTouched] = useState(false)
@@ -107,7 +107,7 @@ export function ContactFormDialog({
     setError(null)
     setTagIds([])
     setListIds([])
-    setConsent({ email: false, sms: false, voice: false, source: '', evidence: '', consent_reference: '' })
+    setConsent({ email: false, sms: false, voice: false, whatsapp: false, source: '', evidence: '', consent_reference: '' })
     setPhoneCountry(contact?.phone_country ?? defaultCountry)
     setCompany(contact?.company_id && contact.company ? { id: contact.company_id, name: contact.company } : null)
     setCompanyTouched(false)
@@ -127,7 +127,7 @@ export function ContactFormDialog({
     })
   }, [open, contact, reset, defaultCountry])
 
-  const anyConsent = consent.email || consent.sms || consent.voice
+  const anyConsent = consent.email || consent.sms || consent.voice || consent.whatsapp
   const usNumber = phoneCountry === 'US'
   const needsEvidence = (consent.sms || consent.voice) && usNumber
 
@@ -359,10 +359,10 @@ export function ContactFormDialog({
                 Only tick a channel if this person agreed to receive marketing on it. Nothing is assumed.
               </p>
               <div className="mt-3 flex flex-wrap gap-4">
-                {(['email', 'voice'] as const).map((ch) => (
+                {(app?.whatsapp_enabled ? (['email', 'voice', 'whatsapp'] as const) : (['email', 'voice'] as const)).map((ch) => (
                   <label key={ch} className="flex items-center gap-2 text-sm">
                     <Checkbox checked={consent[ch]} onChange={(e) => setConsent((c) => ({ ...c, [ch]: e.target.checked }))} />
-                    {ch === 'email' ? 'Email marketing consent' : 'Voice marketing consent'}
+                    {ch === 'email' ? 'Email marketing consent' : ch === 'voice' ? 'Voice marketing consent' : 'WhatsApp opt-in'}
                   </label>
                 ))}
               </div>

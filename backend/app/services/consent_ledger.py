@@ -37,7 +37,8 @@ PURPOSES: dict[str, str] = {
 }
 # Purposes people can see and manage (SMS is not offered).
 PUBLIC_PURPOSES = ("marketing_email", "marketing_calls", "whatsapp", "processing_for_service")
-CHANNEL_PURPOSE = {"email": "marketing_email", "voice": "marketing_calls", "sms": "marketing_sms"}
+CHANNEL_PURPOSE = {"email": "marketing_email", "voice": "marketing_calls", "sms": "marketing_sms",
+                   "whatsapp": "whatsapp"}
 PURPOSE_CHANNEL = {v: k for k, v in CHANNEL_PURPOSE.items()}
 ACTIONS = ("given", "withdrawn", "updated")
 # Sources where the person themself acted.

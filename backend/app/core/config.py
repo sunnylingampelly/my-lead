@@ -180,6 +180,25 @@ class Settings(BaseSettings):
     # Global SMS switch. SMS is "coming soon" in every market: while False, every SMS write/action endpoint is
     # refused (SMS_COMING_SOON), automation SMS steps can't be added and the engine skips SMS sends.
     SMS_ENABLED: bool = False
+    # WhatsApp Business (Meta Cloud API, Lead Orbit as a Meta Tech Provider; services/whatsapp). Off until Meta has
+    # approved the app: while False the WhatsApp pages are hidden and every WhatsApp write is refused.
+    WHATSAPP_ENABLED: bool = False
+    # "" follows COMMUNICATION_MODE. live = real messages through Meta (needs the META_* keys below).
+    WHATSAPP_MODE: Literal["", "simulation", "live"] = ""
+    # Meta app (developers.facebook.com): app id and secret, the Embedded Signup configuration id (Facebook Login
+    # for Business), and the token you type into Meta's webhook settings to verify the callback URL.
+    META_APP_ID: str | None = None
+    META_APP_SECRET: str | None = None
+    META_CONFIG_ID: str | None = None
+    META_WEBHOOK_VERIFY_TOKEN: str | None = None
+    META_GRAPH_VERSION: str = "v23.0"
+    # Lead Orbit's own fee per WhatsApp message (customers pay Meta directly for the message itself). Replies inside
+    # the 24-hour customer-service window ("service") are free.
+    WHATSAPP_FEE: dict = {
+        "INR": {"marketing": 0.10, "utility": 0.02, "authentication": 0.02, "service": 0},
+        "USD": {"marketing": 0.002, "utility": 0.0005, "authentication": 0.0005, "service": 0},
+        "AED": {"marketing": 0.007, "utility": 0.002, "authentication": 0.002, "service": 0},
+    }
     VOICE_UAE_ENABLED: bool = False
     # Opt-out text appended to promotional UAE SMS (English, or Arabic when the message is Arabic).
     SMS_UAE_OPT_OUT_EN: str = "To opt out reply STOP"
@@ -521,6 +540,11 @@ class Settings(BaseSettings):
     def payments_live(self) -> bool:
         """Real money: wallet top-ups through Razorpay, and no free test or trial credit."""
         return (self.PAYMENTS_MODE or self.COMMUNICATION_MODE) == "live"
+
+    @property
+    def whatsapp_live(self) -> bool:
+        """Real WhatsApp messages through Meta rather than simulated ones."""
+        return (self.WHATSAPP_MODE or self.COMMUNICATION_MODE) == "live" and bool(self.META_APP_ID and self.META_APP_SECRET)
 
     @property
     def voice_live(self) -> bool:
