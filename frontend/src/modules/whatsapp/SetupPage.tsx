@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { AlertTriangle, CheckCircle2, Copy, FlaskConical, Info, MessageCircle, Plug, Unplug, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Copy, FlaskConical, Info, Plug, Unplug, X } from 'lucide-react'
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
 import { ApiError, errorMessage } from '@/api/client'
 import { useWhatsAppStatus, whatsappApi, wqk } from '@/api/whatsapp'
 import { ErrorState, FullPageSpinner, PageHeader } from '@/components/page'
@@ -137,7 +138,7 @@ export function WhatsAppSetupPage() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <MessageCircle className="size-5 text-primary" /> Your WhatsApp number
+              <WhatsAppIcon className="size-5 text-primary" /> Your WhatsApp number
             </CardTitle>
             <CardDescription>{a ? 'Messages to and from this number appear in the WhatsApp inbox.' : 'No number connected yet.'}</CardDescription>
           </CardHeader>

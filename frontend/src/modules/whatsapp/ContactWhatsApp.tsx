@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { CheckCircle2, MessageCircle, XCircle } from 'lucide-react'
+import { CheckCircle2, XCircle } from 'lucide-react'
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
 import { errorMessage } from '@/api/client'
 import { whatsappApi } from '@/api/whatsapp'
 import { Button } from '@/components/ui/button'
@@ -23,7 +24,7 @@ export function WhatsAppConsentCard({ contact: c, canWrite, onChange }: { contac
   return (
     <div className="flex flex-col rounded-lg border p-4" data-testid="reach-whatsapp">
       <div className="flex items-center gap-2">
-        <MessageCircle className="size-4 text-muted-foreground" />
+        <WhatsAppIcon className="size-4 text-muted-foreground" />
         <span className="text-sm font-medium">WhatsApp</span>
         {granted ? <CheckCircle2 className="ml-auto size-4 text-success-strong" /> : <XCircle className="ml-auto size-4 text-muted-foreground/60" />}
       </div>
@@ -61,7 +62,7 @@ export function SendWhatsAppButton({ contact: c }: { contact: ContactDetail }) {
   return (
     <>
       <Button variant="outline" onClick={() => setOpen(true)} data-testid="send-whatsapp">
-        <MessageCircle /> Send WhatsApp
+        <WhatsAppIcon /> Send WhatsApp
       </Button>
       <SendTemplateDialog
         open={open}

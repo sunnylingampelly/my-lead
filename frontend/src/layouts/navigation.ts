@@ -10,7 +10,6 @@ import {
   LayoutGrid,
   type LucideIcon,
   Mail,
-  MessageCircle,
   MessagesSquare,
   PhoneCall,
   ScrollText,
@@ -22,6 +21,7 @@ import {
   Webhook,
   Workflow,
 } from 'lucide-react'
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
 import type { Application, Organization } from '@/types/api'
 
 export interface NavChild {
@@ -169,7 +169,7 @@ export function appNav(app: Application | null): NavItem[] {
       ? [
           {
             label: 'WhatsApp',
-            icon: MessageCircle,
+            icon: WhatsAppIcon,
             to: `${base}/whatsapp`,
             end: true,
             section: 'Talk to customers',
@@ -256,7 +256,7 @@ function salesRepNav(base: string, can: (p: string) => boolean, whatsapp: boolea
       ],
     },
     ...(can('chat.reply') ? [{ label: 'Inbox', icon: MessagesSquare, to: `${base}/chat/inbox`, shortcut: 'G H' }] : []),
-    ...(whatsapp && can('chat.read') ? [{ label: 'WhatsApp', icon: MessageCircle, to: `${base}/whatsapp`, end: true }] : []),
+    ...(whatsapp && can('chat.read') ? [{ label: 'WhatsApp', icon: WhatsAppIcon, to: `${base}/whatsapp`, end: true }] : []),
     ...(can('ai.use') ? [{ label: 'AI Assistant', icon: Sparkles, to: `${base}/ai/assistant` }] : []),
   ]
 }
