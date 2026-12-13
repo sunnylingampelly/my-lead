@@ -17,7 +17,7 @@ import {
   TemplateEditorPage, TemplatesPage, UnsubscribePage, ManageDataPage, VerifyEmailPage, VerifyEmailSentPage, VerifySenderPage, VoiceAgentEditorPage, VoiceAgentsPage,
   VoiceCampaignEditorPage, VoiceCampaignsPage, VoiceOverviewPage, VoiceReportPage, WorkflowBuilderPage,
   SuspenseOutlet, AgentsPage, AgentDetailPage, ApprovalsPage, IntegrationsPage, DevSlackLogPage,
-  WhatsAppInboxPage, WhatsAppSetupPage, WhatsAppTemplatesPage, WhatsAppCampaignsPage, WhatsAppNewCampaignRoute, WhatsAppCampaignPage,
+  WhatsAppInboxPage, WhatsAppSetupPage, WhatsAppTemplatesPage, WhatsAppCampaignsPage, WhatsAppNewCampaignRoute, WhatsAppCampaignPage, WhatsAppJourneysPage, WhatsAppJourneyPage,
 } from './pages'
 
 /** Old links to a removed page (e.g. SMS) lead to the application overview. */
@@ -214,6 +214,8 @@ const routes: RouteObject[] = [
           { path: '/apps/:appId/whatsapp/campaigns', element: <AppScoped><WhatsAppCampaignsPage /></AppScoped> },
           { path: '/apps/:appId/whatsapp/campaigns/new', element: <AppScoped><WhatsAppNewCampaignRoute /></AppScoped> },
           { path: '/apps/:appId/whatsapp/campaigns/:campaignId', element: <AppScoped><WhatsAppCampaignPage /></AppScoped> },
+          { path: '/apps/:appId/whatsapp/journeys', element: <AppScoped><WhatsAppJourneysPage /></AppScoped> },
+          { path: '/apps/:appId/whatsapp/journeys/:workflowId', element: <AppScoped><WhatsAppJourneyPage /></AppScoped> },
           { path: '/apps/:appId/automation', element: <AppScoped><AutomationPage /></AppScoped> },
           { path: '/apps/:appId/analytics', element: <AppScoped><AnalyticsPage /></AppScoped> },
           { path: '/apps/:appId/billing', element: <AppBillingRedirect /> },

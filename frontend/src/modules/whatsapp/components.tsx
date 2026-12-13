@@ -2,7 +2,7 @@
  *  mapper ({{1}} → a contact field or fixed text), a WhatsApp-style phone preview and the "send a template" dialog. */
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, CheckCheck, Clock, ExternalLink, Link2, Phone, Reply, XCircle } from 'lucide-react'
+import { Check, CheckCheck, Clock, ExternalLink, FileText, Link2, MapPin, Paperclip, Phone, Reply, XCircle } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
 import { useApprovedTemplates } from '@/api/whatsapp'
 import { EmptyState } from '@/components/page'
@@ -12,8 +12,8 @@ import { Field, Input, Select } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn } from '@/lib/utils'
-import type { WaButton, WaMessageStatus, WaTemplateStatus, WaVariable, WaVariables } from '@/types/whatsapp'
-import { CATEGORY_LABEL, CONTACT_FIELDS, defaultVariables, fillBody, previewValues, TEMPLATE_STATUS, templatePreviewProps, variablesComplete } from './format'
+import type { WaButton, WaMessage, WaMessageStatus, WaTemplateStatus, WaVariable, WaVariables } from '@/types/whatsapp'
+import { avatarColor, CATEGORY_LABEL, clockTime, CONTACT_FIELDS, dayLabel, defaultVariables, fillBody, initials, previewValues, TEMPLATE_STATUS, templatePreviewProps, variablesComplete, WALLPAPER_DARK, WALLPAPER_LIGHT } from './format'
 
 // ------------------------------------------------------------------ labels and badges
 
@@ -35,7 +35,7 @@ export function StatusTicks({ status, error, className }: { status: WaMessageSta
       ) : status === 'delivered' ? (
         <CheckCheck className={cls} />
       ) : status === 'read' ? (
-        <CheckCheck className={cn(cls, 'text-sky-500')} />
+        <CheckCheck className={cn(cls, 'text-[#53bdeb]')} />
       ) : status === 'failed' || status === 'skipped' ? (
         <XCircle className={cn(cls, 'text-destructive')} />
       ) : null}
@@ -114,37 +114,168 @@ function formatted(text: string) {
   )
 }
 
+// ------------------------------------------------------------------ WhatsApp look
+
+/** A round avatar with initials, colored from the name (like WhatsApp's default avatars). */
+export function WaAvatar({ name, size = 40, className }: { name: string; size?: number; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn('inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold text-white', className)}
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.38), background: avatarColor(name) }}
+    >
+      {initials(name)}
+    </span>
+  )
+}
+
+/** The chat background: WhatsApp's beige (dark: near-black) with a faint doodle pattern. */
+export function WaWallpaper({ children, className, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      {...rest}
+      className={cn('bg-[#efeae2] [background-image:var(--wa-wp)] dark:bg-[#0b141a] dark:[background-image:var(--wa-wp-dark)]', className)}
+      style={{ ['--wa-wp' as string]: WALLPAPER_LIGHT, ['--wa-wp-dark' as string]: WALLPAPER_DARK }}
+    >
+      {children}
+    </div>
+  )
+}
+
+/** The centered pill between days ("Today", "Yesterday", a date), or a system notice. */
+export function WaPill({ children, tone = 'day' }: { children: React.ReactNode; tone?: 'day' | 'notice' }) {
+  return (
+    <div className="my-2 flex justify-center">
+      <span
+        className={cn(
+          'rounded-lg px-3 py-1.5 text-center text-[12.5px] shadow-sm',
+          tone === 'day' ? 'bg-white text-[#54656f] dark:bg-[#182229] dark:text-[#8696a0]' : 'max-w-[85%] bg-[#ffeecd] text-[#54656f] dark:bg-[#1d2a30] dark:text-[#ffd279]',
+        )}
+      >
+        {children}
+      </span>
+    </div>
+  )
+}
+
+export function WaDayPill({ iso }: { iso: string }) {
+  return <WaPill>{dayLabel(iso)}</WaPill>
+}
+
+/** One message bubble as WhatsApp draws it: tail on the first of a group, time and ticks inside, template buttons
+ * underneath. `body` uses WhatsApp's *bold* / _italic_ markers (a template's header and footer arrive that way). */
+export function WaBubble({
+  direction,
+  body,
+  time,
+  status,
+  error,
+  first = true,
+  label,
+  buttons,
+  placeholder,
+}: {
+  direction: 'in' | 'out'
+  body: string | null
+  time: string
+  status?: WaMessageStatus
+  error?: string | null
+  first?: boolean
+  label?: React.ReactNode
+  buttons?: WaButton[]
+  placeholder?: string
+}) {
+  const out = direction === 'out'
+  const bg = out ? 'bg-[#d9fdd3] dark:bg-[#005c4b]' : 'bg-white dark:bg-[#202c33]'
+  const tailColor = out ? 'text-[#d9fdd3] dark:text-[#005c4b]' : 'text-white dark:text-[#202c33]'
+  return (
+    <div className={cn('flex', out ? 'justify-end' : 'justify-start', first ? 'mt-2' : 'mt-0.5')} data-testid="wa-message">
+      <div className={cn('relative max-w-[min(65%,560px)]', out ? 'mr-2' : 'ml-2')}>
+        {first && (
+          <svg viewBox="0 0 8 13" width="8" height="13" aria-hidden="true" className={cn('absolute top-0', tailColor, out ? '-right-2' : '-left-2 -scale-x-100')}>
+            <path fill="currentColor" d="M5.188 1H0v11.193l6.467-8.625C7.526 2.156 6.958 1 5.188 1z" />
+          </svg>
+        )}
+        <div
+          className={cn(
+            'rounded-lg px-2 pb-1.5 pt-1.5 text-[14.2px] leading-[19px] text-[#111b21] shadow-[0_1px_0.5px_rgba(11,20,26,.13)] dark:text-[#e9edef]',
+            bg,
+            first && (out ? 'rounded-tr-none' : 'rounded-tl-none'),
+            status === 'failed' && 'ring-1 ring-destructive',
+          )}
+        >
+          {label && <div className="mb-0.5 flex items-center gap-1 text-[11.5px] font-medium text-[#667781] dark:text-[#8696a0]">{label}</div>}
+          <span className="whitespace-pre-wrap break-words" dir="auto">
+            {body ? formatted(body) : <span className="italic text-[#667781] dark:text-[#8696a0]">{placeholder ?? 'Message'}</span>}
+          </span>
+          {/* Reserve room so the time never overlaps the last line, as WhatsApp does. */}
+          <span className="inline-block w-[68px]" aria-hidden="true" />
+          <span className="float-right -mb-1 ml-2 mt-1.5 flex items-center gap-1 text-[11px] leading-none text-[#667781] dark:text-[#8696a0]">
+            {time}
+            {out && status && <StatusTicks status={status} error={error} className="size-[15px]" />}
+          </span>
+        </div>
+        {!!buttons?.length && (
+          <div className="mt-0.5 space-y-0.5">
+            {buttons.map((b, i) => (
+              <div key={i} className={cn('flex items-center justify-center gap-1.5 rounded-lg py-2 text-[14px] font-medium text-[#027eb5] shadow-[0_1px_0.5px_rgba(11,20,26,.13)] dark:text-[#53bdeb]', bg)}>
+                {b.type === 'URL' ? <Link2 className="size-4" /> : b.type === 'PHONE_NUMBER' ? <Phone className="size-4" /> : <Reply className="size-4" />}
+                {b.text || 'Button'}
+              </div>
+            ))}
+          </div>
+        )}
+        {status === 'failed' && error && <p className="mt-0.5 text-right text-[11px] text-destructive">{error}</p>}
+      </div>
+    </div>
+  )
+}
+
+/** A message from the API as a bubble. */
+export function WaMessageBubble({ m, first }: { m: WaMessage; first: boolean }) {
+  const out = m.direction === 'out'
+  const label =
+    m.kind === 'template' ? (
+      <>
+        <FileText className="size-3" /> {m.campaign_id ? 'Broadcast' : 'Template'}
+        {out && m.author ? ` · ${m.author.name}` : ''}
+      </>
+    ) : out && m.author ? (
+      m.author.name
+    ) : null
+  const media = m.kind !== 'text' && m.kind !== 'template' && m.kind !== 'button' && m.kind !== 'interactive'
+  return (
+    <WaBubble
+      direction={m.direction}
+      body={m.body}
+      time={clockTime(m.created_at)}
+      status={out ? m.status : undefined}
+      error={m.error}
+      first={first}
+      label={media ? <>{m.kind === 'location' ? <MapPin className="size-3" /> : <Paperclip className="size-3" />} {m.kind}</> : label}
+      placeholder={`[${m.kind}]`}
+    />
+  )
+}
+
 /** A WhatsApp-style phone screen with the message bubble. */
 export function PhonePreview({ header, body, footer, buttons = [], values = [], businessName }: { header?: string | null; body: string; footer?: string | null; buttons?: WaButton[]; values?: string[]; businessName?: string }) {
   const text = fillBody(body, values)
   return (
     <div className="mx-auto w-full max-w-[300px] overflow-hidden rounded-[28px] border-[6px] border-zinc-800 bg-zinc-800 shadow-pop" aria-label="WhatsApp preview" data-testid="wa-preview">
-      <div className="flex items-center gap-2 bg-[#075e54] px-3 py-2 text-white">
-        <span className="flex size-7 items-center justify-center rounded-full bg-white/20 text-xs font-semibold">{(businessName ?? 'B').slice(0, 1).toUpperCase()}</span>
+      <div className="flex items-center gap-2 bg-[#008069] px-3 py-2 text-white dark:bg-[#202c33]">
+        <WaAvatar name={businessName || 'Business'} size={28} />
         <span className="truncate text-sm font-medium">{businessName || 'Your business'}</span>
       </div>
-      <div className="min-h-[260px] bg-[#e5ddd5] p-3 dark:bg-[#0b141a]">
-        <div className="max-w-[92%] rounded-lg rounded-tl-none bg-white text-[13px] leading-snug text-zinc-900 shadow-sm dark:bg-[#202c33] dark:text-zinc-100">
-          <div className="space-y-1 px-2.5 pb-1 pt-2">
-            {header && <p className="font-semibold">{header}</p>}
-            <p className="whitespace-pre-wrap break-words" dir="auto">
-              {text ? formatted(text) : <span className="text-zinc-400">Your message appears here</span>}
-            </p>
-            {footer && <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{footer}</p>}
-            <p className="text-right text-[10px] text-zinc-500 dark:text-zinc-400">12:00</p>
-          </div>
-          {buttons.length > 0 && (
-            <div className="divide-y border-t dark:divide-zinc-700 dark:border-zinc-700">
-              {buttons.map((b, i) => (
-                <div key={i} className="flex items-center justify-center gap-1.5 py-1.5 text-[13px] font-medium text-sky-600 dark:text-sky-400">
-                  {b.type === 'URL' ? <Link2 className="size-3.5" /> : b.type === 'PHONE_NUMBER' ? <Phone className="size-3.5" /> : <Reply className="size-3.5" />}
-                  {b.text || 'Button'}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+      <WaWallpaper className="min-h-[260px] py-2 pr-1">
+        <WaBubble
+          direction="in"
+          body={[header ? `*${header}*` : null, text || null, footer ? `_${footer}_` : null].filter(Boolean).join('\n\n') || null}
+          placeholder="Your message appears here"
+          time="12:00"
+          buttons={buttons}
+        />
+      </WaWallpaper>
     </div>
   )
 }

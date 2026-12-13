@@ -186,7 +186,7 @@ export function Inspector({
             <Input id="n-label" value={str('label')} onChange={(e) => set({ label: e.target.value })} maxLength={80} />
           </Field>
         )}
-        <Body type={node.type} d={d} set={set} str={str} appId={id} base={base} nodes={nodes} nodeId={node.id} />
+        <StepFields type={node.type} d={d} set={set} str={str} appId={id} base={base} nodes={nodes} nodeId={node.id} />
       </fieldset>
       {node.type !== 'trigger' && !readOnly && (
         <div className="border-t p-3">
@@ -199,9 +199,10 @@ export function Inspector({
   )
 }
 
-type FormProps = { d: Data; set: (p: Data) => void; str: (k: string) => string; appId: string; base: string }
+export type FormProps = { d: Data; set: (p: Data) => void; str: (k: string) => string; appId: string; base: string }
 
-function Body({ type, d, set, str, appId, base, nodes, nodeId }: FormProps & { type: NodeType; nodes: FlowNode[]; nodeId: string }) {
+/** A step's settings fields (used by the side panel here and by WhatsApp journeys' block editor). */
+export function StepFields({ type, d, set, str, appId, base, nodes, nodeId }: FormProps & { type: NodeType; nodes: FlowNode[]; nodeId: string }) {
   const p = { d, set, str, appId, base }
   switch (type) {
     case 'trigger':
@@ -658,11 +659,12 @@ function WhatsAppForm({ d, set, str, appId, base }: FormProps) {
 function ConditionForm({ d, set, str, appId, nodes, nodeId }: { d: Data; set: (p: Data) => void; str: (k: string) => string; appId: string; nodes: FlowNode[]; nodeId: string }) {
   const catalog = useFieldCatalog(appId)
   const kind = str('kind') || 'engagement'
-  const sends = nodes.filter((n) => n.id !== nodeId && ['send_email', 'voice_call'].includes(n.type))
+  const sends = nodes.filter((n) => n.id !== nodeId && ['send_email', 'voice_call', 'send_whatsapp'].includes(n.type))
   const src = nodes.find((n) => n.id === str('node_id'))
   const events: Record<string, [string, string][]> = {
     send_email: [['delivered', 'was delivered'], ['opened', 'was opened'], ['clicked', 'was clicked'], ['replied', 'was replied to']],
     voice_call: [['answered', 'was answered by a person'], ['delivered', 'connected (person or voicemail)']],
+    send_whatsapp: [['delivered', 'was delivered'], ['read', 'was read'], ['replied', 'got a reply']],
   }
   const rules = (d.rules as SegmentGroup | undefined) ?? { type: 'group', match: 'all', conditions: [{ type: 'condition', field: 'city', operator: 'is', value: '' }] }
   return (

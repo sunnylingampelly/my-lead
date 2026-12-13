@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { AlertTriangle, ArrowLeft, CheckCircle2, ExternalLink, FileText, FlaskConical, RotateCcw, Search, Send, Settings2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CheckCheck, CheckCircle2, ExternalLink, FileText, FlaskConical, Lock, RotateCcw, Search, Send, Settings2, UserRound } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
 import { errorMessage } from '@/api/client'
 import { useCrmTeam } from '@/api/crm'
@@ -17,9 +17,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
 import { useWorkspace } from '@/hooks/useWorkspace'
-import { cn, formatDateTime, timeAgo } from '@/lib/utils'
+import { cn, formatDateTime } from '@/lib/utils'
 import type { WaConversation, WaConversationDetail, WaMessage } from '@/types/whatsapp'
-import { NotConnected, SendTemplateDialog, StatusTicks, WhatsAppOff } from './components'
+import { NotConnected, SendTemplateDialog, WaAvatar, WaDayPill, WaMessageBubble, WaPill, WaWallpaper, WhatsAppOff } from './components'
+import { dayKey, listTime } from './format'
 
 const FILTERS: [string, string][] = [['open', 'Open'], ['mine', 'Mine'], ['unread', 'Unread'], ['closed', 'Closed']]
 const POLL = 5000
@@ -94,26 +95,40 @@ export function WhatsAppInboxPage() {
           </>
         }
       />
-      <Card className="grid h-[calc(100vh-190px)] min-h-[520px] overflow-hidden md:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_280px]">
-        <aside className={cn('flex min-h-0 min-w-0 flex-col border-r', selected && 'hidden md:flex')}>
-          <div className="space-y-2 border-b p-3">
-            <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Filter">
+      <Card className="grid h-[calc(100vh-190px)] min-h-[520px] overflow-hidden border-[#d1d7db] p-0 dark:border-[#222d34] md:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)_300px]">
+        <aside className={cn('flex min-h-0 min-w-0 flex-col border-r border-[#e9edef] bg-white dark:border-[#222d34] dark:bg-[#111b21]', selected && 'hidden md:flex')}>
+          <div className="flex items-center gap-3 bg-[#f0f2f5] px-4 py-2.5 dark:bg-[#202c33]">
+            <WhatsAppIcon className="size-6" />
+            <span className="flex-1 text-[15px] font-semibold text-[#111b21] dark:text-[#e9edef]">Chats</span>
+            {!!list.data?.unread && <span className="rounded-full bg-[#25D366] px-2 py-0.5 text-[11px] font-semibold text-white">{list.data.unread}</span>}
+          </div>
+          <div className="space-y-2 px-3 pb-2 pt-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-2 size-4 text-[#54656f] dark:text-[#8696a0]" />
+              <input
+                aria-label="Search conversations"
+                placeholder="Search name or number"
+                className="h-8 w-full rounded-lg bg-[#f0f2f5] pl-10 pr-3 text-[14px] text-[#111b21] outline-none placeholder:text-[#667781] focus:ring-1 focus:ring-[#00a884] dark:bg-[#202c33] dark:text-[#e9edef] dark:placeholder:text-[#8696a0]"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label="Filter">
               {FILTERS.map(([k, label]) => (
                 <button
                   key={k}
                   role="tab"
                   aria-selected={filter === k}
                   onClick={() => setFilter(k)}
-                  className={cn('whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium', filter === k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}
+                  className={cn(
+                    'whitespace-nowrap rounded-full px-3 py-1 text-[13px] transition-colors',
+                    filter === k ? 'bg-[#d9fdd3] text-[#008069] dark:bg-[#0a332c] dark:text-[#00a884]' : 'bg-[#f0f2f5] text-[#54656f] hover:bg-[#e9edef] dark:bg-[#202c33] dark:text-[#8696a0] dark:hover:bg-[#2a3942]',
+                  )}
                 >
                   {label}
                   {k === 'unread' && list.data?.unread ? ` ${list.data.unread}` : ''}
                 </button>
               ))}
-            </div>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-              <Input aria-label="Search conversations" placeholder="Search name or number" className="pl-8" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto" data-testid="wa-conversation-list">
@@ -122,7 +137,7 @@ export function WhatsAppInboxPage() {
             ) : list.isError ? (
               <ErrorState error={list.error} onRetry={() => list.refetch()} />
             ) : !list.data?.items.length ? (
-              <EmptyState icon={WhatsAppIcon} title="No conversations" description={filter === 'open' ? 'When someone writes to your WhatsApp number, it shows up here.' : 'Nothing here right now.'} />
+              <EmptyState icon={WhatsAppIcon} title="No chats" description={filter === 'open' ? 'When someone writes to your WhatsApp number, it shows up here.' : 'Nothing here right now.'} />
             ) : (
               <ul>
                 {list.data.items.map((c) => (
@@ -135,8 +150,10 @@ export function WhatsAppInboxPage() {
         {selected ? (
           <Conversation key={selected} id={selected} onBack={() => setParams({})} />
         ) : (
-          <div className="hidden items-center justify-center md:flex xl:col-span-2">
-            <EmptyState icon={WhatsAppIcon} title="Pick a conversation" description="Reply freely for 24 hours after someone writes to you. After that, send an approved template." />
+          <div className="hidden flex-col items-center justify-center gap-3 border-b-[6px] border-[#25D366] bg-[#f0f2f5] px-8 text-center dark:bg-[#222e35] md:flex xl:col-span-2">
+            <WhatsAppIcon className="size-16 opacity-80" />
+            <h2 className="text-2xl font-light text-[#41525d] dark:text-[#e9edef]">WhatsApp for {app!.name}</h2>
+            <p className="max-w-md text-sm text-[#667781] dark:text-[#8696a0]">Pick a chat to reply. You can reply freely for 24 hours after someone writes to you; after that, send an approved template.</p>
           </div>
         )}
       </Card>
@@ -146,21 +163,32 @@ export function WhatsAppInboxPage() {
 }
 
 function ConversationRow({ c, active, onClick }: { c: WaConversation; active: boolean; onClick: () => void }) {
+  const name = displayName(c)
+  const ours = (c.preview ?? '').startsWith('You: ')
   return (
     <li>
-      <button type="button" onClick={onClick} data-testid="wa-conversation-row" className={cn('flex w-full flex-col gap-0.5 border-b px-3 py-2.5 text-left hover:bg-muted/50', active && 'bg-accent/60')}>
-        <div className="flex items-center gap-2">
-          <span className={cn('min-w-0 flex-1 truncate text-sm', c.unread ? 'font-semibold' : 'font-medium')}>{displayName(c)}</span>
-          {c.last_message_at && <span className="shrink-0 text-[11px] text-muted-foreground">{timeAgo(c.last_message_at)}</span>}
-        </div>
-        <p className="truncate text-xs text-muted-foreground" dir="auto">
-          {c.preview}
-        </p>
-        <div className="flex flex-wrap items-center gap-1">
-          {c.status === 'closed' ? <Badge variant="secondary">Closed</Badge> : c.window_open ? <Badge variant="success">Can reply</Badge> : <Badge variant="outline">Template only</Badge>}
-          {c.contact?.opted_out && <Badge variant="warning">Opted out</Badge>}
-          {c.assignee && <span className="truncate text-[11px] text-muted-foreground">→ {c.assignee.name}</span>}
-          {c.unread > 0 && <span className="ml-auto rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">{c.unread}</span>}
+      <button
+        type="button"
+        onClick={onClick}
+        data-testid="wa-conversation-row"
+        className={cn('flex w-full items-center gap-3 px-3 text-left hover:bg-[#f5f6f6] dark:hover:bg-[#202c33]', active && 'bg-[#f0f2f5] dark:bg-[#2a3942]')}
+      >
+        <WaAvatar name={name} size={46} />
+        <div className="min-w-0 flex-1 border-b border-[#e9edef] py-3 dark:border-[#222d34]">
+          <div className="flex items-baseline gap-2">
+            <span className={cn('min-w-0 flex-1 truncate text-[16px] text-[#111b21] dark:text-[#e9edef]', c.unread && 'font-semibold')}>{name}</span>
+            {c.last_message_at && <span className={cn('shrink-0 text-[12px]', c.unread ? 'font-medium text-[#1fa855]' : 'text-[#667781] dark:text-[#8696a0]')}>{listTime(c.last_message_at)}</span>}
+          </div>
+          <div className="mt-0.5 flex items-center gap-1.5">
+            <p className="min-w-0 flex-1 truncate text-[14px] text-[#667781] dark:text-[#8696a0]" dir="auto">
+              {ours ? <CheckCheck className="mr-0.5 inline size-4 align-[-3px]" /> : null}
+              {ours ? (c.preview ?? '').slice(5) : c.preview}
+            </p>
+            {c.status === 'closed' && <span className="shrink-0 rounded bg-[#f0f2f5] px-1.5 text-[11px] text-[#667781] dark:bg-[#202c33] dark:text-[#8696a0]">Closed</span>}
+            {c.contact?.opted_out && <span className="shrink-0 rounded bg-[#ffeecd] px-1.5 text-[11px] text-[#8a6d1f] dark:bg-[#3b3015] dark:text-[#ffd279]">STOP</span>}
+            {c.unread > 0 && <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25D366] px-1.5 text-[11px] font-semibold text-white">{c.unread}</span>}
+          </div>
+          {c.assignee && <p className="mt-0.5 truncate text-[11.5px] text-[#667781] dark:text-[#8696a0]">→ {c.assignee.name}</p>}
         </div>
       </button>
     </li>
@@ -199,6 +227,7 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
   const c: WaConversationDetail = d.data
   const closed = c.status === 'closed'
   const reply = can('chat.reply')
+  const name = displayName(c)
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: wqk.conversation(appId, id) })
@@ -226,49 +255,49 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
     })
   }
 
+  const iconBtn = 'inline-flex size-9 items-center justify-center rounded-full text-[#54656f] hover:bg-black/5 disabled:opacity-50 dark:text-[#aebac1] dark:hover:bg-white/10'
+
   return (
     <>
-      <section className="flex min-h-0 min-w-0 flex-col xl:border-r" aria-label="Conversation">
-        <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-          <Button variant="ghost" size="icon" className="md:hidden" aria-label="Back to list" onClick={onBack}>
-            <ArrowLeft />
-          </Button>
+      <section className="flex min-h-0 min-w-0 flex-col xl:border-r xl:border-[#e9edef] xl:dark:border-[#222d34]" aria-label="Conversation">
+        <header className="flex items-center gap-3 bg-[#f0f2f5] px-4 py-2 dark:bg-[#202c33]">
+          <button type="button" className={cn(iconBtn, 'md:hidden')} aria-label="Back to chats" onClick={onBack}>
+            <ArrowLeft className="size-5" />
+          </button>
+          <WaAvatar name={name} size={40} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold">{displayName(c)}</p>
-            <p className="truncate text-xs text-muted-foreground">
+            <p className="truncate text-[16px] text-[#111b21] dark:text-[#e9edef]">{name}</p>
+            <p className="truncate text-[13px] text-[#667781] dark:text-[#8696a0]">
               {c.phone}
               {c.assignee ? ` · ${c.assignee.name}` : ''}
               {closed ? ' · Closed' : ''}
             </p>
           </div>
           {c.contact && (
-            <Button variant="ghost" size="sm" asChild className="xl:hidden">
-              <Link to={`/apps/${appId}/audience/contacts/${c.contact.id}`}>
-                <ExternalLink /> Contact
-              </Link>
-            </Button>
+            <Link to={`/apps/${appId}/audience/contacts/${c.contact.id}`} className={cn(iconBtn, 'xl:hidden')} aria-label="Open contact" title="Open contact">
+              <UserRound className="size-5" />
+            </Link>
           )}
           {reply &&
             (closed ? (
-              <Button size="sm" variant="outline" loading={busy} onClick={() => act(() => api.setStatus(id, 'open'))}>
-                <RotateCcw /> Reopen
-              </Button>
+              <button type="button" className={iconBtn} disabled={busy} onClick={() => act(() => api.setStatus(id, 'open'))} aria-label="Reopen chat" title="Reopen chat">
+                <RotateCcw className="size-5" />
+              </button>
             ) : (
-              <Button size="sm" variant="outline" loading={busy} onClick={() => act(() => api.setStatus(id, 'closed'), 'Conversation closed')} data-testid="wa-close">
-                <CheckCircle2 /> Close
-              </Button>
+              <button type="button" className={iconBtn} disabled={busy} onClick={() => act(() => api.setStatus(id, 'closed'), 'Chat closed')} aria-label="Close chat" title="Close chat" data-testid="wa-close">
+                <CheckCircle2 className="size-5" />
+              </button>
             ))}
         </header>
-        <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-[#efeae2] p-4 dark:bg-muted/20" role="log" aria-live="polite" data-testid="wa-thread">
-          {c.messages.length === 0 && <p className="text-center text-xs text-muted-foreground">No messages yet.</p>}
-          {c.messages.map((m) => (
-            <Bubble key={m.id} m={m} />
-          ))}
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto" role="log" aria-live="polite" data-testid="wa-thread">
+          <WaWallpaper className="min-h-full px-[5%] py-3">
+            <Thread messages={c.messages} />
+          </WaWallpaper>
         </div>
         {reply && (
-          <div className="border-t p-3">
+          <div className="bg-[#f0f2f5] px-3 py-2 dark:bg-[#202c33]">
             {c.contact?.opted_out && (
-              <p className="mb-2 flex items-start gap-2 rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-xs text-warning-strong">
+              <p className="mb-2 flex items-start gap-2 rounded-lg bg-[#ffeecd] px-3 py-2 text-xs text-[#54656f] dark:bg-[#1d2a30] dark:text-[#ffd279]">
                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> They replied STOP, so marketing messages won’t be sent to them. You can still answer their questions.
               </p>
             )}
@@ -280,14 +309,17 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
                   send()
                 }}
               >
-                <Textarea
+                <button type="button" className={iconBtn} aria-label="Send a template" title="Send a template" onClick={() => setPick(true)} disabled={!c.contact}>
+                  <FileText className="size-5" />
+                </button>
+                <textarea
                   aria-label="Reply"
                   dir="auto"
-                  rows={2}
+                  rows={1}
                   maxLength={4096}
                   value={text}
-                  placeholder="Write a reply…"
-                  className="min-h-[44px] flex-1 resize-none"
+                  placeholder="Type a message"
+                  className="max-h-32 min-h-[42px] flex-1 resize-none rounded-lg bg-white px-3 py-2.5 text-[15px] text-[#111b21] outline-none placeholder:text-[#667781] dark:bg-[#2a3942] dark:text-[#e9edef] dark:placeholder:text-[#8696a0]"
                   onChange={(e) => setText(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
@@ -297,24 +329,33 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
                   }}
                   data-testid="wa-reply-input"
                 />
-                <Button type="button" variant="outline" size="icon" aria-label="Send a template" title="Send a template" onClick={() => setPick(true)} disabled={!c.contact}>
-                  <FileText />
-                </Button>
-                <Button type="submit" size="icon" aria-label="Send" disabled={busy || !text.trim()} data-testid="wa-reply-send">
-                  <Send />
-                </Button>
+                <button
+                  type="submit"
+                  aria-label="Send"
+                  disabled={busy || !text.trim()}
+                  className="inline-flex size-[42px] shrink-0 items-center justify-center rounded-full bg-[#00a884] text-white shadow hover:bg-[#008f72] disabled:opacity-50"
+                  data-testid="wa-reply-send"
+                >
+                  <Send className="size-5" />
+                </button>
               </form>
             ) : (
-              <div className="flex flex-col gap-2 rounded-md border bg-muted/40 px-3 py-2.5 text-sm sm:flex-row sm:items-center" data-testid="wa-window-closed">
-                <p className="flex-1 text-muted-foreground">More than 24 hours since they last wrote — send a template.</p>
-                <Button size="sm" onClick={() => setPick(true)} disabled={!c.contact} data-testid="wa-pick-template">
-                  <FileText /> Send a template
-                </Button>
+              <div className="flex flex-col items-center gap-2 py-1 text-center" data-testid="wa-window-closed">
+                <p className="rounded-lg bg-[#ffeecd] px-3 py-1.5 text-[12.5px] text-[#54656f] dark:bg-[#1d2a30] dark:text-[#ffd279]">More than 24 hours since they last wrote, so WhatsApp only allows an approved template now.</p>
+                <button
+                  type="button"
+                  onClick={() => setPick(true)}
+                  disabled={!c.contact}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#00a884] px-4 py-2 text-sm font-medium text-white hover:bg-[#008f72] disabled:opacity-50"
+                  data-testid="wa-pick-template"
+                >
+                  <FileText className="size-4" /> Send a template
+                </button>
               </div>
             )}
-            {!c.contact && <p className="mt-1 text-xs text-muted-foreground">Templates need a contact; this number isn’t linked to one yet.</p>}
+            {!c.contact && <p className="mt-1 text-xs text-[#667781]">Templates need a contact; this number isn’t linked to one yet.</p>}
             {c.window_open && c.window_closes_at && (
-              <p className="mt-1 text-[11px] text-muted-foreground" title={formatDateTime(c.window_closes_at)}>
+              <p className="mt-1 pl-12 text-[11px] text-[#667781] dark:text-[#8696a0]" title={formatDateTime(c.window_closes_at)}>
                 Free replies until {formatDateTime(c.window_closes_at)}
               </p>
             )}
@@ -342,33 +383,27 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
   )
 }
 
-function Bubble({ m }: { m: WaMessage }) {
-  const inbound = m.direction === 'in'
+/** Messages grouped like WhatsApp: a day pill when the date changes, a tail on the first bubble of each run. */
+function Thread({ messages }: { messages: WaMessage[] }) {
+  if (!messages.length) return <WaPill tone="notice">No messages yet.</WaPill>
   return (
-    <div className={cn('flex flex-col', inbound ? 'items-start' : 'items-end')} data-testid="wa-message">
-      <div
-        dir="auto"
-        className={cn(
-          'max-w-[80%] whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-sm shadow-sm',
-          inbound ? 'rounded-tl-none bg-card' : 'rounded-tr-none bg-[#d9fdd3] text-zinc-900 dark:bg-emerald-900/60 dark:text-zinc-50',
-          m.status === 'failed' && 'ring-1 ring-destructive',
-        )}
-      >
-        {m.kind === 'template' && (
-          <p className="mb-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-            <FileText className="size-3" /> Template{m.campaign_id ? ' · broadcast' : ''}
-          </p>
-        )}
-        {m.body || <span className="italic text-muted-foreground">[{m.kind}]</span>}
-      </div>
-      <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-        {!inbound && (m.author?.name ?? (m.campaign_id ? 'Broadcast' : 'Lead Orbit'))}
-        {!inbound && ' · '}
-        <span title={formatDateTime(m.created_at)}>{timeAgo(m.created_at)}</span>
-        {!inbound && <StatusTicks status={m.status} error={m.error} />}
-        {m.status === 'failed' && m.error && <span className="text-destructive">{m.error}</span>}
-      </p>
-    </div>
+    <>
+      <WaPill tone="notice">
+        <Lock className="mr-1 inline size-3 align-[-1px]" />
+        Messages here go through your WhatsApp Business number.
+      </WaPill>
+      {messages.map((m, i) => {
+        const prev = messages[i - 1]
+        const newDay = !prev || dayKey(prev.created_at) !== dayKey(m.created_at)
+        const first = newDay || prev.direction !== m.direction
+        return (
+          <div key={m.id}>
+            {newDay && <WaDayPill iso={m.created_at} />}
+            <WaMessageBubble m={m} first={first} />
+          </div>
+        )
+      })}
+    </>
   )
 }
 
@@ -376,40 +411,48 @@ function DetailsPanel({ c, onChange }: { c: WaConversationDetail; onChange: () =
   const { app, can } = useWorkspace()
   const appId = app!.id
   const team = useCrmTeam(appId, can('chat.reply'))
+  const name = displayName(c)
   return (
-    <aside className="hidden min-h-0 overflow-y-auto p-4 text-sm xl:block" aria-label="Contact details">
-      <h2 className="font-semibold">{displayName(c)}</h2>
-      <p className="text-xs text-muted-foreground">{c.phone}</p>
-      {c.profile_name && c.contact?.name !== c.profile_name && <p className="text-xs text-muted-foreground">WhatsApp name: {c.profile_name}</p>}
-      {c.contact ? (
-        <div className="mt-3 space-y-1.5 rounded-md border p-2 text-xs">
-          <p>
-            WhatsApp opt-in:{' '}
-            {c.contact.opted_out ? (
-              <Badge variant="warning">Opted out (STOP)</Badge>
-            ) : c.contact.whatsapp_consent ? (
-              <Badge variant="success">Given</Badge>
-            ) : (
-              <Badge variant="secondary">Not given</Badge>
-            )}
-          </p>
-          {!c.contact.whatsapp_consent && !c.contact.opted_out && <p className="text-muted-foreground">Utility templates and replies are fine; marketing templates need their opt-in.</p>}
-          <Link className="inline-flex items-center gap-1 font-medium text-primary hover:underline" to={`/apps/${appId}/audience/contacts/${c.contact.id}`} data-testid="wa-open-contact">
-            <ExternalLink className="size-3" /> Open contact
-          </Link>
-        </div>
-      ) : (
-        <p className="mt-3 text-xs text-muted-foreground">Not linked to a contact yet.</p>
-      )}
-      <div className="mt-3 text-xs">
-        {c.window_open && c.window_closes_at ? (
-          <p className="text-success-strong">Reply window open until {formatDateTime(c.window_closes_at)}</p>
+    <aside className="hidden min-h-0 overflow-y-auto bg-[#f0f2f5] text-sm dark:bg-[#0b141a] xl:block" aria-label="Contact details">
+      <div className="bg-[#f0f2f5] px-4 py-3.5 text-[15px] text-[#111b21] dark:bg-[#202c33] dark:text-[#e9edef]">Contact info</div>
+      <div className="flex flex-col items-center gap-1 bg-white px-4 py-6 text-center dark:bg-[#111b21]">
+        <WaAvatar name={name} size={96} />
+        <h2 className="mt-2 text-lg text-[#111b21] dark:text-[#e9edef]">{name}</h2>
+        <p className="text-[14px] text-[#667781] dark:text-[#8696a0]">{c.phone}</p>
+        {c.profile_name && c.contact?.name !== c.profile_name && <p className="text-xs text-[#667781] dark:text-[#8696a0]">~{c.profile_name}</p>}
+      </div>
+      <div className="mt-2 space-y-2 bg-white px-4 py-3 text-xs dark:bg-[#111b21]">
+        <p className="text-[13px] text-[#667781] dark:text-[#8696a0]">WhatsApp opt-in</p>
+        {c.contact ? (
+          <>
+            <p>
+              {c.contact.opted_out ? (
+                <Badge variant="warning">Opted out (STOP)</Badge>
+              ) : c.contact.whatsapp_consent ? (
+                <Badge variant="success">Given</Badge>
+              ) : (
+                <Badge variant="secondary">Not given</Badge>
+              )}
+            </p>
+            {!c.contact.whatsapp_consent && !c.contact.opted_out && <p className="text-[#667781] dark:text-[#8696a0]">Utility templates and replies are fine; marketing templates need their opt-in.</p>}
+            <Link className="inline-flex items-center gap-1 font-medium text-[#008069] hover:underline dark:text-[#00a884]" to={`/apps/${appId}/audience/contacts/${c.contact.id}`} data-testid="wa-open-contact">
+              <ExternalLink className="size-3" /> Open contact
+            </Link>
+          </>
         ) : (
-          <p className="text-muted-foreground">Reply window closed: only templates can be sent.</p>
+          <p className="text-[#667781]">Not linked to a contact yet.</p>
+        )}
+      </div>
+      <div className="mt-2 bg-white px-4 py-3 text-xs dark:bg-[#111b21]">
+        <p className="text-[13px] text-[#667781] dark:text-[#8696a0]">Reply window</p>
+        {c.window_open && c.window_closes_at ? (
+          <p className="mt-1 text-[#008069] dark:text-[#00a884]">Open until {formatDateTime(c.window_closes_at)}</p>
+        ) : (
+          <p className="mt-1 text-[#667781] dark:text-[#8696a0]">Closed: only templates can be sent.</p>
         )}
       </div>
       {can('chat.reply') && (
-        <div className="mt-4">
+        <div className="mt-2 bg-white px-4 py-3 dark:bg-[#111b21]">
           <Field label="Assigned to" htmlFor="wa-assign">
             <Select
               id="wa-assign"

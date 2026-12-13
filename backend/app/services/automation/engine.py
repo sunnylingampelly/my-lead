@@ -222,10 +222,16 @@ def _finish(run: WorkflowRun, status: str, reason: str | None = None) -> None:
     run.current_node_id = None if status == "completed" else run.current_node_id
 
 
-def _condition(db: Session, w: Workflow, g: Graph, node: dict, contact: Contact) -> bool:
+def _condition(db: Session, w: Workflow, g: Graph, node: dict, contact: Contact, run: WorkflowRun | None = None) -> bool:
     d = data(node)
     if (d.get("kind") or "rules") == "engagement":
         src = g.nodes.get(d.get("node_id") or "")
+        if src is not None and src.get("type") == "send_whatsapp":
+            from app.services.whatsapp.automation import engaged as wa_engaged
+
+            # Only messages this run sent count (nothing is sent in a test, so a dry run says no).
+            return bool(run and wa_engaged(db, contact.id, data(src).get("template_id"), run.started_at,
+                                           d.get("event")))
         cid = (w.node_campaigns or {}).get(d.get("node_id") or "")
         return bool(src and cid and actions.engaged(db, src["type"], cid, contact.id, d.get("event")))
     ctx = _ctx(db, w)
@@ -326,7 +332,7 @@ def advance(db: Session, w: Workflow, run: WorkflowRun) -> None:
             _step(db, run, node, res.outcome, res.detail)
             nxt = g.next(node["id"])
         elif t == "condition":
-            yes = _condition(db, w, g, node, contact)
+            yes = _condition(db, w, g, node, contact, run)
             _step(db, run, node, "branch_yes" if yes else "branch_no", "Condition met" if yes else "Condition not met")
             nxt = g.next(node["id"], "yes" if yes else "no")
         elif t == "split":
