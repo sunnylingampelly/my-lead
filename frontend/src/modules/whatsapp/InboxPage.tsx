@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { AlertTriangle, ArrowLeft, CheckCircle2, ExternalLink, FileText, FlaskConical, MessageCircle, RotateCcw, Search, Send, Settings2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CheckCircle2, ExternalLink, FileText, FlaskConical, RotateCcw, Search, Send, Settings2 } from 'lucide-react'
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
 import { errorMessage } from '@/api/client'
 import { useCrmTeam } from '@/api/crm'
 import { useWhatsAppStatus, whatsappApi, wqk } from '@/api/whatsapp'
@@ -121,7 +122,7 @@ export function WhatsAppInboxPage() {
             ) : list.isError ? (
               <ErrorState error={list.error} onRetry={() => list.refetch()} />
             ) : !list.data?.items.length ? (
-              <EmptyState icon={MessageCircle} title="No conversations" description={filter === 'open' ? 'When someone writes to your WhatsApp number, it shows up here.' : 'Nothing here right now.'} />
+              <EmptyState icon={WhatsAppIcon} title="No conversations" description={filter === 'open' ? 'When someone writes to your WhatsApp number, it shows up here.' : 'Nothing here right now.'} />
             ) : (
               <ul>
                 {list.data.items.map((c) => (
@@ -135,7 +136,7 @@ export function WhatsAppInboxPage() {
           <Conversation key={selected} id={selected} onBack={() => setParams({})} />
         ) : (
           <div className="hidden items-center justify-center md:flex xl:col-span-2">
-            <EmptyState icon={MessageCircle} title="Pick a conversation" description="Reply freely for 24 hours after someone writes to you. After that, send an approved template." />
+            <EmptyState icon={WhatsAppIcon} title="Pick a conversation" description="Reply freely for 24 hours after someone writes to you. After that, send an approved template." />
           </div>
         )}
       </Card>

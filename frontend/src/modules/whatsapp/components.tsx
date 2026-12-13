@@ -2,7 +2,8 @@
  *  mapper ({{1}} → a contact field or fixed text), a WhatsApp-style phone preview and the "send a template" dialog. */
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, CheckCheck, Clock, ExternalLink, Link2, MessageCircle, Phone, Reply, XCircle } from 'lucide-react'
+import { Check, CheckCheck, Clock, ExternalLink, Link2, Phone, Reply, XCircle } from 'lucide-react'
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
 import { useApprovedTemplates } from '@/api/whatsapp'
 import { EmptyState } from '@/components/page'
 import { Button } from '@/components/ui/button'
@@ -152,7 +153,7 @@ export function PhonePreview({ header, body, footer, buttons = [], values = [], 
 
 /** WhatsApp switched off on this server: a short note instead of the page. */
 export function WhatsAppOff() {
-  return <EmptyState icon={MessageCircle} title="WhatsApp isn't switched on yet" description="WhatsApp messaging isn't available on Lead Orbit yet. Check back soon." />
+  return <EmptyState icon={WhatsAppIcon} title="WhatsApp isn't switched on yet" description="WhatsApp messaging isn't available on Lead Orbit yet. Check back soon." />
 }
 
 /** No number connected yet: points to Setup. */
@@ -160,7 +161,7 @@ export function NotConnected({ what = 'this' }: { what?: string }) {
   const { app, can } = useWorkspace()
   return (
     <EmptyState
-      icon={MessageCircle}
+      icon={WhatsAppIcon}
       title="Connect your WhatsApp number"
       description={`Connect your WhatsApp Business number to use ${what}. You can try everything with a test number first.`}
       action={
