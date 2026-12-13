@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   type LucideIcon,
   Mail,
+  MessageCircle,
   MessagesSquare,
   PhoneCall,
   ScrollText,
@@ -54,7 +55,7 @@ export function appNav(app: Application | null): NavItem[] {
   if (!app) return []
   const base = `/apps/${app.id}`
   const can = (p: string) => app.permissions.includes(p)
-  if (app.role === 'sales_rep') return salesRepNav(base, can)
+  if (app.role === 'sales_rep') return salesRepNav(base, can, !!app.whatsapp_enabled)
   return [
     { label: 'Home', icon: LayoutDashboard, to: base, end: true, shortcut: 'G D' },
     ...(can('crm.read') ? [{ label: 'My day', icon: Sun, to: `${base}/crm/today` }] : []),
@@ -164,6 +165,23 @@ export function appNav(app: Application | null): NavItem[] {
           },
         ]
       : []),
+    ...(app.whatsapp_enabled && can('chat.read')
+      ? [
+          {
+            label: 'WhatsApp',
+            icon: MessageCircle,
+            to: `${base}/whatsapp`,
+            end: true,
+            section: 'Talk to customers',
+            children: [
+              { label: 'Inbox', to: `${base}/whatsapp`, end: true },
+              ...(can('campaigns.read') ? [{ label: 'Broadcasts', to: `${base}/whatsapp/campaigns` }] : []),
+              ...(can('campaigns.read') ? [{ label: 'Templates', to: `${base}/whatsapp/templates` }] : []),
+              ...(can('settings.read') ? [{ label: 'Setup', to: `${base}/whatsapp/setup` }] : []),
+            ],
+          },
+        ]
+      : []),
 
     // Automate: work that runs by itself.
     { label: 'Workflows', icon: Workflow, to: `${base}/automation`, shortcut: 'G W', section: 'Automate' },
@@ -211,7 +229,7 @@ export function appNav(app: Application | null): NavItem[] {
  * Sales reps work only their own leads (the API scopes every list to records they own or are assigned), so they get
  * a short sidebar: their leads, deals, tasks and chats, without the modules their role can't use.
  */
-function salesRepNav(base: string, can: (p: string) => boolean): NavItem[] {
+function salesRepNav(base: string, can: (p: string) => boolean, whatsapp: boolean): NavItem[] {
   return [
     { label: 'Overview', icon: LayoutDashboard, to: base, end: true, shortcut: 'G D' },
     {
@@ -238,6 +256,7 @@ function salesRepNav(base: string, can: (p: string) => boolean): NavItem[] {
       ],
     },
     ...(can('chat.reply') ? [{ label: 'Inbox', icon: MessagesSquare, to: `${base}/chat/inbox`, shortcut: 'G H' }] : []),
+    ...(whatsapp && can('chat.read') ? [{ label: 'WhatsApp', icon: MessageCircle, to: `${base}/whatsapp`, end: true }] : []),
     ...(can('ai.use') ? [{ label: 'AI Assistant', icon: Sparkles, to: `${base}/ai/assistant` }] : []),
   ]
 }

@@ -31,6 +31,7 @@ def _start_local_scheduler() -> None:
         from app.services.email.engine import dispatch_due
         from app.services.sms.engine import dispatch_due as dispatch_due_sms
         from app.services.voice.engine import dispatch_due as dispatch_due_voice
+        from app.services.whatsapp.campaigns import dispatch_due as dispatch_due_whatsapp
         from app.tasks.crm import crm_tick
         from app.tasks.sms import poll_sns_receipts
         from app.tasks.voice import sweep_ai_calls
@@ -41,6 +42,7 @@ def _start_local_scheduler() -> None:
                 dispatch_due()
                 dispatch_due_sms()
                 dispatch_due_voice()
+                dispatch_due_whatsapp()
                 automation_tick()
                 run_settlement()
                 if ticks % 3 == 0:  # about once a minute
@@ -162,11 +164,13 @@ def create_app() -> FastAPI:
                 from app.tasks.imports import resume_stalled_imports
                 from app.tasks.sms import resume_sms_campaigns
                 from app.tasks.voice import resume_voice_campaigns
+                from app.tasks.whatsapp import resume_whatsapp_campaigns
 
                 resume_stalled_imports(stale_after_minutes=0)
                 resume_sending_campaigns()
                 resume_sms_campaigns()
                 resume_voice_campaigns()
+                resume_whatsapp_campaigns()
                 _start_local_scheduler()
             except Exception:
                 log.exception("resume_local_jobs_failed")

@@ -273,11 +273,14 @@ def merge_contacts(db: Session, ctx: AppContext, primary_id: str, duplicate_ids:
     values["email_unsubscribed_at"] = earliest("email_unsubscribed_at")
     values["sms_unsubscribed_at"] = earliest("sms_unsubscribed_at")
     values["voice_unsubscribed_at"] = earliest("voice_unsubscribed_at")
+    values["whatsapp_unsubscribed_at"] = earliest("whatsapp_unsubscribed_at")
     values["email_consent"] = bool(email_src.email_consent and values["email"]) and \
         values["email_unsubscribed_at"] is None
     values["sms_consent"] = bool(phone_src.sms_consent and values["phone"]) and values["sms_unsubscribed_at"] is None
     values["voice_consent"] = bool(phone_src.voice_consent and values["phone"]) and \
         values["voice_unsubscribed_at"] is None
+    values["whatsapp_consent"] = bool(phone_src.whatsapp_consent and values["phone"]) and \
+        values["whatsapp_unsubscribed_at"] is None
     values["status"] = max((c.status or "active" for c in everyone), key=lambda s: STATUS_RANK.get(s, 0))
     values["dncr_registered"] = any(bool(c.dncr_registered) for c in everyone)
     # ---- CRM numbers and dates

@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.common import ORMModel
 
-Channel = Literal["email", "sms", "voice"]
+Channel = Literal["email", "sms", "voice", "whatsapp"]
 ContactStatus = Literal["active", "unsubscribed", "bounced", "blocked"]
 Lifecycle = Literal["subscriber", "lead", "mql", "sql", "opportunity", "customer", "other"]
 
@@ -116,6 +116,7 @@ class ConsentInput(BaseModel):
     email: bool = False
     sms: bool = False
     voice: bool = False
+    whatsapp: bool = False
     source: str | None = Field(default=None, max_length=255)
     evidence: str | None = Field(default=None, max_length=2000)
     consent_reference: str | None = Field(default=None, max_length=120)
@@ -184,9 +185,11 @@ class ContactListItem(BaseModel):
     email_consent: bool
     sms_consent: bool
     voice_consent: bool
+    whatsapp_consent: bool = False
     email_unsubscribed: bool
     sms_unsubscribed: bool
     voice_unsubscribed: bool
+    whatsapp_unsubscribed: bool = False
     tags: list[TagOut]
     created_at: datetime
     last_activity_at: datetime | None
@@ -213,6 +216,7 @@ class ContactDetail(ContactListItem):
     email_unsubscribed_at: datetime | None
     sms_unsubscribed_at: datetime | None
     voice_unsubscribed_at: datetime | None
+    whatsapp_unsubscribed_at: datetime | None = None
     dncr_registered: bool = False
     jurisdiction: str | None
     jurisdiction_name: str

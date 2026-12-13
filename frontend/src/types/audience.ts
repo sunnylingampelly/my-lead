@@ -27,6 +27,10 @@ export interface ContactListItem {
   email_unsubscribed: boolean
   sms_unsubscribed: boolean
   voice_unsubscribed: boolean
+  /** WhatsApp opt-in (shown only when WhatsApp is switched on). */
+  whatsapp_consent?: boolean
+  /** Replied STOP on WhatsApp (or was opted out by hand). */
+  whatsapp_unsubscribed?: boolean
   tags: TagRef[]
   created_at: string
   last_activity_at: string | null
@@ -47,10 +51,11 @@ export interface ContactDetail extends ContactListItem {
   email_unsubscribed_at: string | null
   sms_unsubscribed_at: string | null
   voice_unsubscribed_at: string | null
+  whatsapp_unsubscribed_at?: string | null
   dncr_registered?: boolean
   jurisdiction: string | null
   jurisdiction_name: string
-  eligibility: Record<Channel, { eligible: boolean; reasons: string[] }>
+  eligibility: Record<Channel, { eligible: boolean; reasons: string[] }> & { whatsapp?: { eligible: boolean; reasons: string[] } }
   updated_at: string
   /** Under 18 (DPDP Act s.9): no marketing until a parent or guardian confirms by email. */
   is_minor?: boolean
@@ -124,6 +129,7 @@ export interface ConsentInput {
   email: boolean
   sms: boolean
   voice: boolean
+  whatsapp?: boolean
   source?: string
   evidence?: string
   consent_reference?: string
@@ -296,7 +302,7 @@ export interface Activity {
 
 export interface ConsentRecord {
   id: string
-  channel: Channel
+  channel: Channel | 'whatsapp'
   status: 'granted' | 'revoked'
   method: string
   source: string | null

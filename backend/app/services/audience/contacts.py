@@ -69,6 +69,7 @@ def to_list_item(c: Contact, ctx: AppContext, owners: dict | None = None) -> Con
         state=c.state, country=c.country, status=c.status, email_consent=c.email_consent, sms_consent=c.sms_consent,
         voice_consent=c.voice_consent, email_unsubscribed=c.email_unsubscribed_at is not None,
         sms_unsubscribed=c.sms_unsubscribed_at is not None, voice_unsubscribed=c.voice_unsubscribed_at is not None,
+        whatsapp_consent=bool(c.whatsapp_consent), whatsapp_unsubscribed=c.whatsapp_unsubscribed_at is not None,
         tags=[TagOut.model_validate(t) for t in sorted(c.tags, key=lambda t: t.name.lower())],
         created_at=c.created_at, last_activity_at=c.last_activity_at,
         company_id=c.company_id, owner_id=c.owner_id, lifecycle_stage=c.lifecycle_stage, lead_score=c.lead_score or 0,
@@ -107,6 +108,7 @@ def detail(db: Session, ctx: AppContext, contact_id: str) -> ContactDetail:
         timezone=c.timezone, source=c.source, attributes=c.attributes or {},
         lists=[{"id": i, "name": n} for i, n in lists], email_unsubscribed_at=c.email_unsubscribed_at,
         sms_unsubscribed_at=c.sms_unsubscribed_at, voice_unsubscribed_at=c.voice_unsubscribed_at,
+        whatsapp_unsubscribed_at=c.whatsapp_unsubscribed_at,
         dncr_registered=bool(c.dncr_registered), jurisdiction=jur,
         jurisdiction_name=profile_for(jur).name if jur in SUPPORTED_REGIONS else (jur or "Unknown"),
         eligibility=consent_svc.eligibility(db, ctx, c), updated_at=c.updated_at,
@@ -357,11 +359,11 @@ def update_contact(db: Session, ctx: AppContext, contact_id: str, data: ContactU
         ledger.record_for(db, c, "marketing_email", "updated", "identifier_changed", actor_user_id=ctx.user.id,
                           evidence=changed_note)
     if c.phone != old_phone:
-        for ch in ("sms", "voice"):
+        for ch in ("sms", "voice", "whatsapp"):
             if getattr(c, f"{ch}_consent"):
                 ledger.record_for(db, c, ledger.CHANNEL_PURPOSE[ch], "updated", "identifier_changed",
                                   actor_user_id=ctx.user.id, evidence=changed_note)
-        c.sms_consent = c.voice_consent = False
+        c.sms_consent = c.voice_consent = c.whatsapp_consent = False
     if data.status is not None and data.status != c.status:
         consent_svc.record_activity(db, ctx, c.id, "status_changed", f"Status changed to {data.status}",
                                     {"from": c.status, "to": data.status}, ctx.user.id)

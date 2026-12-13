@@ -181,6 +181,12 @@ def node_issues(db: Session, ctx, g: Graph) -> list[Issue]:
             problem = webhook_issue(db, ctx, d)
             if problem:
                 issues.append(Issue(nid, problem))
+        elif t == "send_whatsapp":
+            from app.services.whatsapp.automation import issue as whatsapp_issue
+
+            problem = whatsapp_issue(db, ctx, d)
+            if problem:
+                issues.append(Issue(nid, problem))
         elif t in ("ai_step", "slack_message"):
             from app.services.ai_team import workflow_nodes
 
@@ -526,6 +532,10 @@ def describe(db: Session, node: dict) -> str:
         return f"AI step: {d.get('mode') or 'classify'} → {d.get('output_field') or '?'}"
     if t == "slack_message":
         return f"Send to Slack: #{d.get('channel_name') or '?'}"
+    if t == "send_whatsapp":
+        from app.services.whatsapp.automation import label as whatsapp_label
+
+        return whatsapp_label(db, d)
     if t == "webhook":
         from app.services.automation.extras import preview_webhook
 

@@ -49,6 +49,7 @@ from app.api.v1 import (
     support_tickets,
     users,
     voice,
+    whatsapp,
 )
 from app.core.config import settings
 
@@ -95,6 +96,8 @@ api_router.include_router(public_email.router)
 api_router.include_router(public_inbound.router)
 api_router.include_router(sms.router)
 api_router.include_router(public_sms.router)
+api_router.include_router(whatsapp.router)
+api_router.include_router(whatsapp.public)
 api_router.include_router(voice.router)
 api_router.include_router(automation.router)
 api_router.include_router(billing.router)

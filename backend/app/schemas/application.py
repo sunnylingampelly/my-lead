@@ -75,9 +75,17 @@ class ApplicationOut(ORMModel):
     updated_at: datetime
 
 
+def _whatsapp_enabled() -> bool:
+    from app.core.config import settings
+
+    return bool(settings.WHATSAPP_ENABLED)
+
+
 class MyApplicationOut(ApplicationOut):
     role: str
     permissions: list[str]
+    # Platform switch for the WhatsApp module (the sidebar hides it while off).
+    whatsapp_enabled: bool = Field(default_factory=_whatsapp_enabled)
 
 
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")

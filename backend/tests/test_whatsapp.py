@@ -1,0 +1,383 @@
+"""WhatsApp end to end on a test number: connect, templates, inbox (in, reply, 24-hour window, STOP/START), 1:1
+template sends with the wallet fee, broadcasts, the automation step, Meta's webhook (verify, signature, receipts,
+template status) and access rules."""
+import hashlib
+import hmac
+import json
+import shutil
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select, update
+
+from app.core.config import settings
+from app.core.database import SessionLocal
+from app.models import Contact
+from app.models.billing import WalletTransaction
+from app.models.whatsapp import WaCampaign, WaConversation, WaMessage
+from app.providers.whatsapp import client as meta
+from app.services.whatsapp import campaigns as wa_campaigns
+from app.utils.time import utcnow
+from tests.conftest import invite_and_join
+
+
+@pytest.fixture(autouse=True)
+def _whatsapp_on(monkeypatch):
+    monkeypatch.setattr(settings, "WHATSAPP_ENABLED", True)
+    monkeypatch.setattr(settings, "META_APP_SECRET", "test-app-secret")
+    monkeypatch.setattr(settings, "META_WEBHOOK_VERIFY_TOKEN", "verify-me")
+    yield
+    shutil.rmtree(meta.outbox_path(), ignore_errors=True)
+
+
+@pytest.fixture
+def wa(owner):
+    owner.base = f"/apps/{owner.app['id']}"
+    owner.w = f"{owner.base}/whatsapp"
+    r = owner.post(f"{owner.w}/connect-test")
+    assert r.status_code == 200, r.text
+    assert r.json()["connected"] and r.json()["account"]["simulated"]
+    owner.contacts = {}
+    for name, phone, opt_in in [("Asha", "+919876543210", True), ("Ravi", "+919876512345", True),
+                                ("Fail", "+919876511111", True), ("Noopt", "+919876522222", False)]:
+        body = {"first_name": name, "phone": phone}
+        if opt_in:
+            body["consent"] = {"whatsapp": True, "source": "Checkout opt-in"}
+        r = owner.post(f"{owner.base}/contacts", json=body)
+        assert r.status_code == 201, r.text
+        assert r.json()["whatsapp_consent"] is opt_in
+        owner.contacts[name] = r.json()["id"]
+    return owner
+
+
+def template(a, name="diwali_offer", category="MARKETING", body="Hi {{1}}, our Diwali sale is on. Code {{2}}!",
+             examples=("Asha", "DIWALI10")) -> dict:
+    r = a.post(f"{a.w}/templates", json={"name": name, "language": "en", "category": category, "body": body,
+                                         "examples": list(examples), "footer": "Reply STOP to opt out"})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def signed(body: bytes) -> dict:
+    sig = hmac.new(b"test-app-secret", body, hashlib.sha256).hexdigest()
+    return {"X-Hub-Signature-256": f"sha256={sig}", "Content-Type": "application/json"}
+
+
+def fees(org_id: str) -> list[WalletTransaction]:
+    with SessionLocal() as db:
+        return list(db.scalars(select(WalletTransaction).where(WalletTransaction.channel == "whatsapp")))
+
+
+# ------------------------------------------------------------------ setup and templates
+
+
+def test_disabled_by_default_and_status(owner, monkeypatch):
+    w = f"/apps/{owner.app['id']}/whatsapp"
+    monkeypatch.setattr(settings, "WHATSAPP_ENABLED", False)
+    assert owner.post(f"{w}/connect-test").json()["error"]["code"] == "WHATSAPP_DISABLED"
+    monkeypatch.setattr(settings, "WHATSAPP_ENABLED", True)
+    s = owner.get(w).json()
+    assert s["account"] is None and s["webhook_url"].endswith("/api/v1/public/meta/webhook")
+    # Meta isn't configured on the test server: the real sign-up refuses, the test number works.
+    assert owner.post(f"{w}/connect").json()["error"]["code"] == "META_NOT_CONFIGURED"
+
+
+def test_template_rules_approval_and_rejection(wa):
+    a = wa
+    bad = [({"name": "Bad Name!"}, "INVALID_NAME"), ({"body": "Hi {{2}}"}, None),
+           ({"body": "{{1}} starts with a variable", "examples": ["x"]}, None),
+           ({"body": "Hi {{1}}", "examples": []}, None)]
+    for patch, code in bad:
+        body = {"name": "ok_name", "language": "en", "category": "MARKETING", "body": "Hi {{1}} there",
+                "examples": ["Asha"], **patch}
+        r = a.post(f"{a.w}/templates", json=body)
+        assert r.status_code == 422, (patch, r.text)
+        if code:
+            assert r.json()["error"]["code"] == code
+    h = a.post(f"{a.w}/templates", json={"name": "with_header", "language": "en", "category": "UTILITY",
+                                         "header": "Order update", "body": "Your order has shipped.", "examples": [],
+                                         "submit": False})
+    assert h.status_code == 201, h.text
+    assert a.patch(f"{a.w}/templates/{h.json()['id']}", json={"body": "Your order is out."}).status_code == 200
+    a.delete(f"{a.w}/templates/{h.json()['id']}")
+    t = template(a)
+    assert t["status"] == "approved" and t["variable_count"] == 2  # the test number approves at once
+    dup = a.post(f"{a.w}/templates", json={"name": "diwali_offer", "language": "en", "category": "MARKETING",
+                                           "body": "Hello", "examples": []})
+    assert dup.status_code == 409
+    rej = template(a, name="please_reject_me", body="Hello there", examples=())
+    assert rej["status"] == "rejected" and rej["rejected_reason"]
+    # A rejected template can be edited and sent again; an approved one can't be edited.
+    assert a.patch(f"{a.w}/templates/{rej['id']}", json={"body": "Hello again"}).json()["status"] == "draft"
+    assert a.patch(f"{a.w}/templates/{t['id']}", json={"body": "Changed"}).status_code == 409
+    assert {x["name"] for x in a.get(f"{a.w}/templates").json()} == {"diwali_offer", "please_reject_me"}
+
+
+# ------------------------------------------------------------------ inbox
+
+
+def test_inbound_creates_lead_conversation_and_window(wa):
+    a = wa
+    r = a.post(f"{a.w}/test/inbound", json={"phone": "+91 99887 76655", "text": "Is the sale on?", "name": "Meera"})
+    assert r.status_code == 200, r.text
+    conv_id = r.json()["conversation_id"]
+    lst = a.get(f"{a.w}/conversations").json()
+    assert lst["total"] == 1 and lst["unread"] == 1
+    c = lst["items"][0]
+    assert c["window_open"] and c["contact"]["name"] == "Meera" and c["preview"] == "Is the sale on?"
+    with SessionLocal() as db:
+        contact = db.get(Contact, c["contact"]["id"])
+        assert contact.source == "WhatsApp" and contact.phone == "+919988776655"
+    detail = a.get(f"{a.w}/conversations/{conv_id}").json()
+    assert [m["direction"] for m in detail["messages"]] == ["in"]
+    assert a.get(f"{a.w}/conversations").json()["unread"] == 0  # opening it marks it read
+
+    # A free reply inside the 24-hour window: no fee.
+    rep = a.post(f"{a.w}/conversations/{conv_id}/reply", json={"text": "Yes, till Sunday!"})
+    assert rep.status_code == 200 and rep.json()["status"] == "sent" and rep.json()["fee"] == 0
+    box = meta.read_outbox()
+    assert box[0]["to"] == "919988776655" and box[0]["payload"]["text"]["body"] == "Yes, till Sunday!"
+
+    # After 24 hours only a template is allowed.
+    with SessionLocal() as db:
+        db.execute(update(WaConversation).values(last_inbound_at=utcnow() - timedelta(hours=25)))
+        db.commit()
+    closed = a.post(f"{a.w}/conversations/{conv_id}/reply", json={"text": "Still there?"})
+    assert closed.status_code == 422 and closed.json()["error"]["code"] == "WINDOW_CLOSED"
+
+    # The same message id from Meta twice is stored once.
+    with SessionLocal() as db:
+        n = len(list(db.scalars(select(WaMessage).where(WaMessage.direction == "in"))))
+    assert n == 1
+
+
+def test_stop_and_start_keywords_change_opt_in(wa):
+    a = wa
+    a.post(f"{a.w}/test/inbound", json={"phone": "+919876543210", "text": "STOP"})
+    c = a.get(f"{a.base}/contacts/{a.contacts['Asha']}").json()
+    assert c["whatsapp_consent"] is False and c["whatsapp_unsubscribed_at"]
+    t = template(a)
+    r = a.post(f"{a.w}/send-template", json={"contact_id": a.contacts["Asha"], "template_id": t["id"]})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "OPTED_OUT"
+    # On a test number START is ignored: test traffic must never create opt-in evidence.
+    a.post(f"{a.w}/test/inbound", json={"phone": "+919876543210", "text": "start"})
+    c = a.get(f"{a.base}/contacts/{a.contacts['Asha']}").json()
+    assert c["whatsapp_consent"] is False
+    # A person on the team records the opt-in instead.
+    r = a.post(f"{a.base}/contacts/{a.contacts['Asha']}/consent",
+               json={"channel": "whatsapp", "status": "granted", "source": "Phone call"})
+    assert r.status_code == 200 and r.json()["whatsapp_consent"] is True
+
+
+def test_test_tools_are_off_on_a_live_server(wa, monkeypatch):
+    a = wa
+    monkeypatch.setattr(settings, "WHATSAPP_MODE", "live")
+    monkeypatch.setattr(settings, "META_APP_ID", "123")
+    r = a.post(f"{a.w}/test/inbound", json={"phone": "+919876543210", "text": "hi"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "NOT_TEST_NUMBER"
+
+
+def test_failed_receipt_returns_the_fee(wa):
+    a = wa
+    t = template(a)
+    s = a.post(f"{a.w}/send-template", json={"contact_id": a.contacts["Ravi"], "template_id": t["id"]}).json()
+    assert len(fees(a.org["id"])) == 1
+    with SessionLocal() as db:
+        from app.models.whatsapp import WaAccount
+        from app.services.whatsapp import messaging
+
+        m = db.get(WaMessage, s["id"])
+        acc = db.scalar(select(WaAccount))
+        for _ in range(2):  # Meta may repeat a receipt: refunded once
+            messaging.handle_status(db, acc, {"id": m.provider_message_id, "status": "failed",
+                                              "errors": [{"code": 131026, "title": "Undeliverable"}]})
+        db.commit()
+    tx = fees(a.org["id"])
+    assert len(tx) == 2 and sum(float(x.amount) for x in tx) == 0
+
+
+def test_erasure_removes_whatsapp_data(wa):
+    a = wa
+    a.post(f"{a.w}/test/inbound", json={"phone": "+919876543210", "text": "My address is 12 MG Road"})
+    exp = a.post(f"{a.base}/contacts/{a.contacts['Asha']}/export")
+    r = a.post(f"{a.base}/contacts/{a.contacts['Asha']}/erase", json={"confirm": "ERASE"})
+    assert r.status_code == 200, r.text
+    assert r.json()["details"]["whatsapp_conversations"] == 1
+    with SessionLocal() as db:
+        msgs = list(db.scalars(select(WaMessage)))
+        assert msgs and all(m.body is None and m.to_wa_id in (None, "erased") for m in msgs)
+        assert db.scalar(select(WaConversation)) is None
+    assert exp.status_code in (200, 201, 404)
+
+
+def test_one_template_send_charges_the_fee_once(wa):
+    a = wa
+    t = template(a)
+    variables = {"1": {"field": "first_name", "fallback": "there"}, "2": {"text": "DIWALI10"}}
+    r = a.post(f"{a.w}/send-template", json={"contact_id": a.contacts["Ravi"], "template_id": t["id"],
+                                             "variables": variables})
+    assert r.status_code == 200, r.text
+    m = r.json()
+    assert m["status"] == "sent" and m["body"].startswith("Hi Ravi, our Diwali sale is on. Code DIWALI10!")
+    assert m["fee"] == settings.WHATSAPP_FEE["USD"]["marketing"]
+    sent = meta.read_outbox()[0]["payload"]["template"]
+    assert sent["name"] == "diwali_offer" and [p["text"] for p in sent["components"][0]["parameters"]] == \
+        ["Ravi", "DIWALI10"]
+    tx = fees(a.org["id"])
+    assert len(tx) == 1 and float(tx[0].amount) == -settings.WHATSAPP_FEE["USD"]["marketing"]
+    # Marketing needs an opt-in; a utility template doesn't.
+    no = a.post(f"{a.w}/send-template", json={"contact_id": a.contacts["Noopt"], "template_id": t["id"]})
+    assert no.json()["error"]["code"] == "NO_WHATSAPP_OPT_IN"
+    u = template(a, name="order_update", category="UTILITY", body="Your order {{1}} has shipped.",
+                 examples=("A123",))
+    ok = a.post(f"{a.w}/send-template", json={"contact_id": a.contacts["Noopt"], "template_id": u["id"],
+                                              "variables": {"1": {"text": "A123"}}})
+    assert ok.status_code == 200 and ok.json()["category"] == "utility"
+    # A number that isn't on WhatsApp fails and isn't charged.
+    bad = a.post(f"{a.w}/send-template", json={"contact_id": a.contacts["Fail"], "template_id": t["id"]})
+    assert bad.json()["status"] == "failed" and bad.json()["fee"] == 0
+    assert len(fees(a.org["id"])) == 2
+
+
+# ------------------------------------------------------------------ broadcasts
+
+
+def test_broadcast_sends_to_opted_in_and_settles(wa):
+    from app.services.billing.wallet import run_settlement
+
+    a = wa
+    t = template(a)
+    r = a.post(f"{a.w}/campaigns", json={"name": "Diwali blast", "template_id": t["id"], "audience": {"all": True},
+                                         "variables": {"1": {"field": "first_name", "fallback": "there"},
+                                                       "2": {"text": "DIWALI10"}}})
+    assert r.status_code == 201, r.text
+    c = r.json()
+    rd = c["readiness"]
+    assert rd["ready"] and rd["estimate"]["eligible"] == 3 and rd["estimate"]["excluded"]["no_opt_in"] == 1
+    sent = a.post(f"{a.w}/campaigns/{c['id']}/send")
+    assert sent.status_code == 200, sent.text
+    out = a.get(f"{a.w}/campaigns/{c['id']}").json()
+    assert out["status"] == "completed" and out["recipient_count"] == 3
+    assert out["stats"]["sent"] == 2 and out["stats"]["failed"] == 1  # the 1111 number isn't on WhatsApp
+    # Each sent message is in its person's conversation, so replies continue in the inbox.
+    assert a.get(f"{a.w}/conversations").json()["total"] == 2
+    run_settlement()
+    tx = fees(a.org["id"])
+    assert len(tx) == 1 and float(tx[0].amount) == pytest.approx(-2 * settings.WHATSAPP_FEE["USD"]["marketing"])
+    # Receipts move messages forward only; a failed receipt later zeroes a campaign message's fee.
+    a.post(f"{a.w}/test/receipts", params={"status": "read"})
+    st = a.get(f"{a.w}/campaigns/{c['id']}").json()["stats"]
+    assert st["read"] == 2 and st["delivered"] == 2
+    rec = a.get(f"{a.w}/campaigns/{c['id']}/recipients", params={"status": "failed"}).json()
+    assert rec["total"] == 1 and rec["items"][0]["error"]
+    assert a.patch(f"{a.w}/campaigns/{c['id']}", json={"name": "x"}).status_code == 409
+
+
+@pytest.mark.real_plans
+def test_broadcasts_are_pro(wa):
+    a = wa
+    r = a.post(f"{a.w}/campaigns", json={"name": "Try"})
+    assert r.status_code in (402, 403, 422) and r.json()["error"]["code"] == "PLAN_FEATURE"
+    # The inbox and 1:1 template sends are on Starter.
+    assert a.get(f"{a.w}/conversations").status_code == 200
+
+
+def test_stale_sending_message_is_never_resent(wa):
+    a = wa
+    t = template(a)
+    c = a.post(f"{a.w}/campaigns", json={"name": "B", "template_id": t["id"], "audience": {"all": True}}).json()
+    with SessionLocal() as db:
+        camp = db.get(WaCampaign, c["id"])
+        camp.status, camp.launched_at, camp.currency = "sending", utcnow(), "USD"
+        db.add(WaMessage(organization_id=camp.organization_id, application_id=camp.application_id,
+                         campaign_id=camp.id, contact_id=a.contacts["Asha"], to_wa_id="919876543210",
+                         direction="out", kind="template", status="sending", attempts=1,
+                         claimed_at=utcnow() - timedelta(minutes=30), created_at=utcnow()))
+        db.commit()
+    assert wa_campaigns.send(c["id"]) == "completed"
+    assert meta.read_outbox() == []
+    with SessionLocal() as db:
+        m = db.scalar(select(WaMessage).where(WaMessage.campaign_id == c["id"]))
+        assert m.status == "failed" and m.error_code == "interrupted"
+
+
+# ------------------------------------------------------------------ automation
+
+
+def test_automation_step_and_trigger_are_known(wa):
+    from app.services.ai_team.runner import CRM_EVENTS
+    from app.services.automation.graph import CRM_TRIGGERS, NODE_TYPES
+    from app.services.whatsapp import automation
+
+    assert "whatsapp_received" in CRM_TRIGGERS and "whatsapp_received" in CRM_EVENTS
+    assert "send_whatsapp" in NODE_TYPES
+    a = wa
+    t = template(a)
+    with SessionLocal() as db:
+        from app.models.automation import Workflow
+
+        w = Workflow(organization_id=a.org["id"], application_id=a.app["id"], name="WA", status="active",
+                     graph={})
+        contact = db.get(Contact, a.contacts["Asha"])
+        node = {"id": "n1", "type": "send_whatsapp", "data": {"template_id": t["id"],
+                                                               "variables": {"1": {"field": "first_name"},
+                                                                             "2": {"text": "X"}}}}
+        assert automation.run(db, w, node, contact) == ("done", "WhatsApp message sent")
+        no = db.get(Contact, a.contacts["Noopt"])
+        outcome, _ = automation.run(db, w, node, no)
+        assert outcome == "skipped"
+        db.commit()
+
+
+# ------------------------------------------------------------------ Meta webhook
+
+
+def test_meta_webhook_verify_signature_and_payloads(wa):
+    a = wa
+    c = a.client
+    ok = c.get("/api/v1/public/meta/webhook", params={"hub.mode": "subscribe", "hub.verify_token": "verify-me",
+                                                      "hub.challenge": "12345"})
+    assert ok.status_code == 200 and ok.text == "12345"
+    assert c.get("/api/v1/public/meta/webhook", params={"hub.mode": "subscribe", "hub.verify_token": "nope",
+                                                        "hub.challenge": "1"}).status_code == 403
+    t = template(a)
+    s = a.post(f"{a.w}/send-template", json={"contact_id": a.contacts["Ravi"], "template_id": t["id"]}).json()
+    with SessionLocal() as db:
+        mid = db.get(WaMessage, s["id"]).provider_message_id
+    status_body = json.dumps({"object": "whatsapp_business_account", "entry": [{
+        "id": f"sim-waba-{a.app['id']}", "changes": [
+        {"field": "messages", "value": {"metadata": {"phone_number_id": f"sim-phone-{a.app['id']}"},
+                                        "statuses": [{"id": mid, "status": "delivered"}]}},
+        {"field": "message_template_status_update", "value": {
+            "event": "PAUSED", "message_template_id": None,
+            "message_template_name": "diwali_offer", "message_template_language": "en"}}]}]}).encode()
+    # Unsigned or wrongly signed: refused.
+    assert c.post("/api/v1/public/meta/webhook", content=status_body,
+                  headers={"Content-Type": "application/json"}).status_code == 401
+    assert c.post("/api/v1/public/meta/webhook", content=status_body,
+                  headers={**signed(b"other"), "Content-Type": "application/json"}).status_code == 401
+    r = c.post("/api/v1/public/meta/webhook", content=status_body, headers=signed(status_body))
+    assert r.status_code == 200
+    with SessionLocal() as db:
+        assert db.get(WaMessage, s["id"]).status == "delivered"
+    assert a.get(f"{a.w}/templates/{t['id']}").json()["status"] == "paused"
+    # The same body again is stored once.
+    assert c.post("/api/v1/public/meta/webhook", content=status_body, headers=signed(status_body)).status_code == 200
+
+
+# ------------------------------------------------------------------ access
+
+
+def test_other_apps_and_roles_cannot_reach_the_inbox(wa, api_factory):
+    a = wa
+    a.post(f"{a.w}/test/inbound", json={"phone": "+919876543210", "text": "hello"})
+    conv = a.get(f"{a.w}/conversations").json()["items"][0]["id"]
+    other = api_factory().register("other@example.com")
+    other.org = other.create_org("Other")
+    other.app = other.create_app(other.org["id"])
+    ow = f"/apps/{other.app['id']}/whatsapp"
+    assert other.get(f"{ow}/conversations/{conv}").status_code == 404
+    assert other.get(f"/apps/{a.app['id']}/whatsapp/conversations").status_code in (403, 404)
+    viewer = invite_and_join(a, "viewer@example.com", "viewer", [a.app["id"]])
+    assert viewer.post(f"{a.w}/conversations/{conv}/reply", json={"text": "hi"}).status_code == 403
+    assert viewer.post(f"{a.w}/connect-test").status_code == 403

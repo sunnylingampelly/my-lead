@@ -16,7 +16,7 @@ in `src/components/ui`). Report problems. Fix only type and lint errors when ask
 ## Review the changed screens for
 - **No new npm dependencies** (package.json unchanged unless the user approved).
 - **Customer-facing text** says "Lead Orbit" (never the internal name "Signalcraft"), is plain English, and
-  offers no SMS or WhatsApp.
+  offers no SMS. WhatsApp appears only inside the app, behind `app.whatsapp_enabled`, never on the marketing site.
 - **Server state** goes through TanStack Query with keys from the module's `*Keys` object; mutations
   invalidate them.
 - **Errors** use `errorMessage(e)` in a toast. Loading uses `LoadingRows`, and failures use `ErrorState`.

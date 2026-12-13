@@ -265,6 +265,8 @@ def retry_webhook(db: Session, admin: User, webhook_id: str) -> str:
         from app.tasks.sms import process_sms_webhook as task
     elif w.channel == "voice":
         from app.tasks.voice import process_voice_webhook as task
+    elif w.channel == "whatsapp":
+        from app.tasks.whatsapp import process_meta_webhook as task
     elif w.channel == "payments":
         from app.tasks.payments import process_payment_webhook as task
     else:

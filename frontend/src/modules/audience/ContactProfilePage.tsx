@@ -28,6 +28,7 @@ import { ConsentLedgerPanel } from './ConsentLedgerPanel'
 import { ContactComplianceGuards } from './ContactComplianceGuards'
 import { ContactPrivacyActions } from './ContactPrivacyActions'
 import { MergeWithDialog } from './MergeContacts'
+import { SendWhatsAppButton, WhatsAppConsentCard } from '../whatsapp/ContactWhatsApp'
 
 /** Email and call history from campaigns, newest first. */
 function CampaignHistory({ appId, contactId }: { appId: string; contactId: string }) {
@@ -146,7 +147,7 @@ function BookingsCard({ appId, contactId, linkable, className }: { appId: string
   )
 }
 
-function ConsentDialog({ contact, channel, onClose }: { contact: ContactDetail; channel: Channel | null; onClose: () => void }) {
+function ConsentDialog({ contact, channel, onClose }: { contact: ContactDetail; channel: Channel | 'whatsapp' | null; onClose: () => void }) {
   const { app } = useWorkspace()
   const qc = useQueryClient()
   const [source, setSource] = useState('')
@@ -155,7 +156,7 @@ function ConsentDialog({ contact, channel, onClose }: { contact: ContactDetail; 
   if (!channel) return null
   const granted = contact[`${channel}_consent`] && !contact[`${channel}_unsubscribed`]
   const us = contact.phone_country === 'US' && channel !== 'email'
-  const label = CHANNEL_META[channel].label
+  const label = channel === 'whatsapp' ? 'WhatsApp' : CHANNEL_META[channel].label
 
   const save = async (status: 'granted' | 'revoked') => {
     setSaving(true)
@@ -239,7 +240,7 @@ export function ContactProfilePage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [edit, setEdit] = useState(false)
-  const [consentFor, setConsentFor] = useState<Channel | null>(null)
+  const [consentFor, setConsentFor] = useState<Channel | 'whatsapp' | null>(null)
   const [del, setDel] = useState(false)
   const [busy, setBusy] = useState(false)
   const [tagOpen, setTagOpen] = useState(false)
@@ -287,8 +288,9 @@ export function ContactProfilePage() {
           </span>
         }
         actions={
-          (write || can('privacy.manage')) && (
+          (write || can('privacy.manage') || can('chat.reply')) && (
             <>
+              <SendWhatsAppButton contact={c} />
               {write && (
                 <>
                   <Button variant="outline" onClick={() => setEdit(true)}>
@@ -396,6 +398,7 @@ export function ContactProfilePage() {
                     </div>
                   )
                 })}
+                <WhatsAppConsentCard contact={c} canWrite={write} onChange={() => setConsentFor('whatsapp')} />
                 {c.jurisdiction === 'US' && (
                   <p className="flex items-start gap-2 text-xs text-muted-foreground sm:col-span-2">
                     <ShieldAlert className="mt-0.5 size-3.5 shrink-0" /> Calls to this contact are limited to 8:00–21:00 in {c.timezone ?? 'their local time'}.
@@ -601,7 +604,7 @@ export function ContactProfilePage() {
                     <li key={r.id} className="py-3 text-sm">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant={r.status === 'granted' ? 'success' : 'warning'}>{r.status === 'granted' ? 'Granted' : 'Withdrawn'}</Badge>
-                        <span className="font-medium">{CHANNEL_META[r.channel].label}</span>
+                        <span className="font-medium">{r.channel === 'whatsapp' ? 'WhatsApp' : CHANNEL_META[r.channel].label}</span>
                         <span className="text-muted-foreground">via {r.method.replace('_', ' ')}</span>
                         {r.jurisdiction && <span className="text-muted-foreground">· {countryFlag(r.jurisdiction)} {r.jurisdiction}</span>}
                         <span className="ml-auto text-xs text-muted-foreground" title={formatDateTime(r.created_at)}>

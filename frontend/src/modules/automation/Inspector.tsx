@@ -8,6 +8,7 @@ import type { FlowNode, NodeType } from '@/api/automation'
 import { errorMessage } from '@/api/client'
 import { useCampaigns, useSenders, useTemplates } from '@/api/email'
 import { useAgents, useVoiceCampaigns } from '@/api/voice'
+import { useWhatsAppTemplates } from '@/api/whatsapp'
 import { useForms } from '@/api/forms'
 import { useLeadSources } from '@/api/leadSources'
 import { useBookingPages } from '@/api/booking'
@@ -20,6 +21,9 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn } from '@/lib/utils'
 import type { SegmentGroup } from '@/types/audience'
 import { GroupEditor } from '../audience/SegmentBuilderPage'
+import { VariableMapper } from '../whatsapp/components'
+import { CATEGORY_LABEL, defaultVariables, TEMPLATE_STATUS } from '../whatsapp/format'
+import type { WaVariables } from '@/types/whatsapp'
 import { CRM_ACTION_LABEL, CRM_TRIGGERS, DEAL_TRIGGERS, ENGAGEMENT_TRIGGERS, LEAD_CAPTURE_TRIGGERS, NODE_META, TRIGGER_LABEL, UNAVAILABLE_TRIGGERS } from './meta'
 
 type Data = Record<string, unknown>
@@ -213,6 +217,8 @@ function Body({ type, d, set, str, appId, base, nodes, nodeId }: FormProps & { t
       )
     case 'voice_call':
       return <VoiceForm {...p} />
+    case 'send_whatsapp':
+      return <WhatsAppForm {...p} />
     case 'wait':
       return (
         <div className="grid grid-cols-2 gap-3">
@@ -290,7 +296,9 @@ function TriggerForm({ d, set, str, appId, base }: FormProps) {
   const segments = useSegments(appId)
   const kind = str('kind') || 'contact_created'
   const audience = Object.keys(TRIGGER_LABEL).filter((k) => !CRM_TRIGGERS.includes(k) && !ENGAGEMENT_TRIGGERS.includes(k) && !LEAD_CAPTURE_TRIGGERS.includes(k) && !UNAVAILABLE_TRIGGERS.includes(k))
-  const crm = CRM_TRIGGERS.filter((k) => !LEAD_CAPTURE_TRIGGERS.includes(k))
+  const { app } = useWorkspace()
+  // The WhatsApp trigger is offered only when WhatsApp is switched on (or when a workflow already uses it).
+  const crm = CRM_TRIGGERS.filter((k) => !LEAD_CAPTURE_TRIGGERS.includes(k) && (k !== 'whatsapp_received' || app?.whatsapp_enabled || kind === k))
   return (
     <>
       <Field label="Start when" htmlFor="t-kind">
@@ -342,6 +350,7 @@ function TriggerForm({ d, set, str, appId, base }: FormProps) {
             <option value="">Any channel</option>
             <option value="email">Email</option>
             <option value="voice">Calls</option>
+            {app?.whatsapp_enabled && <option value="whatsapp">WhatsApp</option>}
           </Select>
         </Field>
       )}
@@ -372,7 +381,9 @@ function TriggerForm({ d, set, str, appId, base }: FormProps) {
         </Field>
       )}
       <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-        {kind === 'prospect_replied'
+        {kind === 'whatsapp_received'
+          ? 'Starts each time someone writes to your WhatsApp number, for the contact with that number (a new lead is created for someone new). Replies of STOP or START count too.'
+          : kind === 'prospect_replied'
           ? 'Starts when a prospect replies to a cold email sequence. Out-of-office notes, “not interested” replies and unsubscribe requests don’t count. The prospect is added to the CRM first, without marketing consent.'
           : CRM_TRIGGERS.includes(kind)
           ? 'Starts for the contact linked to the event (for deals, the primary contact). Events without a contact are skipped.'
@@ -599,6 +610,47 @@ function VoiceForm({ str, set, appId, base }: FormProps) {
         </Select>
       </Field>
       <p className="text-xs text-muted-foreground">Each contact is called at most once by this step. The transcript and summary are saved to the contact, and pressing 9 always opts them out.</p>
+    </>
+  )
+}
+
+function WhatsAppForm({ d, set, str, appId, base }: FormProps) {
+  const templates = useWhatsAppTemplates(appId)
+  const approved = templates.data?.filter((t) => t.status === 'approved')
+  const current = templates.data?.find((t) => t.id === str('template_id'))
+  const vars = (d.variables as WaVariables | undefined) ?? {}
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">Sends an approved WhatsApp template to the contact. A Pro feature; Lead Orbit’s small fee comes from your wallet and Meta bills you for the message.</p>
+      <Field label="Template" htmlFor="wa-tpl">
+        <Select
+          id="wa-tpl"
+          value={str('template_id')}
+          onChange={(e) => set({ template_id: e.target.value, variables: defaultVariables(templates.data?.find((t) => t.id === e.target.value)?.variable_count ?? 0) })}
+        >
+          <option value="">Choose an approved template…</option>
+          {current && current.status !== 'approved' && (
+            <option value={current.id} disabled>
+              {current.name} ({TEMPLATE_STATUS[current.status]?.label ?? current.status})
+            </option>
+          )}
+          {approved?.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name} · {t.language_label} · {CATEGORY_LABEL[t.category] ?? t.category}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <CreateElsewhere what="approved WhatsApp templates" empty={approved?.length === 0} to={`${base}/whatsapp/templates`} onRefresh={() => templates.refetch()} refreshing={templates.isFetching} />
+      {current && current.status === 'approved' && current.variable_count > 0 && (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">Variables</p>
+          <VariableMapper count={current.variable_count} value={vars} onChange={(v) => set({ variables: v })} idPrefix="wa-var" examples={current.examples} />
+        </div>
+      )}
+      <Note>
+        <p>Marketing templates go only to people who opted in to WhatsApp; anyone who replied STOP is skipped. Utility templates don’t need the opt-in.</p>
+      </Note>
     </>
   )
 }

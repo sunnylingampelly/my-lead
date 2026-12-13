@@ -130,8 +130,14 @@ from app.models.voice import (
     VoiceEvent,
     VoiceReceptionist,
 )
+from app.models.whatsapp import WaAccount, WaCampaign, WaConversation, WaMessage, WaTemplate
 
 __all__ = [
+    "WaAccount",
+    "WaCampaign",
+    "WaConversation",
+    "WaMessage",
+    "WaTemplate",
     "Booking",
     "BookingPage",
     "CalendarBusyCache",

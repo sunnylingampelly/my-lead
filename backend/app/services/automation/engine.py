@@ -368,6 +368,12 @@ def advance(db: Session, w: Workflow, run: WorkflowRun) -> None:
                 run.wake_at, run.status = retry_at, "waiting"
                 return None
             nxt = g.next(node["id"])
+        elif t == "send_whatsapp":
+            from app.services.whatsapp.automation import run as run_whatsapp
+
+            outcome, detail = run_whatsapp(db, w, node, contact)
+            _step(db, run, node, outcome, detail)
+            nxt = g.next(node["id"])
         else:
             _step(db, run, node, "skipped", f"Unsupported step {t}")
             nxt = g.next(node["id"])
@@ -487,6 +493,10 @@ def dry_run(db: Session, w: Workflow, graph: dict, contact: Contact) -> list[dic
             from app.services.automation.extras import preview_webhook
 
             step.update(outcome="would_do", detail=preview_webhook(data(node)))
+        elif t == "send_whatsapp":
+            from app.services.whatsapp.automation import preview as preview_whatsapp
+
+            step.update(outcome="would_do", detail=preview_whatsapp(db, data(node)))
         elif t in ("ai_step", "slack_message"):
             from app.services.ai_team import workflow_nodes
 

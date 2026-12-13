@@ -52,6 +52,7 @@ FEATURES: dict[str, str] = {
     "meet_ai_notes": "Meeting recording and AI meeting notes",
     "paid_booking": "Paid booking pages (take payment when someone books)",
     "sheets_sync": "Google Sheets sync",
+    "whatsapp_campaigns": "WhatsApp broadcasts and automation messages",
     # Not a Pro-only feature: Pro includes one AI receptionist number (others pay the monthly fee).
     "receptionist_number": "One AI receptionist number included",
 }
@@ -104,7 +105,7 @@ PLANS: dict[str, dict] = {
                      "Multi-step forms with conditional logic", "Unlimited lead sources",
                      "Unlimited booking pages with round-robin hosts, and paid bookings",
                      "Meeting recording with AI notes, action items and deal updates",
-                     "Unlimited quotes", "Google Sheets sync",
+                     "Unlimited quotes", "Google Sheets sync", "WhatsApp broadcasts and automation messages",
                      "Email subject A/B tests that send the winner automatically",
                      "Unlimited chatbot knowledge, plus AI suggestions",
                      "No Lead Orbit branding on forms and chat", "Up to 20 AI calling agents and 10 chatbots",

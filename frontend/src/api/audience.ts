@@ -72,7 +72,7 @@ export const audienceApi = (appId: string) => {
         ...body,
         filters: body.filters ? cleanFilters(body.filters) : undefined,
       })),
-    changeConsent: (id: string, body: { channel: Channel; status: 'granted' | 'revoked'; source?: string; evidence?: string; consent_reference?: string }) =>
+    changeConsent: (id: string, body: { channel: Channel | 'whatsapp'; status: 'granted' | 'revoked'; source?: string; evidence?: string; consent_reference?: string }) =>
       data(http.post<ContactDetail>(`${b}/contacts/${id}/consent`, body)),
     consents: (id: string) => data(http.get<ConsentRecord[]>(`${b}/contacts/${id}/consents`)),
     activity: (id: string, page = 1) =>
