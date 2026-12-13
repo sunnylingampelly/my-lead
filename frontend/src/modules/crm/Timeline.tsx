@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, LoadingRows } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
+import { DateTimePicker } from '@/components/ui/date-picker'
 import { Badge } from '@/components/ui/misc'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Checkbox } from '@/components/audience'
@@ -395,7 +396,7 @@ function ActivityForm({ appId, target }: { appId: string; target: CrmTarget }) {
         <Input id="act-duration" type="number" min={0} max={1440} value={duration} onChange={(e) => setDuration(e.target.value)} />
       </Field>
       <Field label="When" htmlFor="act-when" className="sm:col-span-2">
-        <Input id="act-when" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+        <DateTimePicker id="act-when" value={when} onChange={setWhen} />
       </Field>
       <Field label="Details (optional)" htmlFor="act-body" className="sm:col-span-4">
         <Textarea id="act-body" rows={2} value={body} onChange={(e) => setBody(e.target.value)} />

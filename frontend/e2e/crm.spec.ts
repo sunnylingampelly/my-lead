@@ -69,7 +69,7 @@ test('CRM: deals board drag, lost reason, won, note with mention, task', async (
   await expect(page.getByRole('button', { name: 'Reopen' })).toBeVisible()
 
   // Reports pick up the win and the lost reason.
-  await navTo(page, 'Reports')
+  await navTo(page, 'Sales reports')
   await expect(page.getByTestId('kpis')).toContainText('₹12.5 L')
   await expect(page.getByTestId('lost-reasons')).toContainText('Price too high')
 })

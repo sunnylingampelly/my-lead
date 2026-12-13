@@ -17,7 +17,7 @@ test('build, validate, activate and run a workflow from the React Flow builder',
   await expect(page.getByText('Pune fan')).toBeVisible()
 
   // New workflow from scratch.
-  await navTo(page, 'Automation')
+  await navTo(page, 'Workflows')
   await page.getByRole('button', { name: 'New workflow' }).first().click()
   await page.getByTestId('starter-blank').click()
   await expect(page.getByLabel('Workflow name')).toHaveValue('Untitled workflow')
@@ -60,7 +60,7 @@ test('build, validate, activate and run a workflow from the React Flow builder',
   await page.getByRole('dialog').getByRole('button', { name: 'Add contact' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
 
-  await navTo(page, 'Automation')
+  await navTo(page, 'Workflows')
   await page.getByText('Pune welcome').click()
   await page.getByRole('button', { name: /Enrollments/ }).click()
   await expect(page.getByTestId('run-row').first()).toContainText('Completed', { timeout: 60_000 })
@@ -102,7 +102,7 @@ test('builder keeps edits, lists problems, creates prerequisites inline, tests, 
   await addContact(page, 'Ravi', { city: 'Pune' })
 
   // Welcome series starter: starts on "Contact is created", so no list is needed.
-  await navTo(page, 'Automation')
+  await navTo(page, 'Workflows')
   await page.getByRole('button', { name: 'New workflow' }).first().click()
   await page.getByTestId('starter-welcome').click()
   await expect(page.getByTestId('node-trigger')).toContainText('Contact is created')
@@ -147,7 +147,7 @@ test('builder keeps edits, lists problems, creates prerequisites inline, tests, 
   await page.keyboard.press('Escape')
 
   // A deal-won flow: activate (with a fallback assignee), enroll Ravi manually, see the task in history.
-  await navTo(page, 'Automation')
+  await navTo(page, 'Workflows')
   await page.getByRole('button', { name: 'New workflow' }).first().click()
   await page.getByTestId('starter-deal_won').click()
   await page.getByTestId('node-task').click()
@@ -172,7 +172,7 @@ test('builder keeps edits, lists problems, creates prerequisites inline, tests, 
   // Hot-lead starter shows the score threshold where it matters. A third workflow needs Pro (Starter allows 2).
   makePro(email)
   await page.reload()
-  await navTo(page, 'Automation')
+  await navTo(page, 'Workflows')
   await page.getByRole('button', { name: 'New workflow' }).first().click()
   await page.getByTestId('starter-hot_lead').click()
   await page.getByTestId('node-trigger').click()
@@ -203,7 +203,7 @@ test('chatbot & forms blocks in the step palette: switch the trigger and add rea
   test.setTimeout(120_000)
   await registerAndVerify(page, 'Lena Leads', uniqueEmail('autolead'))
   await createOrgAndApp(page, 'Chai Leads', 'Chai Capture')
-  await navTo(page, 'Automation')
+  await navTo(page, 'Workflows')
   await page.getByRole('button', { name: 'New workflow' }).first().click()
   // The starters include the chatbot / form journeys.
   await expect(page.getByTestId('starter-form_lead')).toContainText('Forms & chat')

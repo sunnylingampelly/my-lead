@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ShieldCheck } from 'lucide-react'
@@ -8,6 +8,7 @@ import { ApiError, errorMessage } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Checkbox, PhoneInput } from '@/components/audience'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { ALL_COUNTRIES, EMIRATES, INDIAN_STATES, US_STATES } from '@/lib/regions'
@@ -29,7 +30,9 @@ interface Values {
   attributes: Record<string, string>
 }
 
-function attrInput(a: Attribute, register: ReturnType<typeof useForm<Values>>['register']) {
+type Form = ReturnType<typeof useForm<Values>>
+
+function attrInput(a: Attribute, register: Form['register'], control: Form['control']) {
   const name = `attributes.${a.key}` as const
   if (a.data_type === 'boolean')
     return (
@@ -48,7 +51,9 @@ function attrInput(a: Attribute, register: ReturnType<typeof useForm<Values>>['r
         ))}
       </Select>
     )
-  return <Input id={`attr-${a.key}`} type={a.data_type === 'date' ? 'date' : a.data_type === 'number' ? 'number' : 'text'} step="any" {...register(name)} />
+  if (a.data_type === 'date')
+    return <Controller control={control} name={name} render={({ field }) => <DatePicker id={`attr-${a.key}`} value={field.value} onChange={field.onChange} placeholder="—" />} />
+  return <Input id={`attr-${a.key}`} type={a.data_type === 'number' ? 'number' : 'text'} step="any" {...register(name)} />
 }
 
 /** Create or edit a contact. Consent is captured only on create and must be explicit. */
@@ -82,7 +87,7 @@ export function ContactFormDialog({
   const [companyTouched, setCompanyTouched] = useState(false)
   const [owner, setOwner] = useState('')
   const [lifecycle, setLifecycle] = useState('lead')
-  const { register, handleSubmit, reset, watch, formState } = useForm<Values>()
+  const { register, control, handleSubmit, reset, watch, formState } = useForm<Values>()
   const country = watch('country')
 
   useEffect(() => {
@@ -283,7 +288,7 @@ export function ContactFormDialog({
               <div className="grid gap-4 sm:grid-cols-2">
                 {attrs.data.map((a) => (
                   <Field key={a.id} label={a.label} htmlFor={`attr-${a.key}`}>
-                    {attrInput(a, register)}
+                    {attrInput(a, register, control)}
                   </Field>
                 ))}
               </div>

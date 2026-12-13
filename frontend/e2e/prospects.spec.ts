@@ -15,7 +15,7 @@ test('prospects: a search finds and researches companies, verify an email, add o
   makePro(email) // the Prospect finder is a Pro feature
   await page.reload()
 
-  await navTo(page, 'Prospects')
+  await navTo(page, 'Prospect finder')
   await expect(page.getByRole('heading', { name: 'Prospects', level: 1 })).toBeVisible()
   await expect(page.getByTestId('prospects-simulated')).toBeVisible()
 
@@ -114,7 +114,7 @@ test('prospects: the live progress panel shows each stage of a search', async ({
     await r.fulfill({ json: real })
   })
 
-  await navTo(page, 'Prospects')
+  await navTo(page, 'Prospect finder')
   const panel = page.getByTestId('search-progress')
   await expect(panel).toHaveAttribute('data-phase', 'discovering')
   await expect(panel).toContainText('Searching for dentist in Pune')
@@ -145,7 +145,7 @@ test('prospects: describe the search in your own words and the form fills in', a
   makePro(email)
   await page.reload()
 
-  await navTo(page, 'Prospects')
+  await navTo(page, 'Prospect finder')
   await page.getByTestId('new-search').click()
   const dlg = page.getByRole('dialog')
   await dlg.getByLabel("Describe who you're looking for").fill('Dentists and clinics in Pune and Mumbai, reach the owner, 25 companies')

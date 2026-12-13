@@ -34,7 +34,7 @@ test('wallet with trial credit, test top-up, ledger, and analytics with export',
   // One Billing page: the application has a usage card on its overview that opens Billing filtered to it,
   // and the old per-application billing address redirects there.
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Billing & usage' })).toHaveCount(0)
-  await navTo(page, 'Overview')
+  await navTo(page, 'Home')
   await expect(page.getByTestId('usage-card')).toContainText('Nothing charged yet this month')
   await expect(page.getByTestId('usage-card')).toContainText('₹1,500.00')
   await page.getByTestId('usage-card').getByRole('link', { name: 'Open billing' }).click()

@@ -9,7 +9,7 @@ import { errorMessage } from '@/api/client'
 import { ErrorState, PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/form-controls'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Badge, Skeleton } from '@/components/ui/misc'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { StatCard } from '@/components/audience'
@@ -241,9 +241,9 @@ export function AnalyticsPage() {
         </div>
         {preset === 'custom' && (
           <div className="flex flex-wrap items-center gap-2">
-            <Input type="date" aria-label="Start date" value={custom.start} max={custom.end} onChange={(e) => setCustom({ ...custom, start: e.target.value })} className="w-40" />
+            <DatePicker aria-label="Start date" value={custom.start} max={custom.end} onChange={(start) => setCustom({ ...custom, start })} className="w-40" placeholder="Start date" />
             <span className="text-sm text-muted-foreground">to</span>
-            <Input type="date" aria-label="End date" value={custom.end} min={custom.start} onChange={(e) => setCustom({ ...custom, end: e.target.value })} className="w-40" />
+            <DatePicker aria-label="End date" value={custom.end} min={custom.start} onChange={(end) => setCustom({ ...custom, end })} className="w-40" placeholder="End date" />
           </div>
         )}
         {q.isFetching && <span className="text-xs text-muted-foreground">Updating…</span>}

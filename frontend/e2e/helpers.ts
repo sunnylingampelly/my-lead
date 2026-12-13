@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 export const PASSWORD = 'E2eSecretPass1'
 
@@ -107,14 +107,47 @@ export async function createOrgAndApp(page: Page, orgName: string, appName: stri
   await expect(page.getByText(`Here's what's happening in ${appName}.`)).toBeVisible()
 }
 
-/** Click a sidebar link; expands its group (Audience, Email, Voice, CRM) first when the link lives inside it. */
+/** Click a sidebar link; expands its group (Contacts, Sales pipeline, Appointments, Email, AI calls, ...) first
+ * when the link lives inside it. */
 export async function navTo(page: Page, name: string) {
   const nav = page.getByRole('navigation', { name: 'Main' })
   const link = nav.getByRole('link', { name, exact: true })
-  for (const group of ['Audience', 'Email', 'Voice', 'CRM']) {
+  for (const group of ['Contacts', 'Sales pipeline', 'Appointments', 'Email', 'AI calls', 'Website chat', 'AI Team']) {
     if (await link.isVisible()) break
     const toggle = nav.getByRole('button', { name: `Show ${group} pages` })
     if (await toggle.isVisible()) await toggle.click()
   }
   await link.click()
+}
+
+/**
+ * Pick a time in one of the app's TimePickers (they are buttons that open a list, not <input type="time">).
+ * `trigger` is the picker's button (find it by its label or test id); `hhmm` must be on the picker's step
+ * (every 15 minutes unless the screen says otherwise), e.g. "09:00".
+ */
+export async function pickTime(page: Page, trigger: Locator, hhmm: string) {
+  await trigger.click()
+  await page.getByRole('listbox', { name: 'Times' }).locator(`[role="option"][data-time="${hhmm}"]`).click()
+}
+
+/**
+ * Pick a day in one of the app's DatePickers or DateTimePickers (buttons that open a calendar, not native date
+ * inputs). Opens the picker, moves month by month to `ymd` ("YYYY-MM-DD") and clicks that day. A DatePicker closes
+ * on its own; for a DateTimePicker pass `time` ("HH:mm") to pick it too, and the popover is closed with Done.
+ */
+export async function pickDate(page: Page, trigger: Locator, ymd: string, time?: string) {
+  await trigger.click()
+  const dialog = page.locator('[data-radix-popper-content-wrapper]').last()
+  const day = dialog.locator(`[data-day="${ymd}"]:not([data-outside]) button`)
+  for (let i = 0; i < 240 && !(await day.isVisible()); i++) {
+    // The first day of the month on show tells us which way to go.
+    const shown = await dialog.locator('[data-day]:not([data-outside])').first().getAttribute('data-day')
+    const forward = (shown ?? '').slice(0, 7) < ymd.slice(0, 7)
+    await dialog.getByRole('button', { name: forward ? /next month/i : /previous month/i }).click()
+  }
+  await day.click()
+  if (time) {
+    await dialog.locator(`[role="option"][data-time="${time}"]`).click()
+    await dialog.getByRole('button', { name: 'Done' }).click()
+  }
 }

@@ -30,6 +30,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
+import { TimePicker } from '@/components/ui/date-picker'
 import { Badge } from '@/components/ui/misc'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useWorkspace } from '@/hooks/useWorkspace'
@@ -721,11 +722,11 @@ function BehaviourTab({ bot, editable, save }: { bot: ChatBot; editable: boolean
                       </label>
                       {span && (
                         <>
-                          <Input aria-label={`${label} opens`} type="time" className="w-28" value={span[0]} disabled={!editable}
-                            onChange={(e) => setHours({ ...hours, days: { ...hours.days, [k]: [e.target.value, span[1]] } })} />
+                          <TimePicker aria-label={`${label} opens`} className="w-28" value={span[0]} disabled={!editable}
+                            onChange={(v) => setHours({ ...hours, days: { ...hours.days, [k]: [v, span[1]] } })} />
                           <span>to</span>
-                          <Input aria-label={`${label} closes`} type="time" className="w-28" value={span[1]} disabled={!editable}
-                            onChange={(e) => setHours({ ...hours, days: { ...hours.days, [k]: [span[0], e.target.value] } })} />
+                          <TimePicker aria-label={`${label} closes`} className="w-28" value={span[1]} disabled={!editable}
+                            onChange={(v) => setHours({ ...hours, days: { ...hours.days, [k]: [span[0], v] } })} />
                         </>
                       )}
                     </div>

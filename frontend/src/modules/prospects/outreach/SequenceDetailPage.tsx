@@ -47,6 +47,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
+import { TimePicker } from '@/components/ui/date-picker'
 import { Badge } from '@/components/ui/misc'
 import { Sheet } from '@/components/ui/sheet'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
@@ -584,10 +585,10 @@ function SettingsEditor({ appId, seq, write }: { appId: string; seq: Sequence; w
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="From" htmlFor="seq-start">
-            <Input id="seq-start" type="time" disabled={!write} value={f.window_start} onChange={(e) => set({ window_start: e.target.value })} />
+            <TimePicker id="seq-start" disabled={!write} value={f.window_start} onChange={(window_start) => set({ window_start })} />
           </Field>
           <Field label="Until" htmlFor="seq-end">
-            <Input id="seq-end" type="time" disabled={!write} value={f.window_end} onChange={(e) => set({ window_end: e.target.value })} />
+            <TimePicker id="seq-end" disabled={!write} value={f.window_end} onChange={(window_end) => set({ window_end })} />
           </Field>
         </div>
         <Toggle checked={f.review_first} disabled={!write} onChange={(v) => set({ review_first: v })} label="Review each first email before it goes" hint="First emails wait in Review until you approve them. Follow-ups go on their own." />

@@ -64,7 +64,7 @@ test('import 5,000 contacts, build the Hyderabad segment, and see it on the dash
   await expect(page.getByRole('cell', { name: '834' })).toBeVisible()
 
   // Dashboard reflects real data
-  await nav(page, 'Overview')
+  await nav(page, 'Home')
   await expect(page.getByTestId('kpis')).toContainText('5,000')
   await expect(page.getByText('Audience growth')).toBeVisible()
 })
@@ -108,7 +108,7 @@ test('US contact: phone normalised, written consent required for calls, profile 
   await page.getByTestId('reach-voice').getByRole('button', { name: 'Unsubscribe' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Unsubscribe' }).click()
   await expect(page.getByTestId('reach-voice')).toContainText('Not reachable')
-  await nav(page, 'Suppression')
+  await nav(page, 'Do not contact')
   await expect(page.getByRole('cell', { name: /^\+15/ })).toBeVisible()
 })
 

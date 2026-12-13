@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input, Select } from '@/components/ui/form-controls'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Badge, Skeleton } from '@/components/ui/misc'
 import { Sheet } from '@/components/ui/sheet'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
@@ -483,8 +484,8 @@ export function Transactions() {
               <option value="AED">AED</option>
               <option value="USD">USD</option>
             </Select>
-            <Input aria-label="From date" type="date" value={f.from ?? ''} onChange={(e) => set('from', e.target.value)} className="w-40" />
-            <Input aria-label="To date" type="date" value={f.to ?? ''} onChange={(e) => set('to', e.target.value)} className="w-40" />
+            <DatePicker aria-label="From date" value={f.from ?? ''} onChange={(v) => set('from', v)} className="w-40" placeholder="From date" />
+            <DatePicker aria-label="To date" value={f.to ?? ''} onChange={(v) => set('to', v)} className="w-40" placeholder="To date" />
           </div>
           {q.isLoading ? (
             <LoadingRows />

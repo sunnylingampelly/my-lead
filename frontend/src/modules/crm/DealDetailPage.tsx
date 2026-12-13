@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Field, Input } from '@/components/ui/form-controls'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Avatar, Badge } from '@/components/ui/misc'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn, formatDateTime, timeAgo } from '@/lib/utils'
@@ -22,7 +23,8 @@ import { QuickActions, ReachChips, WorkflowsCard } from './connect'
 import { DealFieldsCard } from './dealFields'
 import { QuotesCard } from './QuotesCard'
 
-/** Click-to-edit field that saves on blur or Enter. */
+/** Click-to-edit field that saves on blur or Enter. Date fields open a calendar instead: picking a day (or clearing)
+ * saves, Escape or clicking away cancels. */
 function InlineField({ label, value, display, type = 'text', disabled, onSave, id, ...rest }: { label: string; value: string; display?: React.ReactNode; type?: string; disabled?: boolean; onSave: (v: string) => Promise<void>; id: string; min?: number; max?: number; placeholder?: string }) {
   const [editing, setEditing] = useState(false)
   const [v, setV] = useState(value)
@@ -35,7 +37,18 @@ function InlineField({ label, value, display, type = 'text', disabled, onSave, i
       <label htmlFor={id} className="text-xs text-muted-foreground">
         {label}
       </label>
-      {editing ? (
+      {type === 'date' && !disabled ? (
+        <DatePicker
+          id={id}
+          value={value}
+          onChange={(next) => {
+            if (next !== value) void onSave(next)
+          }}
+          aria-label={`Edit ${label}`}
+          placeholder={rest.placeholder ?? '—'}
+          className="mt-1 h-8"
+        />
+      ) : editing ? (
         <Input
           id={id}
           type={type}

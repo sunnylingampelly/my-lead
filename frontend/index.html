@@ -18,14 +18,7 @@
     <meta name="description" content="Lead forms and portal leads (IndiaMART, JustDial, 99acres), an AI chatbot in Indian languages, email, booking pages, CRM and automation in one workspace, with India, UAE and US compliance built in." />
     <meta property="og:title" content="Lead Orbit" />
     <meta property="og:description" content="Lead forms and portal leads (IndiaMART, JustDial, 99acres), an AI chatbot in Indian languages, email, booking pages, CRM and automation in one workspace, with India, UAE and US compliance built in." />
-    <script>
-      // Apply the saved theme before first paint to avoid a light flash in dark mode.
-      try {
-        var t = localStorage.getItem('sc-theme') || 'system'
-        if (t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches))
-          document.documentElement.classList.add('dark')
-      } catch (e) {}
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input, Textarea } from '@/components/ui/form-controls'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Badge } from '@/components/ui/misc'
 import { downloadFile } from '@/lib/download'
 import { formatDate, formatDateTime } from '@/lib/utils'
@@ -301,7 +302,7 @@ function QuoteEditor({ appId, dealId, quote, defaultTax, onClose, onSaved }: { a
             <Field label="Buyer GSTIN (optional)" htmlFor="q-bgst"><Input id="q-bgst" maxLength={15} value={buyer.gstin ?? ''} onChange={(e) => setBuyer({ ...buyer, gstin: e.target.value.toUpperCase() })} /></Field>
             <Field label="Address" htmlFor="q-baddr"><Input id="q-baddr" maxLength={500} value={buyer.address ?? ''} onChange={(e) => setBuyer({ ...buyer, address: e.target.value })} /></Field>
             {quote && (
-              <Field label="Valid until" htmlFor="q-valid"><Input id="q-valid" type="date" value={validUntil ?? ''} onChange={(e) => setValidUntil(e.target.value)} /></Field>
+              <Field label="Valid until" htmlFor="q-valid"><DatePicker id="q-valid" value={validUntil ?? ''} onChange={setValidUntil} placeholder="No date" /></Field>
             )}
           </div>
           <Field label="Notes (shown on the quote)" htmlFor="q-notes"><Textarea id="q-notes" rows={2} maxLength={5000} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
