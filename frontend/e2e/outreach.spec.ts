@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createOrgAndApp, makePro, navTo, registerAndVerify, uniqueEmail, watchErrors } from './helpers'
+import { choose, createOrgAndApp, makePro, navTo, registerAndVerify, uniqueEmail, watchErrors } from './helpers'
 
 /* Outreach (cold email) UI: mailbox presets, a sequence written with AI (simulated, free), adding prospects from the
  * results with an eligibility check, the outreach status on the results and the launch checks (compliance note).
@@ -46,9 +46,9 @@ test('outreach: sequence with AI draft, add prospects from results, launch needs
   await chooser.getByTestId('connect-password').getByRole('button', { name: 'Set up' }).click()
   const mb = page.getByRole('dialog')
   await expect(mb.getByTestId('preset-help')).toContainText(/app password/i)
-  await mb.getByLabel('Provider').selectOption('zoho_in')
+  await choose(mb.getByLabel('Provider'), 'zoho_in')
   await expect(mb).toContainText('smtppro.zoho.in')
-  await mb.getByLabel('Provider').selectOption('custom')
+  await choose(mb.getByLabel('Provider'), 'custom')
   await expect(mb.getByLabel('SMTP server')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)

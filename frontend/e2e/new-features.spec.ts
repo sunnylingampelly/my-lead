@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { createOrgAndApp, linkFromMailbox, makePro, navTo, PASSWORD, registerAndVerify, uniqueEmail, watchErrors } from './helpers'
+import { choose, createOrgAndApp, linkFromMailbox, makePro, navTo, PASSWORD, registerAndVerify, uniqueEmail, watchErrors } from './helpers'
 
 const mainNav = (page: Page) => page.getByRole('navigation', { name: 'Main' })
 const appIdOf = (page: Page) => page.url().match(/apps\/([^/?#]+)/)![1]
@@ -33,7 +33,7 @@ test('team invites: delivery badge, copy link, resend, accept with the copied li
 
   await page.getByRole('button', { name: 'Invite member' }).click()
   await page.getByRole('dialog').getByLabel('Email').fill(mateEmail)
-  await page.getByLabel('Role').selectOption('admin')
+  await choose(page.getByLabel('Role'), 'admin')
   await page.getByRole('button', { name: 'Send invitation' }).click()
   // Platform email is simulated in dev, so the badge says it wasn't sent and points at Copy link.
   await expect(page.getByText('was not sent. Use "Copy link"')).toBeVisible()
@@ -114,7 +114,7 @@ test('account email alerts toggles, and Pro-only actions on Starter open the upg
   expect(orgId).toBeTruthy()
   await page.getByRole('button', { name: 'Invite member' }).click()
   await page.getByRole('dialog').getByLabel('Email').fill(uniqueEmail('rep'))
-  await page.getByLabel('Role').selectOption('sales_rep')
+  await choose(page.getByLabel('Role'), 'sales_rep')
   await expect(page.getByRole('dialog').getByText('Sales reps work only their own leads')).toBeVisible()
   await page.getByRole('dialog').getByLabel('Starter App').check()
   await page.getByRole('button', { name: 'Send invitation' }).click()
@@ -148,7 +148,7 @@ test('lead sources: generic and Google Ads webhooks, test lead, delivery log, fi
   // Map a portal-specific field, then post a real lead to the URL.
   await page.getByTestId('add-mapping').click()
   await page.getByLabel('Incoming field').last().fill('cust_mobile')
-  await page.getByLabel('Goes to').last().selectOption('phone')
+  await choose(page.getByLabel('Goes to').last(), 'phone')
   await page.getByTestId('save-mapping').click()
   await expect(page.getByText('Field mapping saved')).toBeVisible()
   const res = await page.request.post(url, { data: { name: 'Ravi Webhook', cust_mobile: '9876501234', email: 'ravi.webhook@example.com', message: 'Need a quote' } })
@@ -238,7 +238,7 @@ test('privacy notice, lead form consent purpose and auto-reply, consent ledger, 
   await page.getByRole('dialog').getByRole('button', { name: 'Create form' }).click()
   await expect(page.getByRole('heading', { name: 'Consent form' })).toBeVisible()
   await page.getByTestId('field-row').filter({ hasText: 'Consent' }).getByRole('button').first().click()
-  await page.getByTestId('consent-purpose').selectOption('marketing_email')
+  await choose(page.getByTestId('consent-purpose'), 'marketing_email')
   await expect(page.getByText('Ticking this grants consent for')).toHaveCount(0)
 
   await page.getByRole('tab', { name: 'Settings' }).click()
@@ -302,7 +302,7 @@ test('privacy notice, lead form consent purpose and auto-reply, consent ledger, 
   const consentRow = person.getByRole('listitem').filter({ hasText: /Marketing emails/i })
   await consentRow.getByRole('button', { name: 'Withdraw' }).click()
   await expect(consentRow.getByText('Withdrawn')).toBeVisible()
-  await person.getByLabel('What would you like?').selectOption({ label: 'Correct or update my data' })
+  await choose(person.getByLabel('What would you like?'), { label: 'Correct or update my data' })
   await person.getByLabel('Details').fill('My surname is spelt Nayar.')
   await person.getByRole('button', { name: 'Send request' }).click()
   await expect(person.getByText(/Correct/).last()).toBeVisible()
@@ -384,7 +384,7 @@ test('booking pages: create, availability, book on the public page, list and tim
 
   await navTo(page, 'Bookings')
   await page.getByTestId('tab-bookings').click()
-  await page.getByLabel('Status').selectOption('cancelled')
+  await choose(page.getByLabel('Status'), 'cancelled')
   await expect(page.getByTestId('booking-row').filter({ hasText: 'Vikram Visitor' })).toContainText(/Cancelled/)
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
@@ -583,7 +583,7 @@ test('chatbot reply language and spend cap, widget; unified inbox with chat and 
 
   // Behaviour: reply language, and the monthly AI spend cap.
   await page.getByRole('tab', { name: 'Behaviour' }).click()
-  await page.getByLabel('Reply language').selectOption('hi')
+  await choose(page.getByLabel('Reply language'), 'hi')
   await page.getByRole('button', { name: 'Save behaviour' }).click()
   await expect(page.getByText('Saved').first()).toBeVisible()
   const cap = page.getByTestId('spend-cap-card')
@@ -772,7 +772,7 @@ test('sales rep on a Pro org: reduced sidebar and only their own records', async
   await orgIdOf(page)
   await page.getByRole('button', { name: 'Invite member' }).click()
   await page.getByRole('dialog').getByLabel('Email').fill(repEmail)
-  await page.getByLabel('Role').selectOption('sales_rep')
+  await choose(page.getByLabel('Role'), 'sales_rep')
   await expect(page.getByLabel('Role').locator('option:checked')).toHaveText('Sales rep (Pro)')
   await page.getByRole('dialog').getByLabel('Rep App').check()
   await page.getByRole('button', { name: 'Send invitation' }).click()

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createOrgAndApp, registerAndVerify, uniqueEmail } from './helpers'
+import { choose, createOrgAndApp, registerAndVerify, uniqueEmail } from './helpers'
 
 // United Arab Emirates: AED wallet, TRN-only sales (reverse charge), calls "coming soon" (SMS is not offered),
 // Arabic in the chatbot renders right to left, and AED on the marketing pricing page.
@@ -37,7 +37,7 @@ test('UAE organization: AED wallet, TRN required, voice coming soon, no SMS', as
   await details.getByLabel('Email for invoices').fill('accounts@falcon.example')
   await details.getByLabel('Billing address').fill('Office 1201, Bay Square, Business Bay')
   await details.getByLabel(/TRN/).fill('200123456700003')
-  await details.getByLabel('Emirate').selectOption('Dubai')
+  await choose(details.getByLabel('Emirate'), 'Dubai')
   await page.getByTestId('bd-save').click()
   await expect(details).toContainText('starts with 100')
   await details.getByLabel(/TRN/).fill('100123456700003')

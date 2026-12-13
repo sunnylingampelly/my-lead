@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Circle, Mic, MicOff, MessageSquare, MonitorUp, PhoneOff, Send, Settings, Video, VideoOff, Wifi, WifiOff, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Select } from '@/components/ui/form-controls'
 import { cn } from '@/lib/utils'
 
 export interface JoinResult {
@@ -900,10 +901,11 @@ function DevicePicker({
       {kinds.map((k) => {
         const list = devices.filter((d) => d.kind === k)
         return (
-          <label key={k} className="block text-xs">
+          <div key={k} className="block text-xs">
             <span className={dark ? 'text-neutral-400' : 'text-muted-foreground'}>{DEVICE_LABEL[k]}</span>
-            <select
-              className={cn('mt-1 h-9 w-full truncate rounded-md border px-2 text-sm', dark ? 'border-white/10 bg-neutral-800 text-white' : 'bg-background')}
+            <Select
+              aria-label={DEVICE_LABEL[k]}
+              className={cn('mt-1 h-9 px-2 text-sm', dark ? 'border-white/10 bg-neutral-800 text-white' : 'bg-background')}
               value={list.some((d) => d.deviceId === picked[k]) ? picked[k] : ''}
               onChange={(e) => e.target.value && onPick(k, e.target.value)}
             >
@@ -913,8 +915,8 @@ function DevicePicker({
                   {d.label || `${DEVICE_LABEL[k]} ${i + 1}`}
                 </option>
               ))}
-            </select>
-          </label>
+            </Select>
+          </div>
         )
       })}
     </div>

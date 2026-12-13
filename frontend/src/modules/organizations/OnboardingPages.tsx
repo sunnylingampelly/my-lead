@@ -1,4 +1,4 @@
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
@@ -53,7 +53,7 @@ export function CreateOrganizationPage() {
   const qc = useQueryClient()
   const { user, setUser } = useAuth()
   const orgs = useOrganizations()
-  const { register, handleSubmit, formState, setError } = useForm<z.infer<typeof orgSchema>>({
+  const { register, control, handleSubmit, formState, setError } = useForm<z.infer<typeof orgSchema>>({
     resolver: zodResolver(orgSchema),
     defaultValues: { country: ['IN', 'AE', 'US'].includes(browserCountry() ?? '') ? browserCountry()! : 'IN' },
   })
@@ -88,30 +88,42 @@ export function CreateOrganizationPage() {
           error={formState.errors.country?.message}
           hint="Sets your wallet currency and the defaults for phone numbers, timezones, date formats and compliance rules (GST invoices and DPDP in India; TDRA rules and an AED wallet for VAT-registered businesses in the UAE; TCPA and CAN-SPAM in the US)."
         >
-          <Select id="org-country" {...register('country')}>
-            <optgroup label="Fully supported">
-              {PRIMARY_COUNTRIES.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.name}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Other (strictest defaults)">
-              {OTHER_COUNTRIES.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.name}
-                </option>
-              ))}
-            </optgroup>
-          </Select>
+          <Controller
+            control={control}
+            name="country"
+            render={({ field }) => (
+              <Select id="org-country" value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value)} onBlur={field.onBlur} ref={field.ref}>
+                <optgroup label="Fully supported">
+                  {PRIMARY_COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.name}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Other (strictest defaults)">
+                  {OTHER_COUNTRIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.name}
+                    </option>
+                  ))}
+                </optgroup>
+              </Select>
+            )}
+          />
         </Field>
         <Field label="Industry" htmlFor="org-industry">
-          <Select id="org-industry" defaultValue="" {...register('industry')}>
-            <option value="">Select an industry (optional)</option>
-            {INDUSTRIES.map((i) => (
-              <option key={i}>{i}</option>
-            ))}
-          </Select>
+          <Controller
+            control={control}
+            name="industry"
+            render={({ field }) => (
+              <Select id="org-industry" value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value)} onBlur={field.onBlur} ref={field.ref}>
+                <option value="">Select an industry (optional)</option>
+                {INDUSTRIES.map((i) => (
+                  <option key={i}>{i}</option>
+                ))}
+              </Select>
+            )}
+          />
         </Field>
         <Field label="Website" htmlFor="org-website" error={formState.errors.website?.message}>
           <Input id="org-website" placeholder="https://acme.com" {...register('website')} />

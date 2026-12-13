@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { createOrgAndApp, registerAndVerify, uniqueEmail } from './helpers'
+import { choose, createOrgAndApp, registerAndVerify, uniqueEmail } from './helpers'
 
 // Set SHOTS=<dir> to save screenshots of the chat screens for visual review.
 const shot = async (page: Page, name: string) => {
@@ -43,7 +43,7 @@ test('website chatbot: create from a template, train, test, chat as a visitor, h
 
   // Ask for contact details after the first visitor message, then publish.
   await page.getByRole('tab', { name: 'Lead capture' }).click()
-  await page.getByLabel('When to ask for contact details').selectOption('after')
+  await choose(page.getByLabel('When to ask for contact details'), 'after')
   await page.getByLabel('After this many visitor messages').fill('1')
   await page.getByRole('button', { name: 'Save lead capture' }).click()
   await expect(page.getByText('Saved').first()).toBeVisible()
@@ -66,7 +66,7 @@ test('website chatbot: create from a template, train, test, chat as a visitor, h
 
   // The team member goes online in the inbox.
   await page.goto(`${base}/chat/inbox`)
-  await page.getByTestId('presence').selectOption('online')
+  await choose(page.getByTestId('presence'), 'online')
 
   // A visitor chats on the widget page (as served inside the iframe).
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } })

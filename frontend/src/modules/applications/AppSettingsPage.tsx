@@ -124,7 +124,7 @@ function DeliveryTab() {
   const { app, can } = useWorkspace()
   const q = useAppSettings(app!.id)
   const qc = useQueryClient()
-  const { register, control, handleSubmit, formState } = useForm<ApplicationSettings>({ values: q.data })
+  const { control, handleSubmit, formState } = useForm<ApplicationSettings>({ values: q.data })
   const editable = can('settings.write')
   const providers = useProvidersStatus(app!.id)
   const p = providers.data?.providers
@@ -171,24 +171,42 @@ function DeliveryTab() {
           )}
           <fieldset disabled={!editable} className="grid gap-4 sm:grid-cols-2">
             <Field label="Duplicate contact rule" htmlFor="identity" hint="How imports and API calls match existing contacts. Locked once the first contact exists." className="sm:col-span-2">
-              <Select id="identity" {...register('contact_identity_rule')}>
-                <option value="email_or_phone">Match on email, then phone</option>
-                <option value="email">Match on email only</option>
-                <option value="phone">Match on phone only</option>
-              </Select>
+              <Controller
+                control={control}
+                name="contact_identity_rule"
+                render={({ field }) => (
+                  <Select id="identity" value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value)} onBlur={field.onBlur} ref={field.ref}>
+                    <option value="email_or_phone">Match on email, then phone</option>
+                    <option value="email">Match on email only</option>
+                    <option value="phone">Match on phone only</option>
+                  </Select>
+                )}
+              />
             </Field>
             <Field label="Email provider" htmlFor="ep">
-              <Select id="ep" {...register('default_email_provider')}>
-                {opt('email', 'simulation', 'Simulation')}
-                {opt('email', 'ses', 'Amazon SES')}
-                {opt('email', 'brevo', 'Brevo')}
-              </Select>
+              <Controller
+                control={control}
+                name="default_email_provider"
+                render={({ field }) => (
+                  <Select id="ep" value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value)} onBlur={field.onBlur} ref={field.ref}>
+                    {opt('email', 'simulation', 'Simulation')}
+                    {opt('email', 'ses', 'Amazon SES')}
+                    {opt('email', 'brevo', 'Brevo')}
+                  </Select>
+                )}
+              />
             </Field>
             <Field label="Voice provider" htmlFor="vp">
-              <Select id="vp" {...register('default_voice_provider')}>
-                {opt('voice', 'simulation', 'Simulation')}
-                {opt('voice', 'telnyx', 'Telnyx')}
-              </Select>
+              <Controller
+                control={control}
+                name="default_voice_provider"
+                render={({ field }) => (
+                  <Select id="vp" value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value)} onBlur={field.onBlur} ref={field.ref}>
+                    {opt('voice', 'simulation', 'Simulation')}
+                    {opt('voice', 'telnyx', 'Telnyx')}
+                  </Select>
+                )}
+              />
             </Field>
             <div />
             <Field label="Quiet hours start" htmlFor="qs" hint="Promotional calls wait until quiet hours end.">

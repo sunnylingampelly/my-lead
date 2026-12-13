@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { createOrgAndApp, makePro, navTo, registerAndVerify, uniqueEmail } from './helpers'
+import { choose, createOrgAndApp, makePro, navTo, registerAndVerify, uniqueEmail } from './helpers'
 
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true })
@@ -131,7 +131,7 @@ test('GST: plan prices exclude GST, billing details at 390px, invoices and state
   await form.getByLabel('Email for invoices').fill('accounts@chai-gst.example')
   await form.getByLabel('Billing address').fill('12 Marine Drive\nFort')
   await form.getByLabel('City').fill('Mumbai')
-  await form.getByLabel('State (place of supply)').selectOption('27')
+  await choose(form.getByLabel('State (place of supply)'), '27')
   await form.getByLabel('PIN code').fill('400001')
   await form.getByTestId('bd-save').click()
   await expect(form).toContainText('This GSTIN is not valid')

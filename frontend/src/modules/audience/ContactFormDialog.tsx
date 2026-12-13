@@ -36,20 +36,32 @@ function attrInput(a: Attribute, register: Form['register'], control: Form['cont
   const name = `attributes.${a.key}` as const
   if (a.data_type === 'boolean')
     return (
-      <Select id={`attr-${a.key}`} {...register(name)}>
-        <option value="">—</option>
-        <option value="true">Yes</option>
-        <option value="false">No</option>
-      </Select>
+      <Controller
+        control={control}
+        name={name}
+        render={({ field }) => (
+          <Select id={`attr-${a.key}`} value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value)} onBlur={field.onBlur} ref={field.ref}>
+            <option value="">—</option>
+            <option value="true">Yes</option>
+            <option value="false">No</option>
+          </Select>
+        )}
+      />
     )
   if (a.data_type === 'select')
     return (
-      <Select id={`attr-${a.key}`} {...register(name)}>
-        <option value="">—</option>
-        {a.options.map((o) => (
-          <option key={o}>{o}</option>
-        ))}
-      </Select>
+      <Controller
+        control={control}
+        name={name}
+        render={({ field }) => (
+          <Select id={`attr-${a.key}`} value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value)} onBlur={field.onBlur} ref={field.ref}>
+            <option value="">—</option>
+            {a.options.map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </Select>
+        )}
+      />
     )
   if (a.data_type === 'date')
     return <Controller control={control} name={name} render={({ field }) => <DatePicker id={`attr-${a.key}`} value={field.value} onChange={field.onChange} placeholder="—" />} />
@@ -233,27 +245,39 @@ export function ContactFormDialog({
               </Field>
             )}
             <Field label="Country" htmlFor="c-country">
-              <Select id="c-country" {...register('country')}>
-                <option value="">—</option>
-                {ALL_COUNTRIES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.flag} {c.name}
-                  </option>
-                ))}
-              </Select>
+              <Controller
+                control={control}
+                name="country"
+                render={({ field }) => (
+                  <Select id="c-country" value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value)} onBlur={field.onBlur} ref={field.ref}>
+                    <option value="">—</option>
+                    {ALL_COUNTRIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.flag} {c.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              />
             </Field>
             <Field label={country === 'US' ? 'State' : country === 'AE' ? 'Emirate' : 'State / UT'} htmlFor="c-state">
               {country === 'US' || country === 'IN' || country === 'AE' ? (
-                <Select id="c-state" {...register('state')}>
-                  <option value="">—</option>
-                  {country === 'US'
-                    ? US_STATES.map(([code, name]) => (
-                        <option key={code} value={code}>
-                          {name}
-                        </option>
-                      ))
-                    : (country === 'AE' ? EMIRATES : INDIAN_STATES).map((s) => <option key={s}>{s}</option>)}
-                </Select>
+                <Controller
+                  control={control}
+                  name="state"
+                  render={({ field }) => (
+                    <Select id="c-state" value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value)} onBlur={field.onBlur} ref={field.ref}>
+                      <option value="">—</option>
+                      {country === 'US'
+                        ? US_STATES.map(([code, name]) => (
+                            <option key={code} value={code}>
+                              {name}
+                            </option>
+                          ))
+                        : (country === 'AE' ? EMIRATES : INDIAN_STATES).map((s) => <option key={s}>{s}</option>)}
+                    </Select>
+                  )}
+                />
               ) : (
                 <Input id="c-state" {...register('state')} />
               )}

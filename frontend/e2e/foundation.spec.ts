@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createOrgAndApp, linkFromMailbox, PASSWORD, registerAndVerify, uniqueEmail } from './helpers'
+import { choose, createOrgAndApp, linkFromMailbox, PASSWORD, registerAndVerify, uniqueEmail } from './helpers'
 
 test('register, verify, create organization and application, land on dashboard', async ({ page }) => {
   const email = uniqueEmail('owner')
@@ -84,7 +84,7 @@ test('invite a teammate who joins with access to one application only', async ({
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Team', exact: true }).click()
   await page.getByRole('button', { name: 'Invite member' }).click()
   await page.getByRole('dialog').getByLabel('Email').fill(mateEmail)
-  await page.getByLabel('Role').selectOption('campaign_manager')
+  await choose(page.getByLabel('Role'), 'campaign_manager')
   await page.getByRole('dialog').getByLabel('Shared App').check()
   await page.getByRole('button', { name: 'Send invitation' }).click()
   await expect(page.getByRole('cell', { name: mateEmail })).toBeVisible()

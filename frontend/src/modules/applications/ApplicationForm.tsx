@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
@@ -30,7 +30,7 @@ interface Props {
 }
 
 export function ApplicationForm({ defaultValues, submitLabel, onSubmit, disabled, compactTimezone }: Props) {
-  const { register, handleSubmit, formState, setError, watch, setValue } = useForm<AppFormValues>({
+  const { register, control, handleSubmit, formState, setError, watch, setValue } = useForm<AppFormValues>({
     resolver: zodResolver(schema),
     // A new application's timezone follows its country unless the browser is already in that country
     // (a US app created from an Indian browser starts in America/New_York, not Asia/Kolkata).
@@ -73,13 +73,19 @@ export function ApplicationForm({ defaultValues, submitLabel, onSubmit, disabled
         <div className="grid gap-4 sm:grid-cols-2">
           {editTz ? (
             <Field label="Timezone" htmlFor="app-tz" hint="Used for scheduling and reports.">
-              <Select id="app-tz" {...register('timezone')}>
-                {TIMEZONES.map((tz) => (
-                  <option key={tz} value={tz}>
-                    {tz}
-                  </option>
-                ))}
-              </Select>
+              <Controller
+                control={control}
+                name="timezone"
+                render={({ field }) => (
+                  <Select id="app-tz" value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value)} onBlur={field.onBlur} ref={field.ref}>
+                    {TIMEZONES.map((tz) => (
+                      <option key={tz} value={tz}>
+                        {tz}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              />
             </Field>
           ) : (
             <div className="space-y-1.5 sm:order-last sm:col-span-2" data-testid="timezone-line">
@@ -98,32 +104,40 @@ export function ApplicationForm({ defaultValues, submitLabel, onSubmit, disabled
             error={formState.errors.default_country?.message}
             hint="Numbers without a country code are read as this country. Also sets compliance defaults."
           >
-            <Select
-              id="app-country"
-              {...register('default_country', {
-                onChange: (e) => {
-                  const c = e.target.value as string
-                  const tz = COUNTRY_DEFAULT_TIMEZONE[c]
-                  if (tz && !formState.dirtyFields.timezone && !timezoneInCountry(timezone, c)) setValue('timezone', timezoneForCountry(c))
-                },
-              })}
-            >
-              <option value="">None (require +country codes)</option>
-              <optgroup label="Fully supported">
-                {PRIMARY_COUNTRIES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.name}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="Other">
-                {OTHER_COUNTRIES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.name}
-                  </option>
-                ))}
-              </optgroup>
-            </Select>
+            <Controller
+              control={control}
+              name="default_country"
+              render={({ field }) => (
+                <Select
+                  id="app-country"
+                  value={field.value ?? ''}
+                  onChange={(e) => {
+                    const c = e.target.value
+                    field.onChange(c)
+                    const tz = COUNTRY_DEFAULT_TIMEZONE[c]
+                    if (tz && !formState.dirtyFields.timezone && !timezoneInCountry(timezone, c)) setValue('timezone', timezoneForCountry(c))
+                  }}
+                  onBlur={field.onBlur}
+                  ref={field.ref}
+                >
+                  <option value="">None (require +country codes)</option>
+                  <optgroup label="Fully supported">
+                    {PRIMARY_COUNTRIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Other">
+                    {OTHER_COUNTRIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                </Select>
+              )}
+            />
           </Field>
         </div>
         <div className="space-y-1.5">
