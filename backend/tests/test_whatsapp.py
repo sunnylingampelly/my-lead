@@ -381,3 +381,53 @@ def test_other_apps_and_roles_cannot_reach_the_inbox(wa, api_factory):
     viewer = invite_and_join(a, "viewer@example.com", "viewer", [a.app["id"]])
     assert viewer.post(f"{a.w}/conversations/{conv}/reply", json={"text": "hi"}).status_code == 403
     assert viewer.post(f"{a.w}/connect-test").status_code == 403
+
+
+# ------------------------------------------------------------------ journeys (block view of a workflow)
+
+
+def test_whatsapp_journey_branches_on_reply(wa):
+    from datetime import UTC, datetime
+
+    from app.models.automation import WorkflowRun
+    from app.services.automation import engine
+
+    a = wa
+    t = template(a)
+    tag = a.post(f"{a.base}/tags", json={"name": "Replied on WhatsApp"}).json()["id"]
+    n = lambda i, ty, **d: {"id": i, "type": ty, "position": {"x": 0, "y": 0}, "data": d}  # noqa: E731
+    g = {"journey": "whatsapp",
+         "nodes": [n("t", "trigger", kind="contact_created"),
+                   n("s", "send_whatsapp", template_id=t["id"],
+                     variables={"1": {"field": "first_name", "fallback": "there"}, "2": {"text": "HELLO"}}),
+                   n("w", "wait", amount=1, unit="days"),
+                   n("c", "condition", kind="engagement", node_id="s", event="replied"),
+                   n("y", "update_contact", action="add_tag", tag_id=tag)],
+         "edges": [{"id": "1", "source": "t", "target": "s"}, {"id": "2", "source": "s", "target": "w"},
+                   {"id": "3", "source": "w", "target": "c"},
+                   {"id": "4", "source": "c", "target": "y", "sourceHandle": "yes"}]}
+    w = a.post(f"{a.base}/automation/workflows", json={"name": "Welcome on WhatsApp", "graph": g}).json()
+    bad = {**g, "nodes": [*g["nodes"][:3], n("c", "condition", kind="engagement", node_id="s", event="opened"),
+                          g["nodes"][4]]}
+    a.patch(f"{a.base}/automation/workflows/{w['id']}", json={"graph": bad})
+    assert a.post(f"{a.base}/automation/workflows/{w['id']}/publish", json={"activate": True}).status_code == 422
+    a.patch(f"{a.base}/automation/workflows/{w['id']}", json={"graph": g})
+    r = a.post(f"{a.base}/automation/workflows/{w['id']}/publish", json={"activate": True})
+    assert r.status_code == 200, r.text
+    listed = a.get(f"{a.base}/automation/workflows").json()["items"]
+    assert [x["journey"] for x in listed if x["id"] == w["id"]] == ["whatsapp"]
+
+    meera = a.post(f"{a.base}/contacts", json={"first_name": "Meera", "phone": "+919812345678",
+                                               "consent": {"whatsapp": True, "source": "Form"}}).json()["id"]
+    sunil = a.post(f"{a.base}/contacts", json={"first_name": "Sunil", "phone": "+919812300000",
+                                               "consent": {"whatsapp": True, "source": "Form"}}).json()["id"]
+    engine.tick()
+    assert {m["to"] for m in meta.read_outbox()} == {"919812345678", "919812300000"}
+    a.post(f"{a.w}/test/inbound", json={"phone": "+919812345678", "text": "Yes please, tell me more"})
+    with SessionLocal() as db:
+        db.execute(update(WorkflowRun).where(WorkflowRun.workflow_id == w["id"], WorkflowRun.status == "waiting")
+                   .values(wake_at=datetime.now(UTC) - timedelta(seconds=1)))
+        db.commit()
+    engine.tick()
+    tags = lambda cid: [x["name"] for x in a.get(f"{a.base}/contacts/{cid}").json()["tags"]]  # noqa: E731
+    assert tags(meera) == ["Replied on WhatsApp"] and tags(sunil) == []

@@ -19,6 +19,8 @@ export interface FlowEdge {
 }
 
 export interface WorkflowGraph {
+  /** Set by WhatsApp > Journeys (a block view of the same workflow). */
+  journey?: string
   nodes: FlowNode[]
   edges: FlowEdge[]
 }
@@ -36,6 +38,8 @@ export interface WorkflowSummary {
   /** Skip the remaining email steps once the contact replies by email. */
   stop_on_reply: boolean
   trigger: string | null
+  /** "whatsapp" for journeys built in WhatsApp > Journeys. */
+  journey?: string | null
   steps: number
   activated_at: string | null
   created_at: string

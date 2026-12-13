@@ -1,6 +1,7 @@
-import { Ban, Bot, ClipboardCheck, Clock, Flag, Flame, GitBranch, Handshake, Mail, MessageCircle, MessagesSquare, PhoneCall, Sparkles, Split, UserCog, Webhook, Zap } from 'lucide-react'
+import { Ban, Bot, ClipboardCheck, Clock, Flag, Flame, GitBranch, Handshake, Mail, MessagesSquare, PhoneCall, Sparkles, Split, UserCog, Webhook, Zap } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { SlackLogo } from '@/components/SlackLogo'
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
 import type { FlowEdge, FlowNode, NodeType, WorkflowGraph } from '@/api/automation'
 
 export interface NodeMeta {
@@ -18,7 +19,7 @@ export const NODE_META: Record<NodeType, NodeMeta> = {
   send_email: { label: 'Send email', description: 'Email from a template', icon: Mail, tone: 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300', group: 'Messages', outputs: [null] },
   // A retired step type that older workflows may still contain: shown only so it can be removed.
   send_sms: { label: 'Unavailable step', description: 'No longer offered', icon: Ban, tone: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-500/20 dark:text-zinc-300', group: 'Messages', outputs: [null] },
-  send_whatsapp: { label: 'Send WhatsApp', description: 'Send an approved WhatsApp template (Pro)', icon: MessageCircle, tone: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300', group: 'Messages', outputs: [null] },
+  send_whatsapp: { label: 'Send WhatsApp', description: 'Send an approved WhatsApp template (Pro)', icon: WhatsAppIcon, tone: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300', group: 'Messages', outputs: [null] },
   voice_call: { label: 'AI call', description: 'An AI agent calls the contact', icon: PhoneCall, tone: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', group: 'Messages', outputs: [null] },
   wait: { label: 'Wait', description: 'Pause before the next step', icon: Clock, tone: 'bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300', group: 'Flow', outputs: [null] },
   condition: { label: 'Condition', description: 'Yes / no branch', icon: GitBranch, tone: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300', group: 'Flow', outputs: ['yes', 'no'] },

@@ -42,6 +42,32 @@ def label(db: Session, d: dict) -> str:
     return f"Send WhatsApp: {t.name}" if t else "Send WhatsApp"
 
 
+def engaged(db: Session, contact_id: str, template_id: str | None, since, event: str | None) -> bool:
+    """For "Did they ...?" branches after a Send WhatsApp step: was the latest such message since `since` delivered,
+    read, or answered (any message from them after it)?"""
+    from sqlalchemy import select
+
+    from app.models.whatsapp import WaMessage
+
+    if not template_id or since is None:
+        return False
+    m = db.scalar(select(WaMessage).where(WaMessage.contact_id == contact_id, WaMessage.direction == "out",
+                                          WaMessage.template_id == template_id, WaMessage.created_at >= since)
+                  .order_by(WaMessage.created_at.desc()).limit(1))
+    if m is None or m.status == "failed":
+        return False
+    if event == "delivered":
+        return m.status in ("delivered", "read")
+    if event == "read":
+        return m.status == "read"
+    if event == "replied":
+        q = select(WaMessage.id).where(WaMessage.direction == "in", WaMessage.created_at >= m.created_at)
+        q = q.where(WaMessage.conversation_id == m.conversation_id) if m.conversation_id else \
+            q.where(WaMessage.contact_id == contact_id)
+        return db.scalar(q.limit(1)) is not None
+    return False
+
+
 def run(db: Session, w, node: dict, contact: Contact) -> tuple[str, str]:
     """(outcome, detail). outcome: done | skipped | failed."""
     from app.services.crm.common import system_ctx

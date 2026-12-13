@@ -176,6 +176,7 @@ export function appNav(app: Application | null): NavItem[] {
             children: [
               { label: 'Inbox', to: `${base}/whatsapp`, end: true },
               ...(can('campaigns.read') ? [{ label: 'Broadcasts', to: `${base}/whatsapp/campaigns` }] : []),
+              ...(can('automation.read') ? [{ label: 'Journeys', to: `${base}/whatsapp/journeys` }] : []),
               ...(can('campaigns.read') ? [{ label: 'Templates', to: `${base}/whatsapp/templates` }] : []),
               ...(can('settings.read') ? [{ label: 'Setup', to: `${base}/whatsapp/setup` }] : []),
             ],

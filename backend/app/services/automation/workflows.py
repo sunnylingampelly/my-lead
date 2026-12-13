@@ -144,10 +144,11 @@ def node_issues(db: Session, ctx, g: Graph) -> list[Issue]:
                     issues.append(Issue(nid, "Add at least one valid condition"))
             elif kind == "engagement":
                 src = g.nodes.get(d.get("node_id") or "")
-                if src is None or src.get("type") not in SEND_TYPES:
-                    issues.append(Issue(nid, "Choose an earlier email, SMS or call step"))
+                if src is None or src.get("type") not in (*SEND_TYPES, "send_whatsapp"):
+                    issues.append(Issue(nid, "Choose an earlier email, WhatsApp or call step"))
                 elif d.get("event") not in {"send_email": ("delivered", "opened", "clicked", "replied"),
                                             "send_sms": ("delivered",),
+                                            "send_whatsapp": ("delivered", "read", "replied"),
                                             "voice_call": ("answered", "delivered")}[src["type"]]:
                     issues.append(Issue(nid, "Choose what to check for"))
             else:
@@ -270,6 +271,8 @@ def summary(w: Workflow) -> dict:
     return {"id": w.id, "name": w.name, "description": w.description, "status": w.status, "version": w.version,
             "has_unpublished_changes": w.has_unpublished_changes, "allow_reentry": w.allow_reentry,
             "stop_on_reply": w.stop_on_reply,
+            # "whatsapp" for journeys built in WhatsApp > Journeys (a block view of the same workflow).
+            "journey": (w.graph or {}).get("journey"),
             "trigger": data(trig).get("kind") if trig else None,
             "steps": max(len((w.graph or {}).get("nodes", [])) - 1, 0),
             "activated_at": w.activated_at.isoformat() if w.activated_at else None,
