@@ -3,7 +3,7 @@ import { useState, type DragEvent } from 'react'
 import { ArrowDown, ArrowUp, GripVertical, Plus, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Field, Input, Textarea } from '@/components/ui/form-controls'
+import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
 import { cn } from '@/lib/utils'
 import { FIELD_TYPES, type FieldType, type FormField, type FormStep } from '@/types/forms'
@@ -133,16 +133,16 @@ export function BuildTab({ def, patch, meta, write }: TabProps) {
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0">
             <CardTitle>Add a field</CardTitle>
             {steps.length > 1 && (
-              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 Add to
-                <select className="h-8 rounded-md border bg-card px-2 text-xs" value={addTo} onChange={(e) => setTargetStep(Number(e.target.value))} aria-label="Add new fields to step">
+                <Select className="h-8 w-auto max-w-48 px-2 text-xs text-foreground" value={addTo} onChange={(e) => setTargetStep(Number(e.target.value))} aria-label="Add new fields to step">
                   {steps.map((s, i) => (
                     <option key={s.id} value={i}>
                       {s.title || `Step ${i + 1}`}
                     </option>
                   ))}
-                </select>
-              </label>
+                </Select>
+              </div>
             )}
           </CardHeader>
           <CardContent className="space-y-3">

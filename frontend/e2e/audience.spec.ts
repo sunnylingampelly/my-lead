@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createOrgAndApp, navTo, registerAndVerify, uniqueEmail } from './helpers'
+import { choose, createOrgAndApp, navTo, registerAndVerify, uniqueEmail } from './helpers'
 
 const CITIES = ['Hyderabad', 'Bengaluru', 'Mumbai', 'Chennai', 'Pune', 'Delhi']
 
@@ -30,7 +30,7 @@ test('import 5,000 contacts, build the Hyderabad segment, and see it on the dash
   await expect(page.getByTestId('v-Invalid')).toHaveText('1')
   await page.getByRole('button', { name: 'Continue' }).click()
 
-  await page.getByLabel('Add imported contacts to a list').selectOption('new')
+  await choose(page.getByLabel('Add imported contacts to a list'), 'new')
   await page.getByLabel('New list name').fill('Festive 2026')
   await page.getByLabel('Tags to add').fill('imported')
   await page.getByRole('checkbox', { name: 'Email', exact: true }).check()
@@ -56,8 +56,8 @@ test('import 5,000 contacts, build the Hyderabad segment, and see it on the dash
   await page.getByLabel('Value').first().fill('Hyderabad')
   await page.getByRole('button', { name: 'Add condition', exact: true }).click()
   const second = page.getByTestId('condition').nth(1)
-  await second.getByLabel('Field').selectOption('email')
-  await second.getByLabel('Operator').selectOption('is_not_empty')
+  await choose(second.getByLabel('Field'), 'email')
+  await choose(second.getByLabel('Operator'), 'is_not_empty')
   await expect(page.getByTestId('segment-count')).toHaveText('834')
   await page.getByRole('button', { name: 'Save segment' }).click()
   await expect(page.getByRole('main').getByRole('link', { name: 'Hyderabad Customers' }).first()).toBeVisible()
@@ -82,8 +82,8 @@ test('US contact: phone normalised, written consent required for calls, profile 
   await page.getByTestId('phone-country-US').click()
   await expect(dialog.getByTestId('phone-country')).toContainText('+1')
   await dialog.getByLabel('Phone', { exact: true }).fill('(512) 555-0147')
-  await dialog.getByLabel('Country', { exact: true }).selectOption('US')
-  await dialog.getByLabel('State').selectOption('TX')
+  await choose(dialog.getByLabel('Country', { exact: true }), 'US')
+  await choose(dialog.getByLabel('State'), 'TX')
   await expect(dialog.getByRole('checkbox', { name: /SMS/ })).toHaveCount(0)
   await dialog.getByRole('checkbox', { name: 'Voice marketing consent' }).check()
   await dialog.getByLabel('Where was consent collected?').fill('Checkout opt-in')

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { createOrgAndApp, makePro, navTo, registerAndVerify, uniqueEmail } from './helpers'
+import { choose, createOrgAndApp, makePro, navTo, registerAndVerify, uniqueEmail } from './helpers'
 
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true })
@@ -29,13 +29,13 @@ test('build, validate, activate and run a workflow from the React Flow builder',
   await expect(page.getByTestId('inspector')).toContainText('Trigger')
   await page.getByRole('button', { name: 'Add Condition' }).click()
   const insp = page.getByTestId('inspector')
-  await insp.getByLabel('Check').selectOption('rules')
-  await insp.getByLabel('Field').selectOption('city')
+  await choose(insp.getByLabel('Check'), 'rules')
+  await choose(insp.getByLabel('Field'), 'city')
   await insp.getByLabel('Value').fill('Pune')
 
   // With the condition selected, new steps fill the Yes branch, then the No branch.
   await page.getByRole('button', { name: 'Add Update contact' }).click()
-  await insp.getByLabel('Tag', { exact: true }).selectOption({ label: 'Pune fan' })
+  await choose(insp.getByLabel('Tag', { exact: true }), { label: 'Pune fan' })
   await page.locator('[data-testid^="node-condition_"]').click()
   await page.getByRole('button', { name: 'Add End' }).click()
   await expect(page.locator('.react-flow__edge')).toHaveCount(3)
@@ -151,8 +151,8 @@ test('builder keeps edits, lists problems, creates prerequisites inline, tests, 
   await page.getByRole('button', { name: 'New workflow' }).first().click()
   await page.getByTestId('starter-deal_won').click()
   await page.getByTestId('node-task').click()
-  await page.getByTestId('inspector').getByLabel('If the contact has no owner').selectOption('user')
-  await page.getByTestId('inspector').getByLabel('Fallback assignee').selectOption({ index: 1 })
+  await choose(page.getByTestId('inspector').getByLabel('If the contact has no owner'), 'user')
+  await choose(page.getByTestId('inspector').getByLabel('Fallback assignee'), { index: 1 })
   await expect(page.getByTestId('save-state')).toContainText('Saved', { timeout: 10_000 })
   await expect(page.getByTestId('issues')).toHaveText('Ready', { timeout: 10_000 })
   await page.getByTestId('publish').click()

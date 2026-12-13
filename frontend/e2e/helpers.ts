@@ -96,7 +96,7 @@ export async function registerAndVerify(page: Page, name: string, email: string)
 export async function createOrgAndApp(page: Page, orgName: string, appName: string, market: 'IN' | 'AE' | 'US' = 'IN') {
   await expect(page.getByRole('heading', { name: 'Set up your organization' })).toBeVisible()
   await page.getByLabel('Organization name').fill(orgName)
-  await page.getByLabel('Primary market').selectOption(market)
+  await choose(page.getByLabel('Primary market'), market)
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByRole('heading', { name: 'Create your first application' })).toBeVisible()
   await page.getByLabel('Application name').fill(appName)
@@ -118,6 +118,28 @@ export async function navTo(page: Page, name: string) {
     if (await toggle.isVisible()) await toggle.click()
   }
   await link.click()
+}
+
+/**
+ * Pick an option in one of the app's drop-downs (the shared `Select`: a button that opens a list, not a native
+ * <select>). `trigger` is the drop-down's button (find it by its label or test id). `option` is the option's value,
+ * or its exact text when no option has that value; `{ label }` matches the text and `{ index }` the position.
+ */
+export async function choose(trigger: Locator, option: string | { label: string } | { index: number }) {
+  const page = trigger.page()
+  await trigger.click()
+  // The open list is rendered in a portal at the end of the body.
+  const list = page.getByRole('listbox').last()
+  await expect(list).toBeVisible()
+  let item: Locator
+  if (typeof option !== 'string') {
+    item = 'index' in option ? list.getByRole('option').nth(option.index) : list.getByRole('option', { name: option.label, exact: true })
+  } else {
+    const byValue = list.locator(`[role="option"][data-value=${JSON.stringify(option)}]`)
+    item = (await byValue.count()) ? byValue : list.getByRole('option', { name: option, exact: true })
+  }
+  await item.first().click()
+  await expect(list).toBeHidden()
 }
 
 /**

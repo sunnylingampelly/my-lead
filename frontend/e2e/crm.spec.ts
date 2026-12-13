@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createOrgAndApp, navTo, registerAndVerify, uniqueEmail } from './helpers'
+import { choose, createOrgAndApp, navTo, registerAndVerify, uniqueEmail } from './helpers'
 
 // Wide enough for every board column to be on screen, so drags never scroll the board mid-drag.
 test.use({ viewport: { width: 2200, height: 1000 } })
@@ -35,7 +35,7 @@ test('CRM: deals board drag, lost reason, won, note with mention, task', async (
   await col('New').getByText('Tiny add-on').dragTo(col('Lost'))
   const lost = page.getByRole('dialog')
   await expect(lost).toContainText('Mark as lost')
-  await lost.getByLabel('Lost reason').selectOption({ label: 'Price too high' })
+  await choose(lost.getByLabel('Lost reason'), { label: 'Price too high' })
   await lost.getByRole('button', { name: 'Mark as lost' }).click()
   await expect(page.getByText('Tiny add-on marked lost')).toBeVisible()
   await page.reload()
