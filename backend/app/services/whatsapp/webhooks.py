@@ -8,7 +8,9 @@ hash) and processed by a Celery task:
 * field "message_template_status_update": approved / rejected / paused -> templates.apply_status.
 * field "phone_number_quality_update": the number's quality rating and messaging limit.
 * field "account_update": a ban or restriction on the business account, shown as the account's last_error.
-* field "leadgen" (object "page"): a new Facebook / Instagram lead ad lead -> lead_sources.facebook.handle_webhook."""
+* field "leadgen" (object "page"): a new Facebook / Instagram lead ad lead -> lead_sources.facebook.handle_webhook.
+* entry.messaging (object "page" = Messenger, "instagram" = Instagram DMs): messages, echoes, delivery and read
+  receipts -> social.messaging.handle_event."""
 import hashlib
 import hmac
 
@@ -48,7 +50,8 @@ def store(db: Session, body: bytes, payload: dict) -> str | None:
     event_id = hashlib.sha256(body).hexdigest()
     if db.scalar(select(WebhookEvent.id).where(WebhookEvent.provider == PROVIDER, WebhookEvent.event_id == event_id)):
         return None
-    fields = sorted({str(ch.get("field") or "") for e in payload.get("entry") or [] for ch in e.get("changes") or []})
+    fields = sorted({str(ch.get("field") or "") for e in payload.get("entry") or [] for ch in e.get("changes") or []}
+                    | {"messaging" for e in payload.get("entry") or [] if e.get("messaging")})
     w = WebhookEvent(provider=PROVIDER, channel="whatsapp", event_id=event_id, event_type=",".join(fields)[:60] or None,
                      payload=payload, signature_valid=True)
     db.add(w)
@@ -74,8 +77,15 @@ def apply_payload(db: Session, payload: dict) -> int:
     from app.services.whatsapp import messaging, templates
 
     applied = 0
+    obj = str(payload.get("object") or "")
     for entry in payload.get("entry") or []:
         waba_id = str(entry.get("id") or "") or None
+        if entry.get("messaging") and obj in ("page", "instagram"):
+            from app.services.social import messaging as social
+
+            for ev in entry.get("messaging") or []:
+                if isinstance(ev, dict) and social.handle_event(db, obj, waba_id or "", ev) is not None:
+                    applied += 1
         for change in entry.get("changes") or []:
             field, value = change.get("field"), change.get("value") or {}
             if field == "leadgen":

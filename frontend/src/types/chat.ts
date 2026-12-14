@@ -159,8 +159,8 @@ export interface InboxPage {
   counts: InboxCounts
 }
 
-/** The unified inbox: chats and email threads in one list. */
-export type InboxChannel = 'all' | 'chat' | 'email'
+/** The unified inbox: chats, email threads and Messenger / Instagram DMs in one list. */
+export type InboxChannel = 'all' | 'chat' | 'email' | 'social'
 
 export interface EmailThreadItem {
   id: string
@@ -178,7 +178,7 @@ export interface EmailThreadItem {
   updated_at: string
 }
 
-export type UnifiedInboxItem = (InboxItem & { channel: 'chat' }) | EmailThreadItem
+export type UnifiedInboxItem = (InboxItem & { channel: 'chat' }) | EmailThreadItem | SocialInboxItem
 
 export interface UnifiedInboxPage {
   items: UnifiedInboxItem[]
@@ -186,7 +186,24 @@ export interface UnifiedInboxPage {
   page: number
   page_size: number
   counts: InboxCounts
-  channel_counts: Record<'chat' | 'email', number>
+  channel_counts: Partial<Record<'chat' | 'email' | 'social', number>>
+}
+
+export interface SocialInboxItem {
+  id: string
+  channel: 'social'
+  social_channel: 'messenger' | 'instagram'
+  status: 'open' | 'closed'
+  name: string
+  username: string | null
+  email: string | null
+  assignee: { id: string; full_name: string } | null
+  preview: string | null
+  last_message_at: string | null
+  unread: number
+  tags: string[]
+  contact_id: string | null
+  updated_at: string
 }
 
 export interface EmailThreadMessage {

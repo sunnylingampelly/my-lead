@@ -1,4 +1,5 @@
-"""The unified inbox: website chats and email replies in one list (channel filter, assignment, open / closed),
+"""The unified inbox: website chats, email replies and Messenger / Instagram DMs (services/social) in one list
+(channel filter, assignment, open / closed),
 and the email side of it: a thread's messages, replying by email (the CRM one-off email path, threaded with
 In-Reply-To / References), assigning, closing and reopening.
 
@@ -20,7 +21,7 @@ from app.services.notification_service import notify
 from app.services.visibility import ensure_visible, member_context, scoped
 from app.utils.time import utcnow
 
-CHANNELS = ("all", "chat", "email")
+CHANNELS = ("all", "chat", "email", "social")
 COUNTED = ("open", "mine", "unassigned", "bot")
 
 
@@ -83,7 +84,10 @@ def _thread_items(db: Session, rows: list[EmailThread]) -> list[dict]:
 
 def list_items(db: Session, ctx, params: PageParams, channel: str = "all", f: str = "open",
                q: str | None = None) -> dict:
-    """Chats and email threads together, newest activity first."""
+    """Chats, email threads and social DMs together, newest activity first."""
+    from app.models.social import SocialConversation
+    from app.services.social import messaging as social
+
     ctx.require(Perm.CHAT_READ)
     if channel not in CHANNELS:
         raise ValidationFailed("Unknown channel")
@@ -96,6 +100,10 @@ def list_items(db: Session, ctx, params: PageParams, channel: str = "all", f: st
         parts.append(thread_query(ctx, f, q, columns=(
             EmailThread.id.label("id"), literal("email").label("channel"),
             func.coalesce(EmailThread.last_message_at, EmailThread.updated_at).label("at"))))
+    if channel in ("all", "social"):
+        parts.append(social.conversation_query(ctx, f, q, columns=(
+            SocialConversation.id.label("id"), literal("social").label("channel"),
+            func.coalesce(SocialConversation.last_message_at, SocialConversation.updated_at).label("at"))))
     u = (union_all(*parts) if len(parts) > 1 else parts[0]).subquery()
     total = db.scalar(select(func.count()).select_from(u)) or 0
     rows = db.execute(select(u.c.id, u.c.channel).order_by(u.c.at.desc(), u.c.id)
@@ -106,10 +114,15 @@ def list_items(db: Session, ctx, params: PageParams, channel: str = "all", f: st
         select(ChatConversation).where(ChatConversation.id.in_(chat_ids)))))} if chat_ids else {}
     mails = {i["id"]: i for i in _thread_items(db, list(db.scalars(
         select(EmailThread).where(EmailThread.id.in_(mail_ids)))))} if mail_ids else {}
-    items = [chats.get(r.id) if r.channel == "chat" else mails.get(r.id) for r in rows]
-    chat_c, mail_c = chat_inbox.counts(db, ctx), email_counts(db, ctx)
-    by_channel = {"chat": chat_c, "email": mail_c}
-    counts = by_channel[channel] if channel != "all" else {k: chat_c.get(k, 0) + mail_c.get(k, 0) for k in COUNTED}
+    social_ids = [r.id for r in rows if r.channel == "social"]
+    socials = {i["id"]: i for i in social.items(db, list(db.scalars(
+        select(SocialConversation).where(SocialConversation.id.in_(social_ids)))))} if social_ids else {}
+    by_kind = {"chat": chats, "email": mails, "social": socials}
+    items = [by_kind[r.channel].get(r.id) for r in rows]
+    by_channel = {"chat": chat_inbox.counts(db, ctx), "email": email_counts(db, ctx),
+                  "social": social.counts(db, ctx, COUNTED)}
+    counts = by_channel[channel] if channel != "all" else {
+        k: sum(v.get(k, 0) for v in by_channel.values()) for k in COUNTED}
     return {"items": [i for i in items if i], "total": total, "page": params.page, "page_size": params.page_size,
             "counts": counts, "channel_counts": {k: v.get("open", 0) for k, v in by_channel.items()}}
 

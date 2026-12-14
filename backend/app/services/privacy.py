@@ -54,6 +54,7 @@ from app.models import (
     SmsEvent,
     SmsInbound,
     SmsMessage,
+    SocialMessage,
     SuppressionEntry,
     Tag,
     User,
@@ -247,6 +248,16 @@ def collect(db: Session, ctx: AppContext, c: Contact) -> dict:
     wa_out = [_row(m, ["direction", "kind", "body", "media", "category", "status", "created_at", "sent_at",
                        "delivered_at", "read_at", "failed_at"]) for m in _wa_messages(db, app_id, subject)]
 
+    # Messenger / Instagram
+    social_out = []
+    for cv in _social_conversations(db, app_id, subject):
+        rows = db.scalars(select(SocialMessage).where(SocialMessage.conversation_id == cv.id)
+                          .order_by(SocialMessage.created_at))
+        social_out.append({**_row(cv, ["channel", "name", "username", "status", "created_at"]),
+                           "messages": [{**_row(m, ["direction", "body", "status", "created_at"]),
+                                         "attachments": [x.get("type") for x in (m.attachments or [])]}
+                                        for m in rows]})
+
     # Chat
     visitors = _chat_visitors(db, ctx, subject)
     convs = _chat_conversations(db, ctx, subject, {v.id for v in visitors})
@@ -303,7 +314,7 @@ def collect(db: Session, ctx: AppContext, c: Contact) -> dict:
         "tags": tags, "lists": lists,
         "suppressions": suppressions, "activity": activity,
         "messages": {"email": email_out, "sms": sms_out, "sms_replies": sms_in, "voice_calls": calls_out,
-                     "chat_conversations": chat_out, "whatsapp": wa_out},
+                     "chat_conversations": chat_out, "whatsapp": wa_out, "messenger_instagram": social_out},
         "chat_visitor_profiles": visitors_out, "form_submissions": subs_out, "crm": crm,
         "automation": automation,
     }
@@ -544,6 +555,50 @@ def _erase_whatsapp(db: Session, ctx: AppContext, s: _Subject, counts: dict) -> 
             WaConversation.id.in_([cv.id for cv in convs]))).rowcount)
 
 
+def _social_conversations(db: Session, app_id: str, s: "_Subject") -> list:
+    from app.models.social import SocialConversation
+
+    return list(db.scalars(select(SocialConversation).where(SocialConversation.application_id == app_id,
+                                                            SocialConversation.contact_id == s.id)))
+
+
+def _erase_social(db: Session, ctx: AppContext, s: _Subject, counts: dict) -> None:
+    """Messenger / Instagram conversations linked to the contact are deleted with their messages and files."""
+    from app.integrations.storage import get_storage
+    from app.models import Notification
+    from app.models.social import SocialConversation
+
+    app_id = ctx.application_id
+    convs = _social_conversations(db, app_id, s)
+    if not convs:
+        return
+    ids = [cv.id for cv in convs]
+    # Meta's raw callbacks carry the person's Messenger / Instagram id and message text.
+    psids = {cv.external_user_id for cv in convs if cv.external_user_id}
+    if psids:
+        text = cast(WebhookEvent.payload, Text)
+        _bump(counts, "webhook_events", db.execute(update(WebhookEvent).where(
+            WebhookEvent.provider == "meta", or_(*[text.like(f'%"{p}"%') for p in psids])).values(
+            payload={"erased": True}).execution_options(synchronize_session=False)).rowcount)
+    storage = get_storage()
+    for m in db.scalars(select(SocialMessage).where(SocialMessage.conversation_id.in_(ids))):
+        for att in m.attachments or []:
+            if att.get("storage_key"):
+                try:
+                    storage.delete(att["storage_key"])
+                except Exception:  # noqa: BLE001 - the rows are deleted either way
+                    counts["social_files_not_deleted"] = counts.get("social_files_not_deleted", 0) + 1
+    _bump(counts, "social_messages", db.execute(delete(SocialMessage).where(
+        SocialMessage.conversation_id.in_(ids))).rowcount)
+    for cid in ids:
+        db.execute(update(Notification).where(Notification.application_id == app_id,
+                                              Notification.type.in_(("social_message", "social_assigned")),
+                                              Notification.link.like(f"%s={cid}%")).values(
+            title="Messenger / Instagram message", body=None).execution_options(synchronize_session=False))
+    _bump(counts, "social_conversations", db.execute(delete(SocialConversation).where(
+        SocialConversation.id.in_(ids))).rowcount)
+
+
 def _erase_chat(db: Session, ctx: AppContext, s: _Subject, counts: dict) -> None:
     visitors = _chat_visitors(db, ctx, s)
     vids = {v.id for v in visitors}
@@ -736,6 +791,7 @@ def _erase(db: Session, ctx, contact_id: str, ip: str | None, summary: str, sour
     _suppress_forever(db, ctx, c, counts)
     _erase_messages(db, ctx, s, counts)
     _erase_whatsapp(db, ctx, s, counts)
+    _erase_social(db, ctx, s, counts)
     _erase_chat(db, ctx, s, counts)
     _erase_forms(db, ctx, s, counts)
     _redact_mentions(db, ctx, s, counts)

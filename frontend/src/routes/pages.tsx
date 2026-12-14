@@ -127,6 +127,7 @@ export const ChatAnalyticsPage = named(() => import('@/modules/chat/AnalyticsPag
 export const ChatBotEditorPage = named(bots, 'ChatBotEditorPage')
 export const ChatBotsPage = named(bots, 'ChatBotsPage')
 export const ChatInboxPage = named(() => import('@/modules/chat/InboxPage'), 'ChatInboxPage')
+export const ChatSocialSetupPage = named(() => import('@/modules/chat/SocialSetupPage'), 'SocialSetupPage')
 const waCampaigns = () => import('@/modules/whatsapp/CampaignsPages')
 export const WhatsAppInboxPage = named(() => import('@/modules/whatsapp/InboxPage'), 'WhatsAppInboxPage')
 export const WhatsAppSetupPage = named(() => import('@/modules/whatsapp/SetupPage'), 'WhatsAppSetupPage')

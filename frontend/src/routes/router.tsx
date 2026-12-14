@@ -8,7 +8,7 @@ import { AdminGuard, CrmCrumbs } from './layoutRoutes'
 import { RouteError } from '@/components/RouteError'
 import {
   AcceptInvitePage, AccountPage, MyDayPage, SupportPage, SupportTicketPage, SiteAssistantEntry, SiteAssistantPage, AnalyticsPage, AppLayout, HomePage, MarketingLayout, PricingPage, ProductPage, ContactPage, TermsPage, RefundPolicyPage, PrivacyPolicyPage, LoginPage, ApplicationsPage, AppSettingsPage, AudienceOverviewPage, AuditLogPage, AutomationPage, BillingPage,
-  CampaignEditorPage, CampaignReportPage, CampaignsPage, ChatAnalyticsPage, ChatBotEditorPage, ChatBotsPage, ChatInboxPage, CompaniesPage,
+  CampaignEditorPage, CampaignReportPage, CampaignsPage, ChatAnalyticsPage, ChatBotEditorPage, ChatBotsPage, ChatInboxPage, ChatSocialSetupPage, CompaniesPage,
   CompanyDetailPage, ContactProfilePage, ContactsPage, CreateApplicationPage, CreateOrganizationPage, CrmSettingsPage, DashboardPage, DealDetailPage,
   DealsPage, DevCallLogPage, DevelopersPage, AppIntegrationsPage, ReceptionistPage, PublicMeetPage, HostRoomPage, MeetingsPage, MeetingDetailPage, DevMailboxPage, EmailOverviewPage, FieldsPage, ForgotPasswordPage, FormDetailPage, FormsPage, ProspectsPage, SequenceDetailPage,
   BookingPageEditor, BookingsPage, SetupPackPage, ImportPage, LeadSourceDetailPage, LeadSourcesPage, LeadsPage, ListDetailPage, ListsPage, NewCampaignRoute, NewWorkflowFromLinkPage, OrgSettingsPage, RegisterPage, ReportsPage,
@@ -206,6 +206,7 @@ const routes: RouteObject[] = [
           { path: '/apps/:appId/bookings/pages/:pageId', element: <AppScoped><BookingPageEditor /></AppScoped> },
           { path: '/apps/:appId/chat', element: <AppScoped><ChatAnalyticsPage /></AppScoped> },
           { path: '/apps/:appId/chat/inbox', element: <AppScoped><ChatInboxPage /></AppScoped> },
+          { path: '/apps/:appId/chat/social', element: <AppScoped><ChatSocialSetupPage /></AppScoped> },
           { path: '/apps/:appId/chat/bots', element: <AppScoped><ChatBotsPage /></AppScoped> },
           { path: '/apps/:appId/chat/bots/:botId', element: <AppScoped><ChatBotEditorPage /></AppScoped> },
           { path: '/apps/:appId/whatsapp', element: <AppScoped><WhatsAppInboxPage /></AppScoped> },

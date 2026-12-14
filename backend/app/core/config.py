@@ -199,6 +199,13 @@ class Settings(BaseSettings):
     META_LEADS_CONFIG_ID: str | None = None
     META_LEADS_SCOPES: str = ("pages_show_list,pages_read_engagement,pages_manage_metadata,pages_manage_ads,"
                               "leads_retrieval,business_management")
+    # Messenger & Instagram DMs in the inbox (services/social) use the same Meta app. "" follows COMMUNICATION_MODE;
+    # live = real Facebook Pages and Instagram accounts (needs META_APP_ID/SECRET). Optional: a Facebook Login for
+    # Business configuration id for this connection (otherwise the scopes below are requested).
+    SOCIAL_DMS_MODE: Literal["", "simulation", "live"] = ""
+    META_DMS_CONFIG_ID: str | None = None
+    META_DMS_SCOPES: str = ("pages_show_list,pages_manage_metadata,pages_messaging,pages_read_engagement,"
+                            "instagram_basic,instagram_manage_messages,business_management")
     # Lead Orbit's own fee per WhatsApp message (customers pay Meta directly for the message itself). Replies inside
     # the 24-hour customer-service window ("service") are free.
     WHATSAPP_FEE: dict = {
@@ -557,6 +564,11 @@ class Settings(BaseSettings):
     def lead_ads_live(self) -> bool:
         """Real Facebook Pages and lead ads through Meta rather than a test Page."""
         return (self.LEAD_ADS_MODE or self.COMMUNICATION_MODE) == "live" and bool(self.META_APP_ID and self.META_APP_SECRET)
+
+    @property
+    def social_dms_live(self) -> bool:
+        """Real Messenger and Instagram messages through Meta rather than a test Page."""
+        return (self.SOCIAL_DMS_MODE or self.COMMUNICATION_MODE) == "live" and bool(self.META_APP_ID and self.META_APP_SECRET)
 
     @property
     def voice_live(self) -> bool:
