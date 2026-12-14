@@ -27,7 +27,7 @@ const QSTATUS: Record<QuoteStatus, { label: string; variant: 'secondary' | 'defa
   expired: { label: 'Expired', variant: 'warning' },
 }
 const PSTATUS: Record<PaymentRequest['status'], { label: string; variant: 'secondary' | 'warning' | 'success' | 'destructive' }> = {
-  pending: { label: 'Waiting', variant: 'secondary' },
+  pending: { label: 'Waiting for payment', variant: 'secondary' },
   claimed: { label: 'Reported paid: check', variant: 'warning' },
   paid: { label: 'Paid', variant: 'success' },
   cancelled: { label: 'Cancelled', variant: 'destructive' },
@@ -168,7 +168,13 @@ export function QuotesCard({ appId, dealId, contact, writable, manage }: { appId
                         </>
                       )}
                       {writable && p.status === 'pending' && (
-                        <Button size="sm" variant="ghost" onClick={() => run(() => api.paymentAction(p.id, 'cancel'), 'Payment link cancelled')}>Cancel</Button>
+                        <>
+                          {/* Paid straight to your UPI ID without entering the reference: confirm it once it's in your bank. */}
+                          <Button size="sm" variant="outline" title="The money is in your bank account" onClick={() => run(() => api.paymentAction(p.id, 'confirm'), 'Payment confirmed')} data-testid="payment-mark-paid">
+                            Mark as paid
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => run(() => api.paymentAction(p.id, 'cancel'), 'Payment link cancelled')}>Cancel</Button>
+                        </>
                       )}
                     </div>
                   </li>

@@ -22,8 +22,23 @@ export interface CustomRole {
 
 interface CustomRolesResponse {
   items: CustomRole[]
-  catalog: { group: string; permissions: { key: string; label: string }[] }[]
+  catalog: { group: string; permissions: { key: string; label: string; description?: string; covers?: string[] }[] }[]
   available: boolean
+}
+
+// Editing or sending something includes seeing it (the server applies the same rule).
+const IMPLIES: Record<string, string> = {
+  'audience.write': 'audience.read',
+  'audience.export': 'audience.read',
+  'crm.write': 'crm.read',
+  'crm.manage': 'crm.read',
+  'campaigns.write': 'campaigns.read',
+  'campaigns.launch': 'campaigns.read',
+  'forms.write': 'forms.read',
+  'chat.write': 'chat.read',
+  'chat.reply': 'chat.read',
+  'automation.write': 'automation.read',
+  'settings.write': 'settings.read',
 }
 
 const data = <T,>(p: Promise<{ data: T }>) => p.then((r) => r.data)
@@ -136,7 +151,13 @@ function RoleDialog({ orgId, role, catalog, onClose }: { orgId: string; role: Cu
   const [perms, setPerms] = useState<string[]>(role?.permissions ?? ['crm.read'])
   const [ownRecords, setOwnRecords] = useState(role?.own_records ?? false)
   const [busy, setBusy] = useState(false)
-  const toggle = (k: string, on: boolean) => setPerms((p) => (on ? [...new Set([...p, k])] : p.filter((x) => x !== k)))
+  const toggle = (k: string, on: boolean) =>
+    setPerms((p) => {
+      if (on) return [...new Set([...p, k, ...(IMPLIES[k] ? [IMPLIES[k]] : [])])]
+      // Unticking "view" also unticks what depends on it.
+      return p.filter((x) => x !== k && IMPLIES[x] !== k)
+    })
+  const modules = [...new Set(catalog.flatMap((g) => g.permissions.filter((p) => perms.includes(p.key)).flatMap((p) => p.covers ?? [])))]
   const save = async () => {
     setBusy(true)
     try {
@@ -173,20 +194,37 @@ function RoleDialog({ orgId, role, catalog, onClose }: { orgId: string; role: Cu
             checked={ownRecords}
             onChange={setOwnRecords}
             label="Only their own records"
-            hint="Like sales reps: they see only contacts and deals they own and tasks and chats assigned to them."
+            hint="Like sales reps: they see only the contacts and deals they own and the tasks and conversations (chat, WhatsApp, Messenger, Instagram) assigned to them."
           />
           <div className="grid gap-4 sm:grid-cols-2">
             {catalog.map((g) => (
               <fieldset key={g.group} className="space-y-1.5">
                 <legend className="text-sm font-medium">{g.group}</legend>
                 {g.permissions.map((p) => (
-                  <label key={p.key} className="flex items-start gap-2 text-sm">
-                    <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={perms.includes(p.key)} onChange={(e) => toggle(p.key, e.target.checked)} />
-                    <span>{p.label}</span>
+                  <label key={p.key} className="flex items-start gap-2 text-sm" title={p.description}>
+                    <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={perms.includes(p.key)} onChange={(e) => toggle(p.key, e.target.checked)} />
+                    <span>
+                      {p.label}
+                      {!!p.covers?.length && <span className="block text-xs text-muted-foreground">{p.covers.join(' · ')}</span>}
+                    </span>
                   </label>
                 ))}
               </fieldset>
             ))}
+          </div>
+          <div className="rounded-md border bg-muted/40 p-3 text-sm" data-testid="custom-role-modules">
+            <div className="font-medium">What this role can open</div>
+            {modules.length ? (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {modules.map((m) => (
+                  <Badge key={m} variant="secondary">
+                    {m}
+                  </Badge>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-1 text-xs text-muted-foreground">Tick at least one permission.</p>
+            )}
           </div>
         </div>
         <DialogFooter>

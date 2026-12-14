@@ -94,6 +94,44 @@ def get_wallet(db: Session, organization_id: str, lock: bool = False) -> Wallet:
     return w
 
 
+def follow_country(db: Session, organization_id: str, country: str | None) -> str | None:
+    """The organization's country changed: move its wallet to that country's currency.
+
+    Only while no real money has moved (the wallet holds nothing but the free trial / welcome credit, with no
+    payments, usage or holds): the free credit is then re-issued in the new currency. Otherwise the change is refused,
+    because past payments, invoices and refunds are in the old currency. Returns the new currency, or None when the
+    wallet doesn't exist yet (it will be created in the right currency) or already matches."""
+    from app.models.payment import Payment
+
+    new = currency_for(country)
+    w = db.scalar(select(Wallet).where(Wallet.organization_id == organization_id).with_for_update())
+    if w is None or w.currency == new:
+        return None
+    txs = list(db.scalars(select(WalletTransaction).where(WalletTransaction.wallet_id == w.id)
+                          .order_by(WalletTransaction.created_at, WalletTransaction.id)))
+    moved = (any(t.type != "trial_credit" for t in txs)
+             or db.scalar(select(Payment.id).where(Payment.organization_id == organization_id,
+                                                   Payment.status.in_(("pending", "paid"))).limit(1))
+             or db.scalar(select(WalletHold.id).where(WalletHold.wallet_id == w.id).limit(1)))
+    if moved:
+        raise ValidationFailed(f"Your wallet already has payments or usage in {w.currency}, so its currency can't "
+                               "change with the country. Contact support to move it.", code="WALLET_CURRENCY_LOCKED",
+                               details={"field": "country"})
+    old, balance = w.currency, Decimal("0")
+    for t in txs:
+        if (t.meta or {}).get("welcome"):
+            amt = welcome_amount(new) or Decimal("0")
+        else:
+            amt = dec(settings.TRIAL_CREDIT.get(new, 0))
+        balance += amt
+        t.amount, t.balance_after = amt, balance
+    w.currency, w.balance = new, balance
+    w.low_balance_threshold = settings.LOW_BALANCE_DEFAULT.get(new, 0)
+    w.low_balance_notified_at = None
+    log.info("wallet_currency_changed", organization_id=organization_id, old=old, new=new)
+    return new
+
+
 WELCOME_REF = "welcome_credit"  # reference_type of the entry; reference_id is the owner's user id
 
 

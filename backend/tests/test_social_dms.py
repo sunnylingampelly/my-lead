@@ -325,3 +325,25 @@ def test_typed_details_never_link_an_existing_contact_and_erasure_clears_raw_cal
         left = [w.payload for w in db.scalars(select(WebhookEvent).where(WebhookEvent.provider == "meta"))]
         assert left and all("psid-asha" not in json.dumps(p) for p in left)
 
+
+
+def test_callback_from_another_browser_does_not_use_up_the_sign_in(sp, monkeypatch):
+    """A leaked Facebook Login link opened elsewhere (no browser cookie) can't cancel the real sign-in."""
+    from urllib.parse import parse_qs, urlparse
+
+    from app.models import CalendarOAuthState
+
+    monkeypatch.setattr(settings, "SOCIAL_DMS_MODE", "live")
+    monkeypatch.setattr(settings, "META_APP_ID", "123")
+    r = sp.post(f"{sp.s}/connect")
+    assert r.status_code == 200, r.text
+    state = parse_qs(urlparse(r.json()["url"]).query)["state"][0]
+    jar = dict(sp.client.cookies)
+    sp.client.cookies.clear()
+    r = sp.client.get("/api/v1/integrations/meta-social/callback", params={"error": "access_denied", "state": state},
+                      follow_redirects=False)
+    assert r.headers["location"].endswith("?social=invalid_state")
+    with SessionLocal() as db:
+        assert db.scalar(select(CalendarOAuthState.id)) is not None  # still usable by the right browser
+    for k, v in jar.items():
+        sp.client.cookies.set(k, v)

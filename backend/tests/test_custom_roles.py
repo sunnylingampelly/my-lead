@@ -33,6 +33,13 @@ def test_custom_role_permissions_follow_the_member(org):
     cat = a.get(f"{a.o}/custom-roles").json()
     keys = {p["key"] for g in cat["catalog"] for p in g["permissions"]}
     assert "crm.write" in keys and "members.invite" not in keys and "billing.manage" not in keys
+    covers = {p["key"]: p["covers"] for g in cat["catalog"] for p in g["permissions"]}
+    # The newer modules are named under the permission that opens them.
+    assert {"WhatsApp inbox", "Messenger & Instagram"} <= set(covers["chat.reply"])
+    assert {"AI calls", "AI receptionist", "WhatsApp templates & broadcasts"} <= set(covers["campaigns.write"])
+    assert {"Booking pages", "Facebook & Instagram lead ads"} <= set(covers["forms.write"])
+    assert {"Quotes & payment links", "Prospect finder", "Cold outreach"} <= set(covers["crm.write"])
+    assert all(covers.values())
     bad = a.post(f"{a.o}/custom-roles", json={"name": "Sneaky", "permissions": ["crm.read", "members.invite"]})
     assert bad.status_code == 422 and bad.json()["error"]["code"] == "INVALID_PERMISSION"
     assert a.post(f"{a.o}/custom-roles", json={"name": "Viewer", "permissions": ["crm.read"]}).status_code == 409

@@ -36,11 +36,12 @@ ROLE_DESCRIPTIONS = {
     Role.OWNER: "Full control including billing and deleting the organization.",
     Role.ADMIN: "Manages members, applications and settings across the organization.",
     Role.APPLICATION_MANAGER: "Creates applications and manages the applications they belong to.",
-    Role.CAMPAIGN_MANAGER: "Manages audiences and runs campaigns in assigned applications.",
-    Role.ANALYST: "Read-only access to audiences, campaigns and analytics.",
+    Role.CAMPAIGN_MANAGER: "Manages contacts, forms, bookings, the inbox and automation, and runs email, WhatsApp and "
+                           "AI call campaigns in assigned applications.",
+    Role.ANALYST: "Read-only access to contacts, the sales pipeline, campaigns, the inbox and analytics.",
     Role.VIEWER: "Read-only access to assigned applications.",
-    Role.SALES_REP: "Works only the contacts, deals, tasks and chats they own or are assigned. "
-                    "No exports, imports, campaigns or settings.",
+    Role.SALES_REP: "Works only the contacts, deals, tasks, quotes and conversations (chat, WhatsApp, Messenger, "
+                    "Instagram) they own or are assigned. No exports, imports, campaigns or settings.",
     Role.PLATFORM_SUPPORT: "Temporary read-only access for platform support staff.",
 }
 
@@ -118,27 +119,32 @@ PERMISSION_DESCRIPTIONS = {
     Perm.APP_DELETE: "Delete application",
     Perm.APP_MEMBERS_MANAGE: "Manage application access",
     Perm.AUDIENCE_READ: "View contacts, lists and segments",
-    Perm.AUDIENCE_WRITE: "Create and edit contacts, lists and segments",
+    Perm.AUDIENCE_WRITE: "Create, import and edit contacts, lists and segments",
     Perm.AUDIENCE_EXPORT: "Export contact data",
-    Perm.CAMPAIGNS_READ: "View campaigns",
-    Perm.CAMPAIGNS_WRITE: "Create and edit campaigns",
-    Perm.CAMPAIGNS_LAUNCH: "Launch, schedule, pause and cancel campaigns",
-    Perm.AUTOMATION_READ: "View workflows",
-    Perm.AUTOMATION_WRITE: "Create, edit and activate workflows",
-    Perm.ANALYTICS_READ: "View analytics",
+    Perm.CAMPAIGNS_READ: "View email campaigns, WhatsApp templates and broadcasts, AI call campaigns and AI receptionists",
+    Perm.CAMPAIGNS_WRITE: "Create and edit email campaigns, WhatsApp templates and broadcasts, AI call agents and campaigns, "
+                          "and AI receptionists",
+    Perm.CAMPAIGNS_LAUNCH: "Send, schedule, pause and cancel email campaigns, WhatsApp broadcasts and AI call campaigns",
+    Perm.AUTOMATION_READ: "View workflows and WhatsApp journeys",
+    Perm.AUTOMATION_WRITE: "Create, edit and turn on workflows and WhatsApp journeys",
+    Perm.ANALYTICS_READ: "View analytics and reports",
     Perm.SETTINGS_READ: "View application settings",
-    Perm.SETTINGS_WRITE: "Edit application settings",
+    Perm.SETTINGS_WRITE: "Edit application settings and connect channels and integrations (WhatsApp, Facebook Pages, "
+                         "mailboxes, Google Sheets, Zapier, Make, API keys)",
     Perm.BILLING_READ: "View wallet and usage",
     Perm.BILLING_MANAGE: "Purchase credits and manage billing",
     Perm.AUDIT_READ: "View audit logs",
-    Perm.CRM_READ: "View companies, deals, tasks and notes",
-    Perm.CRM_WRITE: "Create and edit companies, deals, tasks and notes",
+    Perm.CRM_READ: "View deals, leads, companies, tasks, notes, quotes, sales reports, prospects and outreach sequences",
+    Perm.CRM_WRITE: "Create and edit deals, companies, tasks and notes, send quotes and payment links, find prospects "
+                    "and run cold outreach",
     Perm.CRM_MANAGE: "Manage pipelines, assignment rules, lead scoring and CRM settings",
-    Perm.CHAT_READ: "View chatbots, chat conversations and chat analytics",
+    Perm.CHAT_READ: "View the inbox (website chat, WhatsApp, Messenger and Instagram), chatbots and chat analytics",
     Perm.CHAT_WRITE: "Create, train and publish website chatbots",
-    Perm.CHAT_REPLY: "Answer visitors in the live-chat inbox",
-    Perm.FORMS_READ: "View lead forms, their submissions and analytics",
-    Perm.FORMS_WRITE: "Create, edit and publish lead forms and manage submissions",
+    Perm.CHAT_REPLY: "Reply in the inbox: website chat, WhatsApp, Messenger and Instagram",
+    Perm.FORMS_READ: "View lead forms, lead sources (Facebook and Instagram lead ads, IndiaMART), booking pages, "
+                     "bookings and meetings",
+    Perm.FORMS_WRITE: "Create and publish lead forms, booking pages and meetings, connect lead sources and manage "
+                      "submissions and bookings",
     Perm.PRIVACY_MANAGE: "Handle data-subject requests: download all of a contact's data and erase contacts",
     Perm.AI_USE: "Use the AI Assistant (it can only do what the person's own role allows, after confirmation)",
     Perm.AI_MANAGE: "Create and manage AI agents, approve their actions and connect Slack",

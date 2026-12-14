@@ -149,6 +149,10 @@ def update_organization(db: Session, ctx: OrgContext, data: OrganizationUpdate) 
             value = str(value)
         if field == "country" and value:
             value = value.upper()
+        if field == "country" and (value or None) != org.country:
+            from app.services.billing import wallet
+
+            wallet.follow_country(db, org.id, value)  # the wallet currency follows the country (before any money)
         if field == "name" and (value is None or len(value.strip()) < 2):
             raise ValidationFailed("Name must be at least 2 characters")
         setattr(org, field, value.strip() if isinstance(value, str) else value)

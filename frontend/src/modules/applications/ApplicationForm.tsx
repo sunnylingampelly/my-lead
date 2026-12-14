@@ -8,7 +8,7 @@ import { applyServerErrors } from '@/lib/forms'
 import { APP_COLORS, cn } from '@/lib/utils'
 import type { AppInput } from '@/api/services'
 import { COUNTRY_DEFAULT_TIMEZONE, TIMEZONES, timezoneForCountry, timezoneInCountry } from '@/lib/timezones'
-import { OTHER_COUNTRIES, PRIMARY_COUNTRIES } from '@/lib/regions'
+import { countryName, OTHER_COUNTRIES, PRIMARY_COUNTRIES } from '@/lib/regions'
 
 const schema = z.object({
   name: z.string().trim().min(2, 'At least 2 characters').max(120),
@@ -46,6 +46,9 @@ export function ApplicationForm({ defaultValues, submitLabel, onSubmit, disabled
   const color = watch('color')
   const timezone = watch('timezone')
   const [editTz, setEditTz] = useState(!compactTimezone)
+  // Onboarding already asked for the organization's country: the first application uses it unless changed here.
+  const [editCountry, setEditCountry] = useState(!compactTimezone || !defaultValues?.default_country)
+  const country = watch('default_country')
 
   const submit = handleSubmit(async (v) => {
     try {
@@ -98,6 +101,7 @@ export function ApplicationForm({ defaultValues, submitLabel, onSubmit, disabled
               <p className="text-xs text-muted-foreground">Used for scheduling and reports.</p>
             </div>
           )}
+          {editCountry ? (
           <Field
             label="Default country"
             htmlFor="app-country"
@@ -139,6 +143,17 @@ export function ApplicationForm({ defaultValues, submitLabel, onSubmit, disabled
               )}
             />
           </Field>
+          ) : (
+            <div className="space-y-1.5" data-testid="country-line">
+              <span className="text-sm">
+                Country: <span className="font-medium">{countryName(country) || country}</span>{' '}
+                <button type="button" className="text-sm font-medium text-primary hover:underline" onClick={() => setEditCountry(true)}>
+                  Change
+                </button>
+              </span>
+              <p className="text-xs text-muted-foreground">From your organization. Numbers without a country code are read as this country.</p>
+            </div>
+          )}
         </div>
         <div className="space-y-1.5">
           <span className="text-sm font-medium">Color</span>

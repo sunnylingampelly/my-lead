@@ -145,11 +145,13 @@ def callback(db: Session, *, code: str | None, state: str | None, error: str | N
     row = db.get(CalendarOAuthState, st["n"])
     if row is None:
         return _back(app_id, "invalid_state")
+    # Only the browser that started the sign-in uses up the one-time state, so a leaked link can't cancel it.
+    if not browser_secret or not hmac.compare_digest(row.browser_hash, _hash(browser_secret)):
+        return _back(app_id, "invalid_state")
     db.delete(row)
     db.commit()
     now = utcnow()
-    if (row.expires_at < now or row.user_id != st.get("uid") or row.session_family_id != st.get("fam")
-            or not browser_secret or not hmac.compare_digest(row.browser_hash, _hash(browser_secret))):
+    if row.expires_at < now or row.user_id != st.get("uid") or row.session_family_id != st.get("fam"):
         return _back(app_id, "invalid_state")
     live = db.scalar(select(UserSession.id).where(
         UserSession.user_id == row.user_id, UserSession.family_id == row.session_family_id,
