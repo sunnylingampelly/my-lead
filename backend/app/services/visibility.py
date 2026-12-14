@@ -123,6 +123,11 @@ def _clause(model, uid: str, write: bool):
         return ChatConversation.assignee_id == uid
     if model is EmailThread:
         return or_(EmailThread.assignee_id == uid, EmailThread.contact_id.in_(_visible_contact_ids(uid)))
+    from app.models.social import SocialConversation
+
+    if model is SocialConversation:
+        return or_(SocialConversation.assignee_id == uid,
+                   SocialConversation.contact_id.in_(_visible_contact_ids(uid)))
     from app.models.booking import Booking
 
     if model is Booking:

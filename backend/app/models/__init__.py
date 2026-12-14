@@ -117,6 +117,7 @@ from app.models.quotes import PaymentRequest, Quote, QuoteSettings
 from app.models.saved_views import SavedView
 from app.models.sheets import SheetFeed, SheetsConnection
 from app.models.sms import SmsCampaign, SmsDltConfiguration, SmsEvent, SmsInbound, SmsMessage, SmsSender, SmsTemplate
+from app.models.social import SocialAccount, SocialConversation, SocialMessage
 from app.models.support import SupportGrant
 from app.models.support_tickets import SupportAttachment, SupportMessage, SupportSavedReply, SupportTicket
 from app.models.user import EmailVerification, PasswordReset, User, UserRecoveryCode, UserSession
@@ -133,6 +134,9 @@ from app.models.voice import (
 from app.models.whatsapp import WaAccount, WaCampaign, WaConversation, WaMessage, WaTemplate
 
 __all__ = [
+    "SocialAccount",
+    "SocialConversation",
+    "SocialMessage",
     "WaAccount",
     "WaCampaign",
     "WaConversation",

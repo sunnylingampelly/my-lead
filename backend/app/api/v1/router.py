@@ -46,6 +46,7 @@ from app.api.v1 import (
     sheets,
     site_assistant,
     sms,
+    social,
     support_tickets,
     users,
     voice,
@@ -99,6 +100,8 @@ api_router.include_router(sms.router)
 api_router.include_router(public_sms.router)
 api_router.include_router(whatsapp.router)
 api_router.include_router(whatsapp.public)
+api_router.include_router(social.router)
+api_router.include_router(social.public)
 api_router.include_router(voice.router)
 api_router.include_router(automation.router)
 api_router.include_router(billing.router)

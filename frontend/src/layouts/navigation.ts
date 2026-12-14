@@ -160,6 +160,7 @@ export function appNav(app: Application | null): NavItem[] {
             children: [
               { label: 'Inbox', to: `${base}/chat/inbox` },
               { label: 'Chatbots', to: `${base}/chat/bots` },
+              { label: 'Messenger & Instagram', to: `${base}/chat/social` },
               { label: 'Chat reports', to: `${base}/chat`, end: true },
             ],
           },

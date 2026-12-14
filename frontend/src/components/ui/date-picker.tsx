@@ -91,6 +91,11 @@ export function Calendar({ className, classNames, ...props }: DayPickerProps) {
 const triggerClass =
   'flex h-9 w-full items-center gap-2 rounded-md border border-input bg-background px-3 text-left text-sm shadow-sm transition-colors hover:border-ring/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:border-ring data-[state=open]:ring-2 data-[state=open]:ring-ring/30'
 
+// The panel is portalled to <body>. Inside a dialog, the dialog's scroll lock (react-remove-scroll) cancels wheel
+// and touch scrolling for anything outside the dialog, so the time list would not scroll. Stopping those events
+// here keeps them from reaching the lock's document listener.
+const keepScroll = (e: React.SyntheticEvent) => e.stopPropagation()
+
 function Panel({ children, align = 'start' }: { children: React.ReactNode; align?: 'start' | 'end' | 'center' }) {
   return (
     <Popover.Portal>
@@ -98,6 +103,8 @@ function Panel({ children, align = 'start' }: { children: React.ReactNode; align
         align={align}
         sideOffset={6}
         collisionPadding={12}
+        onWheel={keepScroll}
+        onTouchMove={keepScroll}
         className="z-50 rounded-xl border bg-popover text-popover-foreground shadow-pop outline-none animate-in fade-in-0 zoom-in-95"
       >
         {children}
@@ -248,12 +255,14 @@ export function TimePicker({
 function TimeList({ value, step, onPick, className }: { value: string; step: number; onPick: (t: string) => void; className?: string }) {
   const ref = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
-    // Open scrolled to the chosen time (or the morning).
-    const el = ref.current?.querySelector<HTMLElement>('[data-active="true"]') ?? ref.current?.querySelector<HTMLElement>('[data-time="09:00"]')
-    el?.scrollIntoView({ block: 'center' })
+    // Open scrolled to the chosen time (or the morning). Only the list scrolls: scrollIntoView would also scroll
+    // the page or dialog behind the panel.
+    const list = ref.current
+    const el = list?.querySelector<HTMLElement>('[data-active="true"]') ?? list?.querySelector<HTMLElement>('[data-time="09:00"]')
+    if (list && el) list.scrollTop = Math.max(0, el.offsetTop - list.clientHeight / 2 + el.offsetHeight / 2)
   }, [])
   return (
-    <div ref={ref} role="listbox" aria-label="Times" className={cn('max-h-64 w-32 overflow-y-auto p-1', className)}>
+    <div ref={ref} role="listbox" aria-label="Times" className={cn('relative max-h-64 w-32 overflow-y-auto overscroll-contain p-1', className)}>
       {timeOptions(step, value).map((t) => (
         <button
           key={t}

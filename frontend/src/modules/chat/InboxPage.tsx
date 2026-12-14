@@ -1,4 +1,5 @@
-/** The unified inbox: website chats and email replies in one list (channel and status filters, search), the chat
+/** The unified inbox: website chats, email replies and Messenger / Instagram DMs in one list (channel and status
+ *  filters, search), the chat
  *  transcript with reply / internal note / canned responses and the visitor & contact panel, or the email thread
  *  with a reply by email. Real time by short polling (chats every ~2.5 s, the list every 15 s). */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -19,11 +20,12 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn, timeAgo } from '@/lib/utils'
 import { ImproveDialog } from './BotsPages'
 import { EmailConversation } from './EmailConversation'
+import { SocialChannelIcon, SocialConversation } from './SocialConversation'
 import type { CannedResponse, ConversationDetail, InboxChannel, InboxMessage, UnifiedInboxItem } from '@/types/chat'
 
 const FILTERS: [string, string][] = [['open', 'Open'], ['mine', 'Mine'], ['unassigned', 'Unassigned'], ['bot', 'Bot'], ['closed', 'Closed']]
 const STATUS_LABEL: Record<string, string> = { bot: 'Bot', waiting: 'Waiting', open: 'Open', closed: 'Closed' }
-const CHANNELS: [InboxChannel, string][] = [['all', 'All'], ['chat', 'Chat'], ['email', 'Email']]
+const CHANNELS: [InboxChannel, string][] = [['all', 'All'], ['chat', 'Chat'], ['email', 'Email'], ['social', 'Social']]
 
 function beep() {
   try {
@@ -58,6 +60,7 @@ export function ChatInboxPage() {
   const [params, setParams] = useSearchParams()
   const selected = params.get('c')
   const selectedEmail = params.get('e')
+  const selectedSocial = params.get('s')
   const [channel, setChannel] = useState<InboxChannel>('all')
   const [filter, setFilter] = useState('open')
   const [q, setQ] = useState('')
@@ -134,7 +137,7 @@ export function ChatInboxPage() {
     <div>
       <PageHeader
         title="Inbox"
-        description="Website chats and email replies from your leads in one place."
+        description="Website chats, email replies and Messenger / Instagram messages from your leads in one place."
         breadcrumbs={[{ label: org?.name ?? '' }, { label: app!.name, to: `/apps/${appId}` }, { label: 'Chat', to: `/apps/${appId}/chat` }, { label: 'Inbox' }]}
         actions={
           <>
@@ -145,6 +148,9 @@ export function ChatInboxPage() {
                 <option value="offline">⚪ Offline</option>
               </Select>
             )}
+            <Button variant="outline" asChild>
+              <Link to={`/apps/${appId}/chat/social`}>Messenger & Instagram</Link>
+            </Button>
             <Button variant="outline" size="icon" aria-label="Inbox settings" onClick={() => setSettings(true)}>
               <Settings2 />
             </Button>
@@ -152,9 +158,9 @@ export function ChatInboxPage() {
         }
       />
       <Card className="grid h-[calc(100vh-190px)] min-h-[520px] overflow-hidden md:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_300px]">
-        <aside className={cn('flex min-h-0 min-w-0 flex-col border-r', (selected || selectedEmail) && 'hidden md:flex')}>
+        <aside className={cn('flex min-h-0 min-w-0 flex-col border-r', (selected || selectedEmail || selectedSocial) && 'hidden md:flex')}>
           <div className="space-y-2 border-b p-3">
-            <div className="grid grid-cols-3 gap-1 rounded-md bg-muted p-0.5" role="tablist" aria-label="Channel" data-testid="channel-filter">
+            <div className="grid grid-cols-4 gap-1 rounded-md bg-muted p-0.5" role="tablist" aria-label="Channel" data-testid="channel-filter">
               {CHANNELS.map(([k, label]) => (
                 <button
                   key={k}
@@ -163,7 +169,8 @@ export function ChatInboxPage() {
                   onClick={() => {
                     setChannel(k)
                     // Close the open conversation when it is not in the newly chosen channel.
-                    if ((k === 'chat' && selectedEmail) || (k === 'email' && selected)) setParams({})
+                    const open = selected ? 'chat' : selectedEmail ? 'email' : selectedSocial ? 'social' : null
+                    if (open && k !== 'all' && k !== open) setParams({})
                   }}
                   className={cn('rounded px-2 py-1 text-xs font-medium', channel === k ? 'bg-card shadow-sm' : 'text-muted-foreground hover:text-foreground')}
                 >
@@ -173,7 +180,7 @@ export function ChatInboxPage() {
               ))}
             </div>
             <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Filter">
-              {FILTERS.filter(([k]) => !(channel === 'email' && k === 'bot')).map(([k, label]) => (
+              {FILTERS.filter(([k]) => !((channel === 'email' || channel === 'social') && k === 'bot')).map(([k, label]) => (
                 <button
                   key={k}
                   role="tab"
@@ -197,22 +204,24 @@ export function ChatInboxPage() {
             ) : list.isError ? (
               <ErrorState error={list.error} onRetry={() => list.refetch()} />
             ) : !list.data?.items.length ? (
-              <EmptyState icon={MessageSquareText} title="No conversations" description={filter === 'open' ? 'Chats that need a person and email replies from leads show up here.' : 'Nothing here right now.'} />
+              <EmptyState icon={MessageSquareText} title="No conversations" description={filter === 'open' ? 'Chats that need a person, email replies and Messenger / Instagram messages from leads show up here.' : 'Nothing here right now.'} />
             ) : (
               <ul>
                 {list.data.items.map((c) => (
                   <ConversationRow
                     key={`${c.channel}:${c.id}`}
                     c={c}
-                    active={c.channel === 'email' ? c.id === selectedEmail : c.id === selected}
-                    onClick={() => setParams(c.channel === 'email' ? { e: c.id } : { c: c.id })}
+                    active={c.channel === 'email' ? c.id === selectedEmail : c.channel === 'social' ? c.id === selectedSocial : c.id === selected}
+                    onClick={() => setParams(c.channel === 'email' ? { e: c.id } : c.channel === 'social' ? { s: c.id } : { c: c.id })}
                   />
                 ))}
               </ul>
             )}
           </div>
         </aside>
-        {selectedEmail ? (
+        {selectedSocial ? (
+          <SocialConversation key={selectedSocial} id={selectedSocial} onBack={() => setParams({})} />
+        ) : selectedEmail ? (
           <EmailConversation key={selectedEmail} id={selectedEmail} onBack={() => setParams({})} />
         ) : selected ? (
           <Conversation key={selected} id={selected} onBack={() => setParams({})} />
@@ -232,7 +241,7 @@ function ConversationRow({ c, active, onClick }: { c: UnifiedInboxItem; active: 
     <li>
       <button type="button" onClick={onClick} data-testid="conversation-row" className={cn('flex w-full flex-col gap-0.5 border-b px-3 py-2.5 text-left hover:bg-muted/50', active && 'bg-accent/60')}>
         <div className="flex items-center gap-2">
-          {c.channel === 'email' ? <Mail className="size-3.5 shrink-0 text-muted-foreground" aria-label="Email" /> : <MessageSquareText className="size-3.5 shrink-0 text-muted-foreground" aria-label="Chat" />}
+          {c.channel === 'email' ? <Mail className="size-3.5 shrink-0 text-muted-foreground" aria-label="Email" /> : c.channel === 'social' ? <SocialChannelIcon channel={c.social_channel} /> : <MessageSquareText className="size-3.5 shrink-0 text-muted-foreground" aria-label="Chat" />}
           <span className={cn('min-w-0 flex-1 truncate text-sm', c.unread ? 'font-semibold' : 'font-medium')}>{c.name}</span>
           {c.last_message_at && <span className="shrink-0 text-[11px] text-muted-foreground">{timeAgo(c.last_message_at)}</span>}
         </div>
