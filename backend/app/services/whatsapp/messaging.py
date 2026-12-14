@@ -110,7 +110,13 @@ def conversation_out(db: Session, c: WaConversation, contact: Contact | None = N
 
 def message_out(m: WaMessage, users: dict | None = None) -> dict:
     author = (users or {}).get(m.author_id)
-    return {"id": m.id, "direction": m.direction, "kind": m.kind, "body": m.body, "media": m.media,
+    media = None
+    if m.media:
+        media = {"filename": m.media.get("filename"), "mime_type": m.media.get("mime_type"), "size": m.media.get("size"),
+                 "available": bool(m.media.get("storage_key") or m.media.get("id"))}
+        if m.kind == "location":
+            media = {k: m.media.get(k) for k in ("name", "address", "latitude", "longitude")}
+    return {"id": m.id, "direction": m.direction, "kind": m.kind, "body": m.body, "media": media,
             "status": m.status, "error": m.error_message, "category": m.category, "fee": float(m.fee or 0),
             "template_id": m.template_id, "campaign_id": m.campaign_id, "created_at": m.created_at,
             "author": {"id": author.id, "name": author.full_name or author.email} if author else None}
@@ -204,6 +210,12 @@ def _ensure_conversation(db: Session, a: WaAccount, contact: Contact) -> WaConve
 
 
 def _deliver(db: Session, a: WaAccount, m: WaMessage, payload: dict) -> WaMessage:
+    """Send one message. The row is committed as "sending" first, so if anything fails after Meta accepts it the
+    message is still on record (and, with an idempotency key, never sent again); one left in "sending" by a crash
+    is marked failed by sweep_stale(), never re-sent."""
+    m.status, m.claimed_at = "sending", utcnow()
+    db.flush()
+    db.commit()
     res = meta.for_account(a).send(m.to_wa_id or "", payload)
     m.attempts += 1
     if res.accepted:
@@ -243,10 +255,15 @@ def reply(db: Session, ctx, conv_id: str, text: str) -> WaMessage:
 
 
 def send_template(db: Session, ctx, *, contact_id: str, template_id: str, variables: dict | None = None,
-                  author_id: str | None = None) -> WaMessage:
-    """One approved template to one contact (from the inbox, a contact's page or an automation step)."""
+                  author_id: str | None = None, idempotency_key: str | None = None) -> WaMessage:
+    """One approved template to one contact (from the inbox, a contact's page or an automation step). With an
+    idempotency key (automation: run + step), a second call returns the first message instead of sending again."""
     from app.services.billing import wallet as wl
 
+    if idempotency_key:
+        done = db.scalar(select(WaMessage).where(WaMessage.idempotency_key == idempotency_key))
+        if done is not None:
+            return done
     accounts.require_enabled()
     ctx.require(Perm.CHAT_REPLY)
     a = accounts.connected(db, ctx)
@@ -270,7 +287,7 @@ def send_template(db: Session, ctx, *, contact_id: str, template_id: str, variab
                   body=templates.render(t, values), template_id=t.id, template_vars=values,
                   category=t.category.lower(), fee=fee, status="queued",
                   author_id=author_id or (ctx.user.id if ctx.user else None),
-                  created_at=utcnow())
+                  idempotency_key=(idempotency_key or None) and idempotency_key[:100], created_at=utcnow())
     db.add(m)
     db.flush()
     _deliver(db, a, m, templates.send_payload(t, values))
@@ -446,3 +463,122 @@ def handle_status(db: Session, a: WaAccount, st: dict) -> WaMessage | None:
         m.read_at = m.read_at or now
         m.delivered_at = m.delivered_at or now
     return m
+
+
+# ------------------------------------------------------------------ media (images, documents, video, audio)
+
+MB = 1024 * 1024
+# extension -> (WhatsApp message type, MIME type, largest size Meta accepts for it, capped at 16 MB here)
+MEDIA_TYPES: dict[str, tuple[str, str, int]] = {
+    "jpg": ("image", "image/jpeg", 5 * MB), "jpeg": ("image", "image/jpeg", 5 * MB), "png": ("image", "image/png", 5 * MB),
+    "pdf": ("document", "application/pdf", 16 * MB), "txt": ("document", "text/plain", 16 * MB),
+    "csv": ("document", "text/csv", 16 * MB),
+    "doc": ("document", "application/msword", 16 * MB),
+    "docx": ("document", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", 16 * MB),
+    "xls": ("document", "application/vnd.ms-excel", 16 * MB),
+    "xlsx": ("document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 16 * MB),
+    "ppt": ("document", "application/vnd.ms-powerpoint", 16 * MB),
+    "pptx": ("document", "application/vnd.openxmlformats-officedocument.presentationml.presentation", 16 * MB),
+    "mp4": ("video", "video/mp4", 16 * MB), "3gp": ("video", "video/3gpp", 16 * MB),
+    "mp3": ("audio", "audio/mpeg", 16 * MB), "ogg": ("audio", "audio/ogg", 16 * MB), "aac": ("audio", "audio/aac", 16 * MB),
+    "m4a": ("audio", "audio/mp4", 16 * MB), "amr": ("audio", "audio/amr", 16 * MB),
+}
+# The first bytes a real file of that kind starts with (a renamed .exe isn't sent as a "photo").
+MAGIC: dict[str, tuple[bytes, ...]] = {"jpg": (b"\xff\xd8\xff",), "jpeg": (b"\xff\xd8\xff",), "png": (b"\x89PNG",),
+                                       "pdf": (b"%PDF",), "docx": (b"PK",), "xlsx": (b"PK",), "pptx": (b"PK",)}
+
+
+def _media_kind(filename: str, data: bytes) -> tuple[str, str, str]:
+    name = (filename or "file").replace("\\", "/").split("/")[-1].strip()[:200] or "file"
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if ext not in MEDIA_TYPES:
+        raise ValidationFailed("WhatsApp can send photos (JPG, PNG), PDFs, Office files, text files, MP4 videos and "
+                               "audio files.", code="FILE_TYPE_NOT_ALLOWED")
+    kind, mime, limit = MEDIA_TYPES[ext]
+    if not data:
+        raise ValidationFailed("The file is empty", code="EMPTY_FILE")
+    if len(data) > limit:
+        raise ValidationFailed(f"WhatsApp accepts {kind}s up to {limit // MB} MB", code="FILE_TOO_LARGE")
+    if ext in MAGIC and not data.startswith(MAGIC[ext]):
+        raise ValidationFailed("That file doesn't look like a real ." + ext + " file", code="FILE_TYPE_NOT_ALLOWED")
+    return kind, mime, name
+
+
+def send_media(db: Session, ctx, conv_id: str, filename: str, data: bytes, caption: str | None = None) -> WaMessage:
+    """A photo, document, video or audio file as a reply (inside the 24-hour window, free of our fee). The file is
+    kept in Lead Orbit's storage so it can be shown in the inbox later."""
+    from app.integrations.storage import build_key, get_storage
+
+    accounts.require_enabled()
+    ctx.require(Perm.CHAT_REPLY)
+    c = _conv(db, ctx, conv_id)
+    a = accounts.connected(db, ctx)
+    if not window_open(c):
+        raise ValidationFailed("More than 24 hours since they last wrote, so WhatsApp only allows a template now.",
+                               code="WINDOW_CLOSED")
+    kind, mime, name = _media_kind(filename, data)
+    text = (caption or "").strip()[:1024] or None
+    key = build_key(a.organization_id, a.application_id, "whatsapp", name.rsplit(".", 1)[-1])
+    get_storage().put(key, data, mime)
+    client = meta.for_account(a)
+    try:
+        media_id = client.upload_media(data, mime, name)
+    except meta.MetaError as exc:
+        raise ValidationFailed(f"WhatsApp didn't accept the file: {exc}", code="MEDIA_UPLOAD_FAILED") from exc
+    m = WaMessage(organization_id=a.organization_id, application_id=a.application_id, conversation_id=c.id,
+                  contact_id=c.contact_id, to_wa_id=c.wa_id, direction="out", kind=kind, body=text,
+                  media={"id": media_id, "storage_key": key, "mime_type": mime, "filename": name, "size": len(data)},
+                  category="service", status="queued", author_id=ctx.user.id, created_at=utcnow())
+    db.add(m)
+    db.flush()
+    obj: dict = {"id": media_id}
+    if text and kind != "audio":
+        obj["caption"] = text
+    if kind == "document":
+        obj["filename"] = name
+    _deliver(db, a, m, {"type": kind, kind: obj})
+    _touch(c, f"You: {text or {'image': '📷 Photo', 'document': f'📄 {name}', 'video': '🎥 Video', 'audio': '🎵 Audio'}[kind]}")
+    if c.status == "closed":
+        c.status = "open"
+    return m
+
+
+def media_file(db: Session, ctx, message_id: str) -> tuple[bytes, str, str]:
+    """(bytes, MIME type, file name) of a message's photo or file. A file someone sent is downloaded from Meta the
+    first time it is opened (Meta keeps it for 30 days) and kept in Lead Orbit's storage after that."""
+    from app.integrations.storage import build_key, get_storage
+
+    accounts.require_enabled()
+    ctx.require(Perm.CHAT_READ)
+    m = db.get(WaMessage, message_id)
+    if m is None or m.application_id != ctx.application_id or not m.media:
+        raise NotFound("File not found")
+    media = dict(m.media)
+    name = str(media.get("filename") or f"whatsapp-{m.kind}")
+    if media.get("storage_key"):
+        return get_storage().get(media["storage_key"]), str(media.get("mime_type") or "application/octet-stream"), name
+    a = accounts.get(db, m.application_id)
+    if a is None or not media.get("id"):
+        raise NotFound("File not found")
+    try:
+        data, mime = meta.for_account(a).download_media(str(media["id"]))
+    except meta.MetaError as exc:
+        raise NotFound("This file is no longer available from WhatsApp") from exc
+    ext = next((e for e, (_k, mt, _l) in MEDIA_TYPES.items() if mt == mime), "bin")
+    key = build_key(m.organization_id, m.application_id, "whatsapp", ext)
+    get_storage().put(key, data, mime)
+    media.update(storage_key=key, mime_type=mime)
+    m.media = media
+    return data, mime, name if "." in name else f"{name}.{ext}"
+
+
+def sweep_stale(db: Session) -> int:
+    """1:1 and automation messages left in "sending" by a crash: marked failed, never sent again (the person may
+    already have it)."""
+    from sqlalchemy import update
+
+    return db.execute(update(WaMessage).where(
+        WaMessage.campaign_id.is_(None), WaMessage.status == "sending",
+        WaMessage.claimed_at < utcnow() - timedelta(minutes=10),
+    ).values(status="failed", error_code="interrupted", failed_at=utcnow(), fee=0,
+             error_message="Sending was interrupted; not retried to avoid a duplicate message")).rowcount or 0

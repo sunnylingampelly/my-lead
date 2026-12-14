@@ -7,3 +7,11 @@ def indiamart_pull_tick() -> dict:
     from app.services.lead_sources.indiamart import tick
 
     return tick()
+
+
+@celery_app.task(name="app.tasks.lead_sources.facebook_leads_poll")
+def facebook_leads_poll() -> int:
+    """Pick up Facebook & Instagram leads a webhook missed (every connected Page, every 15 minutes)."""
+    from app.services.lead_sources.facebook import poll_due
+
+    return poll_due()

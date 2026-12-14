@@ -5,14 +5,15 @@ customers can see what arrived and why something failed. Every table is tenant-s
 """
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.audience import TenantMixin
 from app.models.base import Base, JSONText, TimestampMixin, UTCDateTime, uuid_pk
 from app.utils.time import utcnow
 
-LEAD_SOURCE_KINDS = ("generic", "google_ads", "justdial", "indiamart", "99acres", "magicbricks", "housing", "zapier")
+LEAD_SOURCE_KINDS = ("generic", "facebook", "google_ads", "justdial", "indiamart", "99acres", "magicbricks", "housing",
+                     "zapier")
 DELIVERY_KEEP = 50  # deliveries kept per source; older ones are trimmed as new ones arrive
 
 
@@ -92,3 +93,32 @@ class LeadSourceExternalId(TenantMixin, Base):
     # push | pull
     via: Mapped[str] = mapped_column(String(8), nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utcnow)
+
+
+class MetaLeadPage(TenantMixin, TimestampMixin, Base):
+    """The Facebook Page behind a "Facebook & Instagram lead ads" source (one per source). Meta's leadgen webhook is
+    routed by page_id, so a Page feeds one source at a time. The Page token is Fernet-encrypted and never returned.
+    Between the Facebook Login callback and the person choosing a Page, the Pages they manage wait (encrypted) in
+    pending_pages_encrypted for a few minutes."""
+
+    __tablename__ = "meta_lead_pages"
+    __table_args__ = (UniqueConstraint("source_id", name="uq_meta_lead_pages_source"),
+                      Index("ix_meta_lead_pages_page", "page_id"))
+
+    id: Mapped[str] = uuid_pk()
+    source_id: Mapped[str] = mapped_column(ForeignKey("lead_sources.id", ondelete="CASCADE"), nullable=False)
+    page_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    page_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    page_token_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    simulated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # pending (signed in, no Page chosen yet) | connected | disconnected | error
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Lead form ids to accept; empty = every form on the Page.
+    form_ids: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    pending_pages_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pending_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    connected_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    last_lead_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # Leads created before this time have been fetched by the poller (missed webhooks are picked up from here).
+    polled_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)

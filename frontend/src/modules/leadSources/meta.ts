@@ -1,4 +1,5 @@
 import { Building, Building2, Globe, Home, MapPin, Megaphone, Store, Zap, type LucideIcon } from 'lucide-react'
+import { FacebookIcon } from '@/components/icons/FacebookIcon'
 import type { LeadSourceKind } from '@/types/leadSources'
 
 export interface KindMeta {
@@ -16,6 +17,16 @@ const portal = (name: string): string[] => [
 ]
 
 export const KIND_META: Record<LeadSourceKind, KindMeta> = {
+  facebook: {
+    name: 'Facebook & Instagram lead ads',
+    blurb: 'Leads from your Facebook and Instagram lead ad forms, the moment they arrive',
+    icon: FacebookIcon,
+    steps: [
+      'Click “Connect with Facebook” and sign in with an account that manages your Facebook Page.',
+      'Choose the Page your lead ads run on. Instagram lead ads come through the Facebook Page they are linked to.',
+      'New leads arrive within seconds. Choose which lead forms to accept, and fetch the last 7 days to bring in recent leads.',
+    ],
+  },
   justdial: { name: 'JustDial', blurb: 'Enquiries from your JustDial listing', icon: MapPin, steps: portal('JustDial') },
   indiamart: {
     name: 'IndiaMART',
@@ -43,7 +54,7 @@ export const KIND_META: Record<LeadSourceKind, KindMeta> = {
   },
   zapier: {
     name: 'Zapier or Make',
-    blurb: 'Facebook lead ads, Typeform, Sheets and 5,000+ apps',
+    blurb: 'Typeform, Google Sheets and 5,000+ other apps',
     icon: Zap,
     steps: [
       'Zapier: add a “Webhooks by Zapier” action with the POST event. Make: add an HTTP “Make a request” module with method POST.',
@@ -63,7 +74,7 @@ export const KIND_META: Record<LeadSourceKind, KindMeta> = {
   },
 }
 
-export const KIND_ORDER: LeadSourceKind[] = ['justdial', 'indiamart', '99acres', 'magicbricks', 'housing', 'google_ads', 'zapier', 'generic']
+export const KIND_ORDER: LeadSourceKind[] = ['facebook', 'justdial', 'indiamart', '99acres', 'magicbricks', 'housing', 'google_ads', 'zapier', 'generic']
 
 export const TARGET_LABEL: Record<string, string> = {
   full_name: 'Full name',

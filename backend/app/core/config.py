@@ -192,6 +192,13 @@ class Settings(BaseSettings):
     META_CONFIG_ID: str | None = None
     META_WEBHOOK_VERIFY_TOKEN: str | None = None
     META_GRAPH_VERSION: str = "v23.0"
+    # Facebook & Instagram lead ads (services/lead_sources/facebook.py) use the same Meta app. "" follows
+    # COMMUNICATION_MODE; live = real Facebook Pages and leads (needs META_APP_ID/SECRET). Optional: a Facebook
+    # Login for Business configuration id for the Page connection (otherwise the scopes below are requested).
+    LEAD_ADS_MODE: Literal["", "simulation", "live"] = ""
+    META_LEADS_CONFIG_ID: str | None = None
+    META_LEADS_SCOPES: str = ("pages_show_list,pages_read_engagement,pages_manage_metadata,pages_manage_ads,"
+                              "leads_retrieval,business_management")
     # Lead Orbit's own fee per WhatsApp message (customers pay Meta directly for the message itself). Replies inside
     # the 24-hour customer-service window ("service") are free.
     WHATSAPP_FEE: dict = {
@@ -545,6 +552,11 @@ class Settings(BaseSettings):
     def whatsapp_live(self) -> bool:
         """Real WhatsApp messages through Meta rather than simulated ones."""
         return (self.WHATSAPP_MODE or self.COMMUNICATION_MODE) == "live" and bool(self.META_APP_ID and self.META_APP_SECRET)
+
+    @property
+    def lead_ads_live(self) -> bool:
+        """Real Facebook Pages and lead ads through Meta rather than a test Page."""
+        return (self.LEAD_ADS_MODE or self.COMMUNICATION_MODE) == "live" and bool(self.META_APP_ID and self.META_APP_SECRET)
 
     @property
     def voice_live(self) -> bool:

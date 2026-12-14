@@ -92,7 +92,8 @@ export interface WaMessage {
   direction: 'in' | 'out'
   kind: string
   body: string | null
-  media: Record<string, unknown> | null
+  /** Photos and files: file name, type, size and whether it can be opened. Locations: name and coordinates. */
+  media: { filename?: string | null; mime_type?: string | null; size?: number | null; available?: boolean; name?: string | null; latitude?: number | null; longitude?: number | null } | null
   status: WaMessageStatus
   error: string | null
   category: string | null

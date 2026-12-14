@@ -68,7 +68,7 @@ def engaged(db: Session, contact_id: str, template_id: str | None, since, event:
     return False
 
 
-def run(db: Session, w, node: dict, contact: Contact) -> tuple[str, str]:
+def run(db: Session, w, node: dict, contact: Contact, run_id: str | None = None) -> tuple[str, str]:
     """(outcome, detail). outcome: done | skipped | failed."""
     from app.services.crm.common import system_ctx
     from app.services.whatsapp import messaging
@@ -79,8 +79,10 @@ def run(db: Session, w, node: dict, contact: Contact) -> tuple[str, str]:
     if problem:
         return "failed", problem
     try:
+        # One send per workflow run and step: a step retried after a crash never messages them twice.
+        key = f"wf:{run_id}:{node.get('id')}" if run_id else None
         m = messaging.send_template(db, ctx, contact_id=contact.id, template_id=d["template_id"],
-                                    variables=d.get("variables") or {})
+                                    variables=d.get("variables") or {}, idempotency_key=key)
     except AppError as exc:
         code = getattr(exc, "code", "")
         outcome = "skipped" if code in ("OPTED_OUT", "NO_WHATSAPP_OPT_IN", "NO_PHONE") else "failed"

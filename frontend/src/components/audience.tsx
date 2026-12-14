@@ -1,6 +1,8 @@
 import * as React from 'react'
 import { Mail, MessageSquare, PhoneCall } from 'lucide-react'
 import { Badge } from '@/components/ui/misc'
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
+import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn } from '@/lib/utils'
 import type { Channel, ContactListItem, ContactStatus } from '@/types/audience'
 
@@ -24,24 +26,27 @@ export const OFFERED_CHANNELS: Channel[] = ['email', 'voice']
 
 /** One dot per channel: green = consented, amber = unsubscribed, grey = no consent. */
 export function ConsentDots({ c }: { c: ContactListItem }) {
+  const { app } = useWorkspace()
+  const dots: { key: Channel | 'whatsapp'; label: string; icon: typeof Mail; unsub: boolean; consent: boolean }[] = OFFERED_CHANNELS.map((ch) => ({ key: ch, label: CHANNEL_META[ch].label, icon: CHANNEL_META[ch].icon, unsub: !!c[`${ch}_unsubscribed`], consent: !!c[`${ch}_consent`] }))
+  // WhatsApp, when it's switched on: green = opted in, amber = replied STOP, grey = no opt-in.
+  if (app?.whatsapp_enabled) dots.push({ key: 'whatsapp', label: 'WhatsApp', icon: WhatsAppIcon as typeof Mail, unsub: !!c.whatsapp_unsubscribed, consent: !!c.whatsapp_consent })
   return (
     <div className="flex items-center gap-1.5">
-      {OFFERED_CHANNELS.map((ch) => {
-        const unsub = c[`${ch}_unsubscribed`]
-        const ok = c[`${ch}_consent`] && !unsub
-        const Icon = CHANNEL_META[ch].icon
-        const label = `${CHANNEL_META[ch].label}: ${unsub ? 'unsubscribed' : ok ? 'consented' : 'no consent'}`
+      {dots.map((d) => {
+        const ok = d.consent && !d.unsub
+        const Icon = d.icon
+        const label = `${d.label}: ${d.unsub ? (d.key === 'whatsapp' ? 'opted out (STOP)' : 'unsubscribed') : ok ? (d.key === 'whatsapp' ? 'opted in' : 'consented') : d.key === 'whatsapp' ? 'no opt-in' : 'no consent'}`
         return (
           <span
-            key={ch}
+            key={d.key}
             title={label}
             aria-label={label}
             className={cn(
               'flex size-6 items-center justify-center rounded-full',
-              ok ? 'bg-success-soft text-success-strong' : unsub ? 'bg-warning-soft text-warning-strong' : 'bg-muted text-muted-foreground/50',
+              ok ? 'bg-success-soft text-success-strong' : d.unsub ? 'bg-warning-soft text-warning-strong' : 'bg-muted text-muted-foreground/50',
             )}
           >
-            <Icon className="size-3.5" />
+            <Icon className="size-3.5" color={d.key === 'whatsapp' ? 'currentColor' : undefined} />
           </span>
         )
       })}

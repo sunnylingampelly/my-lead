@@ -42,6 +42,15 @@ export const whatsappApi = (appId: string) => {
       data(http.get<WaConversationPage>(`${b}/conversations`, { params: Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined && v !== '')) })),
     conversation: (id: string) => data(http.get<WaConversationDetail>(`${b}/conversations/${id}`)),
     reply: (id: string, text: string) => data(http.post<WaMessage>(`${b}/conversations/${id}/reply`, { text })),
+    /** A photo, document, video or audio file (inside the 24-hour window). */
+    sendMedia: (id: string, file: File, caption?: string) => {
+      const form = new FormData()
+      form.append('file', file)
+      if (caption?.trim()) form.append('caption', caption.trim())
+      return data(http.post<WaMessage>(`${b}/conversations/${id}/media`, form, { timeout: 120_000 }))
+    },
+    /** A message's photo or file as a Blob (the access token is in memory, so a plain <img src> can't be used). */
+    mediaBlob: (messageId: string) => data(http.get<Blob>(`${b}/messages/${messageId}/media`, { responseType: 'blob', timeout: 120_000 })),
     sendTemplate: (id: string, template_id: string, variables: WaVariables) =>
       data(http.post<WaMessage>(`${b}/conversations/${id}/send-template`, { template_id, variables })),
     setStatus: (id: string, status: 'open' | 'closed') => data(http.post<WaConversation>(`${b}/conversations/${id}/status`, { status })),

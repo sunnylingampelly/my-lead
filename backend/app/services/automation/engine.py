@@ -377,7 +377,7 @@ def advance(db: Session, w: Workflow, run: WorkflowRun) -> None:
         elif t == "send_whatsapp":
             from app.services.whatsapp.automation import run as run_whatsapp
 
-            outcome, detail = run_whatsapp(db, w, node, contact)
+            outcome, detail = run_whatsapp(db, w, node, contact, run.id)
             _step(db, run, node, outcome, detail)
             nxt = g.next(node["id"])
         else:

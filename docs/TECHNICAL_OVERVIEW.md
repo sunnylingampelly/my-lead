@@ -253,11 +253,14 @@ watches, and `/api/v1/health/deep` returns 503 when the DB, queue, worker heartb
 | **S3-compatible storage** | Uploads (recordings, attachments), off-site backups | `integrations/storage.py`, `services/ops/backups.py` | `S3_ENDPOINT_URL` lets it target AWS S3 or another S3-compatible store; keys are always generated server-side. |
 | **Lead portals** | IndiaMART push and Pull API, JustDial, Google Ads lead forms, generic webhooks | `services/lead_sources/` | Pull uses a cursor with an overlap window and dedupes on IndiaMART's `UNIQUE_QUERY_ID`. |
 | **Meta (WhatsApp Cloud API)** | WhatsApp inbox, templates, broadcasts, automation step | `providers/whatsapp/client.py`, `services/whatsapp/*`, `api/v1/whatsapp.py` | Lead Orbit is a Meta Tech Provider: businesses connect their own number through Embedded Signup (redirect flow, so no Facebook JS and the CSP stays strict; same signed-state + browser-cookie pattern as Google OAuth). Each business pays Meta directly; Lead Orbit adds `WHATSAPP_FEE` per template message from the wallet (broadcasts hold and settle like other campaigns). The webhook (`/api/v1/public/meta/webhook`) checks `X-Hub-Signature-256` with the app secret, stores each body once and processes it in Celery: messages in, delivery receipts (forward-only), template approvals scoped to the sending WABA, quality and account updates. Free replies only inside the 24-hour window; marketing templates need `whatsapp_consent`; STOP/START keywords. Test numbers (`connect-test`) simulate everything locally. Off unless `WHATSAPP_ENABLED`. |
+| **Meta (Facebook & Instagram lead ads)** | A lead source connected to a Facebook Page | `providers/meta_leads.py`, `services/lead_sources/facebook.py` | Facebook Login (same signed state + cookie pattern), the person picks a Page, which is subscribed to `leadgen`. Meta's webhook (same signed endpoint as WhatsApp, object `page`) carries only the lead id; the lead is read with the encrypted Page token and goes through the normal lead-source intake, deduplicated on Meta's lead id. A 15-minute poll picks up missed leads. Instagram lead ads come through the linked Page. Test Pages before Meta approval (`LEAD_ADS_MODE`). |
 | **Zapier / Make** | No-code automation | `integrations/zapier`, `integrations/make` | Built on the public REST API with REST hooks that reuse the outbound webhook system. |
 
 **SMS** (Amazon SNS with India DLT and US 10DLC rules) is fully built but switched off (`SMS_ENABLED=false`) and
-hidden from the product. **WhatsApp** is built (phase 1) behind `WHATSAPP_ENABLED`; Facebook/Instagram lead ads and
-Messenger/Instagram DMs are the next phases.
+hidden from the product. **WhatsApp** is built (phase 1) behind `WHATSAPP_ENABLED`; Facebook/Instagram lead ads are built too, and
+Messenger/Instagram DMs are the next phase. The WhatsApp inbox sends and shows photos, documents, video and audio;
+1:1 and automation sends are committed before Meta is called and automation steps carry an idempotency key, so a
+retry never messages someone twice.
 
 ## 10. Billing
 

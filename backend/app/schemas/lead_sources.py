@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-LeadSourceKind = Literal["generic", "google_ads", "justdial", "indiamart", "99acres", "magicbricks", "housing",
+LeadSourceKind = Literal["generic", "facebook", "google_ads", "justdial", "indiamart", "99acres", "magicbricks", "housing",
                          "zapier"]
 # Where an incoming field can go. "attr:<key>" (a custom field) is accepted as well.
 MAPPING_TARGETS = ("first_name", "last_name", "full_name", "email", "phone", "company", "city", "state", "country",
@@ -126,6 +126,8 @@ class LeadSourceOut(BaseModel):
     updated_at: datetime
     # IndiaMART sources only: pulling leads with the CRM key.
     pull: PullOut | None = None
+    # Facebook & Instagram lead ads sources only: the connected Facebook Page (services/lead_sources/facebook.py).
+    facebook: dict | None = None
 
 
 class PullRunOut(BaseModel):

@@ -555,6 +555,8 @@ def dispatch_due() -> int:
             c.status = "queued"
         db.commit()
         launch_ids = [c.id for c in due]
+        messaging.sweep_stale(db)  # 1:1 / automation sends a crash left in "sending"
+        db.commit()
         wake_ids = list(db.scalars(select(WaMessage.campaign_id).distinct().join(
             WaCampaign, WaCampaign.id == WaMessage.campaign_id).where(
             WaCampaign.status == "sending", WaMessage.status == "queued",
@@ -565,4 +567,5 @@ def dispatch_due() -> int:
         wake_ids = [i for i in wake_ids if i not in _running]
     for i in wake_ids:
         dispatch(continue_whatsapp_campaign, i)
+    meta.prune_outbox()  # test numbers' local outbox: a week of files at most
     return len(launch_ids) + len(wake_ids)

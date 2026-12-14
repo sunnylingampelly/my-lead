@@ -1,7 +1,7 @@
 /** Lead sources (inbound lead webhooks) API calls and query hooks. */
 import { useQuery } from '@tanstack/react-query'
 import { http } from './client'
-import type { LeadDelivery, LeadSource, LeadSourceKind, LeadSourcesMeta, LeadSourceUpdate, PullRun, PullSettingsUpdate } from '@/types/leadSources'
+import type { FacebookForm, FacebookPageChoice, LeadDelivery, LeadSource, LeadSourceKind, LeadSourcesMeta, LeadSourceUpdate, PullRun, PullSettingsUpdate } from '@/types/leadSources'
 
 const data = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data)
 
@@ -20,6 +20,15 @@ export const leadSourcesApi = (appId: string) => {
       data(http.post<{ delivery: LeadDelivery }>(`${b}/${id}/test`, payload ? { payload } : {})),
     savePull: (id: string, body: PullSettingsUpdate) => data(http.put<LeadSource>(`${b}/${id}/indiamart-pull`, body)),
     pullNow: (id: string, backfill = false) => data(http.post<PullRun>(`${b}/${id}/indiamart-pull/run`, { backfill })),
+    fbConnect: (id: string) => data(http.post<{ url: string }>(`${b}/${id}/facebook/connect`)),
+    fbConnectTest: (id: string) => data(http.post<LeadSource>(`${b}/${id}/facebook/connect-test`)),
+    fbPages: (id: string) => data(http.get<FacebookPageChoice[]>(`${b}/${id}/facebook/pages`)),
+    fbChoosePage: (id: string, pageId: string) => data(http.post<LeadSource>(`${b}/${id}/facebook/page`, { page_id: pageId })),
+    fbDisconnect: (id: string) => data(http.delete<LeadSource>(`${b}/${id}/facebook`)),
+    fbForms: (id: string) => data(http.get<FacebookForm[]>(`${b}/${id}/facebook/forms`)),
+    fbSetForms: (id: string, formIds: string[]) => data(http.put<LeadSource>(`${b}/${id}/facebook/forms`, { form_ids: formIds })),
+    fbFetch: (id: string, days = 7) => data(http.post<{ added: number; error: string | null }>(`${b}/${id}/facebook/fetch`, { days })),
+    fbTestLead: (id: string, platform: 'fb' | 'ig') => data(http.post<{ added: number }>(`${b}/${id}/facebook/test-lead`, { platform })),
   }
 }
 

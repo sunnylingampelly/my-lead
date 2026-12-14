@@ -7,7 +7,8 @@ hash) and processed by a Celery task:
   receipts) -> messaging.handle_status. The account is found by value.metadata.phone_number_id.
 * field "message_template_status_update": approved / rejected / paused -> templates.apply_status.
 * field "phone_number_quality_update": the number's quality rating and messaging limit.
-* field "account_update": a ban or restriction on the business account, shown as the account's last_error."""
+* field "account_update": a ban or restriction on the business account, shown as the account's last_error.
+* field "leadgen" (object "page"): a new Facebook / Instagram lead ad lead -> lead_sources.facebook.handle_webhook."""
 import hashlib
 import hmac
 
@@ -77,6 +78,11 @@ def apply_payload(db: Session, payload: dict) -> int:
         waba_id = str(entry.get("id") or "") or None
         for change in entry.get("changes") or []:
             field, value = change.get("field"), change.get("value") or {}
+            if field == "leadgen":
+                from app.services.lead_sources import facebook
+
+                applied += facebook.handle_webhook(db, {**value, "page_id": value.get("page_id") or waba_id})
+                continue
             if field == "messages":
                 a = _account(db, (value.get("metadata") or {}).get("phone_number_id"))
                 if a is None:

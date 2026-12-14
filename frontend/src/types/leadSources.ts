@@ -1,6 +1,6 @@
 /** Lead sources: inbound lead webhooks (JustDial, IndiaMART, Google Ads lead forms, Zapier/Make, websites). */
 
-export type LeadSourceKind = 'generic' | 'google_ads' | 'justdial' | 'indiamart' | '99acres' | 'magicbricks' | 'housing' | 'zapier'
+export type LeadSourceKind = 'generic' | 'facebook' | 'google_ads' | 'justdial' | 'indiamart' | '99acres' | 'magicbricks' | 'housing' | 'zapier'
 
 export interface LeadSource {
   id: string
@@ -22,6 +22,37 @@ export interface LeadSource {
   updated_at: string
   /** IndiaMART sources only: pulling leads with the Lead Manager CRM key. */
   pull: LeadSourcePull | null
+  /** Facebook & Instagram lead ads sources only: the connected Facebook Page. */
+  facebook?: FacebookPageInfo | null
+}
+
+export interface FacebookPageInfo {
+  /** The server reads real Facebook Pages (Meta keys set); otherwise only a test Page can be connected. */
+  live: boolean
+  connected: boolean
+  status: 'not_connected' | 'pending' | 'connected' | 'disconnected' | 'error'
+  page_id: string | null
+  page_name: string | null
+  simulated: boolean
+  /** Lead forms to accept; empty = every form on the Page. */
+  form_ids: string[]
+  last_error: string | null
+  last_lead_at: string | null
+  polled_until: string | null
+  /** Signed in with Facebook and several Pages to choose from. */
+  choosing_page: boolean
+}
+
+export interface FacebookPageChoice {
+  id: string
+  name: string
+  in_use: boolean
+}
+
+export interface FacebookForm {
+  id: string
+  name: string
+  status: string | null
 }
 
 export interface LeadSourcePull {
