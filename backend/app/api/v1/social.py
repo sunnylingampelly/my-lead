@@ -2,13 +2,13 @@
 unified inbox (/apps/{app_id}/chat/inbox/social/...)."""
 from typing import Literal
 
-from fastapi import APIRouter, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from app.api.deps import DB, AppCtx
 from app.core.config import settings
-from app.core.rate_limit import hit_key
+from app.core.rate_limit import hit_key, rate_limit
 from app.schemas.chat import AssignBody
 from app.services.social import accounts, messaging
 
@@ -167,7 +167,8 @@ def social_attachment(message_id: str, index: int, ctx: AppCtx, db: DB, download
         "Content-Security-Policy": "default-src 'none'; sandbox"})
 
 
-@public.get("/integrations/meta-social/callback", include_in_schema=False)
+@public.get("/integrations/meta-social/callback", include_in_schema=False,
+            dependencies=[Depends(rate_limit("meta_social_callback", 30))])
 def social_callback(request: Request, db: DB, code: str | None = Query(None, max_length=2000),
                     state: str | None = Query(None, max_length=2000), error: str | None = Query(None, max_length=200)):
     url = accounts.callback(db, code=code, state=state, error=error,

@@ -111,6 +111,8 @@ def test_quote_totals_send_accept_and_pay(crm):  # noqa: F811
     assert _public(f"pay-requests/{ptoken}", method="POST", data={"reference": "12"}).status_code == 422
     r = _public(f"pay-requests/{ptoken}", method="POST", data={"reference": "4123 5678 9012", "name": "Ravi"})
     assert r.status_code == 200 and "Being checked" in r.text
+    # The "being checked" page reloads itself, so the buyer sees "Paid" once the team confirms.
+    assert 'http-equiv="refresh"' in _public(f"pay-requests/{ptoken}").text
     assert a.post(f"{a.c}/payment-requests/{pr['id']}/reject").json()["status"] == "pending"
     _public(f"pay-requests/{ptoken}", method="POST", data={"reference": "412356789012"})
     r = a.post(f"{a.c}/payment-requests/{pr['id']}/confirm")
@@ -154,6 +156,11 @@ def test_revisions_decline_expiry_and_standalone_payment_link(crm):  # noqa: F81
     assert r.status_code == 201 and r.json()["amount"] == 2500.5
     assert a.post(f"{a.c}/payment-requests/{r.json()['id']}/cancel").json()["status"] == "cancelled"
     assert "no longer active" in _public(f"pay-requests/{r.json()['url'].rsplit('/', 1)[1]}").text
+    # Paid straight to the UPI ID without entering a reference: the team marks it paid once it's in the bank.
+    r = a.post(f"{a.c}/deals/{d['id']}/payment-requests", json={"amount": 1000, "note": "Balance"})
+    c = a.post(f"{a.c}/payment-requests/{r.json()['id']}/confirm")
+    assert c.status_code == 200 and c.json()["status"] == "paid" and c.json()["reference"] is None
+    assert "Payment received" in _public(f"pay-requests/{r.json()['url'].rsplit('/', 1)[1]}").text
     assert _public("pay-requests/nope").status_code == 404 and _public("quotes/nope").status_code == 404
 
 

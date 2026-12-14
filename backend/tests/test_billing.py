@@ -232,3 +232,29 @@ def test_forecast_shows_days_left_and_what_pro_would_save(india):
                                 "net": 60 - float(plans.plan_price(plans.PRO, "INR"))}
     make_pro(a.org["id"])
     assert a.get(a.b).json()["forecast"]["pro_savings"] is None  # already on Pro
+
+
+def test_wallet_currency_follows_the_country_until_money_moves(owner):
+    """Created as a US organization, then changed to India: the wallet becomes INR with the INR trial credit. Once
+    the wallet has usage, the country can no longer move it to another currency."""
+    from app.core.database import SessionLocal
+    from app.services.billing import wallet
+
+    o = f"/organizations/{owner.org['id']}"
+    assert owner.patch(o, json={"country": "US"}).status_code == 200
+    s = owner.get(f"{o}/billing").json()
+    assert s["currency"] == "USD" and s["balance"] == settings.TRIAL_CREDIT["USD"]
+    r = owner.patch(o, json={"country": "IN"})
+    assert r.status_code == 200, r.text
+    s = owner.get(f"{o}/billing").json()
+    assert s["currency"] == "INR" and s["balance"] == settings.TRIAL_CREDIT["INR"]
+    tx = owner.get(f"{o}/billing/transactions").json()
+    assert tx["total"] == 1 and tx["items"][0]["amount"] == settings.TRIAL_CREDIT["INR"]
+
+    with SessionLocal() as db:
+        w = wallet.get_wallet(db, owner.org["id"])
+        wallet.post(db, w, "usage", -5, description="Test usage", idempotency_key="test-usage")
+        db.commit()
+    r = owner.patch(o, json={"country": "US"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "WALLET_CURRENCY_LOCKED"
+    assert owner.get(o).json()["country"] == "IN" and owner.get(f"{o}/billing").json()["currency"] == "INR"

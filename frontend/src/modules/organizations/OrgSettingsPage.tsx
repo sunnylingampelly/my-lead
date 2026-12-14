@@ -1,17 +1,19 @@
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { bqk } from '@/api/billing'
 import { qk } from '@/api/queries'
 import { orgApi } from '@/api/services'
 import { PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
-import { Field, Input } from '@/components/ui/form-controls'
+import { Field, Input, Select } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { applyServerErrors } from '@/lib/forms'
+import { MARKET_CURRENCY, OTHER_COUNTRIES, PRIMARY_COUNTRIES } from '@/lib/regions'
 import { formatDate } from '@/lib/utils'
 import { DataRequestsCard, OrgSecurityCard } from './OrgPrivacyCards'
 
@@ -34,7 +36,7 @@ export function OrgSettingsPage() {
   const { org, canOrg } = useWorkspace()
   const qc = useQueryClient()
   const editable = canOrg('org.update')
-  const { register, handleSubmit, formState, setError, reset } = useForm<z.infer<typeof schema>>({
+  const { register, control, handleSubmit, formState, setError, reset } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
     values: org
       ? { name: org.name, industry: org.industry ?? '', website: org.website ?? '', country: org.country ?? '' }
@@ -51,6 +53,8 @@ export function OrgSettingsPage() {
         country: v.country ? v.country.toUpperCase() : null,
       })
       await qc.invalidateQueries({ queryKey: qk.orgs })
+      // The wallet currency follows the country (until money has moved), so refresh the wallet everywhere.
+      await qc.invalidateQueries({ queryKey: bqk.all })
       reset({ name: updated.name, industry: updated.industry ?? '', website: updated.website ?? '', country: updated.country ?? '' })
       toast.success('Organization updated')
     } catch (e) {
@@ -76,8 +80,34 @@ export function OrgSettingsPage() {
                 <Field label="Industry" htmlFor="o-ind">
                   <Input id="o-ind" {...register('industry')} />
                 </Field>
-                <Field label="Country" htmlFor="o-country" error={formState.errors.country?.message}>
-                  <Input id="o-country" maxLength={2} className="uppercase" {...register('country')} />
+                <Field
+                  label="Country"
+                  htmlFor="o-country"
+                  error={formState.errors.country?.message}
+                  hint={`Sets your wallet currency (${MARKET_CURRENCY[org.country ?? ''] ?? 'USD'} now) until your first payment or usage, and the defaults for new applications.`}
+                >
+                  <Controller
+                    control={control}
+                    name="country"
+                    render={({ field }) => (
+                      <Select id="o-country" value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value)} onBlur={field.onBlur} ref={field.ref}>
+                        <optgroup label="Fully supported">
+                          {PRIMARY_COUNTRIES.map((c) => (
+                            <option key={c.code} value={c.code}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Other (strictest defaults)">
+                          {OTHER_COUNTRIES.map((c) => (
+                            <option key={c.code} value={c.code}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </Select>
+                    )}
+                  />
                 </Field>
                 <Field label="Website" htmlFor="o-web" error={formState.errors.website?.message} className="sm:col-span-2">
                   <Input id="o-web" {...register('website')} />

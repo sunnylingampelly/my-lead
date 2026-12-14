@@ -128,9 +128,10 @@ flex-wrap:wrap;align-items:center;margin-top:12px}pre{white-space:pre-wrap;font:
 .qr svg{width:180px;height:180px}.err{color:#b91c1c;font-size:14px}@media(max-width:560px){.grid{grid-template-columns:1fr}}"""
 
 
-def page(title: str, body: str) -> str:
+def page(title: str, body: str, refresh: int | None = None) -> str:
+    again = f'<meta http-equiv="refresh" content="{int(refresh)}">' if refresh else ""
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
-            f'content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
+            f'content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">{again}'
             f"<title>{e(title)}</title><style>{CSS}</style></head><body><main>{body}</main></body></html>")
 
 
@@ -208,8 +209,10 @@ def payment_page(p: PaymentRequest, done: bool = False, error: str | None = None
     if p.status == "cancelled":
         return page("Closed", head + '<div class="card">This payment link is no longer active.</div>')
     if p.status == "claimed" or done:
+        # Reloads by itself, so it turns to "Paid" as soon as the business confirms the money reached them.
         return page("Thank you", head + f'<div class="card"><span class="badge">Being checked</span> Thank you. '
-                                        f"We'll confirm your payment (reference {e(p.reference or '')}) shortly.</div>")
+                                        f"We'll confirm your payment (reference {e(p.reference or '')}) shortly. "
+                                        "This page updates by itself.</div>", refresh=30)
     field = {"upi_id": p.upi_id, "payee_name": p.payee_name or "", "amount": float(p.amount),
              "payment_note": (p.note or "")[:50]}
     err = f'<p class="err">{e(error)}</p>' if error else ""
@@ -220,7 +223,8 @@ def payment_page(p: PaymentRequest, done: bool = False, error: str | None = None
 <div class="row"><a class="btn" href="{e(svc.upi_link(p))}">Open UPI app</a>
 <span class="muted">UPI ID: <strong>{e(p.upi_id)}</strong></span></div></div>
 <div class="card"><strong>2. Tell us the reference</strong>
-<p class="muted">After paying, enter the UPI transaction reference (UTR, 12 digits) from your UPI app.</p>{err}
+<p class="muted">After paying, enter the UPI transaction reference (UTR, 12 digits) from your UPI app, so the
+business can match your payment. Already paid? Find it in your UPI app's history.</p>{err}
 <form method="post"><input name="reference" maxlength="40" required placeholder="UPI reference (UTR)"
 aria-label="UPI reference"><div class="row"><input name="name" maxlength="120" placeholder="Your name (optional)"
 aria-label="Your name" style="flex:1;min-width:200px"><button type="submit">I've paid</button></div></form></div>""")
