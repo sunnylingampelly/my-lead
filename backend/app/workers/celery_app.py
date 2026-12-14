@@ -126,6 +126,10 @@ celery_app.conf.update(
             "task": "app.tasks.lead_sources.indiamart_pull_tick",
             "schedule": 60.0,
         },
+        "facebook-leads-poll": {
+            "task": "app.tasks.lead_sources.facebook_leads_poll",
+            "schedule": crontab(minute="*/5"),
+        },
         "booking-reminders": {
             "task": "app.tasks.booking.booking_reminders",
             "schedule": crontab(minute="*/5"),

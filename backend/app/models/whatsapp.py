@@ -105,6 +105,7 @@ class WaCampaign(TenantMixin, TimestampMixin, Base):
 class WaMessage(TenantMixin, Base):
     __tablename__ = "wa_messages"
     __table_args__ = (UniqueConstraint("campaign_id", "contact_id", name="uq_wa_messages_campaign_contact"),
+                      UniqueConstraint("idempotency_key", name="uq_wa_messages_idempotency_key"),
                       Index("ix_wa_messages_conversation", "conversation_id", "created_at"),
                       Index("ix_wa_messages_provider_id", "provider_message_id"),
                       Index("ix_wa_messages_campaign_status", "campaign_id", "status"))
@@ -136,3 +137,5 @@ class WaMessage(TenantMixin, Base):
     failed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     next_attempt_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)  # campaign retry
     claimed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)  # set when a sender takes it
+    # One send per key (automation: workflow run + step), so a retried step never messages the person twice.
+    idempotency_key: Mapped[str | None] = mapped_column(String(100), nullable=True)

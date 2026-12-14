@@ -17,6 +17,7 @@ import { formatCount } from '@/lib/regions'
 import { cn, formatDateTime, timeAgo } from '@/lib/utils'
 import { CheckList, CopyButton, Section, Switch } from '@/modules/forms/ui'
 import type { LeadDelivery, LeadSource, LeadSourcePull, LeadSourcesMeta, LeadSourceUpdate } from '@/types/leadSources'
+import { FacebookConnect } from './FacebookConnect'
 import { SourceStatus } from './LeadSourcesPage'
 import { KIND_META, normKey, payloadKeys, TARGET_LABEL } from './meta'
 
@@ -94,10 +95,14 @@ export function LeadSourceDetailPage() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => setConfirm('rotate')}>
-                    <RefreshCw /> Change webhook URL
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
+                  {s.kind !== 'facebook' && (
+                    <>
+                      <DropdownMenuItem onSelect={() => setConfirm('rotate')}>
+                        <RefreshCw /> Change webhook URL
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
                   <DropdownMenuItem destructive onSelect={() => setConfirm('delete')}>
                     <Trash2 /> Delete source
                   </DropdownMenuItem>
@@ -110,17 +115,19 @@ export function LeadSourceDetailPage() {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-6">
-          <Section title="Connect" description="Leads posted to this URL become contacts in this application.">
+          <Section title="Connect" description={s.kind === 'facebook' ? 'Leads from your Facebook and Instagram lead ads become contacts in this application.' : 'Leads posted to this URL become contacts in this application.'}>
             {write && (
               <Switch
                 id="ls-enabled"
                 checked={s.enabled}
                 onChange={(v) => void save({ enabled: v }, v ? 'Lead source turned on' : 'Lead source turned off')}
                 label="Receive leads"
-                hint={s.enabled ? 'Leads sent to the URL are accepted.' : 'Turned off: leads sent to the URL are refused and not stored as contacts.'}
+                hint={s.kind === 'facebook' ? (s.enabled ? 'New leads from the connected Page are added.' : 'Turned off: leads from the Page are not added as contacts.') : s.enabled ? 'Leads sent to the URL are accepted.' : 'Turned off: leads sent to the URL are refused and not stored as contacts.'}
               />
             )}
-            {s.url ? (
+            {s.kind === 'facebook' && s.facebook ? (
+              <FacebookConnect appId={appId} source={s} write={write} />
+            ) : s.url ? (
               <>
                 <Field label="Webhook URL" htmlFor="ls-url" hint="Keep it private: anyone with this URL can add leads. Change it from the menu if it leaks.">
                   <div className="flex gap-2">

@@ -517,6 +517,19 @@ def _erase_whatsapp(db: Session, ctx: AppContext, s: _Subject, counts: dict) -> 
     app_id = ctx.application_id
     convs = _wa_conversations(db, app_id, s)
     ids = [m.id for m in _wa_messages(db, app_id, s)]
+    from app.integrations.storage import get_storage
+    from app.providers.whatsapp import client as wa_client
+
+    storage = get_storage()
+    for m in _wa_messages(db, app_id, s):
+        key = (m.media or {}).get("storage_key")
+        if key:
+            try:
+                storage.delete(key)
+            except Exception:  # noqa: BLE001 - the row is scrubbed either way
+                counts["whatsapp_files_not_deleted"] = counts.get("whatsapp_files_not_deleted", 0) + 1
+    if _wa_id(s):
+        wa_client.erase_from_outbox(_wa_id(s))
     if ids:
         _bump(counts, "whatsapp_messages", db.execute(update(WaMessage).where(WaMessage.id.in_(ids)).values(
             contact_id=None, conversation_id=None, to_wa_id=ERASED_ADDRESS, body=None, template_vars=None,

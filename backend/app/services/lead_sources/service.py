@@ -34,7 +34,8 @@ def _count_sources(db: Session, organization_id: str) -> int:
 
 plans.register_usage_counter("lead_sources", _count_sources)
 
-KIND_NAMES = {"generic": "Website or other", "google_ads": "Google Ads lead form", "justdial": "JustDial",
+KIND_NAMES = {"generic": "Website or other", "facebook": "Facebook & Instagram lead ads",
+              "google_ads": "Google Ads lead form", "justdial": "JustDial",
               "indiamart": "IndiaMART", "99acres": "99acres", "magicbricks": "MagicBricks", "housing": "Housing.com",
               "zapier": "Zapier or Make"}
 
@@ -71,7 +72,19 @@ def to_out(ctx, s: LeadSource) -> LeadSourceOut:
                          tag_ids=list(s.tag_ids or []), owner_id=s.owner_id,
                          notify_user_ids=list(s.notify_user_ids or []), last_received_at=s.last_received_at,
                          received_count=s.received_count or 0, error_count=s.error_count or 0,
-                         created_at=s.created_at, updated_at=s.updated_at, pull=pull_out(ctx, s))
+                         created_at=s.created_at, updated_at=s.updated_at, pull=pull_out(ctx, s),
+                         facebook=_facebook_out(s))
+
+
+def _facebook_out(s: LeadSource) -> dict | None:
+    if s.kind != "facebook":
+        return None
+    from sqlalchemy.orm import object_session
+
+    from app.services.lead_sources import facebook
+
+    db = object_session(s)
+    return facebook.page_out(db, s) if db is not None else None
 
 
 def pull_out(ctx, s: LeadSource) -> PullOut | None:
@@ -286,6 +299,10 @@ def sample_payload(s: LeadSource) -> dict:
                                      {"column_id": "EMAIL", "string_value": email},
                                      {"column_id": "PHONE_NUMBER", "string_value": "+919876543210"},
                                      {"column_id": "CITY", "string_value": "Mumbai"}]}
+    if s.kind == "facebook":
+        return {"full_name": name, "email": email, "phone_number": "+919876543210", "city": "Pune",
+                "what_are_you_looking_for?": "A 2BHK flat", "lead_platform": "Facebook", "ad_campaign": "Test campaign",
+                "meta_lead_id": "TEST-LEAD"}
     if s.kind == "indiamart":
         return {"CODE": 200, "STATUS": "SUCCESS", "RESPONSE": {
             "UNIQUE_QUERY_ID": "TEST-LEAD", "SENDER_NAME": name, "SENDER_MOBILE": "+91-9876543210",

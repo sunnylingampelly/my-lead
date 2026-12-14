@@ -70,7 +70,7 @@ from app.models.email import (
 )
 from app.models.forms import LeadForm, LeadFormDailyStat, LeadFormFieldDropoff, LeadFormSubmission, LeadFormVersion
 from app.models.inbox import EmailThread, EmailThreadMessage, InboundEmail
-from app.models.lead_sources import LeadSource, LeadSourceDelivery, LeadSourceExternalId
+from app.models.lead_sources import LeadSource, LeadSourceDelivery, LeadSourceExternalId, MetaLeadPage
 from app.models.meetings import Meeting, MeetingParticipant, MeetingRecording
 from app.models.notification import EmailAlertSend, Notification, WebPushSubscription
 from app.models.onboarding import ApplicationOnboarding, ChecklistDismissal
@@ -247,6 +247,7 @@ __all__ = [
     "LeadSource",
     "LeadSourceDelivery",
     "LeadSourceExternalId",
+    "MetaLeadPage",
     "Notification",
     "ConsentEvent",
     "PaymentRequest",

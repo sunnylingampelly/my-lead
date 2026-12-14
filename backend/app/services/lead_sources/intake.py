@@ -92,7 +92,8 @@ _AUTO: dict[str, tuple[str, ...]] = {
 }
 AUTO_MAP = {alias: target for target, aliases in _AUTO.items() for alias in aliases}
 # Envelope fields that carry no information about the lead.
-DROP_KEYS = {"google_key", "api_version", "is_test", "code", "status", "key", "secret", "token", "signature"}
+DROP_KEYS = {"google_key", "api_version", "is_test", "code", "status", "key", "secret", "token", "signature",
+             "meta_lead_id", "meta_form_id"}
 CONTACT_TARGETS = ("first_name", "last_name", "full_name", "email", "phone", "company", "city", "state", "country",
                    "postal_code")
 LABELS = {"full_name": "Name", "first_name": "First name", "last_name": "Last name", "email": "Email",
@@ -361,7 +362,10 @@ class Result:
 
 def external_id(source: LeadSource, payload: dict) -> str | None:
     """The portal's own id for the lead: IndiaMART's UNIQUE_QUERY_ID (top level, or inside the push API's
-    RESPONSE wrapper). Other kinds have none: their leads are deduplicated on email/phone only."""
+    RESPONSE wrapper), or Meta's lead id for Facebook & Instagram lead ads. Other kinds have none: their leads are
+    deduplicated on email/phone only."""
+    if source.kind == "facebook" and isinstance(payload, dict):
+        return _text(payload.get("meta_lead_id"))[:64] or None
     if source.kind != "indiamart" or not isinstance(payload, dict):
         return None
     inner = payload.get("RESPONSE")

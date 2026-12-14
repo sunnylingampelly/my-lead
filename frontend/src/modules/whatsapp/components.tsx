@@ -1,10 +1,12 @@
 /** Pieces shared by the WhatsApp pages, the automation step and the contact page: status badges, the variable
  *  mapper ({{1}} → a contact field or fixed text), a WhatsApp-style phone preview and the "send a template" dialog. */
 import { useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Check, CheckCheck, Clock, ExternalLink, FileText, Link2, MapPin, Paperclip, Phone, Reply, XCircle } from 'lucide-react'
+import { Check, CheckCheck, Clock, Download, ExternalLink, FileText, Link2, MapPin, Paperclip, Phone, Reply, XCircle } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
-import { useApprovedTemplates } from '@/api/whatsapp'
+import { useApprovedTemplates, whatsappApi } from '@/api/whatsapp'
+import { downloadFile } from '@/lib/download'
 import { EmptyState } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -174,6 +176,7 @@ export function WaBubble({
   label,
   buttons,
   placeholder,
+  attachment,
 }: {
   direction: 'in' | 'out'
   body: string | null
@@ -184,6 +187,8 @@ export function WaBubble({
   label?: React.ReactNode
   buttons?: WaButton[]
   placeholder?: string
+  /** A photo, video, audio player or file card shown above the text. */
+  attachment?: React.ReactNode
 }) {
   const out = direction === 'out'
   const bg = out ? 'bg-[#d9fdd3] dark:bg-[#005c4b]' : 'bg-white dark:bg-[#202c33]'
@@ -205,8 +210,9 @@ export function WaBubble({
           )}
         >
           {label && <div className="mb-0.5 flex items-center gap-1 text-[11.5px] font-medium text-[#667781] dark:text-[#8696a0]">{label}</div>}
+          {attachment && <div className="-mx-1 mb-1">{attachment}</div>}
           <span className="whitespace-pre-wrap break-words" dir="auto">
-            {body ? formatted(body) : <span className="italic text-[#667781] dark:text-[#8696a0]">{placeholder ?? 'Message'}</span>}
+            {body ? formatted(body) : attachment ? null : <span className="italic text-[#667781] dark:text-[#8696a0]">{placeholder ?? 'Message'}</span>}
           </span>
           {/* Reserve room so the time never overlaps the last line, as WhatsApp does. */}
           <span className="inline-block w-[68px]" aria-hidden="true" />
@@ -231,9 +237,69 @@ export function WaBubble({
   )
 }
 
+const MEDIA_KINDS = ['image', 'sticker', 'video', 'audio', 'document']
+
+function sizeText(n?: number | null) {
+  if (!n) return ''
+  return n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`
+}
+
+/** A message's photo, video, audio or file, fetched with the signed-in session. */
+function WaMedia({ m }: { m: WaMessage }) {
+  const { app } = useWorkspace()
+  const appId = app!.id
+  const inline = ['image', 'sticker', 'video', 'audio'].includes(m.kind)
+  const blob = useQuery({
+    queryKey: ['whatsapp', appId, 'media', m.id],
+    queryFn: () => whatsappApi(appId).mediaBlob(m.id),
+    enabled: inline && !!m.media?.available,
+    staleTime: Infinity,
+    retry: false,
+  })
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!blob.data) return
+    const u = URL.createObjectURL(blob.data)
+    setUrl(u)
+    return () => URL.revokeObjectURL(u)
+  }, [blob.data])
+  const name = m.media?.filename || `WhatsApp ${m.kind}`
+  if (m.kind === 'document' || !m.media?.available || blob.isError) {
+    return (
+      <div className="flex items-center gap-3 rounded-md bg-black/5 px-3 py-2.5 dark:bg-white/5">
+        <FileText className="size-8 shrink-0 text-[#667781]" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13.5px]">{name}</p>
+          <p className="text-[11.5px] text-[#667781] dark:text-[#8696a0]">{blob.isError || !m.media?.available ? 'Not available' : [m.media?.mime_type?.split('/')[1]?.toUpperCase(), sizeText(m.media?.size)].filter(Boolean).join(' · ')}</p>
+        </div>
+        {m.media?.available && !blob.isError && (
+          <button
+            type="button"
+            className="rounded-full p-1.5 text-[#54656f] hover:bg-black/10 dark:text-[#aebac1] dark:hover:bg-white/10"
+            aria-label={`Download ${name}`}
+            title="Download"
+            onClick={() => void downloadFile(`/apps/${appId}/whatsapp/messages/${m.id}/media?download=true`, name)}
+          >
+            <Download className="size-4" />
+          </button>
+        )}
+      </div>
+    )
+  }
+  if (!url) return <div className="flex h-40 w-56 animate-pulse items-center justify-center rounded-md bg-black/5 text-xs text-[#667781] dark:bg-white/5">Loading…</div>
+  if (m.kind === 'video') return <video src={url} controls className="max-h-72 max-w-full rounded-md" />
+  if (m.kind === 'audio') return <audio src={url} controls className="w-64 max-w-full" />
+  return (
+    <button type="button" onClick={() => window.open(url, '_blank', 'noopener')} className="block" aria-label="Open photo">
+      <img src={url} alt={m.body || 'Photo'} className={cn('max-h-72 max-w-full rounded-md object-cover', m.kind === 'sticker' && 'max-h-36 bg-transparent')} />
+    </button>
+  )
+}
+
 /** A message from the API as a bubble. */
 export function WaMessageBubble({ m, first }: { m: WaMessage; first: boolean }) {
   const out = m.direction === 'out'
+  const isMedia = MEDIA_KINDS.includes(m.kind)
   const label =
     m.kind === 'template' ? (
       <>
@@ -242,17 +308,27 @@ export function WaMessageBubble({ m, first }: { m: WaMessage; first: boolean }) 
       </>
     ) : out && m.author ? (
       m.author.name
+    ) : m.kind === 'location' ? (
+      <>
+        <MapPin className="size-3" /> Location
+      </>
+    ) : !isMedia && !['text', 'button', 'interactive', 'reaction'].includes(m.kind) ? (
+      <>
+        <Paperclip className="size-3" /> {m.kind}
+      </>
     ) : null
-  const media = m.kind !== 'text' && m.kind !== 'template' && m.kind !== 'button' && m.kind !== 'interactive'
+  // Files someone sends without a caption arrive as "[image]": show the file, not the placeholder.
+  const body = isMedia && m.body && /^\[\w+\]$/.test(m.body) ? null : m.body
   return (
     <WaBubble
       direction={m.direction}
-      body={m.body}
+      body={body}
       time={clockTime(m.created_at)}
       status={out ? m.status : undefined}
       error={m.error}
       first={first}
-      label={media ? <>{m.kind === 'location' ? <MapPin className="size-3" /> : <Paperclip className="size-3" />} {m.kind}</> : label}
+      label={label}
+      attachment={isMedia ? <WaMedia m={m} /> : undefined}
       placeholder={`[${m.kind}]`}
     />
   )

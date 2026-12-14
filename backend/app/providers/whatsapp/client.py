@@ -150,6 +150,31 @@ class MetaWhatsApp:
     def submit_template(self, definition: dict) -> dict:
         return self._call("POST", f"{self.waba_id}/message_templates", json=definition)
 
+    def upload_media(self, data: bytes, mime: str, filename: str) -> str:
+        """Upload a file for sending; returns Meta's media id (valid 30 days)."""
+        try:
+            out = self._call("POST", f"{self.phone_number_id}/media", data={"messaging_product": "whatsapp", "type": mime},
+                             files={"file": (filename, data, mime)})
+        except httpx.HTTPError as exc:
+            raise MetaError(f"Couldn't reach WhatsApp: {type(exc).__name__}", "network", transient=True) from exc
+        if not out.get("id"):
+            raise MetaError("WhatsApp didn't return a media id", "no_media_id")
+        return str(out["id"])
+
+    def download_media(self, media_id: str) -> tuple[bytes, str]:
+        """A file someone sent: Meta gives a short-lived URL that needs the same token."""
+        info = self._call("GET", media_id)
+        url = info.get("url")
+        if not url or not str(url).startswith("https://"):
+            raise MetaError("WhatsApp didn't return the file", "no_media_url")
+        with _client() as c:
+            r = c.get(url, headers={"Authorization": f"Bearer {self.token}"})
+        if r.status_code >= 400:
+            raise _error(r)
+        if len(r.content) > 100 * 1024 * 1024:
+            raise MetaError("The file is too large", "too_large")
+        return r.content, str(info.get("mime_type") or r.headers.get("content-type") or "application/octet-stream")
+
     def list_templates(self) -> list[dict]:
         return self._call("GET", f"{self.waba_id}/message_templates", params={
             "fields": "id,name,language,status,category,rejected_reason", "limit": 250}).get("data") or []
@@ -193,6 +218,12 @@ class SimulatedWhatsApp:
     def mark_read(self, message_id: str) -> None:
         return None
 
+    def upload_media(self, data: bytes, mime: str, filename: str) -> str:
+        return f"sim-media-{uuid.uuid4().hex[:12]}"
+
+    def download_media(self, media_id: str) -> tuple[bytes, str]:
+        raise MetaError("Files people send can't be downloaded on a test number", "simulated")
+
     def submit_template(self, definition: dict) -> dict:
         status = "REJECTED" if "reject" in definition.get("name", "") else "APPROVED"
         return {"id": f"sim-{uuid.uuid4().hex[:12]}", "status": status, "category": definition.get("category")}
@@ -210,6 +241,46 @@ def for_account(account) -> "MetaWhatsApp | SimulatedWhatsApp":
     if account.simulated or not settings.whatsapp_live or not account.access_token_encrypted:
         return SimulatedWhatsApp(account.waba_id, account.phone_number_id)
     return MetaWhatsApp(decrypt_str(account.access_token_encrypted), account.waba_id, account.phone_number_id)
+
+
+OUTBOX_KEEP_DAYS = 7
+OUTBOX_KEEP_FILES = 2000
+
+
+def prune_outbox(keep_days: int = OUTBOX_KEEP_DAYS, keep_files: int = OUTBOX_KEEP_FILES) -> int:
+    """Test numbers' outbox: drop files older than a week, and the oldest beyond the newest 2,000."""
+    import time
+
+    box = outbox_path()
+    if not box.exists():
+        return 0
+    files = sorted(box.glob("*.json"), reverse=True)  # names start with a timestamp: newest first
+    cutoff = time.time() - keep_days * 86400
+    n = 0
+    for i, f in enumerate(files):
+        try:
+            if i >= keep_files or f.stat().st_mtime < cutoff:
+                f.unlink(missing_ok=True)
+                n += 1
+        except OSError:
+            continue
+    return n
+
+
+def erase_from_outbox(wa_id: str) -> int:
+    """Erasure: remove test-outbox files sent to this number."""
+    box = outbox_path()
+    if not box.exists() or not wa_id:
+        return 0
+    n = 0
+    for f in box.glob("*.json"):
+        try:
+            if json.loads(f.read_text(encoding="utf-8")).get("to") == wa_id:
+                f.unlink(missing_ok=True)
+                n += 1
+        except (OSError, ValueError):
+            continue
+    return n
 
 
 def read_outbox(limit: int = 100) -> list[dict]:

@@ -200,6 +200,54 @@ def reply(conv_id: str, body: ReplyIn, ctx: AppCtx, db: DB):
     return messaging.message_out(m)
 
 
+MEDIA_LIMIT = 16 * 1024 * 1024 + 64 * 1024  # the largest file plus multipart overhead
+
+
+@router.post("/conversations/{conv_id}/media")
+async def send_media(conv_id: str, request: Request, ctx: AppCtx, db: DB):
+    """A photo, document, video or audio file (multipart: file, optional caption), inside the 24-hour window."""
+    hit_key(f"wa_reply:{ctx.user.id}", 120, 60)
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > MEDIA_LIMIT:
+        raise ValidationFailed("WhatsApp accepts files up to 16 MB", code="FILE_TOO_LARGE")
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > MEDIA_LIMIT:
+            raise ValidationFailed("WhatsApp accepts files up to 16 MB", code="FILE_TOO_LARGE")
+        chunks.append(chunk)
+    request._body = b"".join(chunks)  # let Starlette parse the bytes already read (and size-checked)
+    try:
+        form = await request.form(max_files=1, max_fields=5)
+    except Exception as exc:  # noqa: BLE001 - malformed multipart
+        raise ValidationFailed("Attach one file", code="INVALID_UPLOAD") from exc
+    f = form.get("file")
+    if f is None or isinstance(f, str):
+        raise ValidationFailed("Attach a file", code="INVALID_UPLOAD")
+    caption = form.get("caption")
+    m = messaging.send_media(db, ctx, conv_id, f.filename or "file", await f.read(),
+                             caption if isinstance(caption, str) else None)
+    db.commit()
+    return messaging.message_out(m)
+
+
+@router.get("/messages/{message_id}/media")
+def message_media(message_id: str, ctx: AppCtx, db: DB, download: bool = False):
+    """The photo or file of a message (always served with a safe content type, never run in the browser)."""
+    from urllib.parse import quote
+
+    data, mime, name = messaging.media_file(db, ctx, message_id)
+    db.commit()  # a file downloaded from Meta is now kept in storage
+    inline = not download and mime in ("image/jpeg", "image/png", "video/mp4", "audio/mpeg", "audio/ogg", "audio/mp4",
+                                       "application/pdf")
+    ascii_name = "".join(c if 32 <= ord(c) < 127 and c not in '"\\;' else "_" for c in name) or "file"
+    disposition = "inline" if inline else "attachment"
+    return Response(data, media_type=mime if inline else "application/octet-stream", headers={
+        "Content-Disposition": f"{disposition}; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name, safe='')}",
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600",
+        "Content-Security-Policy": "default-src 'none'; sandbox"})
+
+
 @router.post("/conversations/{conv_id}/send-template")
 def conversation_template(conv_id: str, body: SendTemplateIn, ctx: AppCtx, db: DB):
     hit_key(f"wa_reply:{ctx.user.id}", 120, 60)

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { AlertTriangle, ArrowLeft, CheckCheck, CheckCircle2, ExternalLink, FileText, FlaskConical, Lock, RotateCcw, Search, Send, Settings2, UserRound } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CheckCheck, CheckCircle2, ExternalLink, FileText, FlaskConical, Lock, Paperclip, RotateCcw, Search, Send, Settings2, UserRound } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
 import { errorMessage } from '@/api/client'
 import { useCrmTeam } from '@/api/crm'
@@ -207,6 +207,7 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
   const [busy, setBusy] = useState(false)
   const [pick, setPick] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
   const lastCount = useRef(0)
   const n = d.data?.messages.length ?? 0
 
@@ -252,6 +253,18 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
       const m = await api.reply(id, body)
       setText('')
       if (m.status === 'failed') toast.error(m.error ? `WhatsApp didn’t accept it: ${m.error}` : 'WhatsApp didn’t accept the message')
+    })
+  }
+
+  async function attach(file: File) {
+    if (file.size > 16 * 1024 * 1024) {
+      toast.error('WhatsApp accepts files up to 16 MB')
+      return
+    }
+    await act(async () => {
+      const m = await api.sendMedia(id, file, text)
+      setText('')
+      if (m.status === 'failed') toast.error(m.error ? `WhatsApp didn’t accept it: ${m.error}` : 'WhatsApp didn’t accept the file')
     })
   }
 
@@ -309,6 +322,21 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
                   send()
                 }}
               >
+                <button type="button" className={iconBtn} aria-label="Attach a photo or file" title="Attach a photo or file (what you typed becomes its caption)" onClick={() => fileRef.current?.click()} disabled={busy} data-testid="wa-attach">
+                  <Paperclip className="size-5" />
+                </button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  className="hidden"
+                  accept=".jpg,.jpeg,.png,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.mp4,.3gp,.mp3,.ogg,.aac,.m4a,.amr"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    e.target.value = ''
+                    if (f) void attach(f)
+                  }}
+                  data-testid="wa-file-input"
+                />
                 <button type="button" className={iconBtn} aria-label="Send a template" title="Send a template" onClick={() => setPick(true)} disabled={!c.contact}>
                   <FileText className="size-5" />
                 </button>

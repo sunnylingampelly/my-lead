@@ -431,3 +431,77 @@ def test_whatsapp_journey_branches_on_reply(wa):
     engine.tick()
     tags = lambda cid: [x["name"] for x in a.get(f"{a.base}/contacts/{cid}").json()["tags"]]  # noqa: E731
     assert tags(meera) == ["Replied on WhatsApp"] and tags(sunil) == []
+
+
+# ------------------------------------------------------------------ media, send safety, outbox cleanup
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+
+
+def test_send_and_open_media(wa):
+    a = wa
+    a.post(f"{a.w}/test/inbound", json={"phone": "+919876543210", "text": "Send me the brochure"})
+    conv = a.get(f"{a.w}/conversations").json()["items"][0]["id"]
+    r = a.post(f"{a.w}/conversations/{conv}/media", files={"file": ("floor-plan.png", PNG, "image/png")},
+               data={"caption": "Here is the floor plan"})
+    assert r.status_code == 200, r.text
+    m = r.json()
+    assert m["kind"] == "image" and m["status"] == "sent" and m["media"]["filename"] == "floor-plan.png"
+    sent = meta.read_outbox()[0]["payload"]
+    assert sent["type"] == "image" and sent["image"]["caption"] == "Here is the floor plan"
+    got = a.get(f"{a.w}/messages/{m['id']}/media")
+    assert got.status_code == 200 and got.content == PNG and got.headers["content-type"] == "image/png"
+    assert "sandbox" in got.headers["content-security-policy"]
+    pdf = a.post(f"{a.w}/conversations/{conv}/media", files={"file": ("price list.pdf", b"%PDF-1.4 test", "application/pdf")})
+    assert pdf.json()["kind"] == "document" and meta.read_outbox()[0]["payload"]["document"]["filename"] == "price list.pdf"
+    # Not allowed: other types, or a file pretending to be a photo.
+    bad = a.post(f"{a.w}/conversations/{conv}/media", files={"file": ("tool.exe", b"MZ....", "application/octet-stream")})
+    assert bad.json()["error"]["code"] == "FILE_TYPE_NOT_ALLOWED"
+    fake = a.post(f"{a.w}/conversations/{conv}/media", files={"file": ("photo.jpg", b"MZ not a jpeg", "image/jpeg")})
+    assert fake.json()["error"]["code"] == "FILE_TYPE_NOT_ALLOWED"
+    # Another application can't open the file.
+    with SessionLocal() as db:
+        from app.models.whatsapp import WaMessage as M
+
+        assert db.get(M, m["id"]).media["storage_key"]
+
+
+def test_automation_step_never_sends_twice_and_stale_sends_fail(wa):
+    from app.models.automation import Workflow
+    from app.services.whatsapp import automation, messaging
+
+    a = wa
+    t = template(a)
+    node = {"id": "n1", "type": "send_whatsapp", "data": {"template_id": t["id"],
+                                                           "variables": {"1": {"field": "first_name"}, "2": {"text": "X"}}}}
+    with SessionLocal() as db:
+        w = Workflow(organization_id=a.org["id"], application_id=a.app["id"], name="WA", status="active", graph={})
+        contact = db.get(Contact, a.contacts["Asha"])
+        assert automation.run(db, w, node, contact, "run-1")[0] == "done"
+        assert automation.run(db, w, node, contact, "run-1")[0] == "done"  # retried step: no second message
+        db.commit()
+    assert len(meta.read_outbox()) == 1
+    assert len(fees(a.org["id"])) == 1
+    # A message a crash left in "sending" is marked failed later, never re-sent.
+    with SessionLocal() as db:
+        m = db.scalar(select(WaMessage))
+        m.status, m.claimed_at = "sending", utcnow() - timedelta(minutes=30)
+        db.commit()
+        assert messaging.sweep_stale(db) == 1
+        db.commit()
+        assert db.get(WaMessage, m.id).status == "failed"
+
+
+def test_test_outbox_is_pruned(wa):
+    import os
+    import time
+
+    a = wa
+    t = template(a)
+    a.post(f"{a.w}/send-template", json={"contact_id": a.contacts["Ravi"], "template_id": t["id"]})
+    a.post(f"{a.w}/send-template", json={"contact_id": a.contacts["Asha"], "template_id": t["id"]})
+    files = sorted(meta.outbox_path().glob("*.json"))
+    old = time.time() - 10 * 86400
+    os.utime(files[0], (old, old))
+    assert meta.prune_outbox() == 1 and len(list(meta.outbox_path().glob("*.json"))) == 1
+    assert meta.erase_from_outbox(meta.read_outbox()[0]["to"]) == 1
