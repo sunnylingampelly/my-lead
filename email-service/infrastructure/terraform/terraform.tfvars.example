@@ -1,0 +1,26 @@
+# Copy to terraform.tfvars and fill in. terraform.tfvars is git-ignored. No AWS keys here:
+# export AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (or AWS_PROFILE) in the shell that runs terraform.
+
+region      = "ap-southeast-2"
+environment = "prod"
+alarm_email = "alerts@example.com"
+
+# The VPC of the Lead Orbit EC2 (leadorbit.si), so its API can call the email service.
+# Find them in the EC2 console: instance -> Networking. The CIDRs must not overlap vpc_cidr.
+peer_vpc_id          = "vpc-0123456789abcdef0"
+peer_vpc_cidr        = "172.31.0.0/16"
+peer_route_table_ids = ["rtb-0123456789abcdef0"]
+
+service_image_tag = "2026-12-15-1"
+ses_mode          = "live"
+unsubscribe_url   = "https://leadorbit.si/api/v1/public/email/unsubscribe"
+
+# Start small; raise with volume.
+kafka_instance_type = "kafka.t3.small"
+db_instance_class   = "db.t4g.small"
+redis_node_type     = "cache.t4g.micro"
+
+# Paid extras, off until wanted:
+enable_ses_vdm      = false
+ses_managed_ip_pool = false
+enable_ses_events   = false # analytics phase

@@ -1,0 +1,97 @@
+server:
+  port: ${PORT:8020}
+  shutdown: graceful
+
+spring:
+  application:
+    name: leadorbit-email-service
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    # Its own database. Never the Lead Orbit app database, and never one named "live".
+    url: ${MAIL_DB_URL:jdbc:mariadb://127.0.0.1:3306/leadorbit_mail_dev?useBulkStmts=true}
+    username: ${MAIL_DB_USER:root}
+    password: ${MAIL_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${MAIL_DB_POOL:30}
+  flyway:
+    enabled: true
+  data:
+    redis:
+      url: ${REDIS_URL:redis://127.0.0.1:6379/3}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:127.0.0.1:9092}
+    producer:
+      acks: all
+      compression-type: zstd
+      properties:
+        enable.idempotence: true
+        linger.ms: 20
+        batch.size: 262144
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      max-poll-records: 500
+      properties:
+        # a batch waits for rate-limit tokens; at 14 emails/s, 500 emails take about 36 s
+        max.poll.interval.ms: 900000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+mail:
+  internal-token: ${MAIL_INTERNAL_TOKEN:}
+  aws:
+    region: ${AWS_REGION:ap-southeast-2}
+    account-id: ${AWS_ACCOUNT_ID:}
+    # LocalStack for S3/SQS in development, e.g. http://127.0.0.1:4566. Blank in production.
+    endpoint-override: ${AWS_ENDPOINT_OVERRIDE:}
+  ses:
+    # simulation: nothing is sent. live: real SES. Only production sets live.
+    mode: ${MAIL_SES_MODE:simulation}
+    tenant-prefix: ${MAIL_TENANT_PREFIX:leadorbit}
+    # SES-managed reputation policies. Check these ARNs against the SES console before going live.
+    reputation-policy-none: ${MAIL_REPUTATION_POLICY_NONE:arn:aws:ses:::reputation-policy/none}
+    reputation-policy-standard: ${MAIL_REPUTATION_POLICY_STANDARD:arn:aws:ses:::reputation-policy/standard}
+    reputation-policy-strict: ${MAIL_REPUTATION_POLICY_STRICT:arn:aws:ses:::reputation-policy/strict}
+    mail-from-subdomain: ${MAIL_FROM_SUBDOMAIN:bounce}
+    dedicated-pool-marketing: ${MAIL_POOL_MARKETING:}
+    dedicated-pool-transactional: ${MAIL_POOL_TRANSACTIONAL:}
+    archive-arn: ${MAIL_ARCHIVE_ARN:}
+  kafka:
+    send-partitions: ${MAIL_SEND_PARTITIONS:48}
+    send-concurrency: ${MAIL_SEND_CONCURRENCY:6}
+    transactional-concurrency: ${MAIL_TX_CONCURRENCY:3}
+    replication-factor: ${MAIL_KAFKA_REPLICATION:1}
+  s3:
+    bucket: ${MAIL_S3_BUCKET:leadorbit-email-recipients-dev}
+    recipients-prefix: recipients
+  sqs:
+    # campaign-jobs queue that triggers the splitter Lambda. Blank in development: the service reads files itself.
+    jobs-queue-url: ${MAIL_SQS_JOBS_URL:}
+    retry-queue-url: ${MAIL_SQS_RETRY_URL:}
+    pollers: 2
+    max-attempts: 6
+  sending:
+    split-batch: 2000
+    default-tenant-rate: ${MAIL_DEFAULT_TENANT_RATE:20}
+    account-rate-fallback: 14
+    account-rate-headroom: 0.9
+    send-threads: 256
+    job-cache-ttl: 5s
+    unsubscribe-base-url: ${MAIL_UNSUBSCRIBE_URL:}
+    unsubscribe-secret: ${MAIL_UNSUBSCRIBE_SECRET:}
+  events:
+    # Analytics phase: an SNS topic (-> SQS) for SES events. Blank until then.
+    sns-topic-arn: ${MAIL_EVENTS_SNS_TOPIC:}
+    types: [SEND, DELIVERY, BOUNCE, COMPLAINT, REJECT, DELIVERY_DELAY, RENDERING_FAILURE, OPEN, CLICK, SUBSCRIPTION]

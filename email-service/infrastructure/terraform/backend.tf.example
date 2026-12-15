@@ -1,0 +1,12 @@
+# Remote state in S3 with S3-native locking (Terraform 1.10+). Create the bucket once by hand
+# (versioning on, public access blocked, encryption on), then copy this file to backend.tf and run
+# `terraform init -migrate-state`. The state holds generated secrets: keep the bucket private.
+terraform {
+  backend "s3" {
+    bucket       = "leadorbit-terraform-state-ACCOUNT_ID"
+    key          = "email-platform/prod.tfstate"
+    region       = "ap-southeast-2"
+    encrypt      = true
+    use_lockfile = true
+  }
+}
