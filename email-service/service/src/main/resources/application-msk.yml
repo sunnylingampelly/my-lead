@@ -1,0 +1,11 @@
+# Profile "msk" (SPRING_PROFILES_ACTIVE=msk, set by Terraform): Amazon MSK with IAM sign-in.
+# The ECS task role is the identity; no Kafka passwords exist. KAFKA_BOOTSTRAP is the IAM bootstrap
+# string (port 9098). Applies to producers, consumers and the admin client that creates the topics.
+spring:
+  kafka:
+    security:
+      protocol: SASL_SSL
+    properties:
+      sasl.mechanism: AWS_MSK_IAM
+      sasl.jaas.config: software.amazon.msk.auth.iam.IAMLoginModule required;
+      sasl.client.callback.handler.class: software.amazon.msk.auth.iam.IAMClientCallbackHandler
