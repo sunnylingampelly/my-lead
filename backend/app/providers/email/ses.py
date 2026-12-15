@@ -1,8 +1,33 @@
 """Amazon SES v2 adapter. boto3 is imported lazily so it is only required when SES is used."""
+import re
+
 from app.providers.email.base import EmailProvider, OutboundEmail, SendResult, TransientProviderError
 
 _TRANSIENT_CODES = {"Throttling", "ThrottlingException", "TooManyRequestsException", "ServiceUnavailable",
                     "InternalFailure", "LimitExceededException"}
+
+
+_TAG_UNSAFE = re.compile(r"[^A-Za-z0-9_.@-]")
+
+
+def ses_tags(tags) -> list[dict]:
+    """Our tags ("campaign:<id>", "system:invoice", "form_autoreply") as SES message tags.
+
+    SES allows only letters, digits, "_", "-", "." and "@" in tag names and values, so "name:value" becomes
+    Name=name, Value=value, a plain tag becomes Name="kind", and anything else is replaced with "_". Names are
+    unique (first one wins) and there are at most 10 tags.
+    """
+    out: dict[str, str] = {}
+    for t in tags:
+        name, sep, value = str(t).partition(":")
+        if not sep:
+            name, value = "kind", name
+        name = _TAG_UNSAFE.sub("_", name.strip())[:256] or "tag"
+        value = _TAG_UNSAFE.sub("_", value.strip())[:256] or "_"
+        out.setdefault(name, value)
+        if len(out) == 10:
+            break
+    return [{"Name": n, "Value": v} for n, v in out.items()]
 
 
 def _raw_mime(message: OutboundEmail) -> bytes:
@@ -65,7 +90,7 @@ class SesEmailProvider(EmailProvider):
         if self._configuration_set:
             kwargs["ConfigurationSetName"] = self._configuration_set
         if message.tags:
-            kwargs["EmailTags"] = [{"Name": "tag", "Value": t[:256]} for t in message.tags[:1]]
+            kwargs["EmailTags"] = ses_tags(message.tags)
         try:
             resp = self._client.send_email(**kwargs)
         except ClientError as exc:
