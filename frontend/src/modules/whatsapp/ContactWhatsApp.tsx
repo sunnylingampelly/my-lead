@@ -57,7 +57,7 @@ export function SendWhatsAppButton({ contact: c }: { contact: ContactDetail }) {
   const { app, can } = useWorkspace()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  if (!app?.whatsapp_enabled || !can('chat.reply') || !c.phone) return null
+  if (!app?.whatsapp_enabled || !can('whatsapp.reply') || !c.phone) return null
   const optedOut = !!c.whatsapp_unsubscribed || !!c.whatsapp_unsubscribed_at
   return (
     <>

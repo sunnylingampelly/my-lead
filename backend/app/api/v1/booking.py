@@ -31,7 +31,7 @@ def create_page(body: BookingPageCreate, ctx: AppCtx, db: DB):
 
 @router.get("/pages/{page_id}", response_model=BookingPageOut)
 def get_page(page_id: str, ctx: AppCtx, db: DB):
-    ctx.require(Perm.FORMS_READ)
+    ctx.require(Perm.BOOKINGS_READ)
     return service.to_out(db, service.get_page(db, ctx, page_id))
 
 
@@ -62,7 +62,7 @@ def list_bookings(ctx: AppCtx, db: DB, page_id: str | None = Query(None, max_len
 @router.get("/{booking_id}", response_model=BookingOut)
 def get_booking(booking_id: str, ctx: AppCtx, db: DB):
     # CRM access alone opens a booking from a contact's page (sales reps: only bookings they can see).
-    ctx.require(Perm.FORMS_READ if ctx.has(Perm.FORMS_READ) else Perm.CRM_READ)
+    ctx.require(Perm.BOOKINGS_READ if ctx.has(Perm.BOOKINGS_READ) else Perm.CRM_READ)
     return service.one_out(db, service.get_booking(db, ctx, booking_id))
 
 

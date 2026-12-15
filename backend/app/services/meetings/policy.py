@@ -63,7 +63,7 @@ def for_meeting(db: Session, m) -> dict:
 
 
 def get_settings(db: Session, ctx) -> dict:
-    ctx.require(Perm.FORMS_READ)
+    ctx.require(Perm.BOOKINGS_READ)
     return rules(db, ctx.organization_id, ctx.application_id)
 
 

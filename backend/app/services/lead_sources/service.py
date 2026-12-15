@@ -65,7 +65,7 @@ def get_source(db: Session, ctx, source_id: str) -> LeadSource:
 
 
 def to_out(ctx, s: LeadSource) -> LeadSourceOut:
-    secret = ctx.has(Perm.FORMS_WRITE)
+    secret = ctx.has(Perm.LEAD_SOURCES_WRITE)
     return LeadSourceOut(id=s.id, name=s.name, kind=s.kind, enabled=s.enabled,
                          url=webhook_url(s.public_key) if secret else None,
                          verify_key=s.verify_key if secret else None, field_mapping=s.field_mapping or {},
@@ -92,7 +92,7 @@ def pull_out(ctx, s: LeadSource) -> PullOut | None:
         return None
     has_key = bool(s.pull_key_encrypted)
     return PullOut(has_key=has_key,
-                   key_hint=f"••••{s.pull_key_hint}" if has_key and s.pull_key_hint and ctx.has(Perm.FORMS_WRITE)
+                   key_hint=f"••••{s.pull_key_hint}" if has_key and s.pull_key_hint and ctx.has(Perm.LEAD_SOURCES_WRITE)
                    else None,
                    enabled=bool(s.pull_enabled), status=s.pull_status, error=s.pull_error,
                    last_pulled_at=s.last_pulled_at, pulled_until=s.pull_cursor,
@@ -101,7 +101,7 @@ def pull_out(ctx, s: LeadSource) -> PullOut | None:
 
 
 def list_sources(db: Session, ctx) -> list[LeadSourceOut]:
-    ctx.require(Perm.FORMS_READ)
+    ctx.require(Perm.LEAD_SOURCES_READ)
     rows = db.scalars(select(LeadSource).where(LeadSource.application_id == ctx.application_id)
                       .order_by(LeadSource.created_at.desc()))
     return [to_out(ctx, s) for s in rows]
@@ -109,7 +109,7 @@ def list_sources(db: Session, ctx) -> list[LeadSourceOut]:
 
 def meta(db: Session, ctx) -> dict:
     """What the setup screens need: kinds, mapping targets, custom fields, tags, team and plan usage."""
-    ctx.require(Perm.FORMS_READ)
+    ctx.require(Perm.LEAD_SOURCES_READ)
     app_id = ctx.application_id
     return {
         "kinds": [{"key": k, "name": KIND_NAMES[k]} for k in LEAD_SOURCE_KINDS],
@@ -123,7 +123,7 @@ def meta(db: Session, ctx) -> dict:
                    for u in sorted(team(db, ctx.organization_id, app_id).values(),
                                    key=lambda u: (u.full_name or u.email).lower())],
         "team": [{"id": u.id, "full_name": u.full_name, "email": u.email}
-                 for u in sorted(members_with(db, ctx.organization_id, app_id, Perm.FORMS_READ).values(),
+                 for u in sorted(members_with(db, ctx.organization_id, app_id, Perm.LEAD_SOURCES_READ).values(),
                                  key=lambda u: (u.full_name or u.email).lower())],
         "usage": {"used": _count_sources(db, ctx.organization_id),
                   "limit": plans.limit(db, ctx.organization_id, "lead_sources")},
@@ -131,7 +131,7 @@ def meta(db: Session, ctx) -> dict:
 
 
 def create_source(db: Session, ctx, body: LeadSourceCreate) -> LeadSource:
-    ctx.require(Perm.FORMS_WRITE)
+    ctx.require(Perm.LEAD_SOURCES_WRITE)
     plans.check_limit(db, ctx.organization_id, "lead_sources", _count_sources(db, ctx.organization_id))
     s = LeadSource(organization_id=ctx.organization_id, application_id=ctx.application_id, name=body.name.strip(),
                    kind=body.kind, public_key=_new_key(db),
@@ -145,7 +145,7 @@ def create_source(db: Session, ctx, body: LeadSourceCreate) -> LeadSource:
 
 
 def update_source(db: Session, ctx, source_id: str, body: LeadSourceUpdate) -> LeadSource:
-    ctx.require(Perm.FORMS_WRITE)
+    ctx.require(Perm.LEAD_SOURCES_WRITE)
     s = get_source(db, ctx, source_id)
     app_id = ctx.application_id
     if body.name is not None:
@@ -174,7 +174,7 @@ def update_source(db: Session, ctx, source_id: str, body: LeadSourceUpdate) -> L
         s.owner_id = body.owner_id
     if body.notify_user_ids is not None:
         ids = list(dict.fromkeys(body.notify_user_ids))
-        members = members_with(db, ctx.organization_id, app_id, Perm.FORMS_READ)
+        members = members_with(db, ctx.organization_id, app_id, Perm.LEAD_SOURCES_READ)
         if any(u not in members for u in ids):
             raise ValidationFailed("Someone chosen for notifications doesn't have access", code="INVALID_REFERENCE")
         s.notify_user_ids = ids
@@ -188,7 +188,7 @@ def update_source(db: Session, ctx, source_id: str, body: LeadSourceUpdate) -> L
 
 
 def rotate_url(db: Session, ctx, source_id: str) -> LeadSource:
-    ctx.require(Perm.FORMS_WRITE)
+    ctx.require(Perm.LEAD_SOURCES_WRITE)
     s = get_source(db, ctx, source_id)
     s.public_key = _new_key(db)
     s.updated_at = utcnow()
@@ -199,7 +199,7 @@ def rotate_url(db: Session, ctx, source_id: str) -> LeadSource:
 # ------------------------------------------------------------------ IndiaMART pull (CRM key)
 
 def _indiamart(db: Session, ctx, source_id: str) -> LeadSource:
-    ctx.require(Perm.FORMS_WRITE)
+    ctx.require(Perm.LEAD_SOURCES_WRITE)
     s = get_source(db, ctx, source_id)
     if s.kind != "indiamart":
         raise ValidationFailed("Only IndiaMART lead sources can pull leads", code="NOT_INDIAMART")
@@ -262,14 +262,14 @@ def pull_now(db: Session, ctx, source_id: str, backfill: bool = False) -> PullRu
 
 
 def delete_source(db: Session, ctx, source_id: str) -> None:
-    ctx.require(Perm.FORMS_WRITE)
+    ctx.require(Perm.LEAD_SOURCES_WRITE)
     s = get_source(db, ctx, source_id)
     _audit(db, ctx, "lead_source.deleted", s, f"Deleted lead source {s.name}")
     db.delete(s)
 
 
 def deliveries(db: Session, ctx, source_id: str, status: str | None = None) -> list[DeliveryOut]:
-    ctx.require(Perm.FORMS_READ)
+    ctx.require(Perm.LEAD_SOURCES_READ)
     s = get_source(db, ctx, source_id)
     q = select(LeadSourceDelivery).where(LeadSourceDelivery.source_id == s.id)
     if status in ("ok", "error", "rejected"):
@@ -321,7 +321,7 @@ def sample_payload(s: LeadSource) -> dict:
 def send_test(db: Session, ctx, source_id: str, payload: dict | None) -> DeliveryOut:
     """Run a lead through the source exactly as if it had been posted (it creates or updates a contact),
     without the key check, the rate limit or the on/off switch."""
-    ctx.require(Perm.FORMS_WRITE)
+    ctx.require(Perm.LEAD_SOURCES_WRITE)
     s = get_source(db, ctx, source_id)
     body = payload or sample_payload(s)
     res = intake.receive(db, s, [body], ip=None, is_test=True)[0]

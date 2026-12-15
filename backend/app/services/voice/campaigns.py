@@ -305,7 +305,7 @@ def _require_ready(db: Session, ctx, c: VoiceCampaign) -> None:
 
 def list_campaigns(db: Session, ctx: AppContext, params: PageParams, status: str | None, search: str | None
                    ) -> Page[CampaignListItem]:
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     q = select(VoiceCampaign).where(*_visible(ctx))
     if status:
         q = q.where(VoiceCampaign.status == status)
@@ -323,7 +323,7 @@ def list_campaigns(db: Session, ctx: AppContext, params: PageParams, status: str
 
 
 def create_campaign(db: Session, ctx: AppContext, data: CampaignCreate) -> VoiceCampaign:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     c = VoiceCampaign(organization_id=ctx.organization_id, application_id=ctx.application_id, name=data.name.strip(),
                       description=data.description, category=data.category, created_by_id=ctx.user.id,
                       audience=initial_audience(db, ctx, data.audience), opt_out_keypress=True,
@@ -341,12 +341,12 @@ def create_campaign(db: Session, ctx: AppContext, data: CampaignCreate) -> Voice
 
 
 def get_campaign(db: Session, ctx: AppContext, campaign_id: str) -> CampaignOut:
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     return to_out(db, _get(db, ctx, campaign_id))
 
 
 def update_campaign(db: Session, ctx: AppContext, campaign_id: str, data: CampaignUpdate) -> VoiceCampaign:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     c = _get(db, ctx, campaign_id)
     if c.status not in EDITABLE:
         raise Conflict("Only draft campaigns can be edited. Unschedule it first.", code="NOT_EDITABLE")
@@ -375,7 +375,7 @@ def _reject_message_call() -> None:
 
 
 def delete_campaign(db: Session, ctx: AppContext, campaign_id: str) -> None:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     c = _get(db, ctx, campaign_id)
     if c.status != "draft":
         raise Conflict("Only draft campaigns can be deleted", code="NOT_DELETABLE")
@@ -384,7 +384,7 @@ def delete_campaign(db: Session, ctx: AppContext, campaign_id: str) -> None:
 
 
 def duplicate_campaign(db: Session, ctx: AppContext, campaign_id: str) -> VoiceCampaign:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     s = _get(db, ctx, campaign_id)
     c = VoiceCampaign(organization_id=ctx.organization_id, application_id=ctx.application_id,
                       name=f"{s.name} (copy)"[:160], description=s.description, category=s.category,
@@ -402,7 +402,7 @@ def duplicate_campaign(db: Session, ctx: AppContext, campaign_id: str) -> VoiceC
 
 
 def preview(db: Session, ctx: AppContext, campaign_id: str, contact_id: str | None) -> dict:
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     c = _get(db, ctx, campaign_id)
     snap = draft_snapshot(db, c)
     if snap is None:
@@ -442,7 +442,7 @@ def test_call(db: Session, ctx: AppContext, campaign_id: str, data: TestCall) ->
     from app.services.voice.numbers import availability, live_country, pick_caller
     from app.utils.contact_normalize import InvalidValue, parse_phone
 
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     c = _get(db, ctx, campaign_id)
     if not is_ai(db, c):
         _reject_message_call()
@@ -542,7 +542,7 @@ def test_call_out(db: Session, call: VoiceCall) -> dict:
 
 
 def get_test_call(db: Session, ctx: AppContext, campaign_id: str, call_id: str) -> dict:
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     _get(db, ctx, campaign_id)
     call = db.get(VoiceCall, call_id)
     camp = db.get(VoiceCampaign, call.campaign_id) if call else None
@@ -568,7 +568,7 @@ def _dispatch(task_name: str, campaign_id: str) -> None:
 
 
 def schedule(db: Session, ctx: AppContext, campaign_id: str, body: ScheduleRequest) -> VoiceCampaign:
-    ctx.require(Perm.CAMPAIGNS_LAUNCH)
+    ctx.require(Perm.VOICE_LAUNCH)
     c = _get(db, ctx, campaign_id, lock=True)
     if c.status not in ("draft", "scheduled"):
         raise Conflict("Only draft campaigns can be scheduled")
@@ -589,7 +589,7 @@ def schedule(db: Session, ctx: AppContext, campaign_id: str, body: ScheduleReque
 
 
 def unschedule(db: Session, ctx: AppContext, campaign_id: str) -> VoiceCampaign:
-    ctx.require(Perm.CAMPAIGNS_LAUNCH)
+    ctx.require(Perm.VOICE_LAUNCH)
     c = _get(db, ctx, campaign_id, lock=True)
     if c.status != "scheduled":
         raise Conflict("This campaign is not scheduled")
@@ -599,7 +599,7 @@ def unschedule(db: Session, ctx: AppContext, campaign_id: str) -> VoiceCampaign:
 
 
 def send_now(db: Session, ctx: AppContext, campaign_id: str) -> VoiceCampaign:
-    ctx.require(Perm.CAMPAIGNS_LAUNCH)
+    ctx.require(Perm.VOICE_LAUNCH)
     c = _get(db, ctx, campaign_id, lock=True)
     if c.status not in ("draft", "scheduled"):
         raise Conflict("This campaign has already started", code="ALREADY_LAUNCHED")
@@ -613,7 +613,7 @@ def send_now(db: Session, ctx: AppContext, campaign_id: str) -> VoiceCampaign:
 
 
 def pause(db: Session, ctx: AppContext, campaign_id: str) -> VoiceCampaign:
-    ctx.require(Perm.CAMPAIGNS_LAUNCH)
+    ctx.require(Perm.VOICE_LAUNCH)
     c = _get(db, ctx, campaign_id, lock=True)
     if c.status not in ("queued", "sending"):
         raise Conflict("Only running campaigns can be paused")
@@ -623,7 +623,7 @@ def pause(db: Session, ctx: AppContext, campaign_id: str) -> VoiceCampaign:
 
 
 def resume(db: Session, ctx: AppContext, campaign_id: str) -> VoiceCampaign:
-    ctx.require(Perm.CAMPAIGNS_LAUNCH)
+    ctx.require(Perm.VOICE_LAUNCH)
     c = _get(db, ctx, campaign_id, lock=True)
     if c.status != "paused":
         raise Conflict("Only paused campaigns can be resumed")
@@ -636,7 +636,7 @@ def resume(db: Session, ctx: AppContext, campaign_id: str) -> VoiceCampaign:
 
 
 def cancel(db: Session, ctx: AppContext, campaign_id: str) -> VoiceCampaign:
-    ctx.require(Perm.CAMPAIGNS_LAUNCH)
+    ctx.require(Perm.VOICE_LAUNCH)
     c = _get(db, ctx, campaign_id, lock=True)
     if c.status not in ACTIVE:
         raise Conflict("Only queued, running or paused campaigns can be cancelled")
@@ -652,7 +652,7 @@ def cancel(db: Session, ctx: AppContext, campaign_id: str) -> VoiceCampaign:
 
 
 def report(db: Session, ctx: AppContext, campaign_id: str) -> dict:
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     c = _get(db, ctx, campaign_id)
     st = stats_for(db, [c.id]).get(c.id, Stats())
     finished = st.answered + st.voicemail + st.no_answer + st.busy + st.failed
@@ -715,7 +715,7 @@ def _filter_calls(q, status: str | None):
 
 
 def recipient_ids(db: Session, ctx: AppContext, campaign_id: str, status: str | None) -> dict:
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     c = _get(db, ctx, campaign_id)
     return capped_ids(db, _filter_calls(select(VoiceCall.contact_id).where(
         VoiceCall.campaign_id == c.id, VoiceCall.contact_id.is_not(None)), status))
@@ -723,7 +723,7 @@ def recipient_ids(db: Session, ctx: AppContext, campaign_id: str, status: str | 
 
 def list_calls(db: Session, ctx: AppContext, campaign_id: str, params: PageParams, status: str | None,
                search: str | None) -> Page[CallOut]:
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     c = _get(db, ctx, campaign_id)
     q = _filter_calls(select(VoiceCall).where(VoiceCall.campaign_id == c.id), status)
     if search:
@@ -746,7 +746,7 @@ def list_calls(db: Session, ctx: AppContext, campaign_id: str, params: PageParam
 
 def call_detail(db: Session, ctx: AppContext, campaign_id: str, call_id: str) -> dict:
     """One call with its AI conversation (transcript, summary and what was captured)."""
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     c = _get(db, ctx, campaign_id)
     call = db.scalar(select(VoiceCall).where(VoiceCall.id == call_id, VoiceCall.campaign_id == c.id))
     if call is None:
@@ -770,7 +770,7 @@ def call_detail(db: Session, ctx: AppContext, campaign_id: str, call_id: str) ->
 
 
 def overview(db: Session, ctx: AppContext) -> dict:
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     since = utcnow() - timedelta(days=30)
     by_status = dict(db.execute(select(VoiceCampaign.status, func.count()).where(
         *_visible(ctx)).group_by(VoiceCampaign.status)).all())

@@ -49,7 +49,7 @@ export function WhatsAppTemplatesPage() {
   const [editing, setEditing] = useState<WaTemplate | 'new' | null>(null)
   const [del, setDel] = useState<WaTemplate | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const write = can('campaigns.write')
+  const write = can('whatsapp.write')
 
   if (!enabled) return <WhatsAppOff />
   if (status.isLoading) return <FullPageSpinner />

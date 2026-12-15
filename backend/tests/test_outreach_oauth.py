@@ -220,7 +220,12 @@ def test_microsoft_connect_pkce_least_privilege_from_address_and_no_tokens_in_ap
     assert "rt-" not in listed.text and "at-" not in listed.text and "oauth_refresh" not in listed.text
     with SessionLocal() as db:
         row = db.get(OutreachMailbox, mb["id"])
-        assert row.oauth_refresh_enc and "rt-" not in row.oauth_refresh_enc  # encrypted at rest
+        # Encrypted at rest: the stored value decrypts to the token but isn't the token itself. (Fernet output is
+        # random base64, so it can contain "rt-" by chance; compare with the whole token instead.)
+        from app.core.crypto import decrypt_str
+
+        token = decrypt_str(row.oauth_refresh_enc)
+        assert token.startswith("rt-") and token not in row.oauth_refresh_enc
         assert row.oauth_tenant == "tenant-1" and row.smtp_host is None and row.password_enc is None
         assert db.scalar(select(AuditLog.id).where(AuditLog.action == "outreach_mailbox.connected"))
     t = oa.post(f"{oa.o}/mailboxes/{mb['id']}/test").json()

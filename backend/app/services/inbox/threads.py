@@ -88,19 +88,25 @@ def list_items(db: Session, ctx, params: PageParams, channel: str = "all", f: st
     from app.models.social import SocialConversation
     from app.services.social import messaging as social
 
-    ctx.require(Perm.CHAT_READ)
+    chat_ok, social_ok = ctx.has(Perm.CHAT_READ), ctx.has(Perm.SOCIAL_READ)
+    if not (chat_ok or social_ok):
+        ctx.require(Perm.CHAT_READ)
     if channel not in CHANNELS:
         raise ValidationFailed("Unknown channel")
+    if channel in ("chat", "email"):
+        ctx.require(Perm.CHAT_READ)
+    if channel == "social":
+        ctx.require(Perm.SOCIAL_READ)
     parts = []
-    if channel in ("all", "chat"):
+    if channel in ("all", "chat") and chat_ok:
         parts.append(chat_inbox.conversation_query(ctx, f, q, columns=(
             ChatConversation.id.label("id"), literal("chat").label("channel"),
             func.coalesce(ChatConversation.last_message_at, ChatConversation.updated_at).label("at"))))
-    if channel in ("all", "email"):
+    if channel in ("all", "email") and chat_ok:
         parts.append(thread_query(ctx, f, q, columns=(
             EmailThread.id.label("id"), literal("email").label("channel"),
             func.coalesce(EmailThread.last_message_at, EmailThread.updated_at).label("at"))))
-    if channel in ("all", "social"):
+    if channel in ("all", "social") and social_ok:
         parts.append(social.conversation_query(ctx, f, q, columns=(
             SocialConversation.id.label("id"), literal("social").label("channel"),
             func.coalesce(SocialConversation.last_message_at, SocialConversation.updated_at).label("at"))))
@@ -119,8 +125,11 @@ def list_items(db: Session, ctx, params: PageParams, channel: str = "all", f: st
         select(SocialConversation).where(SocialConversation.id.in_(social_ids)))))} if social_ids else {}
     by_kind = {"chat": chats, "email": mails, "social": socials}
     items = [by_kind[r.channel].get(r.id) for r in rows]
-    by_channel = {"chat": chat_inbox.counts(db, ctx), "email": email_counts(db, ctx),
-                  "social": social.counts(db, ctx, COUNTED)}
+    by_channel = {}
+    if chat_ok:
+        by_channel["chat"], by_channel["email"] = chat_inbox.counts(db, ctx), email_counts(db, ctx)
+    if social_ok:
+        by_channel["social"] = social.counts(db, ctx, COUNTED)
     counts = by_channel[channel] if channel != "all" else {
         k: sum(v.get(k, 0) for v in by_channel.values()) for k in COUNTED}
     return {"items": [i for i in items if i], "total": total, "page": params.page, "page_size": params.page_size,

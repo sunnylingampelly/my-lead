@@ -518,7 +518,7 @@ export function VoiceCampaignEditorPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex gap-2">
-          {c.status === 'scheduled' && can('campaigns.launch') && (
+          {c.status === 'scheduled' && can('voice.launch') && (
             <Button
               onClick={async () => {
                 await voiceApi(appId).unschedule(c.id)

@@ -132,7 +132,7 @@ def _conv(db: Session, ctx, conv_id: str) -> WaConversation:
 def list_conversations(db: Session, ctx, f: str = "open", q: str | None = None, limit: int = 50,
                        offset: int = 0) -> dict:
     accounts.require_enabled()
-    ctx.require(Perm.CHAT_READ)
+    ctx.require(Perm.WHATSAPP_READ)
     base = select(WaConversation).where(WaConversation.application_id == ctx.application_id)
     if f == "open":
         base = base.where(WaConversation.status == "open")
@@ -162,7 +162,7 @@ def list_conversations(db: Session, ctx, f: str = "open", q: str | None = None, 
 
 def conversation(db: Session, ctx, conv_id: str) -> dict:
     accounts.require_enabled()
-    ctx.require(Perm.CHAT_READ)
+    ctx.require(Perm.WHATSAPP_READ)
     c = _conv(db, ctx, conv_id)
     msgs = list(db.scalars(select(WaMessage).where(WaMessage.conversation_id == c.id)
                            .order_by(WaMessage.created_at.desc()).limit(300)))[::-1]
@@ -174,7 +174,7 @@ def conversation(db: Session, ctx, conv_id: str) -> dict:
 
 def set_status(db: Session, ctx, conv_id: str, status: str) -> WaConversation:
     accounts.require_enabled()
-    ctx.require(Perm.CHAT_REPLY)
+    ctx.require(Perm.WHATSAPP_REPLY)
     c = _conv(db, ctx, conv_id)
     if status not in ("open", "closed"):
         raise ValidationFailed("Unknown status", code="INVALID_STATUS")
@@ -184,7 +184,7 @@ def set_status(db: Session, ctx, conv_id: str, status: str) -> WaConversation:
 
 def assign(db: Session, ctx, conv_id: str, user_id: str | None) -> WaConversation:
     accounts.require_enabled()
-    ctx.require(Perm.CHAT_REPLY)
+    ctx.require(Perm.WHATSAPP_REPLY)
     c = _conv(db, ctx, conv_id)
     c.assignee_id = user_id or None
     return c
@@ -233,7 +233,7 @@ def _touch(conv: WaConversation, preview: str) -> None:
 def reply(db: Session, ctx, conv_id: str, text: str) -> WaMessage:
     """A free-form reply, only inside the 24-hour window (free of our fee)."""
     accounts.require_enabled()
-    ctx.require(Perm.CHAT_REPLY)
+    ctx.require(Perm.WHATSAPP_REPLY)
     c = _conv(db, ctx, conv_id)
     a = accounts.connected(db, ctx)
     body = (text or "").strip()
@@ -265,7 +265,7 @@ def send_template(db: Session, ctx, *, contact_id: str, template_id: str, variab
         if done is not None:
             return done
     accounts.require_enabled()
-    ctx.require(Perm.CHAT_REPLY)
+    ctx.require(Perm.WHATSAPP_REPLY)
     a = accounts.connected(db, ctx)
     contact = db.get(Contact, contact_id)
     if contact is None or contact.application_id != ctx.application_id:
@@ -510,7 +510,7 @@ def send_media(db: Session, ctx, conv_id: str, filename: str, data: bytes, capti
     from app.integrations.storage import build_key, get_storage
 
     accounts.require_enabled()
-    ctx.require(Perm.CHAT_REPLY)
+    ctx.require(Perm.WHATSAPP_REPLY)
     c = _conv(db, ctx, conv_id)
     a = accounts.connected(db, ctx)
     if not window_open(c):
@@ -549,7 +549,7 @@ def media_file(db: Session, ctx, message_id: str) -> tuple[bytes, str, str]:
     from app.integrations.storage import build_key, get_storage
 
     accounts.require_enabled()
-    ctx.require(Perm.CHAT_READ)
+    ctx.require(Perm.WHATSAPP_READ)
     m = db.get(WaMessage, message_id)
     if m is None or m.application_id != ctx.application_id or not m.media:
         raise NotFound("File not found")

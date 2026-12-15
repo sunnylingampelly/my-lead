@@ -53,7 +53,7 @@ def audio_out(a: VoiceAudio) -> AudioOut:
 
 
 def list_audio(db: Session, ctx: AppContext) -> list[AudioOut]:
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     rows = db.scalars(select(VoiceAudio).where(VoiceAudio.application_id == ctx.application_id)
                       .order_by(VoiceAudio.updated_at.desc()))
     return [audio_out(a) for a in rows]
@@ -81,7 +81,7 @@ def _duration(data: bytes, ext: str) -> float | None:
 
 
 def upload_audio(db: Session, ctx: AppContext, name: str, data: bytes) -> AudioOut:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     if not data:
         raise ValidationFailed("The file is empty", code="EMPTY_FILE")
     if len(data) > MAX_AUDIO_BYTES:
@@ -119,7 +119,7 @@ def _check_tts(db: Session, ctx, text: str) -> None:
 
 
 def create_tts(db: Session, ctx: AppContext, data: TtsIn) -> AudioOut:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     _check_tts(db, ctx, data.tts_text)
     a = VoiceAudio(organization_id=ctx.organization_id, application_id=ctx.application_id, name=data.name.strip(),
                    kind="tts", tts_text=data.tts_text.strip(), tts_language=data.tts_language,
@@ -131,7 +131,7 @@ def create_tts(db: Session, ctx: AppContext, data: TtsIn) -> AudioOut:
 
 
 def update_audio(db: Session, ctx: AppContext, audio_id: str, data: AudioUpdate) -> AudioOut:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     a = audio_row(db, ctx, audio_id)
     changes = {k: v for k, v in data.model_dump(exclude_unset=True).items() if v is not None}
     if a.kind != "tts" and set(changes) - {"name"}:
@@ -146,7 +146,7 @@ def update_audio(db: Session, ctx: AppContext, audio_id: str, data: AudioUpdate)
 
 
 def delete_audio(db: Session, ctx: AppContext, audio_id: str) -> None:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     a = audio_row(db, ctx, audio_id)
     if db.scalar(select(VoiceCampaign.id).where(VoiceCampaign.audio_id == a.id, VoiceCampaign.status.in_(ACTIVE))):
         raise Conflict("This message is used by a scheduled or active campaign", code="AUDIO_IN_USE")

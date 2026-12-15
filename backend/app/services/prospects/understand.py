@@ -274,7 +274,7 @@ def _from_ai(data: dict) -> dict:
 
 def understand(db: Session, ctx, text: str) -> dict:
     """The form fields for `text`, plus how it was read ("rules" or "ai"), any charge and what's still missing."""
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.PROSPECTS_WRITE)
     from app.services.billing import plans
 
     plans.require_feature(db, ctx.organization_id, "prospects")

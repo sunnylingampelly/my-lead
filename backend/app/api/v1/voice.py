@@ -44,7 +44,7 @@ def overview(ctx: AppCtx, db: DB):
 @router.get("/options")
 def options(ctx: AppCtx):
     """Languages, calling windows, pricing and upload limits for the UI."""
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     return {"languages": rules.LANGUAGES, "legal_windows": rules.LEGAL_WINDOW, "pricing": settings.VOICE_PRICING,
             "ai_pricing": settings.VOICE_AI_PRICING, "ai_expected_minutes": settings.AI_CALL_EXPECTED_MINUTES,
             "opt_out_digit": rules.OPT_OUT_DIGIT, **library.max_upload_info()}
@@ -55,13 +55,13 @@ def options(ctx: AppCtx):
 
 @router.get("/ai/status")
 def ai_status(ctx: AppCtx):
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     return {"configured": ai.configured(), "model": settings.AI_AGENT_MODEL}
 
 
 @router.get("/agents/templates")
 def agent_templates(ctx: AppCtx):
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     return agents.templates()
 
 
@@ -79,7 +79,7 @@ def create_agent(body: AgentCreate, ctx: AppCtx, db: DB):
 
 @router.get("/agents/{agent_id}", response_model=AgentOut)
 def get_agent(agent_id: str, ctx: AppCtx, db: DB):
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     return agents.agent_out(db, agents.agent_row(db, ctx, agent_id))
 
 
@@ -125,7 +125,7 @@ def _test_values(db, ctx, body) -> dict:
 @router.post("/agents/{agent_id}/test")
 def test_agent(agent_id: str, body: AgentTest, ctx: AppCtx, db: DB):
     """One turn of the browser test chat (the user plays the customer). Uses no wallet credit."""
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     a = agents.agent_row(db, ctx, agent_id)
     msgs = [m.model_dump() for m in body.messages]
     from app.services.voice import knowledge as voice_knowledge
@@ -139,7 +139,7 @@ def test_agent(agent_id: str, body: AgentTest, ctx: AppCtx, db: DB):
 @router.post("/agents/{agent_id}/test/evaluate")
 def evaluate_agent(agent_id: str, body: AgentEvaluate, ctx: AppCtx, db: DB):
     """What a real call would capture from this conversation (summary, interest, outcome fields)."""
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     a = agents.agent_row(db, ctx, agent_id)
     transcript = [{"role": m.role, "text": m.content} for m in body.messages]
     try:
@@ -209,7 +209,7 @@ class EstimateBody(Audience):
 
 @router.post("/campaigns/estimate", response_model=Estimate)
 def estimate_audience(body: EstimateBody, ctx: AppCtx, db: DB):
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     return campaigns.estimate(db, ctx, body.model_dump(exclude={"country"}), body.country)
 
 
@@ -240,7 +240,7 @@ def duplicate_campaign(campaign_id: str, ctx: AppCtx, db: DB):
 
 @router.get("/campaigns/{campaign_id}/readiness")
 def readiness(campaign_id: str, ctx: AppCtx, db: DB):
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     c = campaigns._get(db, ctx, campaign_id)
     checks, est = campaigns.readiness(db, ctx, c)
     # Calls go to the application's market from Lead Orbit-managed numbers.

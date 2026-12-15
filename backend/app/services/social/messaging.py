@@ -369,7 +369,7 @@ def message_out(m: SocialMessage, users: dict | None = None) -> dict:
 
 
 def detail(db: Session, ctx, conv_id: str) -> dict:
-    ctx.require(Perm.CHAT_READ)
+    ctx.require(Perm.SOCIAL_READ)
     c = _conv(db, ctx, conv_id)
     a = db.get(SocialAccount, c.account_id)
     rows = list(db.scalars(select(SocialMessage).where(SocialMessage.conversation_id == c.id)
@@ -400,13 +400,13 @@ def detail(db: Session, ctx, conv_id: str) -> dict:
                         "lead_score": contact.lead_score,
                         "owner": {"id": owner.id, "full_name": owner.full_name} if owner else None}
             if contact else None,
-            "can_reply": ctx.has(Perm.CHAT_REPLY)}
+            "can_reply": ctx.has(Perm.SOCIAL_REPLY)}
 
 
 def reply(db: Session, ctx, conv_id: str, text: str) -> dict:
     """Send a reply. The message row is committed as "sending" before Meta is called, so a crash can never send it
     twice; Meta's answer then marks it sent or failed."""
-    ctx.require(Perm.CHAT_REPLY)
+    ctx.require(Perm.SOCIAL_REPLY)
     c = _conv(db, ctx, conv_id)
     text = (text or "").strip()
     if not text:
@@ -444,7 +444,7 @@ def reply(db: Session, ctx, conv_id: str, text: str) -> dict:
 def assign(db: Session, ctx, conv_id: str, user_id: str | None) -> SocialConversation:
     from app.services.notification_service import notify
 
-    ctx.require(Perm.CHAT_REPLY)
+    ctx.require(Perm.SOCIAL_REPLY)
     c = _conv(db, ctx, conv_id)
     if user_id:
         if member_context(db, ctx.organization_id, ctx.application_id, user_id) is None:
@@ -463,7 +463,7 @@ def assign(db: Session, ctx, conv_id: str, user_id: str | None) -> SocialConvers
 
 
 def set_status(db: Session, ctx, conv_id: str, status: str) -> SocialConversation:
-    ctx.require(Perm.CHAT_REPLY)
+    ctx.require(Perm.SOCIAL_REPLY)
     c = _conv(db, ctx, conv_id)
     if status not in ("open", "closed"):
         raise ValidationFailed("Unknown status")
@@ -476,15 +476,15 @@ def set_status(db: Session, ctx, conv_id: str, status: str) -> SocialConversatio
 
 
 def mark_read(db: Session, ctx, conv_id: str) -> None:
-    ctx.require(Perm.CHAT_READ)
+    ctx.require(Perm.SOCIAL_READ)
     c = _conv(db, ctx, conv_id)
-    if ctx.has(Perm.CHAT_REPLY):  # a read-only viewer looking doesn't clear the team's unread count
+    if ctx.has(Perm.SOCIAL_REPLY):  # a read-only viewer looking doesn't clear the team's unread count
         c.unread = 0
 
 
 def save_contact(db: Session, ctx, conv_id: str, name: str | None, email: str | None, phone: str | None) -> dict:
     """Save the person as a contact (or link the existing contact with that email / phone)."""
-    ctx.require(Perm.CHAT_REPLY)
+    ctx.require(Perm.SOCIAL_REPLY)
     ctx.require(Perm.CRM_WRITE)
     c = _conv(db, ctx, conv_id)
     if not (email or phone):
@@ -501,7 +501,7 @@ def attachment_file(db: Session, ctx, message_id: str, index: int) -> tuple[byte
     """(bytes, MIME type, file name) of a file someone sent."""
     from app.integrations.storage import build_key, get_storage
 
-    ctx.require(Perm.CHAT_READ)
+    ctx.require(Perm.SOCIAL_READ)
     m = db.get(SocialMessage, message_id)
     if m is None or m.application_id != ctx.application_id or not m.conversation_id:
         raise NotFound("File not found")
@@ -530,7 +530,7 @@ def simulate_inbound(db: Session, ctx, account_id: str, channel: str, text: str,
     """A test Page only: pretend a person wrote (the same path as Meta's webhook)."""
     import uuid
 
-    ctx.require(Perm.CHAT_REPLY)
+    ctx.require(Perm.SOCIAL_REPLY)
     a = accounts.get_account(db, ctx, account_id)
     if not a.simulated or accounts.configured():
         raise ValidationFailed("Only available on a test Page.", code="NOT_TEST_PAGE")

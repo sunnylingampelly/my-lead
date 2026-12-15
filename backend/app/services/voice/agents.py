@@ -136,7 +136,7 @@ def agent_out(db: Session, a: VoiceAgent) -> AgentOut:
 
 
 def list_agents(db: Session, ctx) -> list[AgentListItem]:
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     rows = list(db.scalars(select(VoiceAgent).where(VoiceAgent.application_id == ctx.application_id)
                            .order_by(VoiceAgent.updated_at.desc())))
     uses = used_by(db, [r.id for r in rows])
@@ -165,7 +165,7 @@ def _default_language(ctx) -> str:
 
 
 def create_agent(db: Session, ctx, data: AgentCreate) -> VoiceAgent:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     _check_limit(db, ctx)
     t = TEMPLATES.get(data.template or "")
     if data.template and t is None:
@@ -184,7 +184,7 @@ def create_agent(db: Session, ctx, data: AgentCreate) -> VoiceAgent:
 
 
 def update_agent(db: Session, ctx, agent_id: str, data: AgentUpdate) -> VoiceAgent:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     a = agent_row(db, ctx, agent_id)
     changes = data.model_dump(exclude_unset=True)
     if changes.get("knowledge_bot_id"):
@@ -226,7 +226,7 @@ def _validate_active(a: VoiceAgent) -> None:
 
 
 def set_status(db: Session, ctx, agent_id: str, active: bool) -> VoiceAgent:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     a = agent_row(db, ctx, agent_id)
     if active:
         _validate_active(a)
@@ -240,7 +240,7 @@ def set_status(db: Session, ctx, agent_id: str, active: bool) -> VoiceAgent:
 
 
 def duplicate_agent(db: Session, ctx, agent_id: str) -> VoiceAgent:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     s = agent_row(db, ctx, agent_id)
     _check_limit(db, ctx)
     a = VoiceAgent(organization_id=ctx.organization_id, application_id=ctx.application_id,
@@ -256,7 +256,7 @@ def duplicate_agent(db: Session, ctx, agent_id: str) -> VoiceAgent:
 
 
 def delete_agent(db: Session, ctx, agent_id: str) -> None:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     a = agent_row(db, ctx, agent_id)
     if db.scalar(select(VoiceCampaign.id).where(VoiceCampaign.agent_id == a.id,
                                                 VoiceCampaign.status.in_(ACTIVE_CAMPAIGNS)).limit(1)):

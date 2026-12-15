@@ -210,7 +210,7 @@ export function VoiceReportPage() {
   const outTotal = out ? Object.values(out).reduce((a, b) => a + b, 0) : 0
   const done = st ? st.answered + st.voicemail + st.no_answer + st.busy + st.failed + st.skipped : 0
   const progress = camp.recipient_count ? Math.round((100 * done) / camp.recipient_count) : 0
-  const launchable = can('campaigns.launch')
+  const launchable = can('voice.launch')
   const waiting = rep.data?.waiting ?? []
   const snap = camp.snapshot as { caller_number?: string; audio_name?: string; agent_name?: string }
 
@@ -240,7 +240,7 @@ export function VoiceReportPage() {
         }
         actions={
           <>
-            {camp.status === 'draft' && can('campaigns.write') && (
+            {camp.status === 'draft' && can('voice.write') && (
               <Button asChild>
                 <Link to={`${base}/campaigns/${camp.id}/edit`}>
                   <Pencil /> Continue editing
@@ -267,12 +267,12 @@ export function VoiceReportPage() {
                 <Ban /> Cancel
               </Button>
             )}
-            {can('campaigns.write') && (
+            {can('voice.write') && (
               <Button variant="outline" onClick={() => act(async () => { const d = await api.duplicateCampaign(camp.id); navigate(`${base}/campaigns/${d.id}/edit`) }, 'Campaign duplicated')}>
                 <Copy /> Duplicate
               </Button>
             )}
-            {camp.status === 'draft' && can('campaigns.write') && (
+            {camp.status === 'draft' && can('voice.write') && (
               <Button variant="ghost" size="icon" aria-label="Delete draft" onClick={() => setConfirm('delete')}>
                 <Trash2 />
               </Button>

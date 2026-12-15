@@ -166,7 +166,7 @@ def _require_ready(db: Session, ctx, c: WaCampaign) -> None:
 
 def list_campaigns(db: Session, ctx, status: str | None = None, limit: int = 50, offset: int = 0) -> dict:
     accounts.require_enabled()
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.WHATSAPP_READ)
     q = select(WaCampaign).where(WaCampaign.application_id == ctx.application_id, WaCampaign.hidden.is_(False))
     if status:
         q = q.where(WaCampaign.status == status)
@@ -200,7 +200,7 @@ def _apply(db: Session, ctx, c: WaCampaign, data: dict) -> None:
 
 
 def create(db: Session, ctx, data: dict) -> WaCampaign:
-    _require(db, ctx, Perm.CAMPAIGNS_WRITE)
+    _require(db, ctx, Perm.WHATSAPP_WRITE)
     c = WaCampaign(organization_id=ctx.organization_id, application_id=ctx.application_id, name="Untitled",
                    variables={}, audience={}, status="draft", created_by_id=ctx.user.id)
     _apply(db, ctx, c, data)
@@ -212,14 +212,14 @@ def create(db: Session, ctx, data: dict) -> WaCampaign:
 
 def get(db: Session, ctx, campaign_id: str) -> dict:
     accounts.require_enabled()
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.WHATSAPP_READ)
     c = _get(db, ctx, campaign_id)
     return {**campaign_out(db, c), "readiness": readiness(db, ctx, c) if c.status in ("draft", "scheduled")
             else None}
 
 
 def update_campaign(db: Session, ctx, campaign_id: str, data: dict) -> WaCampaign:
-    _require(db, ctx, Perm.CAMPAIGNS_WRITE)
+    _require(db, ctx, Perm.WHATSAPP_WRITE)
     c = _get(db, ctx, campaign_id, lock=True)
     if c.status != "draft":
         raise Conflict("Only draft campaigns can be edited", code="NOT_EDITABLE")
@@ -229,7 +229,7 @@ def update_campaign(db: Session, ctx, campaign_id: str, data: dict) -> WaCampaig
 
 def delete(db: Session, ctx, campaign_id: str) -> None:
     accounts.require_enabled()
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.WHATSAPP_WRITE)
     c = _get(db, ctx, campaign_id, lock=True)
     if c.status in ACTIVE:
         raise Conflict("Cancel the campaign before deleting it", code="CAMPAIGN_ACTIVE")
@@ -245,7 +245,7 @@ def _dispatch(task_name: str, campaign_id: str) -> None:
 
 
 def send_now(db: Session, ctx, campaign_id: str) -> WaCampaign:
-    _require(db, ctx, Perm.CAMPAIGNS_LAUNCH)
+    _require(db, ctx, Perm.WHATSAPP_LAUNCH)
     c = _get(db, ctx, campaign_id, lock=True)
     if c.status not in ("draft", "scheduled"):
         raise Conflict("This campaign has already been sent or is sending", code="ALREADY_LAUNCHED")
@@ -259,7 +259,7 @@ def send_now(db: Session, ctx, campaign_id: str) -> WaCampaign:
 
 
 def schedule(db: Session, ctx, campaign_id: str, scheduled_at, timezone: str) -> WaCampaign:
-    _require(db, ctx, Perm.CAMPAIGNS_LAUNCH)
+    _require(db, ctx, Perm.WHATSAPP_LAUNCH)
     c = _get(db, ctx, campaign_id, lock=True)
     if c.status not in ("draft", "scheduled"):
         raise Conflict("Only draft campaigns can be scheduled")
@@ -281,7 +281,7 @@ def schedule(db: Session, ctx, campaign_id: str, scheduled_at, timezone: str) ->
 
 def unschedule(db: Session, ctx, campaign_id: str) -> WaCampaign:
     accounts.require_enabled()
-    ctx.require(Perm.CAMPAIGNS_LAUNCH)
+    ctx.require(Perm.WHATSAPP_LAUNCH)
     c = _get(db, ctx, campaign_id, lock=True)
     if c.status != "scheduled":
         raise Conflict("This campaign is not scheduled")
@@ -291,7 +291,7 @@ def unschedule(db: Session, ctx, campaign_id: str) -> WaCampaign:
 
 def pause(db: Session, ctx, campaign_id: str) -> WaCampaign:
     accounts.require_enabled()
-    ctx.require(Perm.CAMPAIGNS_LAUNCH)
+    ctx.require(Perm.WHATSAPP_LAUNCH)
     c = _get(db, ctx, campaign_id, lock=True)
     if c.status not in ("queued", "sending"):
         raise Conflict("Only sending campaigns can be paused")
@@ -301,7 +301,7 @@ def pause(db: Session, ctx, campaign_id: str) -> WaCampaign:
 
 
 def resume(db: Session, ctx, campaign_id: str) -> WaCampaign:
-    _require(db, ctx, Perm.CAMPAIGNS_LAUNCH)
+    _require(db, ctx, Perm.WHATSAPP_LAUNCH)
     c = _get(db, ctx, campaign_id, lock=True)
     if c.status != "paused":
         raise Conflict("Only paused campaigns can be resumed")
@@ -315,7 +315,7 @@ def resume(db: Session, ctx, campaign_id: str) -> WaCampaign:
 
 def cancel(db: Session, ctx, campaign_id: str) -> WaCampaign:
     accounts.require_enabled()
-    ctx.require(Perm.CAMPAIGNS_LAUNCH)
+    ctx.require(Perm.WHATSAPP_LAUNCH)
     c = _get(db, ctx, campaign_id, lock=True)
     if c.status not in ACTIVE:
         raise Conflict("Only queued, sending or paused campaigns can be cancelled")
@@ -329,7 +329,7 @@ def cancel(db: Session, ctx, campaign_id: str) -> WaCampaign:
 def recipients(db: Session, ctx, campaign_id: str, status: str | None = None, limit: int = 100,
                offset: int = 0) -> dict:
     accounts.require_enabled()
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.WHATSAPP_READ)
     c = _get(db, ctx, campaign_id)
     q = select(WaMessage, Contact).outerjoin(Contact, Contact.id == WaMessage.contact_id).where(
         WaMessage.campaign_id == c.id)

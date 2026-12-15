@@ -141,7 +141,7 @@ def create_template(body: TemplateIn, ctx: AppCtx, db: DB):
 
 @router.get("/templates/{template_id}")
 def get_template(template_id: str, ctx: AppCtx, db: DB):
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.WHATSAPP_READ)
     return templates.template_out(templates.get(db, ctx, template_id))
 
 
@@ -307,7 +307,7 @@ def create_campaign(body: CampaignIn, ctx: AppCtx, db: DB):
 
 @router.post("/campaigns/estimate")
 def estimate(body: EstimateIn, ctx: AppCtx, db: DB):
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.WHATSAPP_READ)
     accounts.require_enabled()
     est = campaigns.estimate(db, ctx, body.audience)
     t = templates.get(db, ctx, body.template_id) if body.template_id else None
@@ -380,7 +380,7 @@ def _test_account(db, ctx):
 def simulate_inbound(body: SimulateInboundIn, ctx: AppCtx, db: DB):
     """Pretend someone wrote to the test number (runs the same code as Meta's webhook)."""
     accounts.require_enabled()
-    ctx.require(Perm.CHAT_REPLY)
+    ctx.require(Perm.WHATSAPP_REPLY)
     a = _test_account(db, ctx)
     wa_id = messaging.wa_id_for(body.phone)
     if not wa_id:
@@ -404,7 +404,7 @@ def simulate_receipts(ctx: AppCtx, db: DB, status_: Literal["delivered", "read"]
     from app.models.whatsapp import WaMessage
 
     accounts.require_enabled()
-    ctx.require(Perm.CHAT_REPLY)
+    ctx.require(Perm.WHATSAPP_REPLY)
     a = _test_account(db, ctx)
     n = 0
     for m in db.scalars(select(WaMessage).where(WaMessage.application_id == ctx.application_id,
@@ -419,7 +419,7 @@ def simulate_receipts(ctx: AppCtx, db: DB, status_: Literal["delivered", "read"]
 @router.get("/test/outbox")
 def outbox(ctx: AppCtx, db: DB, limit: int = Query(50, ge=1, le=200)):
     accounts.require_enabled()
-    ctx.require(Perm.CHAT_READ)
+    ctx.require(Perm.WHATSAPP_READ)
     from sqlalchemy import select
 
     from app.models.whatsapp import WaMessage

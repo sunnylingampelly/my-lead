@@ -22,23 +22,8 @@ export interface CustomRole {
 
 interface CustomRolesResponse {
   items: CustomRole[]
-  catalog: { group: string; permissions: { key: string; label: string; description?: string; covers?: string[] }[] }[]
+  catalog: { group: string; permissions: { key: string; label: string; description?: string; covers?: string[]; implies?: string[] }[] }[]
   available: boolean
-}
-
-// Editing or sending something includes seeing it (the server applies the same rule).
-const IMPLIES: Record<string, string> = {
-  'audience.write': 'audience.read',
-  'audience.export': 'audience.read',
-  'crm.write': 'crm.read',
-  'crm.manage': 'crm.read',
-  'campaigns.write': 'campaigns.read',
-  'campaigns.launch': 'campaigns.read',
-  'forms.write': 'forms.read',
-  'chat.write': 'chat.read',
-  'chat.reply': 'chat.read',
-  'automation.write': 'automation.read',
-  'settings.write': 'settings.read',
 }
 
 const data = <T,>(p: Promise<{ data: T }>) => p.then((r) => r.data)
@@ -151,11 +136,13 @@ function RoleDialog({ orgId, role, catalog, onClose }: { orgId: string; role: Cu
   const [perms, setPerms] = useState<string[]>(role?.permissions ?? ['crm.read'])
   const [ownRecords, setOwnRecords] = useState(role?.own_records ?? false)
   const [busy, setBusy] = useState(false)
+  // What each permission brings with it (from the server: doing something includes seeing it).
+  const implies = Object.fromEntries(catalog.flatMap((g) => g.permissions.map((p) => [p.key, p.implies ?? []])))
   const toggle = (k: string, on: boolean) =>
     setPerms((p) => {
-      if (on) return [...new Set([...p, k, ...(IMPLIES[k] ? [IMPLIES[k]] : [])])]
-      // Unticking "view" also unticks what depends on it.
-      return p.filter((x) => x !== k && IMPLIES[x] !== k)
+      if (on) return [...new Set([...p, k, ...(implies[k] ?? [])])]
+      // Unticking something also unticks what depends on it.
+      return p.filter((x) => x !== k && !(implies[x] ?? []).includes(k))
     })
   const modules = [...new Set(catalog.flatMap((g) => g.permissions.filter((p) => perms.includes(p.key)).flatMap((p) => p.covers ?? [])))]
   const save = async () => {

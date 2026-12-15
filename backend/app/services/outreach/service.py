@@ -128,7 +128,7 @@ def meta(db: Session, ctx: AppContext) -> dict:
     from app.services.billing import plans
     from app.services.outreach.ai import llm
 
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.OUTREACH_READ)
     ack = acknowledgement(db, ctx.application_id)
     who = db.get(User, ack.user_id) if ack and ack.user_id else None
     from app.core.config import settings
@@ -239,7 +239,7 @@ def _mailbox(db: Session, ctx: AppContext, mailbox_id: str) -> OutreachMailbox:
 
 
 def list_mailboxes(db: Session, ctx: AppContext) -> list[dict]:
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.OUTREACH_READ)
     rows = list(db.scalars(select(OutreachMailbox).where(OutreachMailbox.application_id == ctx.application_id)
                            .order_by(OutreachMailbox.created_at)))
     sent = sent_24h(db, [m.id for m in rows])
@@ -437,7 +437,7 @@ def _sequence(db: Session, ctx: AppContext, sequence_id: str, lock: bool = False
 
 
 def list_sequences(db: Session, ctx: AppContext) -> list[dict]:
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.OUTREACH_READ)
     rows = list(db.scalars(select(OutreachSequence).where(OutreachSequence.application_id == ctx.application_id)
                            .order_by(OutreachSequence.created_at.desc())))
     counts = _counts(db, [s.id for s in rows])
@@ -445,7 +445,7 @@ def list_sequences(db: Session, ctx: AppContext) -> list[dict]:
 
 
 def get_sequence(db: Session, ctx: AppContext, sequence_id: str) -> dict:
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.OUTREACH_READ)
     return sequence_out(db, _sequence(db, ctx, sequence_id))
 
 
@@ -486,7 +486,7 @@ def _apply_settings(db: Session, ctx: AppContext, s: OutreachSequence, data: dic
 
 
 def create_sequence(db: Session, ctx: AppContext, body: SequenceCreate) -> OutreachSequence:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.OUTREACH_WRITE)
     _gate(db, ctx)
     s = OutreachSequence(organization_id=ctx.organization_id, application_id=ctx.application_id,
                          name=body.name.strip(), status="draft", steps=[], mailbox_ids=[],
@@ -502,7 +502,7 @@ def create_sequence(db: Session, ctx: AppContext, body: SequenceCreate) -> Outre
 
 
 def update_sequence(db: Session, ctx: AppContext, sequence_id: str, body: SequenceUpdate) -> OutreachSequence:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.OUTREACH_WRITE)
     _gate(db, ctx)
     s = _sequence(db, ctx, sequence_id)
     data = body.model_dump(exclude_unset=True)
@@ -518,7 +518,7 @@ def update_sequence(db: Session, ctx: AppContext, sequence_id: str, body: Sequen
 
 
 def delete_sequence(db: Session, ctx: AppContext, sequence_id: str) -> None:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.OUTREACH_WRITE)
     s = _sequence(db, ctx, sequence_id)
     if s.status == "active":
         raise ValidationFailed("Pause the sequence before deleting it", code="SEQUENCE_ACTIVE")
@@ -554,8 +554,8 @@ def _launch_checks(db: Session, s: OutreachSequence) -> list[OutreachMailbox]:
 
 
 def launch(db: Session, ctx: AppContext, sequence_id: str, acknowledge: bool, ip: str | None) -> OutreachSequence:
-    ctx.require(Perm.CRM_WRITE)
-    ctx.require(Perm.CAMPAIGNS_LAUNCH)
+    ctx.require(Perm.OUTREACH_WRITE)
+    ctx.require(Perm.OUTREACH_LAUNCH)
     _gate(db, ctx)
     s = _sequence(db, ctx, sequence_id, lock=True)
     if s.status == "active":
@@ -586,7 +586,7 @@ def launch(db: Session, ctx: AppContext, sequence_id: str, acknowledge: bool, ip
 
 
 def set_status(db: Session, ctx: AppContext, sequence_id: str, status: str) -> OutreachSequence:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.OUTREACH_WRITE)
     s = _sequence(db, ctx, sequence_id, lock=True)
     if status == "paused":
         if s.status == "active":
@@ -760,7 +760,7 @@ def _people_for(db: Session, ctx: AppContext, body: AddProspects) -> list[tuple[
 
 def add_prospects(db: Session, ctx: AppContext, sequence_id: str, body: AddProspects) -> dict:
     """Add prospects to a sequence: one address per person, deduplicated, with how many were skipped and why."""
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.OUTREACH_WRITE)
     _gate(db, ctx)
     s = _sequence(db, ctx, sequence_id)
     if s.status == "completed":
@@ -846,7 +846,7 @@ def _outs(db: Session, rows: list[OutreachEnrollment]) -> list[dict]:
 
 def list_enrollments(db: Session, ctx: AppContext, sequence_id: str, *, status: str | None, q: str | None, page: int,
                      page_size: int) -> dict:
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.OUTREACH_READ)
     s = _sequence(db, ctx, sequence_id)
     stmt = select(OutreachEnrollment).where(OutreachEnrollment.sequence_id == s.id)
     if status:
@@ -869,7 +869,7 @@ def _enrollment(db: Session, ctx: AppContext, enrollment_id: str, lock: bool = F
 
 
 def get_enrollment(db: Session, ctx: AppContext, enrollment_id: str) -> dict:
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.OUTREACH_READ)
     e = _enrollment(db, ctx, enrollment_id)
     s = db.get(OutreachSequence, e.sequence_id)
     out = _outs(db, [e])[0]
@@ -886,7 +886,7 @@ def get_enrollment(db: Session, ctx: AppContext, enrollment_id: str) -> dict:
 
 
 def update_enrollment(db: Session, ctx: AppContext, enrollment_id: str, body: EnrollmentUpdate) -> OutreachEnrollment:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.OUTREACH_WRITE)
     e = _enrollment(db, ctx, enrollment_id, lock=True)
     data = body.model_dump(exclude_unset=True)
     if "personal_line" in data:
@@ -912,7 +912,7 @@ def update_enrollment(db: Session, ctx: AppContext, enrollment_id: str, body: En
 
 
 def approve(db: Session, ctx: AppContext, enrollment_id: str) -> OutreachEnrollment:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.OUTREACH_WRITE)
     _gate(db, ctx)
     e = _enrollment(db, ctx, enrollment_id, lock=True)
     s = db.get(OutreachSequence, e.sequence_id)
@@ -933,7 +933,7 @@ def _approve(db: Session, ctx: AppContext, s: OutreachSequence, e: OutreachEnrol
 
 
 def approve_all(db: Session, ctx: AppContext, sequence_id: str, ids: list[str] | None) -> dict:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.OUTREACH_WRITE)
     _gate(db, ctx)
     s = _sequence(db, ctx, sequence_id)
     q = select(OutreachEnrollment).where(OutreachEnrollment.sequence_id == s.id,
@@ -950,7 +950,7 @@ def approve_all(db: Session, ctx: AppContext, sequence_id: str, ids: list[str] |
 
 
 def stop(db: Session, ctx: AppContext, enrollment_id: str, reason: str) -> OutreachEnrollment:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.OUTREACH_WRITE)
     e = _enrollment(db, ctx, enrollment_id, lock=True)
     if e.status in LIVE_STATUSES:
         who = (ctx.user.full_name if ctx.user else None) or "a team member"
@@ -959,7 +959,7 @@ def stop(db: Session, ctx: AppContext, enrollment_id: str, reason: str) -> Outre
 
 
 def remove(db: Session, ctx: AppContext, enrollment_id: str) -> None:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.OUTREACH_WRITE)
     e = _enrollment(db, ctx, enrollment_id, lock=True)
     if db.scalar(select(OutreachMessage.id).where(OutreachMessage.enrollment_id == e.id,
                                                   OutreachMessage.status.in_(("sending", "sent", "bounced"))).limit(1)):
@@ -969,7 +969,7 @@ def remove(db: Session, ctx: AppContext, enrollment_id: str) -> None:
 
 def resume_enrollment(db: Session, ctx: AppContext, enrollment_id: str) -> OutreachEnrollment:
     """Try again after a send problem or a missing value."""
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.OUTREACH_WRITE)
     _gate(db, ctx)
     e = _enrollment(db, ctx, enrollment_id, lock=True)
     if e.status not in ("needs_attention", "failed"):
@@ -990,7 +990,7 @@ def resume_enrollment(db: Session, ctx: AppContext, enrollment_id: str) -> Outre
 
 
 def approvals(db: Session, ctx: AppContext, sequence_id: str, limit: int = 50) -> dict:
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.OUTREACH_READ)
     s = _sequence(db, ctx, sequence_id)
     q = select(OutreachEnrollment).where(OutreachEnrollment.sequence_id == s.id,
                                          OutreachEnrollment.status.in_(("pending_approval", "needs_attention")))
@@ -1004,7 +1004,7 @@ def approvals(db: Session, ctx: AppContext, sequence_id: str, limit: int = 50) -
 
 def preview(db: Session, ctx: AppContext, sequence_id: str, enrollment_id: str | None) -> dict:
     """Every step rendered for a real enrolled prospect (the given one, else the first), or sample values."""
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.OUTREACH_READ)
     s = _sequence(db, ctx, sequence_id)
     e = None
     if enrollment_id:
@@ -1037,7 +1037,7 @@ def preview(db: Session, ctx: AppContext, sequence_id: str, enrollment_id: str |
 
 
 def request_personal_lines(db: Session, ctx: AppContext, sequence_id: str, enrollment_ids: list[str] | None) -> int:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.OUTREACH_WRITE)
     _gate(db, ctx)
     s = _sequence(db, ctx, sequence_id)
     q = select(OutreachEnrollment).where(OutreachEnrollment.sequence_id == s.id,

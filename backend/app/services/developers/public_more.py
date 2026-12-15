@@ -81,7 +81,7 @@ def booking_page_out(p: BookingPage) -> dict:
 
 
 def list_booking_pages(db: Session, ctx) -> list[BookingPage]:
-    ctx.require(Perm.FORMS_READ)
+    ctx.require(Perm.BOOKINGS_READ)
     return list(db.scalars(select(BookingPage).where(BookingPage.application_id == ctx.application_id)
                            .order_by(BookingPage.created_at)))
 
@@ -89,7 +89,7 @@ def list_booking_pages(db: Session, ctx) -> list[BookingPage]:
 def list_bookings(db: Session, ctx, *, page: int, page_size: int, updated_since: datetime | None,
                   status: str | None, page_id: str | None, start_from: datetime | None,
                   start_to: datetime | None) -> tuple[list, int]:
-    ctx.require(Perm.FORMS_READ)
+    ctx.require(Perm.BOOKINGS_READ)
     q = select(Booking).where(Booking.application_id == ctx.application_id)
     if updated_since is not None:
         q = q.where(Booking.updated_at >= updated_since)
@@ -105,7 +105,7 @@ def list_bookings(db: Session, ctx, *, page: int, page_size: int, updated_since:
 
 
 def get_booking(db: Session, ctx, booking_id: str) -> Booking:
-    ctx.require(Perm.FORMS_READ)
+    ctx.require(Perm.BOOKINGS_READ)
     b = db.get(Booking, booking_id) if booking_id else None
     if b is None or b.application_id != ctx.application_id:
         raise NotFound("Booking not found")
@@ -116,7 +116,7 @@ def cancel_booking(db: Session, ctx, booking_id: str, reason: str | None, notify
     from app.schemas.booking import BookingStatusIn
     from app.services.booking import service
 
-    ctx.require(Perm.FORMS_WRITE)
+    ctx.require(Perm.BOOKINGS_WRITE)
     get_booking(db, ctx, booking_id)
     return service.set_status(db, ctx, booking_id, BookingStatusIn(status="cancelled", reason=reason,
                                                                     notify_visitor=notify_visitor))

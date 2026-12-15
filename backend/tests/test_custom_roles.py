@@ -34,12 +34,10 @@ def test_custom_role_permissions_follow_the_member(org):
     keys = {p["key"] for g in cat["catalog"] for p in g["permissions"]}
     assert "crm.write" in keys and "members.invite" not in keys and "billing.manage" not in keys
     covers = {p["key"]: p["covers"] for g in cat["catalog"] for p in g["permissions"]}
-    # The newer modules are named under the permission that opens them.
-    assert {"WhatsApp inbox", "Messenger & Instagram"} <= set(covers["chat.reply"])
-    assert {"AI calls", "AI receptionist", "WhatsApp templates & broadcasts"} <= set(covers["campaigns.write"])
-    assert {"Booking pages", "Facebook & Instagram lead ads"} <= set(covers["forms.write"])
-    assert {"Quotes & payment links", "Prospect finder", "Cold outreach"} <= set(covers["crm.write"])
-    assert all(covers.values())
+    # Each module's "view" permission names the screens it opens.
+    assert "WhatsApp inbox" in covers["whatsapp.read"] and "AI receptionist" in covers["voice.read"]
+    assert "Facebook & Instagram lead ads" in covers["lead_sources.read"]
+    assert "Quotes & payment links" in covers["quotes.read"] and "Lead Orbit Meet" in covers["bookings.read"]
     bad = a.post(f"{a.o}/custom-roles", json={"name": "Sneaky", "permissions": ["crm.read", "members.invite"]})
     assert bad.status_code == 422 and bad.json()["error"]["code"] == "INVALID_PERMISSION"
     assert a.post(f"{a.o}/custom-roles", json={"name": "Viewer", "permissions": ["crm.read"]}).status_code == 409
@@ -48,6 +46,8 @@ def test_custom_role_permissions_follow_the_member(org):
     assert r.status_code == 201, r.text
     role = r.json()
     assert set(role["permissions"]) == {"crm.read", "crm.write", "forms.read"}  # writing implies reading
+    # Roles saved before the module split get the module permissions on top (app.core.permissions.MODULE_SPLIT);
+    # a new role gets exactly what was ticked.
 
     m = invite_and_join(a, "tara@example.com", "viewer", [a.app_id])
     assert "crm.write" not in _app_perms(m, a.app_id)
@@ -118,3 +118,50 @@ def test_custom_roles_need_pro_and_sales_reps_are_on_starter(org):
         subscriptions.get(db, a.org["id"]).plan = "starter"
         db.commit()
     assert "crm.write" not in _app_perms(m, a.app_id)
+
+
+def test_module_permissions_are_separate(org):
+    """Each module has its own permissions: a role for AI calls and bookings can't open quotes, lead sources,
+    Prospect finder or email campaigns, and the built-in roles keep everything they had."""
+    from app.core.permissions import ROLE_PERMISSIONS, Perm, Role
+
+    a = org
+    cat = a.get(f"{a.o}/custom-roles").json()["catalog"]
+    groups = {g["group"] for g in cat}
+    assert {"WhatsApp", "AI calls", "Bookings and meetings", "Lead sources", "Quotes and payments",
+            "Prospect finder", "Cold outreach", "Messenger and Instagram"} <= groups
+    implies = {p["key"]: p["implies"] for g in cat for p in g["permissions"]}
+    assert implies["outreach.launch"] == ["outreach.read", "outreach.write"]
+    assert "crm.read" in implies["quotes.write"]  # quotes live on deals
+
+    r = a.post(f"{a.o}/custom-roles", json={"name": "Call desk", "permissions": ["voice.launch", "bookings.write"]})
+    assert r.status_code == 201, r.text
+    assert set(r.json()["permissions"]) == {"voice.read", "voice.launch", "bookings.read", "bookings.write"}
+    m = invite_and_join(a, "cd@example.com", "viewer", [a.app_id])
+    a.patch(f"{a.o}/members/{_member_id(a, 'cd@example.com')}", json={"custom_role_id": r.json()["id"]})
+    base = f"/apps/{a.app_id}"
+    assert m.get(f"{base}/voice/campaigns").status_code == 200
+    assert m.get(f"{base}/bookings/pages").status_code == 200
+    assert m.get(f"{base}/email/campaigns").status_code == 403
+    assert m.get(f"{base}/lead-sources").status_code == 403
+    assert m.get(f"{base}/prospects/searches").status_code == 403
+    assert m.get(f"{base}/chat/inbox/items").status_code == 403
+
+    # Built-in roles keep what the shared permissions gave them.
+    rep = ROLE_PERMISSIONS[Role.SALES_REP]
+    assert {Perm.WHATSAPP_REPLY, Perm.SOCIAL_REPLY, Perm.QUOTES_WRITE} <= rep and Perm.VOICE_READ not in rep
+    viewer = ROLE_PERMISSIONS[Role.VIEWER]
+    assert {Perm.VOICE_READ, Perm.BOOKINGS_READ, Perm.WHATSAPP_READ} <= viewer and Perm.VOICE_WRITE not in viewer
+
+
+def test_social_only_role_sees_only_social_in_the_inbox(org):
+    a = org
+    r = a.post(f"{a.o}/custom-roles", json={"name": "Social desk", "permissions": ["social.reply"]})
+    m = invite_and_join(a, "sd@example.com", "viewer", [a.app_id])
+    a.patch(f"{a.o}/members/{_member_id(a, 'sd@example.com')}", json={"custom_role_id": r.json()["id"]})
+    base = f"/apps/{a.app_id}/chat/inbox/items"
+    res = m.get(base)
+    assert res.status_code == 200, res.text
+    assert set(res.json()["channel_counts"]) == {"social"}
+    assert m.get(base, params={"channel": "chat"}).status_code == 403
+    assert m.get(base, params={"channel": "social"}).status_code == 200

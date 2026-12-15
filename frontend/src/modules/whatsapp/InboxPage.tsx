@@ -80,7 +80,7 @@ export function WhatsAppInboxPage() {
         breadcrumbs={crumbs}
         actions={
           <>
-            {simulated && can('chat.reply') && (
+            {simulated && can('whatsapp.reply') && (
               <Button variant="outline" onClick={() => setTools(true)} data-testid="wa-test-tools">
                 <FlaskConical /> Test tools
               </Button>
@@ -227,7 +227,7 @@ function Conversation({ id, onBack }: { id: string; onBack: () => void }) {
   if (d.isError || !d.data) return <div className="xl:col-span-2"><ErrorState error={d.error} onRetry={() => d.refetch()} /></div>
   const c: WaConversationDetail = d.data
   const closed = c.status === 'closed'
-  const reply = can('chat.reply')
+  const reply = can('whatsapp.reply')
   const name = displayName(c)
 
   const refresh = () => {
@@ -438,7 +438,7 @@ function Thread({ messages }: { messages: WaMessage[] }) {
 function DetailsPanel({ c, onChange }: { c: WaConversationDetail; onChange: () => void }) {
   const { app, can } = useWorkspace()
   const appId = app!.id
-  const team = useCrmTeam(appId, can('chat.reply'))
+  const team = useCrmTeam(appId, can('whatsapp.reply'))
   const name = displayName(c)
   return (
     <aside className="hidden min-h-0 overflow-y-auto bg-[#f0f2f5] text-sm dark:bg-[#0b141a] xl:block" aria-label="Contact details">
@@ -479,7 +479,7 @@ function DetailsPanel({ c, onChange }: { c: WaConversationDetail; onChange: () =
           <p className="mt-1 text-[#667781] dark:text-[#8696a0]">Closed: only templates can be sent.</p>
         )}
       </div>
-      {can('chat.reply') && (
+      {can('whatsapp.reply') && (
         <div className="mt-2 bg-white px-4 py-3 dark:bg-[#111b21]">
           <Field label="Assigned to" htmlFor="wa-assign">
             <Select

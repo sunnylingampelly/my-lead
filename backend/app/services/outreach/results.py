@@ -169,7 +169,7 @@ def _totals(raw: dict) -> dict:
 
 
 def results(db: Session, ctx, days: int = 30, sequence_id: str | None = None) -> dict:
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.OUTREACH_READ)
     from app.services.outreach.service import _gate
 
     _gate(db, ctx)

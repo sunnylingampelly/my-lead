@@ -444,7 +444,7 @@ function FormTriggerPicker({ appId, base, value, onChange }: { appId: string; ba
 
 function LeadSourcePicker({ appId, base, value, onChange }: { appId: string; base: string; value: string; onChange: (v: string) => void }) {
   const { can } = useWorkspace()
-  const sources = useLeadSources(appId, can('forms.read'))
+  const sources = useLeadSources(appId, can('lead_sources.read'))
   return (
     <>
       <Field label="Which lead source" htmlFor="t-lead-source" hint="Leave as “Any source” to start on every lead source in this application.">
@@ -464,7 +464,7 @@ function LeadSourcePicker({ appId, base, value, onChange }: { appId: string; bas
 
 function BookingPagePicker({ appId, base, value, onChange }: { appId: string; base: string; value: string; onChange: (v: string) => void }) {
   const { can } = useWorkspace()
-  const pages = useBookingPages(appId, can('forms.read'))
+  const pages = useBookingPages(appId, can('bookings.read'))
   return (
     <>
       <Field label="Which booking page" htmlFor="t-booking-page" hint="Leave as “Any booking page” to start on every booking in this application.">

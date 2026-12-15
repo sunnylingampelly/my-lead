@@ -46,7 +46,7 @@ def create_source(body: LeadSourceCreate, ctx: AppCtx, db: DB):
 
 @router.get("/{source_id}", response_model=LeadSourceOut)
 def get_source(source_id: str, ctx: AppCtx, db: DB):
-    ctx.require(Perm.FORMS_READ)
+    ctx.require(Perm.LEAD_SOURCES_READ)
     return service.to_out(ctx, service.get_source(db, ctx, source_id))
 
 

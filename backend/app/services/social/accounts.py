@@ -78,7 +78,7 @@ def _pending(p: SocialAccount | None) -> list[dict]:
 
 
 def overview(db: Session, ctx) -> dict:
-    ctx.require(Perm.CHAT_READ)
+    ctx.require(Perm.SOCIAL_READ)
     rows = list(db.scalars(select(SocialAccount).where(SocialAccount.application_id == ctx.application_id,
                                                        SocialAccount.status != "pending")
                            .order_by(SocialAccount.created_at)))

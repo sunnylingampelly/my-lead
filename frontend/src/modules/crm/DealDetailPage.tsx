@@ -387,7 +387,9 @@ export function DealDetailPage() {
             </CardContent>
           </Card>
 
-          <QuotesCard appId={appId} dealId={d.id} contact={d.contact ?? null} writable={writable} manage={can('crm.manage')} />
+          {can('quotes.read') && (
+            <QuotesCard appId={appId} dealId={d.id} contact={d.contact ?? null} writable={can('quotes.write')} manage={can('crm.manage')} />
+          )}
 
           <WorkflowsCard appId={appId} contactIds={people.map((p) => p.id)} />
 

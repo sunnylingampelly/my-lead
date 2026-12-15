@@ -498,7 +498,7 @@ export function ContactProfilePage() {
               </CardContent>
             </Card>
             <WorkflowsCard appId={appId} contactIds={[c.id]} className="lg:col-span-3" />
-            {(can('forms.read') || can('crm.read')) && <BookingsCard appId={appId} contactId={c.id} linkable={can('forms.read')} className="lg:col-span-3" />}
+            {(can('bookings.read') || can('crm.read')) && <BookingsCard appId={appId} contactId={c.id} linkable={can('bookings.read')} className="lg:col-span-3" />}
           </div>
         </TabsContent>
 

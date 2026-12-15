@@ -170,7 +170,7 @@ def join_guest(db: Session, token: str, name: str, ua: str | None, resume: str |
 
 
 def get(db: Session, ctx, meeting_id: str) -> Meeting:
-    ctx.require(Perm.FORMS_READ)
+    ctx.require(Perm.BOOKINGS_READ)
     m = db.get(Meeting, meeting_id) if meeting_id else None
     if m is None or m.application_id != ctx.application_id:
         raise NotFound("Meeting not found")
@@ -269,7 +269,7 @@ def meeting_out(db: Session, m: Meeting) -> dict:
 
 
 def list_meetings(db: Session, ctx, *, when: str = "upcoming", limit: int = 100) -> list[dict]:
-    ctx.require(Perm.FORMS_READ)
+    ctx.require(Perm.BOOKINGS_READ)
     from app.services import visibility
 
     q = select(Meeting).where(Meeting.application_id == ctx.application_id)
@@ -288,7 +288,7 @@ def list_meetings(db: Session, ctx, *, when: str = "upcoming", limit: int = 100)
 
 def create_now(db: Session, ctx, *, title: str, contact_id: str | None, minutes: int) -> Meeting:
     """A meeting started by hand (not from a booking): share its link with anyone."""
-    ctx.require(Perm.FORMS_WRITE)
+    ctx.require(Perm.BOOKINGS_WRITE)
     contact = None
     if contact_id:
         contact = db.get(Contact, contact_id)
@@ -305,7 +305,7 @@ def create_now(db: Session, ctx, *, title: str, contact_id: str | None, minutes:
 
 
 def end(db: Session, ctx, meeting_id: str) -> Meeting:
-    ctx.require(Perm.FORMS_WRITE)
+    ctx.require(Perm.BOOKINGS_WRITE)
     m = get(db, ctx, meeting_id)
     if m.status in ("scheduled", "live"):
         m.status, m.ended_at = ("ended" if m.started_at else "cancelled"), utcnow()
@@ -314,7 +314,7 @@ def end(db: Session, ctx, meeting_id: str) -> Meeting:
 
 def relay_stats(db: Session, ctx, days: int = 30) -> dict:
     """How calls connected over the last `days`: the share needing the (paid) relay, by network type."""
-    ctx.require(Perm.FORMS_READ)
+    ctx.require(Perm.BOOKINGS_READ)
     since = utcnow() - timedelta(days=days)
     rows = db.scalars(select(MeetingParticipant.connection).where(
         MeetingParticipant.application_id == ctx.application_id, MeetingParticipant.joined_at >= since))

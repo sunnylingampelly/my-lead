@@ -93,7 +93,7 @@ export function HostRoomPage() {
         askName={false}
         canRecord
         onEndForEveryone={
-          can('forms.write')
+          can('bookings.write')
             ? async () => {
                 await meetingsApi(appId).end(m.id)
                 await qc.invalidateQueries({ queryKey: ['meetings', appId] })
@@ -141,7 +141,7 @@ export function MeetingsPage() {
             <Button variant="outline" onClick={() => setSettingsOpen(true)} data-testid="meet-settings">
               <Settings /> Settings
             </Button>
-            {can('forms.write') && (
+            {can('bookings.write') && (
               <Button onClick={() => setCreating(true)} data-testid="meeting-new">
                 <Video /> Start a meeting
               </Button>
@@ -508,7 +508,7 @@ export function MeetingDetailPage() {
                 <>
                   <p>{NOTES_STATUS[m.notes_status] || 'This meeting was recorded. Make the notes when the call has ended.'}</p>
                   {m.notes_error && <p className="text-xs">{m.notes_error}</p>}
-                  {can('forms.write') && !['queued', 'processing'].includes(m.notes_status) && m.status !== 'live' && !m.recording_deleted_at && (
+                  {can('bookings.write') && !['queued', 'processing'].includes(m.notes_status) && m.status !== 'live' && !m.recording_deleted_at && (
                     <Button size="sm" loading={busy} onClick={() => void act(() => meetingsApi(appId).makeNotes(m.id), 'Making the notes')}>
                       {m.notes_status === 'none' ? 'Make AI notes' : 'Try again'}
                     </Button>

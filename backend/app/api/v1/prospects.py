@@ -84,7 +84,7 @@ def export_companies(ctx: AppCtx, db: DB, format: Literal["csv", "xlsx"] = "csv"
     from app.services.billing import plans
     from app.services.prospects import export
 
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.PROSPECTS_READ)
     ctx.require(Perm.AUDIENCE_EXPORT)
     plans.require_feature(db, ctx.organization_id, "prospects")
     stmt = service.companies_query(ctx, search_id=search_id, q=q, status=status_, min_score=min_score, email=email,
@@ -163,6 +163,6 @@ def add_exclusion(body: ExclusionCreate, ctx: AppCtx, db: DB):
 
 @router.delete("/exclusions/{exclusion_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_exclusion(exclusion_id: str, ctx: AppCtx, db: DB):
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.PROSPECTS_WRITE)
     service.delete_exclusion(db, ctx, exclusion_id)
     db.commit()

@@ -24,7 +24,7 @@ export function ReceptionistPage() {
   const appId = app!.id
   const q = useReceptionists(appId)
   const [editing, setEditing] = useState<Receptionist | 'new' | null>(null)
-  const write = can('campaigns.write')
+  const write = can('voice.write')
   const meta = q.data?.meta
 
   return (

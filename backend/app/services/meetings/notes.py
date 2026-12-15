@@ -107,7 +107,7 @@ def queue(db: Session, m: Meeting) -> bool:
 def request(db: Session, ctx, meeting_id: str) -> Meeting:
     from app.services.meetings import rooms
 
-    ctx.require(Perm.FORMS_WRITE)
+    ctx.require(Perm.BOOKINGS_WRITE)
     m = rooms.get(db, ctx, meeting_id)
     if m.status == "live":
         raise Conflict("The notes are made when the call ends", code="MEETING_LIVE")

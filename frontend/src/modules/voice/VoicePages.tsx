@@ -51,7 +51,7 @@ export function VoiceOverviewPage() {
         breadcrumbs={useCrumbs('Overview')}
         title="Voice"
         description="AI calls over the last 30 days, from provider call records."
-        actions={can('campaigns.write') && !q.data?.setup.coming_soon && <NewVoiceCampaignButton />}
+        actions={can('voice.write') && !q.data?.setup.coming_soon && <NewVoiceCampaignButton />}
       />
       {q.data?.setup.coming_soon && <UaeVoiceComingSoon appId={app!.id} reason={q.data.setup.coming_soon} rules={q.data.setup.market_rules ?? []} />}
       {q.data && !q.data.setup.coming_soon && (
@@ -101,7 +101,7 @@ export function VoiceOverviewPage() {
                   </Button>
                 </CardHeader>
                 {q.data.recent.length === 0 ? (
-                  <EmptyState icon={PhoneCall} title="No voice campaigns yet" description="Pick an AI agent and an audience. The agent holds each conversation, and the platform handles calling hours, retries and opt-outs." action={can('campaigns.write') && <NewVoiceCampaignButton variant="outline" />} />
+                  <EmptyState icon={PhoneCall} title="No voice campaigns yet" description="Pick an AI agent and an audience. The agent holds each conversation, and the platform handles calling hours, retries and opt-outs." action={can('voice.write') && <NewVoiceCampaignButton variant="outline" />} />
                 ) : (
                   <ul className="divide-y border-t">
                     {q.data.recent.map((c) => (
@@ -209,7 +209,7 @@ export function VoiceCampaignsPage() {
   const open = (c: VoiceCampaignListItem) => navigate(c.status === 'draft' ? `${base}/${c.id}/edit` : `${base}/${c.id}`)
   return (
     <>
-      <PageHeader breadcrumbs={useCrumbs('Campaigns')} title="Voice campaigns" description="Drafts, scheduled calling and results." actions={can('campaigns.write') && !uaeSoon && <NewVoiceCampaignButton />} />
+      <PageHeader breadcrumbs={useCrumbs('Campaigns')} title="Voice campaigns" description="Drafts, scheduled calling and results." actions={can('voice.write') && !uaeSoon && <NewVoiceCampaignButton />} />
       {uaeSoon && (
         <p className="mb-4 rounded-lg border border-warning-border bg-warning-soft px-4 py-3 text-sm text-warning-strong" data-testid="voice-uae-banner">
           <strong>Coming soon for the UAE.</strong> {uaeSoon}
@@ -234,7 +234,7 @@ export function VoiceCampaignsPage() {
         ) : q.isError ? (
           <ErrorState error={q.error} onRetry={() => q.refetch()} />
         ) : !q.data?.items.length ? (
-          <EmptyState icon={PhoneCall} title={debounced || status ? 'No campaigns match' : 'No voice campaigns yet'} description="Campaigns you create appear here with their results." action={can('campaigns.write') && !debounced && !status && <NewVoiceCampaignButton variant="outline" />} />
+          <EmptyState icon={PhoneCall} title={debounced || status ? 'No campaigns match' : 'No voice campaigns yet'} description="Campaigns you create appear here with their results." action={can('voice.write') && !debounced && !status && <NewVoiceCampaignButton variant="outline" />} />
         ) : (
           <>
             <Table>
@@ -266,7 +266,7 @@ export function VoiceCampaignsPage() {
                       {c.launched_at ? formatDate(c.launched_at) : c.scheduled_at ? `Scheduled ${formatDateTime(c.scheduled_at)}` : `Edited ${timeAgo(c.updated_at)}`}
                     </TD>
                     <TD onClick={(e) => e.stopPropagation()}>
-                      {can('campaigns.write') && (
+                      {can('voice.write') && (
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" size="icon" aria-label={`Actions for ${c.name}`}>
