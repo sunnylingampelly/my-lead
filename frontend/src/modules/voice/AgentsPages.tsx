@@ -127,7 +127,7 @@ export function VoiceAgentsPage() {
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
   const [del, setDel] = useState<{ id: string; name: string } | null>(null)
-  const write = can('campaigns.write')
+  const write = can('voice.write')
   const base = `/apps/${app!.id}/voice/agents`
   return (
     <>
@@ -506,7 +506,7 @@ export function VoiceAgentEditorPage() {
   const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const write = can('campaigns.write')
+  const write = can('voice.write')
   useEffect(() => {
     if (q.data && !draft) setDraft(pick(q.data))
   }, [q.data, draft])

@@ -223,9 +223,9 @@ def _industry_steps(ctx: AppContext, f: dict, items: list[dict], item) -> list[d
     if "first_deal" in by_key:
         by_key["first_deal"]["label"] = f"Add your first {terms['deal']}"
     lead_source = item("lead_source", f"Connect {sources}", f["lead_sources_receiving"] > 0, f"{a}/lead-sources",
-                       "Connect", Perm.FORMS_WRITE, detail="Done when the first lead arrives")
+                       "Connect", Perm.LEAD_SOURCES_WRITE, detail="Done when the first lead arrives")
     booking = item("booking_page", f"Get your first {terms['meeting']} booking", f["bookings"] > 0,
-                   f"{a}/bookings", "Share booking page", Perm.FORMS_WRITE, optional=True)
+                   f"{a}/bookings", "Share booking page", Perm.BOOKINGS_WRITE, optional=True)
     out = [item("setup_pack", f"Apply the {INDUSTRIES[industry]} setup pack", f["pack_applied"],
                 f"{a}/onboarding", "Set up", Perm.SETTINGS_WRITE)]
     for i in items:

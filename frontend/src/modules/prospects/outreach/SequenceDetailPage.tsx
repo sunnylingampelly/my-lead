@@ -69,7 +69,7 @@ const pct = (n: number) => `${Math.round(n * 1000) / 10}%`
 export function SequenceDetailPage() {
   const { app, can } = useWorkspace()
   const appId = app!.id
-  const write = can('crm.write')
+  const write = can('outreach.write')
   const { sequenceId = '' } = useParams()
   const navigate = useNavigate()
   const qc = useQueryClient()

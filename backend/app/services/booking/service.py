@@ -135,14 +135,14 @@ def _new_public_id(db: Session) -> str:
 
 
 def list_pages(db: Session, ctx) -> list[BookingPageOut]:
-    ctx.require(Perm.FORMS_READ)
+    ctx.require(Perm.BOOKINGS_READ)
     pages = db.scalars(select(BookingPage).where(BookingPage.application_id == ctx.application_id)
                        .order_by(BookingPage.created_at.desc()))
     return [to_out(db, p) for p in pages]
 
 
 def meta(db: Session, ctx) -> dict:
-    ctx.require(Perm.FORMS_READ)
+    ctx.require(Perm.BOOKINGS_READ)
     from app.services.calendar import connections as calendar_connections
 
     members = sorted(team(db, ctx.organization_id, ctx.application_id).values(),
@@ -172,7 +172,7 @@ def meta(db: Session, ctx) -> dict:
 
 
 def create_page(db: Session, ctx, name: str) -> BookingPage:
-    ctx.require(Perm.FORMS_WRITE)
+    ctx.require(Perm.BOOKINGS_WRITE)
     plans.check_limit(db, ctx.organization_id, "booking_pages", _count_pages(db, ctx.organization_id))
     members = team(db, ctx.organization_id, ctx.application_id)
     host = ctx.user.id if ctx.user and ctx.user.id in members else next(iter(members), None)
@@ -193,7 +193,7 @@ def create_page(db: Session, ctx, name: str) -> BookingPage:
 
 
 def update_page(db: Session, ctx, page_id: str, body: BookingPageUpdate) -> BookingPage:
-    ctx.require(Perm.FORMS_WRITE)
+    ctx.require(Perm.BOOKINGS_WRITE)
     p = get_page(db, ctx, page_id)
     v = body.model_dump(exclude_unset=True)
     for key in ("name", "duration_minutes", "location_type", "buffer_before_minutes", "buffer_after_minutes",
@@ -301,7 +301,7 @@ def update_page(db: Session, ctx, page_id: str, body: BookingPageUpdate) -> Book
 
 
 def delete_page(db: Session, ctx, page_id: str) -> None:
-    ctx.require(Perm.FORMS_WRITE)
+    ctx.require(Perm.BOOKINGS_WRITE)
     p = get_page(db, ctx, page_id)
     upcoming = db.scalar(select(func.count(Booking.id)).where(
         Booking.page_id == p.id, Booking.status == "confirmed", Booking.start_at >= utcnow())) or 0
@@ -349,13 +349,13 @@ def list_bookings(db: Session, ctx, *, page_id: str | None = None, status: str |
                   limit: int = 200) -> list[BookingOut]:
     """Bookings of the application. A contact's bookings (the contact page) can also be read with CRM access alone;
     sales reps only ever see bookings they host or of contacts they can see."""
-    if contact_id and not ctx.has(Perm.FORMS_READ):
+    if contact_id and not ctx.has(Perm.BOOKINGS_READ):
         from app.services.audience.contacts import get_contact
 
         ctx.require(Perm.CRM_READ)
         get_contact(db, ctx, contact_id)  # 404 for a contact this person can't see
     else:
-        ctx.require(Perm.FORMS_READ)
+        ctx.require(Perm.BOOKINGS_READ)
     q = visibility.scoped(select(Booking).where(Booking.application_id == ctx.application_id), ctx, Booking)
     if page_id:
         q = q.where(Booking.page_id == page_id)
@@ -393,8 +393,8 @@ def running_late(db: Session, ctx, booking_id: str, minutes: int) -> Booking:
     on the contact's timeline. Only for a confirmed booking starting within the next 3 hours or up to 1 hour ago."""
     from app.services.booking.emails import LATE_MINUTES
 
-    if not (ctx.has(Perm.FORMS_WRITE) or ctx.has(Perm.CRM_WRITE)):
-        ctx.require(Perm.FORMS_WRITE)
+    if not (ctx.has(Perm.BOOKINGS_WRITE) or ctx.has(Perm.CRM_WRITE)):
+        ctx.require(Perm.BOOKINGS_WRITE)
     b = get_booking(db, ctx, booking_id)
     if minutes not in LATE_MINUTES:
         raise ValidationFailed("Choose 5, 10, 15, 20 or 30 minutes", code="INVALID_MINUTES")
@@ -424,7 +424,7 @@ def set_status(db: Session, ctx, booking_id: str, body: BookingStatusIn) -> tupl
     """Returns (booking, whether to email the visitor a cancellation)."""
     from app.services.booking import public
 
-    ctx.require(Perm.FORMS_WRITE)
+    ctx.require(Perm.BOOKINGS_WRITE)
     b = get_booking(db, ctx, booking_id)
     if b.status in ("cancelled", "rescheduled"):
         raise ValidationFailed("This booking was already cancelled or moved", code="BOOKING_CLOSED")

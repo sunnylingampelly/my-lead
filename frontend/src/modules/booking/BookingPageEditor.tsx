@@ -63,7 +63,7 @@ export function BookingPageEditor() {
   const qc = useQueryClient()
   const q = useBookingPage(appId, pageId)
   const meta = useBookingMeta(appId)
-  const write = can('forms.write')
+  const write = can('bookings.write')
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)

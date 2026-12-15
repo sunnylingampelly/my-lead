@@ -105,7 +105,7 @@ export function WhatsAppCampaignsPage() {
         breadcrumbs={[{ label: org?.name ?? '' }, { label: app!.name, to: `/apps/${appId}` }, { label: 'WhatsApp', to: `/apps/${appId}/whatsapp` }, { label: 'Broadcasts' }]}
         actions={
           connected &&
-          can('campaigns.write') && (
+          can('whatsapp.write') && (
             <Button onClick={create} loading={creating} data-testid="wa-new-campaign">
               <Plus /> New broadcast
             </Button>
@@ -125,7 +125,7 @@ export function WhatsAppCampaignsPage() {
             title="No broadcasts yet"
             description="Send an offer or an update to everyone who opted in to WhatsApp. You’ll need an approved template first."
             action={
-              can('campaigns.write') && (
+              can('whatsapp.write') && (
                 <Button onClick={create} loading={creating}>
                   <Plus /> New broadcast
                 </Button>
@@ -255,8 +255,8 @@ function Editor({ campaign, crumbs, connected }: { campaign: WaCampaign; crumbs:
   const [confirm, setConfirm] = useState<'send' | 'delete' | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const dirty = useRef(false)
-  const write = can('campaigns.write')
-  const launch = can('campaigns.launch')
+  const write = can('whatsapp.write')
+  const launch = can('whatsapp.launch')
 
   const t = templates.data?.find((x) => x.id === templateId)
   // A template picked earlier that is no longer approved still shows (so it isn't silently dropped).
@@ -570,7 +570,7 @@ function Report({ campaign: c, crumbs }: { campaign: WaCampaign; crumbs: Crumbs 
     placeholderData: keepPreviousData,
     refetchInterval: active ? 5000 : false,
   })
-  const launch = can('campaigns.launch')
+  const launch = can('whatsapp.launch')
   const s = c.stats
   const cur = c.currency
 
@@ -626,7 +626,7 @@ function Report({ campaign: c, crumbs }: { campaign: WaCampaign; crumbs: Crumbs 
                 <XCircle /> Cancel
               </Button>
             )}
-            {can('campaigns.write') && FINAL.includes(c.status) && (
+            {can('whatsapp.write') && FINAL.includes(c.status) && (
               <Button variant="outline" className="text-destructive" onClick={() => setConfirm('delete')}>
                 <Trash2 /> Delete
               </Button>

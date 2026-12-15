@@ -65,7 +65,7 @@ export function SocialConversation({ id, onBack }: { id: string; onBack: () => v
   if (d.isError || !d.data) return <div className="xl:col-span-2"><ErrorState error={d.error} onRetry={() => d.refetch()} /></div>
   const c: SocialConversationDetail = d.data
   const closed = c.status === 'closed'
-  const canAct = can('chat.reply')
+  const canAct = can('social.reply')
   const where = c.social_channel === 'instagram' ? 'Instagram' : 'Messenger'
 
   async function act(fn: () => Promise<unknown>, ok?: string) {
@@ -243,7 +243,7 @@ function SocialPanel({ c, onChange }: { c: SocialConversationDetail; onChange: (
   const { app, can } = useWorkspace()
   const appId = app!.id
   const api = socialApi(appId)
-  const team = useCrmTeam(appId, can('chat.reply'))
+  const team = useCrmTeam(appId, can('social.reply'))
   const [saving, setSaving] = useState(false)
   const k = c.contact
   return (
@@ -264,12 +264,12 @@ function SocialPanel({ c, onChange }: { c: SocialConversationDetail; onChange: (
       ) : (
         <div className="mt-3 space-y-2 rounded-md border border-dashed p-2 text-xs text-muted-foreground">
           <p>Not a contact yet. When they share an email or phone number in the chat, Lead Orbit adds them automatically.</p>
-          {can('chat.reply') && can('crm.write') && (
+          {can('social.reply') && can('crm.write') && (
             <Button size="sm" variant="outline" onClick={() => setSaving(true)} data-testid="social-save-contact"><UserPlus /> Save as contact</Button>
           )}
         </div>
       )}
-      {can('chat.reply') && (
+      {can('social.reply') && (
         <div className="mt-4">
           <Field label="Assigned to" htmlFor="social-assignee">
             <Select

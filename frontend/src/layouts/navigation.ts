@@ -61,13 +61,9 @@ export function appNav(app: Application | null): NavItem[] {
     ...(can('crm.read') ? [{ label: 'My day', icon: Sun, to: `${base}/crm/today` }] : []),
 
     // Get leads: everything that brings new people in.
-    ...(can('forms.read')
-      ? [
-          { label: 'Lead forms', icon: ClipboardList, to: `${base}/forms`, shortcut: 'G F', section: 'Get leads' },
-          { label: 'Lead sources', icon: Webhook, to: `${base}/lead-sources`, section: 'Get leads' },
-        ]
-      : []),
-    ...(can('crm.read') ? [{ label: 'Prospect finder', icon: Radar, to: `${base}/prospects`, section: 'Get leads' }] : []),
+    ...(can('forms.read') ? [{ label: 'Lead forms', icon: ClipboardList, to: `${base}/forms`, shortcut: 'G F', section: 'Get leads' }] : []),
+    ...(can('lead_sources.read') ? [{ label: 'Lead sources', icon: Webhook, to: `${base}/lead-sources`, section: 'Get leads' }] : []),
+    ...(can('prospects.read') || can('outreach.read') ? [{ label: 'Prospect finder', icon: Radar, to: `${base}/prospects`, section: 'Get leads' }] : []),
 
     // Manage leads: the people, the sales pipeline and appointments with them.
     {
@@ -106,7 +102,7 @@ export function appNav(app: Application | null): NavItem[] {
           },
         ]
       : []),
-    ...(can('forms.read')
+    ...(can('bookings.read')
       ? [
           {
             label: 'Appointments',
@@ -122,51 +118,59 @@ export function appNav(app: Application | null): NavItem[] {
       : []),
 
     // Talk to customers: every channel you reach people on.
-    {
-      label: 'Email',
-      icon: Mail,
-      to: `${base}/email`,
-      end: true,
-      shortcut: 'G M',
-      section: 'Talk to customers',
-      children: [
-        { label: 'Campaigns', to: `${base}/email/campaigns` },
-        { label: 'Templates', to: `${base}/email/templates` },
-        ...(can('settings.read') ? [{ label: 'Sender addresses', to: `${base}/email/senders` }] : []),
-      ],
-    },
-    {
-      label: 'AI calls',
-      icon: PhoneCall,
-      to: `${base}/voice`,
-      end: true,
-      shortcut: 'G V',
-      section: 'Talk to customers',
-      children: [
-        { label: 'Call campaigns', to: `${base}/voice/campaigns` },
-        { label: 'Calling agents', to: `${base}/voice/agents` },
-        { label: 'AI receptionist', to: `${base}/voice/receptionist` },
-      ],
-    },
-    ...(can('chat.read')
+    ...(can('campaigns.read')
+      ? [
+          {
+            label: 'Email',
+            icon: Mail,
+            to: `${base}/email`,
+            end: true,
+            shortcut: 'G M',
+            section: 'Talk to customers',
+            children: [
+              { label: 'Campaigns', to: `${base}/email/campaigns` },
+              { label: 'Templates', to: `${base}/email/templates` },
+              ...(can('settings.read') ? [{ label: 'Sender addresses', to: `${base}/email/senders` }] : []),
+            ],
+          },
+        ]
+      : []),
+    ...(can('voice.read')
+      ? [
+          {
+            label: 'AI calls',
+            icon: PhoneCall,
+            to: `${base}/voice`,
+            end: true,
+            shortcut: 'G V',
+            section: 'Talk to customers',
+            children: [
+              { label: 'Call campaigns', to: `${base}/voice/campaigns` },
+              { label: 'Calling agents', to: `${base}/voice/agents` },
+              { label: 'AI receptionist', to: `${base}/voice/receptionist` },
+            ],
+          },
+        ]
+      : []),
+    ...(can('chat.read') || can('social.read')
       ? [
           {
             label: 'Website chat',
             icon: MessagesSquare,
-            to: `${base}/chat`,
+            to: can('chat.read') ? `${base}/chat` : `${base}/chat/inbox`,
             end: true,
             shortcut: 'G H',
             section: 'Talk to customers',
             children: [
               { label: 'Inbox', to: `${base}/chat/inbox` },
-              { label: 'Chatbots', to: `${base}/chat/bots` },
-              { label: 'Messenger & Instagram', to: `${base}/chat/social` },
-              { label: 'Chat reports', to: `${base}/chat`, end: true },
+              ...(can('chat.read') ? [{ label: 'Chatbots', to: `${base}/chat/bots` }] : []),
+              ...(can('social.read') ? [{ label: 'Messenger & Instagram', to: `${base}/chat/social` }] : []),
+              ...(can('chat.read') ? [{ label: 'Chat reports', to: `${base}/chat`, end: true }] : []),
             ],
           },
         ]
       : []),
-    ...(app.whatsapp_enabled && can('chat.read')
+    ...(app.whatsapp_enabled && can('whatsapp.read')
       ? [
           {
             label: 'WhatsApp',
@@ -176,9 +180,9 @@ export function appNav(app: Application | null): NavItem[] {
             section: 'Talk to customers',
             children: [
               { label: 'Inbox', to: `${base}/whatsapp`, end: true },
-              ...(can('campaigns.read') ? [{ label: 'Broadcasts', to: `${base}/whatsapp/campaigns` }] : []),
+              { label: 'Broadcasts', to: `${base}/whatsapp/campaigns` },
               ...(can('automation.read') ? [{ label: 'Journeys', to: `${base}/whatsapp/journeys` }] : []),
-              ...(can('campaigns.read') ? [{ label: 'Templates', to: `${base}/whatsapp/templates` }] : []),
+              { label: 'Templates', to: `${base}/whatsapp/templates` },
               ...(can('settings.read') ? [{ label: 'Setup', to: `${base}/whatsapp/setup` }] : []),
             ],
           },
@@ -257,8 +261,8 @@ function salesRepNav(base: string, can: (p: string) => boolean, whatsapp: boolea
         { label: 'My numbers', to: `${base}/crm/reports` },
       ],
     },
-    ...(can('chat.reply') ? [{ label: 'Inbox', icon: MessagesSquare, to: `${base}/chat/inbox`, shortcut: 'G H' }] : []),
-    ...(whatsapp && can('chat.read') ? [{ label: 'WhatsApp', icon: WhatsAppIcon, to: `${base}/whatsapp`, end: true }] : []),
+    ...(can('chat.reply') || can('social.reply') ? [{ label: 'Inbox', icon: MessagesSquare, to: `${base}/chat/inbox`, shortcut: 'G H' }] : []),
+    ...(whatsapp && can('whatsapp.read') ? [{ label: 'WhatsApp', icon: WhatsAppIcon, to: `${base}/whatsapp`, end: true }] : []),
     ...(can('ai.use') ? [{ label: 'AI Assistant', icon: Sparkles, to: `${base}/ai/assistant` }] : []),
   ]
 }

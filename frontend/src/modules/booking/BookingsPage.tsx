@@ -148,7 +148,7 @@ function BookingsList() {
                   <TD className="text-muted-foreground">{b.host_name ?? '—'}</TD>
                   <TD><BookingStatusBadge status={b.status} /></TD>
                   <TD onClick={(e) => e.stopPropagation()}>
-                    <BookingActions booking={b} write={can('forms.write')} />
+                    <BookingActions booking={b} write={can('bookings.write')} />
                   </TD>
                 </TR>
               ))}
@@ -278,7 +278,7 @@ function BookingDialog({ id, onClose }: { id: string | null; onClose: () => void
               <Link to={`/apps/${appId}/audience/contacts/${b.contact_id}`}>Open contact</Link>
             </Button>
           )}
-          {b && <BookingActions booking={b} write={can('forms.write')} />}
+          {b && <BookingActions booking={b} write={can('bookings.write')} />}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -344,7 +344,7 @@ function PagesList() {
   const qc = useQueryClient()
   const q = useBookingPages(appId)
   const meta = useBookingMeta(appId)
-  const write = can('forms.write')
+  const write = can('bookings.write')
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)

@@ -16,7 +16,7 @@ router = APIRouter(prefix="/apps/{app_id}/crm", tags=["CRM quotes and payments"]
 def get_settings(ctx: AppCtx, db: DB):
     from app.core.permissions import Perm
 
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.QUOTES_READ)
     out = svc.settings_out(svc.get_settings(db, ctx))
     db.commit()
     return out
@@ -83,7 +83,7 @@ def send_quote(quote_id: str, ctx: AppCtx, db: DB):
 def quote_pdf(quote_id: str, ctx: AppCtx, db: DB):
     from app.core.permissions import Perm
 
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.QUOTES_READ)
     q = svc._quote(db, ctx, quote_id)
     return Response(quote_pages.render_pdf(q), media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{quote_pages.pdf_filename(q)}"',

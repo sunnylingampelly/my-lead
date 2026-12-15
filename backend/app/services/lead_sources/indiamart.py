@@ -216,7 +216,7 @@ def _finish_error(db: Session, source: LeadSource, now: datetime, code: int, msg
 def _notify_paused(db: Session, source: LeadSource) -> None:
     from app.services.forms.service import members_with
 
-    members = members_with(db, source.organization_id, source.application_id, Perm.FORMS_READ)
+    members = members_with(db, source.organization_id, source.application_id, Perm.LEAD_SOURCES_READ)
     ids = [u for u in (source.notify_user_ids or []) if u in members]
     if not ids:
         ids = [u for u in (source.owner_id, source.created_by_id) if u and u in members][:1]

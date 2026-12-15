@@ -591,7 +591,7 @@ def _notify_team(db: Session, source: LeadSource, c: Contact, created: bool) -> 
         return
     from app.services.forms.service import members_with
 
-    members = members_with(db, source.organization_id, source.application_id, Perm.FORMS_READ)
+    members = members_with(db, source.organization_id, source.application_id, Perm.LEAD_SOURCES_READ)
     who = c.full_name or c.email or c.phone or "a contact"
     for uid in ids:
         if uid in members:

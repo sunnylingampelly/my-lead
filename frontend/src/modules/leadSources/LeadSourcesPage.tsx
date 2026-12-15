@@ -34,7 +34,7 @@ export function LeadSourcesPage() {
   const q = useLeadSources(appId)
   const meta = useLeadSourcesMeta(appId)
   const [creating, setCreating] = useState(false)
-  const write = can('forms.write')
+  const write = can('lead_sources.write')
   const base = `/apps/${appId}/lead-sources`
   const f = (n: number) => formatCount(n, app!.default_country)
   const usage = meta.data?.usage

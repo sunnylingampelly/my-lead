@@ -62,6 +62,8 @@ export function ChatInboxPage() {
   const selectedEmail = params.get('e')
   const selectedSocial = params.get('s')
   const [channel, setChannel] = useState<InboxChannel>('all')
+  // Website chat and email need chat.read; Messenger / Instagram need social.read.
+  const channels = CHANNELS.filter(([k]) => k === 'all' || (k === 'social' ? can('social.read') : can('chat.read')))
   const [filter, setFilter] = useState('open')
   const [q, setQ] = useState('')
   const [presence, setPresence] = useState<'online' | 'away' | 'offline'>('offline')
@@ -148,20 +150,29 @@ export function ChatInboxPage() {
                 <option value="offline">⚪ Offline</option>
               </Select>
             )}
-            <Button variant="outline" asChild>
-              <Link to={`/apps/${appId}/chat/social`}>Messenger & Instagram</Link>
-            </Button>
-            <Button variant="outline" size="icon" aria-label="Inbox settings" onClick={() => setSettings(true)}>
-              <Settings2 />
-            </Button>
+            {can('social.read') && (
+              <Button variant="outline" asChild>
+                <Link to={`/apps/${appId}/chat/social`}>Messenger & Instagram</Link>
+              </Button>
+            )}
+            {can('chat.read') && (
+              <Button variant="outline" size="icon" aria-label="Inbox settings" onClick={() => setSettings(true)}>
+                <Settings2 />
+              </Button>
+            )}
           </>
         }
       />
       <Card className="grid h-[calc(100vh-190px)] min-h-[520px] overflow-hidden md:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_300px]">
         <aside className={cn('flex min-h-0 min-w-0 flex-col border-r', (selected || selectedEmail || selectedSocial) && 'hidden md:flex')}>
           <div className="space-y-2 border-b p-3">
-            <div className="grid grid-cols-4 gap-1 rounded-md bg-muted p-0.5" role="tablist" aria-label="Channel" data-testid="channel-filter">
-              {CHANNELS.map(([k, label]) => (
+            <div
+              className={cn('grid gap-1 rounded-md bg-muted p-0.5', channels.length === 4 ? 'grid-cols-4' : channels.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}
+              role="tablist"
+              aria-label="Channel"
+              data-testid="channel-filter"
+            >
+              {channels.map(([k, label]) => (
                 <button
                   key={k}
                   role="tab"

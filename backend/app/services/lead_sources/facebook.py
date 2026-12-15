@@ -62,7 +62,7 @@ def _hash(v: str) -> str:
 
 
 def _source(db: Session, ctx, source_id: str, write: bool = True) -> LeadSource:
-    ctx.require(Perm.FORMS_WRITE if write else Perm.FORMS_READ)
+    ctx.require(Perm.LEAD_SOURCES_WRITE if write else Perm.LEAD_SOURCES_READ)
     s = db.get(LeadSource, source_id) if source_id else None
     if s is None or s.application_id != ctx.application_id:
         raise NotFound("Lead source not found")

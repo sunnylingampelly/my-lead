@@ -103,6 +103,27 @@ class Perm(StrEnum):
     PRIVACY_MANAGE = "privacy.manage"
     AI_USE = "ai.use"
     AI_MANAGE = "ai.manage"
+    # Per-module permissions (split from the shared ones above; see MODULE_SPLIT).
+    WHATSAPP_READ = "whatsapp.read"
+    WHATSAPP_REPLY = "whatsapp.reply"
+    WHATSAPP_WRITE = "whatsapp.write"
+    WHATSAPP_LAUNCH = "whatsapp.launch"
+    SOCIAL_READ = "social.read"
+    SOCIAL_REPLY = "social.reply"
+    VOICE_READ = "voice.read"
+    VOICE_WRITE = "voice.write"
+    VOICE_LAUNCH = "voice.launch"
+    BOOKINGS_READ = "bookings.read"
+    BOOKINGS_WRITE = "bookings.write"
+    LEAD_SOURCES_READ = "lead_sources.read"
+    LEAD_SOURCES_WRITE = "lead_sources.write"
+    QUOTES_READ = "quotes.read"
+    QUOTES_WRITE = "quotes.write"
+    PROSPECTS_READ = "prospects.read"
+    PROSPECTS_WRITE = "prospects.write"
+    OUTREACH_READ = "outreach.read"
+    OUTREACH_WRITE = "outreach.write"
+    OUTREACH_LAUNCH = "outreach.launch"
 
 
 PERMISSION_DESCRIPTIONS = {
@@ -121,10 +142,9 @@ PERMISSION_DESCRIPTIONS = {
     Perm.AUDIENCE_READ: "View contacts, lists and segments",
     Perm.AUDIENCE_WRITE: "Create, import and edit contacts, lists and segments",
     Perm.AUDIENCE_EXPORT: "Export contact data",
-    Perm.CAMPAIGNS_READ: "View email campaigns, WhatsApp templates and broadcasts, AI call campaigns and AI receptionists",
-    Perm.CAMPAIGNS_WRITE: "Create and edit email campaigns, WhatsApp templates and broadcasts, AI call agents and campaigns, "
-                          "and AI receptionists",
-    Perm.CAMPAIGNS_LAUNCH: "Send, schedule, pause and cancel email campaigns, WhatsApp broadcasts and AI call campaigns",
+    Perm.CAMPAIGNS_READ: "View email campaigns, templates and reports",
+    Perm.CAMPAIGNS_WRITE: "Create and edit email campaigns and templates",
+    Perm.CAMPAIGNS_LAUNCH: "Send, schedule, pause and cancel email campaigns",
     Perm.AUTOMATION_READ: "View workflows and WhatsApp journeys",
     Perm.AUTOMATION_WRITE: "Create, edit and turn on workflows and WhatsApp journeys",
     Perm.ANALYTICS_READ: "View analytics and reports",
@@ -134,20 +154,37 @@ PERMISSION_DESCRIPTIONS = {
     Perm.BILLING_READ: "View wallet and usage",
     Perm.BILLING_MANAGE: "Purchase credits and manage billing",
     Perm.AUDIT_READ: "View audit logs",
-    Perm.CRM_READ: "View deals, leads, companies, tasks, notes, quotes, sales reports, prospects and outreach sequences",
-    Perm.CRM_WRITE: "Create and edit deals, companies, tasks and notes, send quotes and payment links, find prospects "
-                    "and run cold outreach",
+    Perm.CRM_READ: "View deals, leads, companies, tasks, notes and sales reports",
+    Perm.CRM_WRITE: "Create and edit deals, leads, companies, tasks and notes",
     Perm.CRM_MANAGE: "Manage pipelines, assignment rules, lead scoring and CRM settings",
-    Perm.CHAT_READ: "View the inbox (website chat, WhatsApp, Messenger and Instagram), chatbots and chat analytics",
+    Perm.CHAT_READ: "View website chats, the email inbox, chatbots and chat analytics",
     Perm.CHAT_WRITE: "Create, train and publish website chatbots",
-    Perm.CHAT_REPLY: "Reply in the inbox: website chat, WhatsApp, Messenger and Instagram",
-    Perm.FORMS_READ: "View lead forms, lead sources (Facebook and Instagram lead ads, IndiaMART), booking pages, "
-                     "bookings and meetings",
-    Perm.FORMS_WRITE: "Create and publish lead forms, booking pages and meetings, connect lead sources and manage "
-                      "submissions and bookings",
+    Perm.CHAT_REPLY: "Reply to website chats and inbox emails",
+    Perm.FORMS_READ: "View lead forms, their submissions and analytics",
+    Perm.FORMS_WRITE: "Create, edit and publish lead forms and manage submissions",
     Perm.PRIVACY_MANAGE: "Handle data-subject requests: download all of a contact's data and erase contacts",
     Perm.AI_USE: "Use the AI Assistant (it can only do what the person's own role allows, after confirmation)",
     Perm.AI_MANAGE: "Create and manage AI agents, approve their actions and connect Slack",
+    Perm.WHATSAPP_READ: "View WhatsApp conversations, templates and broadcasts",
+    Perm.WHATSAPP_REPLY: "Reply in the WhatsApp inbox and send 1:1 template messages",
+    Perm.WHATSAPP_WRITE: "Create WhatsApp templates and broadcasts",
+    Perm.WHATSAPP_LAUNCH: "Send and schedule WhatsApp broadcasts",
+    Perm.SOCIAL_READ: "View Messenger and Instagram conversations",
+    Perm.SOCIAL_REPLY: "Reply to Messenger and Instagram messages",
+    Perm.VOICE_READ: "View AI call agents, call campaigns, calls and AI receptionists",
+    Perm.VOICE_WRITE: "Create and edit AI call agents, call campaigns and AI receptionists",
+    Perm.VOICE_LAUNCH: "Start, schedule, pause and cancel AI call campaigns",
+    Perm.BOOKINGS_READ: "View booking pages, bookings and Lead Orbit Meet meetings",
+    Perm.BOOKINGS_WRITE: "Create booking pages and meetings and manage bookings",
+    Perm.LEAD_SOURCES_READ: "View lead sources (Facebook and Instagram lead ads, IndiaMART and others)",
+    Perm.LEAD_SOURCES_WRITE: "Connect and manage lead sources",
+    Perm.QUOTES_READ: "View quotes and payment links",
+    Perm.QUOTES_WRITE: "Create and send quotes and payment links, and confirm payments",
+    Perm.PROSPECTS_READ: "View Prospect finder searches and prospects",
+    Perm.PROSPECTS_WRITE: "Find prospects and add them to contacts",
+    Perm.OUTREACH_READ: "View cold outreach sequences and their results",
+    Perm.OUTREACH_WRITE: "Create and edit cold outreach sequences",
+    Perm.OUTREACH_LAUNCH: "Start, pause and stop cold outreach sequences",
 }
 
 # Organization-administration permissions that are withheld from owners and admins who have not set up
@@ -201,9 +238,33 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Perm]] = {
 }
 
 
+# The newer modules used to share the permissions on the left; each now has its own. Whoever holds a shared
+# permission (a built-in role, or a custom role saved before the split, see migration 0074) also holds the module
+# permissions it used to cover, so nobody loses access.
+MODULE_SPLIT: dict[Perm, tuple[Perm, ...]] = {
+    Perm.CHAT_READ: (Perm.WHATSAPP_READ, Perm.SOCIAL_READ),
+    Perm.CHAT_REPLY: (Perm.WHATSAPP_REPLY, Perm.SOCIAL_REPLY),
+    Perm.CAMPAIGNS_READ: (Perm.WHATSAPP_READ, Perm.VOICE_READ),
+    Perm.CAMPAIGNS_WRITE: (Perm.WHATSAPP_WRITE, Perm.VOICE_WRITE),
+    Perm.CAMPAIGNS_LAUNCH: (Perm.WHATSAPP_LAUNCH, Perm.VOICE_LAUNCH, Perm.OUTREACH_LAUNCH),
+    Perm.FORMS_READ: (Perm.BOOKINGS_READ, Perm.LEAD_SOURCES_READ),
+    Perm.FORMS_WRITE: (Perm.BOOKINGS_WRITE, Perm.LEAD_SOURCES_WRITE),
+    Perm.CRM_READ: (Perm.QUOTES_READ, Perm.PROSPECTS_READ, Perm.OUTREACH_READ),
+    Perm.CRM_WRITE: (Perm.QUOTES_WRITE, Perm.PROSPECTS_WRITE, Perm.OUTREACH_WRITE),
+}
+
+
+def with_module_perms(perms) -> frozenset[Perm]:
+    """Add the per-module permissions that the shared ones in `perms` used to cover."""
+    perms = frozenset(perms)
+    return perms | {m for p in perms for m in MODULE_SPLIT.get(p, ())}
+
+
+ROLE_PERMISSIONS = {r: with_module_perms(p) for r, p in ROLE_PERMISSIONS.items()}
+
 # What a custom role may grant: the application work and settings permissions. Never organization administration
 # (members, billing, deleting things) and never data-subject requests: those stay with the built-in roles.
-GRANTABLE_PERMS: frozenset[Perm] = frozenset(
+GRANTABLE_PERMS: frozenset[Perm] = with_module_perms(
     _APP_WORK | {Perm.AUDIENCE_EXPORT, Perm.CRM_MANAGE, Perm.SETTINGS_WRITE, Perm.MEMBERS_READ, Perm.BILLING_READ,
                  Perm.AUDIT_READ})
 # Every custom role can open the organization and its applications.

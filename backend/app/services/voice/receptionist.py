@@ -55,7 +55,7 @@ def out(db: Session, r: VoiceReceptionist) -> dict:
 
 
 def meta(db: Session, ctx) -> dict:
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     pro_used = _included_used(db, ctx.organization_id)
     return {"country": COUNTRY, "monthly_price_usd": float(price_usd()),
             "included_available": plans.has_feature(db, ctx.organization_id, "receptionist_number") and not pro_used,
@@ -64,7 +64,7 @@ def meta(db: Session, ctx) -> dict:
 
 
 def list_all(db: Session, ctx) -> list[VoiceReceptionist]:
-    ctx.require(Perm.CAMPAIGNS_READ)
+    ctx.require(Perm.VOICE_READ)
     return list(db.scalars(select(VoiceReceptionist).where(VoiceReceptionist.application_id == ctx.application_id,
                                                            VoiceReceptionist.status != "lapsed")
                            .order_by(VoiceReceptionist.created_at)))
@@ -168,7 +168,7 @@ def _charge(db: Session, r: VoiceReceptionist, start: datetime) -> bool:
 
 
 def create(db: Session, ctx, *, name: str, agent_id: str, booking_page_id: str | None) -> VoiceReceptionist:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     agent = _check_agent(db, ctx, agent_id)
     page = _check_page(db, ctx, booking_page_id)
     if settings.voice_live and COUNTRY not in settings.VOICE_LIVE_COUNTRIES:
@@ -199,7 +199,7 @@ def create(db: Session, ctx, *, name: str, agent_id: str, booking_page_id: str |
 
 
 def update(db: Session, ctx, rid: str, data: dict) -> VoiceReceptionist:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     r = get(db, ctx, rid)
     if r.status == "lapsed":
         raise ValidationFailed("This number was released", code="LAPSED")
@@ -231,7 +231,7 @@ def release(db: Session, r: VoiceReceptionist, *, actor_id: str | None = None, r
 
 
 def delete(db: Session, ctx, rid: str) -> None:
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.VOICE_WRITE)
     release(db, get(db, ctx, rid), actor_id=ctx.user.id)
 
 

@@ -124,7 +124,7 @@ export function SocialSetupPage() {
               onChange={(v) => act(`i-${a.id}`, () => api.setChannels(a.id, { instagram_enabled: v }), set)}
             />
           </div>
-          {a.simulated && can('chat.reply') && (
+          {a.simulated && can('social.reply') && (
             <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/40 p-3 text-sm">
               <FlaskConical className="size-4 text-muted-foreground" />
               <span className="flex-1 text-muted-foreground">Try it: pretend someone sent your Page a message.</span>

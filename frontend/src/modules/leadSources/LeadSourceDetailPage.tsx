@@ -29,7 +29,7 @@ export function LeadSourceDetailPage() {
   const qc = useQueryClient()
   const q = useLeadSource(appId, sourceId)
   const meta = useLeadSourcesMeta(appId)
-  const write = can('forms.write')
+  const write = can('lead_sources.write')
   const [confirm, setConfirm] = useState<'delete' | 'rotate' | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const base = `/apps/${appId}/lead-sources`

@@ -223,7 +223,7 @@ def _next_number(db: Session, ctx) -> str:
 
 
 def list_for_deal(db: Session, ctx, deal_id: str) -> dict:
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.QUOTES_READ)
     d = get_in_app(db, ctx, Deal, deal_id, "Deal")
     quotes = list(db.scalars(select(Quote).where(Quote.deal_id == d.id).order_by(Quote.created_at.desc())))
     pays = list(db.scalars(select(PaymentRequest).where(PaymentRequest.deal_id == d.id)
@@ -242,12 +242,12 @@ def _quote(db: Session, ctx, quote_id: str, write: bool = False) -> Quote:
 
 
 def get_quote(db: Session, ctx, quote_id: str) -> dict:
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.QUOTES_READ)
     return quote_out(db, _quote(db, ctx, quote_id))
 
 
 def create_quote(db: Session, ctx, deal_id: str, data: dict) -> dict:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.QUOTES_WRITE)
     d = get_in_app(db, ctx, Deal, deal_id, "Deal", write=True)
     from app.services.billing import plans
 
@@ -268,7 +268,7 @@ def create_quote(db: Session, ctx, deal_id: str, data: dict) -> dict:
 
 
 def update_quote(db: Session, ctx, quote_id: str, data: dict) -> dict:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.QUOTES_WRITE)
     q = _quote(db, ctx, quote_id, write=True)
     if q.status in ("accepted", "declined"):
         raise Conflict("This quote has been answered. Duplicate it to make changes.", code="QUOTE_ANSWERED")
@@ -287,7 +287,7 @@ def duplicate_quote(db: Session, ctx, quote_id: str) -> dict:
 
 
 def delete_quote(db: Session, ctx, quote_id: str) -> None:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.QUOTES_WRITE)
     q = _quote(db, ctx, quote_id, write=True)
     if q.status != "draft" or q.sent_at:
         raise Conflict("Only quotes that were never sent can be deleted", code="QUOTE_SENT")
@@ -297,7 +297,7 @@ def delete_quote(db: Session, ctx, quote_id: str) -> None:
 
 def mark_sent(db: Session, ctx, quote_id: str) -> dict:
     """Freeze the seller details and open the public link. The team then emails it (one-off email) or shares it."""
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.QUOTES_WRITE)
     q = _quote(db, ctx, quote_id, write=True)
     if q.status in ("accepted", "declined"):
         raise Conflict("This quote has already been answered", code="QUOTE_ANSWERED")
@@ -466,7 +466,7 @@ def payment_out(db: Session, p: PaymentRequest) -> dict:
 
 
 def create_payment_request(db: Session, ctx, deal_id: str, amount: float, note: str | None) -> dict:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.QUOTES_WRITE)
     d = get_in_app(db, ctx, Deal, deal_id, "Deal", write=True)
     s = get_settings(db, ctx)
     if not s.upi_id:
@@ -524,7 +524,7 @@ def for_booking(db: Session, booking_id: str) -> PaymentRequest | None:
 
 def set_payment_status(db: Session, ctx, pid: str, action: str) -> dict:
     """confirm (we received it) | reject (reference not found: back to pending) | cancel."""
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.QUOTES_WRITE)
     p = _payment(db, ctx, pid)
     if action == "confirm":
         if p.status == "paid":

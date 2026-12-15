@@ -130,8 +130,12 @@ User ──< OrganizationMember (role_key, custom_role_id) >── Organization 
 ## 5. RBAC, custom roles and record-level visibility
 
 * **Built-in roles and permissions** live in code (`core/permissions.py`): 8 roles (`owner`, `admin`,
-  `application_manager`, `campaign_manager`, `analyst`, `viewer`, `sales_rep`, internal `platform_support`) and 37
-  permissions such as `audience.export`, `campaigns.launch`, `crm.manage`, `privacy.manage`, `ai.manage`. The
+  `application_manager`, `campaign_manager`, `analyst`, `viewer`, `sales_rep`, internal `platform_support`) and 57
+  permissions such as `audience.export`, `campaigns.launch`, `crm.manage`, `privacy.manage`, `ai.manage`.
+  Each module has its own: `whatsapp.*`, `social.*` (Messenger/Instagram), `voice.*` (AI calls and receptionist),
+  `bookings.*` (booking pages, Meet), `lead_sources.*`, `quotes.*`, `prospects.*`, `outreach.*`. They were split
+  from the shared `chat/campaigns/forms/crm` ones; `MODULE_SPLIT` gives every built-in role the module permissions
+  its shared ones used to cover, and migration 0074 did the same for custom roles saved before the split. The
   mapping is mirrored into `roles`/`permissions`/`role_permissions` tables (`core/rbac_sync.py`) for display only;
   enforcement reads the code.
 * **Rank rule**: `can_assign()` lets people grant only roles strictly below their own (owners grant anything); an
@@ -139,7 +143,8 @@ User ──< OrganizationMember (role_key, custom_role_id) >── Organization 
 * **Org-wide vs app-scoped**: owners/admins see every application; other roles need an `ApplicationMember` row.
   An application-level role can narrow but never widen the organization role (`effective_app_role`).
 * **Custom roles (Pro)** (`services/custom_roles.py`): an org builds a role from `GRANTABLE_PERMS` (application
-  work only; never member management, billing or data-subject requests). The member keeps a built-in base role
+  work only; never member management, billing or data-subject requests), grouped per module in the picker; `IMPLIES`
+  adds what a permission needs (edit includes view, quotes need deals). The member keeps a built-in base role
   (`viewer` or `sales_rep`) that decides application access and visibility. If the org drops to Starter, the
   member silently falls back to the base role.
 * **Record-level visibility** (`services/visibility.py`): `sales_rep` (and own-records custom roles) see only the

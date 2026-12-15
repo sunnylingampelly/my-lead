@@ -25,58 +25,92 @@ from app.services.billing import plans
 MAX_ROLES = 30
 FEATURE = "custom_roles"
 
-# How the permission picker groups them (in sidebar order), with the modules each permission opens. Keep this in
-# step with the modules: a new module that checks an existing permission is listed under it here.
-_GET_LEADS = ["Lead forms", "Lead sources", "Facebook & Instagram lead ads", "Booking pages", "Lead Orbit Meet"]
-_SALES = ["Deals", "Leads", "Companies", "Tasks", "Saved views", "Quotes & payment links", "Sales reports",
-          "Prospect finder", "Cold outreach"]
-_SENDING = ["Email campaigns", "WhatsApp templates & broadcasts", "AI calls", "AI receptionist"]
-_INBOX = ["Website chat", "WhatsApp inbox", "Messenger & Instagram"]
-GROUPS: list[tuple[str, tuple[tuple[Perm, list[str]], ...]]] = [
-    ("Contacts", ((Perm.AUDIENCE_READ, ["Contacts", "Lists", "Segments"]),
-                  (Perm.AUDIENCE_WRITE, ["Contacts", "Lists", "Segments", "Imports"]),
-                  (Perm.AUDIENCE_EXPORT, ["Contact exports"]))),
-    ("Sales pipeline", ((Perm.CRM_READ, _SALES), (Perm.CRM_WRITE, _SALES),
-                        (Perm.CRM_MANAGE, ["Pipeline settings", "Assignment rules", "Lead scoring", "Quote settings"]))),
-    ("Get leads and appointments", ((Perm.FORMS_READ, _GET_LEADS), (Perm.FORMS_WRITE, _GET_LEADS))),
-    ("Campaigns and calls", ((Perm.CAMPAIGNS_READ, _SENDING), (Perm.CAMPAIGNS_WRITE, _SENDING),
-                             (Perm.CAMPAIGNS_LAUNCH, ["Email campaigns", "WhatsApp broadcasts", "AI call campaigns"]))),
-    ("Inbox and chat", ((Perm.CHAT_READ, [*_INBOX, "Chatbots"]), (Perm.CHAT_REPLY, _INBOX),
-                        (Perm.CHAT_WRITE, ["Chatbots", "Chat widget"]))),
-    ("Automation", ((Perm.AUTOMATION_READ, ["Workflows", "WhatsApp journeys"]),
-                    (Perm.AUTOMATION_WRITE, ["Workflows", "WhatsApp journeys"]))),
-    ("AI Team", ((Perm.AI_USE, ["AI Assistant"]), (Perm.AI_MANAGE, ["AI agents", "Slack"]))),
-    ("Reports and settings", ((Perm.ANALYTICS_READ, ["Analytics"]), (Perm.SETTINGS_READ, ["Application settings"]),
-                              (Perm.SETTINGS_WRITE, ["Application settings", "WhatsApp setup",
-                                                     "Messenger & Instagram setup", "Mailboxes",
-                                                     "Google Sheets", "Zapier & Make", "API keys & webhooks"]),
-                              (Perm.AUDIT_READ, ["Audit log"]), (Perm.BILLING_READ, ["Wallet & usage"]),
-                              (Perm.MEMBERS_READ, ["Team list"]))),
+# The permission picker: one group per module (in sidebar order). Each permission has a short label, the full
+# description as a tooltip, and `covers`: the screens it opens, for the "what this role can open" summary.
+GROUPS: list[tuple[str, tuple[tuple[Perm, str, list[str]], ...]]] = [
+    ("Contacts", ((Perm.AUDIENCE_READ, "View", ["Contacts", "Lists", "Segments"]),
+                  (Perm.AUDIENCE_WRITE, "Create, import and edit", ["Imports"]),
+                  (Perm.AUDIENCE_EXPORT, "Export", ["Contact exports"]))),
+    ("Sales pipeline", ((Perm.CRM_READ, "View", ["Deals", "Leads", "Companies", "Tasks", "Sales reports"]),
+                        (Perm.CRM_WRITE, "Create and edit", ["Saved views"]),
+                        (Perm.CRM_MANAGE, "Manage pipeline settings",
+                         ["Pipeline settings", "Assignment rules", "Lead scoring", "Quote settings"]))),
+    ("Quotes and payments", ((Perm.QUOTES_READ, "View", ["Quotes & payment links"]),
+                             (Perm.QUOTES_WRITE, "Create, send and confirm payments", []))),
+    ("Prospect finder", ((Perm.PROSPECTS_READ, "View", ["Prospect finder"]),
+                         (Perm.PROSPECTS_WRITE, "Find prospects and add them", []))),
+    ("Cold outreach", ((Perm.OUTREACH_READ, "View", ["Cold outreach"]),
+                       (Perm.OUTREACH_WRITE, "Create and edit sequences", []),
+                       (Perm.OUTREACH_LAUNCH, "Start, pause and stop", []))),
+    ("Lead forms", ((Perm.FORMS_READ, "View", ["Lead forms"]),
+                    (Perm.FORMS_WRITE, "Create, publish and manage submissions", []))),
+    ("Lead sources", ((Perm.LEAD_SOURCES_READ, "View", ["Lead sources", "Facebook & Instagram lead ads"]),
+                      (Perm.LEAD_SOURCES_WRITE, "Connect and manage", []))),
+    ("Bookings and meetings", ((Perm.BOOKINGS_READ, "View", ["Booking pages", "Bookings", "Lead Orbit Meet"]),
+                               (Perm.BOOKINGS_WRITE, "Create pages and manage bookings", []))),
+    ("Email campaigns", ((Perm.CAMPAIGNS_READ, "View", ["Email campaigns", "Email templates"]),
+                         (Perm.CAMPAIGNS_WRITE, "Create and edit", []),
+                         (Perm.CAMPAIGNS_LAUNCH, "Send and schedule", []))),
+    ("WhatsApp", ((Perm.WHATSAPP_READ, "View", ["WhatsApp inbox", "WhatsApp templates", "WhatsApp broadcasts"]),
+                  (Perm.WHATSAPP_REPLY, "Reply and send 1:1 messages", []),
+                  (Perm.WHATSAPP_WRITE, "Create templates and broadcasts", []),
+                  (Perm.WHATSAPP_LAUNCH, "Send broadcasts", []))),
+    ("AI calls", ((Perm.VOICE_READ, "View", ["AI call agents", "AI call campaigns", "AI receptionist"]),
+                  (Perm.VOICE_WRITE, "Create and edit", []),
+                  (Perm.VOICE_LAUNCH, "Start and schedule campaigns", []))),
+    ("Website chat and email inbox", ((Perm.CHAT_READ, "View", ["Website chat", "Email inbox", "Chat analytics"]),
+                                      (Perm.CHAT_REPLY, "Reply to customers", []),
+                                      (Perm.CHAT_WRITE, "Build chatbots", ["Chatbots", "Chat widget"]))),
+    ("Messenger and Instagram", ((Perm.SOCIAL_READ, "View", ["Messenger & Instagram"]),
+                                 (Perm.SOCIAL_REPLY, "Reply to customers", []))),
+    ("Automation", ((Perm.AUTOMATION_READ, "View", ["Workflows", "WhatsApp journeys"]),
+                    (Perm.AUTOMATION_WRITE, "Create, edit and turn on", []))),
+    ("AI Team", ((Perm.AI_USE, "Use the AI Assistant", ["AI Assistant"]),
+                 (Perm.AI_MANAGE, "Manage AI agents", ["AI agents", "Slack"]))),
+    ("Reports and settings", ((Perm.ANALYTICS_READ, "View analytics", ["Analytics"]),
+                              (Perm.SETTINGS_READ, "View settings", ["Application settings"]),
+                              (Perm.SETTINGS_WRITE, "Edit settings and connect channels",
+                               ["WhatsApp setup", "Messenger & Instagram setup", "Mailboxes", "Google Sheets",
+                                "Zapier & Make", "API keys & webhooks"]),
+                              (Perm.AUDIT_READ, "View the audit log", ["Audit log"]),
+                              (Perm.BILLING_READ, "View wallet and usage", ["Wallet & usage"]),
+                              (Perm.MEMBERS_READ, "See the team", ["Team list"]))),
 ]
 
-
-# Short picker labels: the group says the area and `covers` lists the modules (the full wording stays in
-# PERMISSION_DESCRIPTIONS, shown as the tooltip).
-SHORT_LABELS = {
-    Perm.AUDIENCE_READ: "View", Perm.AUDIENCE_WRITE: "Create, import and edit", Perm.AUDIENCE_EXPORT: "Export",
-    Perm.CRM_READ: "View", Perm.CRM_WRITE: "Create and edit, send quotes, run outreach",
-    Perm.CRM_MANAGE: "Manage pipeline settings",
-    Perm.FORMS_READ: "View", Perm.FORMS_WRITE: "Create, publish and connect",
-    Perm.CAMPAIGNS_READ: "View", Perm.CAMPAIGNS_WRITE: "Create and edit", Perm.CAMPAIGNS_LAUNCH: "Send and schedule",
-    Perm.CHAT_READ: "View conversations", Perm.CHAT_REPLY: "Reply to customers", Perm.CHAT_WRITE: "Build chatbots",
-    Perm.AUTOMATION_READ: "View", Perm.AUTOMATION_WRITE: "Create, edit and turn on",
-    Perm.AI_USE: "Use the AI Assistant", Perm.AI_MANAGE: "Manage AI agents",
-    Perm.ANALYTICS_READ: "View analytics", Perm.SETTINGS_READ: "View settings",
-    Perm.SETTINGS_WRITE: "Edit settings and connect channels", Perm.AUDIT_READ: "View the audit log",
-    Perm.BILLING_READ: "View wallet and usage", Perm.MEMBERS_READ: "See the team",
+# Doing something includes seeing it (and a few permissions need another to be usable: quotes live on deals).
+IMPLIES: dict[Perm, tuple[Perm, ...]] = {
+    Perm.AUDIENCE_WRITE: (Perm.AUDIENCE_READ,), Perm.AUDIENCE_EXPORT: (Perm.AUDIENCE_READ,),
+    Perm.CRM_WRITE: (Perm.CRM_READ,), Perm.CRM_MANAGE: (Perm.CRM_READ,),
+    Perm.QUOTES_READ: (Perm.CRM_READ,), Perm.QUOTES_WRITE: (Perm.QUOTES_READ,),
+    Perm.PROSPECTS_WRITE: (Perm.PROSPECTS_READ,),
+    Perm.OUTREACH_WRITE: (Perm.OUTREACH_READ,), Perm.OUTREACH_LAUNCH: (Perm.OUTREACH_WRITE,),
+    Perm.FORMS_WRITE: (Perm.FORMS_READ,), Perm.LEAD_SOURCES_WRITE: (Perm.LEAD_SOURCES_READ,),
+    Perm.BOOKINGS_WRITE: (Perm.BOOKINGS_READ,),
+    Perm.CAMPAIGNS_WRITE: (Perm.CAMPAIGNS_READ,), Perm.CAMPAIGNS_LAUNCH: (Perm.CAMPAIGNS_READ,),
+    Perm.WHATSAPP_REPLY: (Perm.WHATSAPP_READ,), Perm.WHATSAPP_WRITE: (Perm.WHATSAPP_READ,),
+    Perm.WHATSAPP_LAUNCH: (Perm.WHATSAPP_READ,),
+    Perm.VOICE_WRITE: (Perm.VOICE_READ,), Perm.VOICE_LAUNCH: (Perm.VOICE_READ,),
+    Perm.CHAT_WRITE: (Perm.CHAT_READ,), Perm.CHAT_REPLY: (Perm.CHAT_READ,),
+    Perm.SOCIAL_REPLY: (Perm.SOCIAL_READ,),
+    Perm.AUTOMATION_WRITE: (Perm.AUTOMATION_READ,), Perm.SETTINGS_WRITE: (Perm.SETTINGS_READ,),
 }
+
+
+def with_implied(perms) -> set[Perm]:
+    out, todo = set(perms), list(perms)
+    while todo:
+        for q in IMPLIES.get(todo.pop(), ()):
+            if q not in out:
+                out.add(q)
+                todo.append(q)
+    return out
 
 
 def catalog() -> list[dict]:
     return [{"group": g, "permissions": [
-        {"key": p.value, "label": SHORT_LABELS.get(p, PERMISSION_DESCRIPTIONS[p]),
-         "description": PERMISSION_DESCRIPTIONS[p], "covers": covers}
-        for p, covers in perms if p in GRANTABLE_PERMS]} for g, perms in GROUPS]
+        {"key": p.value, "label": label, "description": PERMISSION_DESCRIPTIONS[p], "covers": covers,
+         "implies": sorted(q.value for q in with_implied({p}) - {p})}
+        for p, label, covers in perms if p in GRANTABLE_PERMS]} for g, perms in GROUPS]
 
 
 def _manage(ctx) -> None:
@@ -96,15 +130,7 @@ def _clean(perms: list[str]) -> list[str]:
             raise ValidationFailed(f"A custom role can't include “{PERMISSION_DESCRIPTIONS[perm]}”",
                                    code="INVALID_PERMISSION")
         out.add(perm)
-    # Writing implies reading what you write.
-    for write, read in ((Perm.AUDIENCE_WRITE, Perm.AUDIENCE_READ), (Perm.CRM_WRITE, Perm.CRM_READ),
-                        (Perm.CRM_MANAGE, Perm.CRM_READ), (Perm.CAMPAIGNS_WRITE, Perm.CAMPAIGNS_READ),
-                        (Perm.CAMPAIGNS_LAUNCH, Perm.CAMPAIGNS_READ), (Perm.FORMS_WRITE, Perm.FORMS_READ),
-                        (Perm.CHAT_WRITE, Perm.CHAT_READ), (Perm.CHAT_REPLY, Perm.CHAT_READ),
-                        (Perm.AUTOMATION_WRITE, Perm.AUTOMATION_READ), (Perm.SETTINGS_WRITE, Perm.SETTINGS_READ),
-                        (Perm.AUDIENCE_EXPORT, Perm.AUDIENCE_READ)):
-        if write in out:
-            out.add(read)
+    out = with_implied(out)
     out -= CUSTOM_ROLE_BASE
     if not out:
         raise ValidationFailed("Choose at least one permission", code="PERMISSIONS_REQUIRED")

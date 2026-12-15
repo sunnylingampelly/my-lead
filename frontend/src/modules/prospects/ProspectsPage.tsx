@@ -175,7 +175,7 @@ const TABS = ['companies', 'searches', 'sequences', 'results', 'mailboxes', 'exc
 export function ProspectsPage() {
   const { app, can } = useWorkspace()
   const appId = app!.id
-  const write = can('crm.write')
+  const write = can('prospects.write')
   const qc = useQueryClient()
   const searches = useProspectSearches(appId)
   // After starting a search, keep checking for a while: the run starts in the background after the request.

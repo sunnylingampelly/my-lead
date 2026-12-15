@@ -126,7 +126,7 @@ def meta_definition(t: WaTemplate) -> dict:
 
 def list_templates(db: Session, ctx, status: str | None = None) -> list[dict]:
     accounts.require_enabled()
-    ctx.require(Perm.CHAT_READ)
+    ctx.require(Perm.WHATSAPP_READ)
     q = select(WaTemplate).where(WaTemplate.application_id == ctx.application_id)
     if status:
         q = q.where(WaTemplate.status == status)
@@ -143,7 +143,7 @@ def get(db: Session, ctx, template_id: str) -> WaTemplate:
 def create(db: Session, ctx, data: dict, submit: bool = True) -> WaTemplate:
     """Save a template and (by default) submit it to Meta for review."""
     accounts.require_enabled()
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.WHATSAPP_WRITE)
     clean, count = _validate(data)
     if db.scalar(select(WaTemplate.id).where(WaTemplate.application_id == ctx.application_id,
                                              WaTemplate.name == clean["name"],
@@ -165,7 +165,7 @@ def create(db: Session, ctx, data: dict, submit: bool = True) -> WaTemplate:
 def update(db: Session, ctx, template_id: str, data: dict) -> WaTemplate:
     """Edit a draft or rejected template (Meta doesn't allow editing ones under review or approved here)."""
     accounts.require_enabled()
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.WHATSAPP_WRITE)
     t = get(db, ctx, template_id)
     if t.status not in ("draft", "rejected"):
         raise Conflict("Only draft or rejected templates can be edited. Make a new one instead.",
@@ -193,7 +193,7 @@ def submit_template(db: Session, ctx, t: WaTemplate) -> WaTemplate:
 
 def submit(db: Session, ctx, template_id: str) -> WaTemplate:
     accounts.require_enabled()
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.WHATSAPP_WRITE)
     t = get(db, ctx, template_id)
     if t.status not in ("draft", "rejected"):
         raise Conflict("This template is already with Meta.", code="ALREADY_SUBMITTED")
@@ -203,7 +203,7 @@ def submit(db: Session, ctx, template_id: str) -> WaTemplate:
 def sync(db: Session, ctx) -> int:
     """Pull statuses from Meta (webhooks normally keep them current). Returns how many changed."""
     accounts.require_enabled()
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.WHATSAPP_WRITE)
     a = accounts.connected(db, ctx)
     try:
         remote = meta.for_account(a).list_templates()
@@ -272,7 +272,7 @@ def apply_status(db: Session, meta_template_id: str | None, name: str | None, la
 
 def delete(db: Session, ctx, template_id: str) -> None:
     accounts.require_enabled()
-    ctx.require(Perm.CAMPAIGNS_WRITE)
+    ctx.require(Perm.WHATSAPP_WRITE)
     t = get(db, ctx, template_id)
     a = accounts.get(db, ctx.application_id)
     if a is not None and a.status == "connected" and t.meta_template_id:

@@ -79,7 +79,7 @@ def account_out(db: Session, a: WaAccount | None) -> dict:
 
 
 def status(db: Session, ctx) -> dict:
-    ctx.require(Perm.CHAT_READ)
+    ctx.require(Perm.WHATSAPP_READ)
     return account_out(db, get(db, ctx.application_id))
 
 

@@ -36,7 +36,7 @@ def _audit(db: Session, ctx: AppContext, action: str, kind: str, rid: str, summa
 # ------------------------------------------------------------------ meta
 
 def meta(db: Session, ctx: AppContext) -> dict:
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.PROSPECTS_READ)
     from app.services.billing import wallet as wl
 
     w = wl.get_wallet(db, ctx.organization_id)
@@ -81,14 +81,14 @@ def _search(db: Session, ctx: AppContext, search_id: str) -> ProspectSearch:
 
 
 def list_searches(db: Session, ctx: AppContext) -> list[dict]:
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.PROSPECTS_READ)
     rows = db.scalars(select(ProspectSearch).where(ProspectSearch.application_id == ctx.application_id)
                       .order_by(ProspectSearch.created_at.desc())).all()
     return [search_out(db, s) for s in rows]
 
 
 def create_search(db: Session, ctx: AppContext, body: SearchCreate) -> ProspectSearch:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.PROSPECTS_WRITE)
     from app.services.billing import plans
 
     plans.require_feature(db, ctx.organization_id, "prospects")
@@ -103,7 +103,7 @@ def create_search(db: Session, ctx: AppContext, body: SearchCreate) -> ProspectS
 
 
 def update_search(db: Session, ctx: AppContext, search_id: str, body: SearchUpdate) -> ProspectSearch:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.PROSPECTS_WRITE)
     s = _search(db, ctx, search_id)
     data = body.model_dump(exclude_unset=True)
     if "criteria" in data and body.criteria is not None:
@@ -118,14 +118,14 @@ def update_search(db: Session, ctx: AppContext, search_id: str, body: SearchUpda
 
 
 def delete_search(db: Session, ctx: AppContext, search_id: str) -> None:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.PROSPECTS_WRITE)
     s = _search(db, ctx, search_id)
     _audit(db, ctx, "prospect_search.deleted", "prospect_search", s.id, f"Deleted prospect search {s.name}")
     db.delete(s)  # companies stay (search_id is set to NULL)
 
 
 def start_run(db: Session, ctx: AppContext, search_id: str) -> ProspectSearch:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.PROSPECTS_WRITE)
     from app.services.billing import plans
 
     plans.require_feature(db, ctx.organization_id, "prospects")
@@ -242,7 +242,7 @@ def companies_query(ctx: AppContext, *, search_id: str | None, q: str | None, st
 
 def list_companies(db: Session, ctx: AppContext, *, page: int, page_size: int, search_id: str | None, q: str | None,
                    status: str | None, min_score: int | None, email: str | None, signal: str | None) -> dict:
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.PROSPECTS_READ)
     stmt = companies_query(ctx, search_id=search_id, q=q, status=status, min_score=min_score, email=email,
                            signal=signal)
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
@@ -274,7 +274,7 @@ def _company(db: Session, ctx: AppContext, company_id: str) -> ProspectCompany:
 
 
 def get_company(db: Session, ctx: AppContext, company_id: str) -> dict:
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.PROSPECTS_READ)
     c = _company(db, ctx, company_id)
     signals = db.scalars(select(ProspectSignal).where(ProspectSignal.company_id == c.id)
                          .order_by(ProspectSignal.confidence.desc())).all()
@@ -284,7 +284,7 @@ def get_company(db: Session, ctx: AppContext, company_id: str) -> dict:
 
 
 def research_again(db: Session, ctx: AppContext, company_id: str) -> ProspectCompany:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.PROSPECTS_WRITE)
     c = _company(db, ctx, company_id)
     if c.status == "excluded":
         raise ValidationFailed("This company is on the do-not-contact list", code="EXCLUDED")
@@ -299,7 +299,7 @@ def research_again(db: Session, ctx: AppContext, company_id: str) -> ProspectCom
 
 
 def verify_person(db: Session, ctx: AppContext, person_id: str) -> ProspectPerson:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.PROSPECTS_WRITE)
     p = db.get(ProspectPerson, person_id)
     if p is None or p.application_id != ctx.application_id:
         raise NotFound("Person not found")
@@ -310,7 +310,7 @@ def verify_person(db: Session, ctx: AppContext, person_id: str) -> ProspectPerso
 
 
 def exclude_company(db: Session, ctx: AppContext, company_id: str, reason: str | None) -> ProspectCompany:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.PROSPECTS_WRITE)
     c = _company(db, ctx, company_id)
     if c.domain:
         add_exclusion(db, ctx, c.domain, reason or "Excluded from prospects")
@@ -361,7 +361,7 @@ def _promote_person(db: Session, ctx: AppContext, c: ProspectCompany, p: Prospec
 
 def promote_company(db: Session, ctx: AppContext, company_id: str) -> dict:
     """Add the company and its people (with an email) to the CRM. No marketing consent is recorded."""
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.PROSPECTS_WRITE)
     c = _company(db, ctx, company_id)
     if c.status == "excluded":
         raise ValidationFailed("This company is on the do-not-contact list", code="EXCLUDED")
@@ -385,7 +385,7 @@ def promote_company(db: Session, ctx: AppContext, company_id: str) -> dict:
 def promote_person(db: Session, ctx: AppContext, person_id: str) -> str | None:
     """Add one person (and their company) to the CRM, e.g. a prospect who replied to outreach: their address is
     confirmed by the reply, so a pattern guess counts too. No marketing consent. Returns the contact id."""
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.PROSPECTS_WRITE)
     p = db.get(ProspectPerson, person_id)
     if p is None or p.application_id != ctx.application_id:
         raise NotFound("Person not found")
@@ -405,7 +405,7 @@ def promote_person(db: Session, ctx: AppContext, person_id: str) -> str | None:
 def erase_company(db: Session, ctx: AppContext, company_id: str, suppress: bool = True) -> None:
     """Delete everything collected about a company (people, emails, phones, sources). With `suppress`, its domain
     stays on do-not-contact so no future search collects it again. CRM records already created are separate."""
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.PROSPECTS_WRITE)
     c = _company(db, ctx, company_id)
     if suppress and c.domain:
         add_exclusion(db, ctx, c.domain, "Erased on request")
@@ -414,7 +414,7 @@ def erase_company(db: Session, ctx: AppContext, company_id: str, suppress: bool 
 
 
 def erase_person(db: Session, ctx: AppContext, person_id: str, suppress: bool = True) -> None:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.PROSPECTS_WRITE)
     p = db.get(ProspectPerson, person_id)
     if p is None or p.application_id != ctx.application_id:
         raise NotFound("Person not found")
@@ -442,7 +442,7 @@ def _parse_exclusion(value: str) -> tuple[str, str]:
 
 
 def add_exclusion(db: Session, ctx: AppContext, value: str, reason: str | None) -> ProspectExclusion:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.PROSPECTS_WRITE)
     kind, v = _parse_exclusion(value)
     row = db.scalar(select(ProspectExclusion).where(ProspectExclusion.application_id == ctx.application_id,
                                                     ProspectExclusion.kind == kind, ProspectExclusion.value == v))
@@ -467,14 +467,14 @@ def add_exclusion(db: Session, ctx: AppContext, value: str, reason: str | None) 
 
 
 def list_exclusions(db: Session, ctx: AppContext) -> list[dict]:
-    ctx.require(Perm.CRM_READ)
+    ctx.require(Perm.PROSPECTS_READ)
     return [{"id": r.id, "kind": r.kind, "value": r.value, "reason": r.reason, "created_at": r.created_at}
             for r in db.scalars(select(ProspectExclusion).where(ProspectExclusion.application_id == ctx.application_id)
                                 .order_by(ProspectExclusion.created_at.desc()))]
 
 
 def delete_exclusion(db: Session, ctx: AppContext, exclusion_id: str) -> None:
-    ctx.require(Perm.CRM_WRITE)
+    ctx.require(Perm.PROSPECTS_WRITE)
     r = db.get(ProspectExclusion, exclusion_id)
     if r is None or r.application_id != ctx.application_id:
         raise NotFound("Not found")

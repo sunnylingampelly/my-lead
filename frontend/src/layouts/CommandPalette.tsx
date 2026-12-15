@@ -94,15 +94,15 @@ export function CommandPalette({ open, onOpenChange, onShortcuts }: { open: bool
     queryFn: async () => {
       const p = { search: debounced, page: 1, page_size: 4 }
       const [e, v] = await Promise.all([
-        emailApi(app!.id).campaigns(p).catch(() => null),
-        voiceApi(app!.id).campaigns(p).catch(() => null),
+        can('campaigns.read') ? emailApi(app!.id).campaigns(p).catch(() => null) : null,
+        can('voice.read') ? voiceApi(app!.id).campaigns(p).catch(() => null) : null,
       ])
       return [
         ...(e?.items ?? []).map((c) => ({ id: c.id, name: c.name, status: c.status, channel: 'email' as const })),
         ...(v?.items ?? []).map((c) => ({ id: c.id, name: c.name, status: c.status, channel: 'voice' as const })),
       ]
     },
-    enabled: searching && can('campaigns.read'),
+    enabled: searching && (can('campaigns.read') || can('voice.read')),
     staleTime: 10_000,
   })
   // Segments have no server-side search; the list is small and cached.
@@ -132,8 +132,9 @@ export function CommandPalette({ open, onOpenChange, onShortcuts }: { open: bool
   const entries = useMemo<Entry[]>(() => {
     const list: Entry[] = []
     const base = app ? `/apps/${app.id}` : null
-    if (base && can('campaigns.write')) {
+    if (base && can('campaigns.write'))
       list.push({ id: 'a-email', group: 'Create', label: 'New email campaign', icon: Mail, run: go(`${base}/email/campaigns/new`), keywords: 'create send newsletter' })
+    if (base && can('voice.write')) {
       list.push({ id: 'a-voice', group: 'Create', label: 'New voice campaign', icon: PhoneCall, run: go(`${base}/voice/campaigns/new`), keywords: 'create call ai agent calling' })
     }
     if (base && can('automation.write'))
