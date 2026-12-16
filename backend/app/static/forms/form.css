@@ -61,6 +61,8 @@ body.sc-hosted.sc-layout-minimal{background:var(--sc-bg)}
 .sc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 14px}
 .sc-field{grid-column:span 2;min-width:0;border:0;padding:0;margin:0}
 .sc-w-half{grid-column:span 1}
+/* A phone number always gets its own row: the country code and the number side by side need the full width. */
+.sc-field.sc-t-phone{grid-column:1/-1}
 @media (max-width:480px){.sc-grid{grid-template-columns:minmax(0,1fr)}.sc-w-half,.sc-field{grid-column:span 1}}
 .sc-field[hidden],.sc-step[hidden]{display:none!important}
 .sc-label{display:block;font-weight:600;font-size:.86em;letter-spacing:-.003em;margin:0 0 7px;padding:0;color:color-mix(in srgb,var(--sc-text) 88%,transparent)}
@@ -78,7 +80,7 @@ input,select,textarea{font:inherit;color:inherit}
 .sc-control textarea{resize:vertical;min-height:120px;line-height:1.55}
 [aria-invalid="true"]{border-color:#e11d48!important;box-shadow:0 0 0 4px rgba(225,29,72,.12)!important}
 .sc-phone{display:flex;gap:8px}
-.sc-phone .sc-cc{flex:0 0 112px;width:112px;font-variant-numeric:tabular-nums}
+.sc-phone .sc-cc{flex:0 0 132px;width:132px;font-variant-numeric:tabular-nums}
 .sc-phone input{flex:1 1 auto;min-width:0}
 
 /* choices as cards */
