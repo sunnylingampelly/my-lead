@@ -13,10 +13,6 @@ def get_system_email_provider() -> EmailProvider:
 
         return SmtpEmailProvider(settings.SMTP_HOST, settings.SMTP_PORT, settings.SMTP_USERNAME,
                                  settings.SMTP_PASSWORD, settings.SMTP_SECURITY)
-    if settings.SYSTEM_EMAIL_PROVIDER == "brevo":
-        from app.providers.email.brevo import BrevoEmailProvider
-
-        return BrevoEmailProvider(settings.BREVO_API_KEY or "")
     if settings.SYSTEM_EMAIL_PROVIDER == "ses":
         from app.providers.email.ses import SesEmailProvider
 

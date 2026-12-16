@@ -6,7 +6,7 @@ Routing
   Reply-To of r+<token>@INBOUND_EMAIL_DOMAIN when that setting is on. The token is the email_messages id plus an
   HMAC (lower-case hex, so it survives mail systems that change the case of addresses) and cannot be forged.
 * Replies are also matched by In-Reply-To / References against the provider message ids we stored at send time
-  (SES ids are the local part of the Message-ID it writes; Brevo and SMTP return the Message-ID itself).
+  (SES ids are the local part of the Message-ID it writes; SMTP returns the Message-ID itself).
 
 Processing (process(), idempotent; runs in the worker after the webhook stored the email)
 * Auto-replies / out-of-office, bounces and spam are recorded and ignored: they are not replies, don't stop

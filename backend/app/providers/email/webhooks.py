@@ -115,22 +115,3 @@ def parse_ses(sns: dict) -> list[NormalizedEvent]:
         return [NormalizedEvent(mid, "unsubscribed", _ts((body.get("subscription") or {}).get("timestamp")), eid)]
     return []
 
-
-# ------------------------------------------------------------------ Brevo
-
-BREVO_MAP = {"delivered": "delivered", "hard_bounce": "bounced", "soft_bounce": "bounced", "spam": "complained",
-             "complaint": "complained", "opened": "opened", "unique_opened": "opened", "click": "clicked",
-             "unsubscribed": "unsubscribed"}
-
-
-def parse_brevo(payload: dict) -> list[NormalizedEvent]:
-    event = payload.get("event")
-    mid = payload.get("message-id") or payload.get("messageId")
-    if event not in BREVO_MAP or not mid:
-        return []
-    ts = payload.get("ts_event") or payload.get("ts_epoch") or payload.get("date")
-    if isinstance(ts, (int, float)) and ts > 1e11:  # milliseconds
-        ts = ts / 1000
-    eid = f"{mid}:{event}:{payload.get('id') or ts}"
-    return [NormalizedEvent(mid, BREVO_MAP[event], _ts(ts), eid, url=payload.get("link"),
-                            bounce_type="hard" if event == "hard_bounce" else ("soft" if event == "soft_bounce" else None))]

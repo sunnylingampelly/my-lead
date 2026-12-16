@@ -296,3 +296,136 @@ def test_the_stream_socket_needs_the_call_token(app_in):
     with pytest.raises(WebSocketDisconnect):
         with a.client.websocket_connect(f"/api/v1/public/voice/exotel/{call_id}/{other}/ws") as ws:
             ws.receive_text()
+
+
+# ------------------------------------------------------------------ turn-taking (interruptions, silence, voicemail, fillers)
+
+
+def _bridge(wire, tts, stt=None, **info):
+    b = exotel_stream.ExotelBridge("c1", wire.receive, wire.send, stt_factory=stt or (lambda lang: None), tts=tts,
+                                   close=wire.close)
+    b.sid = "MZ9"
+    b.info = {"ai": True, "voice": "v", "language": "en-IN", "test": False, **info}
+    return b
+
+
+def _stt(lines):
+    class FakeSTT:
+        def __init__(self, lang):
+            pass
+
+        async def connect(self):
+            pass
+
+        async def send(self, pcm):
+            pass
+
+        async def results(self):
+            for r in lines:
+                yield {"utterance_end": False, **r}
+                await asyncio.sleep(0.01)
+
+        async def close(self):
+            pass
+
+    return FakeSTT
+
+
+def test_only_real_words_interrupt_the_agent():
+    assert not exotel_stream.interrupts("mm-hmm")
+    assert not exotel_stream.interrupts("haan ji")
+    assert not exotel_stream.interrupts("Okay.")
+    assert not exotel_stream.interrupts("हाँ जी")
+    assert exotel_stream.interrupts("wait")
+    assert exotel_stream.interrupts("No")
+    assert exotel_stream.interrupts("tell me more")
+    assert not exotel_stream.interrupts("Rahul")  # one ordinary word isn't enough
+
+    async def go():
+        wire, tts = Wire(echo_marks=False), FakeTTS()
+        b = _bridge(wire, tts, _stt([{"text": "mm-hmm", "final": True}, {"text": "okay", "final": False},
+                                     {"text": "wait a second", "final": False}]))
+        b._vm_done, b.listening = True, True
+        b._spawn(b._speaker())
+        b.speak("Our panels come with a twenty five year warranty.")
+        await asyncio.sleep(0.05)
+        assert b.speaking()
+        await b._listen()
+        return wire, b
+
+    wire, b = asyncio.run(go())
+    assert len(wire.events("clear")) == 1  # only "wait a second" stopped the agent
+    assert b._relay_q.get_nowait()["type"] == "interrupt"
+    assert b._pending == ""  # "mm-hmm" over the agent was not taken as a turn
+
+
+def test_silence_checks_in_then_says_goodbye(monkeypatch):
+    monkeypatch.setattr(exotel_stream, "SILENCE_CHECK", 0.2)
+    monkeypatch.setattr(exotel_stream, "SILENCE_END", 0.2)
+
+    async def go():
+        wire, tts = Wire(), FakeTTS()
+        b = _bridge(wire, tts)
+        b.listening = True
+        b._spawn(b._speaker())
+        b._spawn(b._silence_watch())
+        await asyncio.wait_for(b.run(), 10)
+        return wire, tts
+
+    wire, tts = asyncio.run(go())
+    assert tts.spoken == [exotel_stream.STILL_THERE["en"], exotel_stream.SILENCE_BYE["en"]]
+    assert wire.sent[-1] == {"event": "stop", "stream_sid": "MZ9"}
+
+
+def test_voicemail_greetings_end_the_call_without_talking(monkeypatch):
+    machines = []
+    monkeypatch.setattr(exotel_stream, "mark_machine", lambda call_id: machines.append(call_id))
+
+    async def go(lines, verdict=None, **info):
+        async def judge(heard):
+            return verdict
+
+        monkeypatch.setattr(ai, "looks_like_voicemail", judge)
+        wire, tts = Wire(), FakeTTS()
+        b = _bridge(wire, tts, _stt(lines), **info)
+        await b._listen()
+        await asyncio.sleep(0.05)
+        return wire, b
+
+    # A known phrase (a network announcement), heard while the greeting still plays.
+    wire, b = asyncio.run(go([{"text": "The number you have dialled is switched off.", "final": True}]))
+    assert machines == ["c1"] and wire.sent[-1]["event"] == "stop" and b._relay_q.empty()
+    # A longer opening the AI judges to be a voicemail greeting.
+    wire, b = asyncio.run(go([{"text": "Hi, you've reached Priya, I'll get back to you soon, thanks", "final": True}],
+                             verdict=True))
+    assert machines == ["c1", "c1"] and wire.sent[-1]["event"] == "stop"
+    # A person: the call carries on.
+    wire, b = asyncio.run(go([{"text": "Hello, yes, who is this calling me today please", "final": True}],
+                             verdict=False))
+    assert len(machines) == 2 and not wire.events("stop") and b._vm_done
+    # Test calls ring your own phone: no voicemail check.
+    wire, b = asyncio.run(go([{"text": "Please leave a message after the tone.", "final": True}], test=True))
+    assert len(machines) == 2 and not wire.events("stop")
+
+
+def test_a_slow_reply_gets_a_filler_that_isnt_part_of_the_reply(monkeypatch):
+    monkeypatch.setattr(exotel_stream, "FILLER_AFTER", 0.05)
+
+    async def go(delay):
+        wire, tts = Wire(echo_marks=False), FakeTTS()
+        b = _bridge(wire, tts)
+        b._vm_done = True
+        b._spawn(b._speaker())
+        b._pending = "What does it cost?"
+        await b._flush()
+        assert b._relay_q.get_nowait()["voicePrompt"] == "What does it cost?"
+        await asyncio.sleep(delay)
+        await b._from_relay({"type": "text", "token": "About five lakh rupees.", "last": True})
+        await asyncio.sleep(0.05)
+        return b, tts
+
+    b, tts = asyncio.run(go(0.2))
+    assert tts.spoken == ["One moment.", "About five lakh rupees."]
+    assert [text for text, _ in b._marks.values()] == [None, "About five lakh rupees."]  # the filler isn't "heard"
+    b, tts = asyncio.run(go(0))
+    assert tts.spoken == ["About five lakh rupees."]  # a quick reply needs no filler

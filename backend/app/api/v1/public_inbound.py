@@ -6,7 +6,6 @@ worker (services/inbox/inbound.py), so a slow step never makes the provider retr
                                         X-Inbound-Secret: <INBOUND_EMAIL_WEBHOOK_SECRET>, or X-Signature: hex
                                         HMAC-SHA256 of the body with that secret.
 * POST /webhooks/email/inbound/ses      Amazon SES receipt rule -> SNS topic (signature verified like SES events).
-* POST /webhooks/email/inbound/brevo    Brevo inbound parsing, ?token=<INBOUND_EMAIL_WEBHOOK_SECRET>.
 """
 import hashlib
 import hmac
@@ -96,23 +95,3 @@ async def ses_inbound(request: Request, db: DB):
                      note.get("content") or msg.get("Message"))
     return {"received": True, "duplicate": not stored}
 
-
-@router.post("/webhooks/email/inbound/brevo", include_in_schema=False)
-async def brevo_inbound(request: Request, db: DB, token: str = ""):
-    if (resp := _not_configured()) is not None:
-        return resp
-    if not hmac.compare_digest(token, settings.INBOUND_EMAIL_WEBHOOK_SECRET or ""):
-        raise Unauthorized("Invalid token", code="INVALID_SIGNATURE")
-    payload = _json(await request.body())
-    items = payload.get("items") if isinstance(payload, dict) else payload if isinstance(payload, list) else None
-    if not isinstance(items, list):
-        return JSONResponse({"error": "invalid json"}, status_code=400)
-    stored = 0
-    for item in items[:50]:
-        if not isinstance(item, dict):
-            continue
-        p = parsing.from_brevo(item)
-        uuid_ = item.get("Uuid")
-        eid = (uuid_[0] if isinstance(uuid_, list) and uuid_ else uuid_) or item.get("MessageId") or p.message_id
-        stored += _accept(db, "brevo", str(eid or ""), p, json.dumps(item)[:inbound.MAX_RAW])
-    return {"received": True, "stored": stored}

@@ -72,7 +72,7 @@ class Settings(BaseSettings):
 
     # Communication. "simulation" never contacts a real provider.
     COMMUNICATION_MODE: Literal["simulation", "live"] = "simulation"
-    SYSTEM_EMAIL_PROVIDER: Literal["simulation", "ses", "brevo", "smtp"] = "simulation"
+    SYSTEM_EMAIL_PROVIDER: Literal["simulation", "ses", "smtp"] = "simulation"
     # Platform-email-only override of COMMUNICATION_MODE ("" follows it). SYSTEM_EMAIL_MODE=live sends real
     # sign-up codes, password resets and invitations while campaigns, calls and the rest stay simulated.
     SYSTEM_EMAIL_MODE: Literal["", "simulation", "live"] = ""
@@ -110,18 +110,15 @@ class Settings(BaseSettings):
     # Sign-up verification: the 6-digit code in the email works for this long (the link for EMAIL_VERIFICATION_TTL_HOURS).
     EMAIL_CODE_TTL_MINUTES: int = 30
     EMAIL_CODE_MAX_ATTEMPTS: int = 5
-    BREVO_API_KEY: str | None = None
-    # Shared secret Brevo appends to webhook URLs (?token=...). Webhooks are rejected when unset.
-    BREVO_WEBHOOK_TOKEN: str | None = None
     # Verify Amazon SNS signatures on SES notifications (never disable in production).
     SES_VERIFY_SNS_SIGNATURES: bool = True
     # Reply detection (unified inbox). When set, customer email (campaigns, workflow steps, one-off emails, form
     # auto-replies) carries Reply-To: r+<signed token>@INBOUND_EMAIL_DOMAIN, so replies come back to Lead Orbit
-    # (the domain's MX must point at SES inbound or Brevo inbound parsing; see docs/SERVER_SETUP.md). Empty keeps
+    # (the domain's MX must point at SES inbound; see docs/SERVER_SETUP.md). Empty keeps
     # each sender's own Reply-To; replies are then only matched by In-Reply-To when a provider forwards them.
     INBOUND_EMAIL_DOMAIN: str = ""
     # Shared secret for the inbound webhooks: header X-Inbound-Secret (or an HMAC-SHA256 hex X-Signature of the
-    # body) on the generic endpoint, ?token= on the Brevo one. Inbound webhooks are refused while it is empty.
+    # body) on the generic endpoint. Inbound webhooks are refused while it is empty.
     INBOUND_EMAIL_WEBHOOK_SECRET: str | None = None
     # Optional: only accept SES inbound notifications from this SNS topic.
     INBOUND_EMAIL_SNS_TOPIC_ARN: str | None = None
@@ -283,7 +280,7 @@ class Settings(BaseSettings):
     INVOICE_NUMBER_PREFIX: str = "SC"
     # Sender domain authentication (DNS checks shown on the senders page and in campaign readiness).
     EMAIL_DNS_CHECKS_ENABLED: bool = True
-    EMAIL_SPF_INCLUDE: str = "amazonses.com"  # e.g. amazonses.com (SES) or spf.brevo.com (Brevo)
+    EMAIL_SPF_INCLUDE: str = "amazonses.com"  # amazonses.com (SES)
     EMAIL_DKIM_SELECTORS: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["leadorbit"])
     # When set, DKIM is a CNAME from {selector}._domainkey.{domain} to this target ({selector} and {domain}
     # are filled in). When unset, a TXT record with a DKIM key at the selector passes.

@@ -290,16 +290,10 @@ def test_webhooks_verify_dedupe_and_handle_out_of_order(em):
     assert any(s["reason"] == "complaint" for s in supp)
 
 
-def test_brevo_webhook_requires_configured_token(em, monkeypatch):
-    from app.core import config
-
+def test_brevo_is_no_longer_a_provider(em):
     anon = Api()
-    assert anon.client.post("/api/v1/webhooks/email/brevo", json={}).status_code == 503
-    monkeypatch.setattr(config.settings, "BREVO_WEBHOOK_TOKEN", "s3cret-token")
-    assert anon.client.post("/api/v1/webhooks/email/brevo?token=nope", json={}).status_code == 401
-    r = anon.client.post("/api/v1/webhooks/email/brevo?token=s3cret-token",
-                         json={"event": "delivered", "message-id": "<unknown@brevo>", "ts_event": 1763370000})
-    assert r.status_code == 200
+    assert anon.client.post("/api/v1/webhooks/email/brevo", json={}).status_code == 404
+    assert anon.client.post("/api/v1/webhooks/email/inbound/brevo", json={}).status_code == 404
 
 
 def test_ses_sns_signature_verification():

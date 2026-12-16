@@ -11,6 +11,17 @@ speech-to-text turns the person's audio into prompts, the replies are spoken sen
 text-to-speech, and talking over the agent stops it (barge-in). The greeting always plays in full. A hand-off to
 a colleague isn't possible on an Exotel stream, so the agent offers a call back instead.
 
+Turn-taking on AI calls (ideas from Bolna, github.com/bolna-ai/bolna, MIT):
+* Interruptions: the agent stops only for real words (two or more, or "stop"/"wait"); "mm-hmm", "haan", "okay"
+  while it talks are acknowledgements, not turns.
+* Silence: after SILENCE_CHECK seconds of quiet the agent asks if the person is still there; after SILENCE_END more
+  it says goodbye and hangs up.
+* Voicemail: what the call hears in its first VOICEMAIL_WINDOW seconds is checked for a voicemail greeting or a
+  network announcement ("switched off", "not reachable"): known phrases at once, longer openings by the AI. The
+  agent never talks to a machine: the call ends and is recorded as voicemail. (Exotel streams offer no
+  answering-machine detection of their own; test calls skip this check.)
+* Fillers: a short "One moment." when the reply takes longer than FILLER_AFTER seconds to start.
+
 Message calls: each script step (text-to-speech or a WAV recording), then the "press 9" prompt, a keypress
 window of 5 seconds and goodbye, as on Telnyx. Pressing 9 at any point opts out.
 
@@ -45,6 +56,63 @@ KEYPRESS_WINDOW = 5.0
 SENTENCE = re.compile(r"^(.+?[.!?…])\s+", re.S)
 OPT_OUT_BYE = "You will not receive further calls from us. Goodbye."
 
+# Interruptions: words that only acknowledge (said while the agent talks, they don't stop it), and single words
+# that do stop it.
+BACKCHANNEL = {"hmm", "hm", "mm", "mhm", "mm-hmm", "uh-huh", "uh", "um", "ah", "oh", "ok", "okay", "haan", "han",
+               "haa", "ha", "ji", "acha", "accha", "achha", "theek", "thik", "hai", "right", "yes", "yeah", "ya",
+               "yep", "sure", "alright", "fine", "हाँ", "हां", "जी", "अच्छा", "ठीक", "है", "ओके"}
+STOP_WORDS = {"stop", "wait", "hold", "ruko", "rukiye", "no", "nahi", "excuse", "रुको", "रुकिए", "नहीं"}
+INTERRUPT_MIN_WORDS = 2
+# Silence.
+SILENCE_CHECK = 10.0
+SILENCE_END = 8.0
+STILL_THERE = {"en": "Are you still there?", "hi": "क्या आप लाइन पर हैं?",
+               "ta": "நீங்கள் இன்னும் லைனில் இருக்கிறீர்களா?", "te": "మీరు ఇంకా లైన్‌లో ఉన్నారా?"}
+SILENCE_BYE = {"en": "It seems we've lost you. Someone from our team will follow up. Goodbye.",
+               "hi": "लगता है आवाज़ नहीं आ रही। हमारी टीम आपसे संपर्क करेगी। धन्यवाद।",
+               "ta": "உங்கள் குரல் கேட்கவில்லை. எங்கள் குழு உங்களைத் தொடர்பு கொள்ளும். நன்றி.",
+               "te": "మీ మాట వినిపించడం లేదు. మా టీమ్ మిమ్మల్ని సంప్రదిస్తుంది. ధన్యవాదాలు."}
+# Voicemail.
+VOICEMAIL_WINDOW = 15.0
+VOICEMAIL_AI_MIN_WORDS = 8
+VOICEMAIL_PHRASES = (
+    "leave a message", "leave your message", "after the tone", "after the beep", "at the tone", "voicemail",
+    "voice mail", "mailbox", "record your message", "please record", "not available to take", "unable to take your",
+    "cannot take your call", "can't take your call", "is not available", "not reachable", "switched off",
+    "currently busy", "busy on another call", "the number you have dialled", "the number you have dialed",
+    "the subscriber you have", "does not exist", "out of coverage", "उपलब्ध नहीं", "स्विच ऑफ", "पहुँच से बाहर",
+    "पहुंच से बाहर", "व्यस्त है", "संदेश छोड़", "मौजूद नहीं")
+# Fillers.
+FILLER_AFTER = 1.5
+FILLERS = {"en": ("One moment.", "Sure, just a second.", "Let me check."), "hi": ("एक सेकंड।", "जी, बस एक पल।"),
+           "ta": ("ஒரு நிமிடம்.",), "te": ("ఒక్క నిమిషం.",)}
+
+
+def _words(text: str) -> list[str]:
+    return [w for w in (x.strip(".,!?।…\"'()") for x in text.lower().split()) if w]
+
+
+def interrupts(text: str) -> bool:
+    """Does this (partial) utterance, said while the agent talks, mean the person wants to speak?"""
+    words = _words(text)
+    if not words or all(w in BACKCHANNEL for w in words):
+        return False
+    return len(words) >= INTERRUPT_MIN_WORDS or words[0] in STOP_WORDS
+
+
+def backchannel(text: str) -> bool:
+    words = _words(text)
+    return bool(words) and all(w in BACKCHANNEL for w in words)
+
+
+def voicemail_phrase(text: str) -> bool:
+    low = text.lower()
+    return any(p in low for p in VOICEMAIL_PHRASES)
+
+
+def _lang(info: dict | None) -> str:
+    return ((info or {}).get("language") or "en").split("-")[0].lower()
+
 Receive = Callable[[], Awaitable[dict | None]]
 Send = Callable[[dict], Awaitable[None]]
 
@@ -63,6 +131,7 @@ def load_call(call_id: str) -> dict | None:
         agent = snap.get("agent") or {}
         lang = agent.get("language") or snap.get("language") or "en-IN"
         out = {"ai": snap.get("message_type") == "ai_agent", "language": lang, "attempt": call.attempts,
+               "test": bool(campaign is not None and campaign.status == "test"),
                "voice": voice_for(lang, agent.get("voice") or snap.get("voice")),
                "opt_out": bool(snap.get("opt_out_keypress", True)), "steps": [], "prompt": None}
         if not out["ai"]:
@@ -83,6 +152,15 @@ def mark_answered(call_id: str, stream_sid: str) -> None:
         if call is not None:
             events.apply(db, call, "answered", provider="exotel", provider_event_id=f"{stream_sid}:stream",
                          answered_by="human")
+            db.commit()
+
+
+def mark_machine(call_id: str) -> None:
+    """A voicemail greeting or network announcement answered: the call ends as "voicemail" when Exotel reports it."""
+    with SessionLocal() as db:
+        call = db.get(VoiceCall, call_id)
+        if call is not None:
+            call.answered_by = "machine"
             db.commit()
 
 
@@ -198,6 +276,16 @@ class ExotelBridge:
         self._owed = 0  # replies the conversation still owes (one per prompt)
         self._drop = 0  # replies to discard: the person talked over them
         self._prompted = False  # message calls: the "press 9" prompt has started
+        self._ending = False  # the conversation said goodbye: no more check-ins
+        self._quiet_since = time.monotonic()
+        self._checked_in = False  # "Are you still there?" was asked
+        self._started = time.monotonic()
+        self._early = ""  # what the call heard first (voicemail check)
+        self._vm_done = False  # the voicemail check is over (person, machine, or window passed)
+        self._vm_task: asyncio.Task | None = None
+        self._turn_n = 0
+        self._reply_started = False
+        self._filler_n = 0
 
     # -------------------------------------------------------------- lifecycle
 
@@ -284,7 +372,10 @@ class ExotelBridge:
         await asyncio.to_thread(_retry, mark_answered, self.call_id, self.sid)
         self._spawn(self._speaker())
         if self.info["ai"]:
+            self._started = time.monotonic()
+            self._vm_done = bool(self.info.get("test"))  # a test call rings your own phone: no voicemail check
             self._spawn(self._listen())
+            self._spawn(self._silence_watch())
             self.session = _AgentSession(self, self._relay_q.get, self._from_relay, self._streamer)
             self._session_task = asyncio.create_task(self.session.run())
             await self._relay_q.put({"type": "setup"})
@@ -293,10 +384,18 @@ class ExotelBridge:
 
     # -------------------------------------------------------------- speaking
 
-    def speak(self, text: str | None = None, *, pcm: bytes | None = None, voice: str | None = None) -> asyncio.Event:
+    def speak(self, text: str | None = None, *, pcm: bytes | None = None, voice: str | None = None,
+              heard: bool = True) -> asyncio.Event:
+        """Queue speech. heard=False (fillers): not counted as part of the agent's reply when interrupted."""
         done = asyncio.Event()
-        self._say.put_nowait((self._gen, text, pcm, voice or (self.info or {}).get("voice"), done))
+        self._say.put_nowait((self._gen, text, pcm, voice or (self.info or {}).get("voice"), done, heard))
         return done
+
+    def _say_line(self, line: str) -> asyncio.Event:
+        """A line the bridge itself says (silence check-in): spoken and kept in the transcript."""
+        if self.session is not None:
+            self.session._turn("assistant", line)
+        return self.speak(line)
 
     def speaking(self) -> bool:
         return self._busy or bool(self._marks) or not self._say.empty()
@@ -318,7 +417,7 @@ class ExotelBridge:
 
     async def _speaker(self) -> None:
         while True:
-            gen, text, pcm, voice, done = await self._say.get()
+            gen, text, pcm, voice, done, heard = await self._say.get()
             if gen != self._gen or self.closed:
                 done.set()
                 continue
@@ -338,7 +437,7 @@ class ExotelBridge:
                     await self._flush_audio(gen)
                     self._mark_n += 1
                     name = f"m{self._mark_n}"
-                    self._marks[name] = (text, done)
+                    self._marks[name] = (text if heard else None, done)
                     await self._out({"event": "mark", "stream_sid": self.sid, "mark": {"name": name}})
                 else:
                     done.set()
@@ -393,14 +492,23 @@ class ExotelBridge:
         async for r in self._stt.results():
             if self.closed:
                 return
-            if not self.listening:
-                continue
             text = r.get("text") or ""
+            if text and r.get("final") and not self._vm_done:
+                await self._voicemail_check(text)
+                if self.closed:
+                    return
+            if not self.listening:
+                continue  # said over the greeting: not a turn (but checked for voicemail above)
+            if text:
+                self._quiet_since, self._checked_in = time.monotonic(), False
             if text and self.speaking():
-                # The person talked over the agent: stop, keep only what they heard, drop the rest of the reply.
-                await self.barge_in()
-                self._drop = self._owed
-                await self._relay_q.put({"type": "interrupt", "utteranceUntilInterrupt": " ".join(self.heard)})
+                if interrupts(text):
+                    # The person talked over the agent: stop, keep only what they heard, drop the rest of the reply.
+                    await self.barge_in()
+                    self._drop = self._owed
+                    await self._relay_q.put({"type": "interrupt", "utteranceUntilInterrupt": " ".join(self.heard)})
+                elif r.get("final") and backchannel(text):
+                    continue  # "mm-hmm" while the agent talks: an acknowledgement, not a turn
             if text and self._flush_task is not None:
                 self._flush_task.cancel()  # still talking
                 self._flush_task = None
@@ -409,6 +517,70 @@ class ExotelBridge:
                 self._flush_task = asyncio.create_task(self._flush_later(FLUSH_AFTER))
             if r.get("utterance_end") and self._pending:
                 await self._flush()
+
+    # -------------------------------------------------------------- voicemail
+
+    async def _voicemail_check(self, text: str) -> None:
+        """The first seconds of the call: a voicemail greeting or a network announcement ends the call at once."""
+        if (self.info or {}).get("test") or time.monotonic() - self._started > VOICEMAIL_WINDOW:
+            self._vm_done = True
+            return
+        self._early = f"{self._early} {text}".strip()
+        if voicemail_phrase(self._early):
+            await self._machine()
+        elif len(_words(self._early)) >= VOICEMAIL_AI_MIN_WORDS and self._vm_task is None:
+            self._vm_task = self._spawn(self._ask_ai(self._early))
+
+    async def _ask_ai(self, heard: str) -> None:
+        verdict = await ai.looks_like_voicemail(heard)
+        if verdict:
+            await self._machine()
+        else:
+            self._vm_done = True  # a person (or unsure): carry on
+
+    async def _machine(self) -> None:
+        if self._vm_done:
+            return
+        self._vm_done = True
+        log.info("exotel_voicemail_detected", call_id=self.call_id)
+        await asyncio.to_thread(_retry, mark_machine, self.call_id)
+        if self.speaking():
+            await self.barge_in()
+        await self.hangup()  # an AI agent never talks to a machine
+
+    # -------------------------------------------------------------- silence
+
+    async def _silence_watch(self) -> None:
+        """Quiet on the line after the agent finished: check in once, then say goodbye and hang up."""
+        while not self.closed:
+            await asyncio.sleep(min(0.5, SILENCE_CHECK / 4))
+            busy = (not self.listening or self.speaking() or self._owed or self._pending or self._ending
+                    or self._flush_task is not None)
+            if busy:
+                self._quiet_since = time.monotonic()
+                continue
+            quiet = time.monotonic() - self._quiet_since
+            lang = _lang(self.info)
+            if not self._checked_in and quiet >= SILENCE_CHECK:
+                self._checked_in = True
+                self._say_line(STILL_THERE.get(lang, STILL_THERE["en"]))
+            elif self._checked_in and quiet >= SILENCE_END:
+                self._ending = True
+                line = SILENCE_BYE.get(lang, SILENCE_BYE["en"])
+                if self.session is not None:
+                    self.session._turn("assistant", line)
+                await self._say_and_end(line)
+                return
+
+    # -------------------------------------------------------------- fillers
+
+    async def _filler_later(self, turn: int) -> None:
+        await asyncio.sleep(FILLER_AFTER)
+        if (turn == self._turn_n and not self._reply_started and self._owed and not self._drop
+                and not self.speaking() and not self.closed):
+            options = FILLERS.get(_lang(self.info), FILLERS["en"])
+            self._filler_n += 1
+            self.speak(options[(self._filler_n - 1) % len(options)], heard=False)
 
     async def _flush_later(self, delay: float) -> None:
         await asyncio.sleep(delay)
@@ -422,8 +594,19 @@ class ExotelBridge:
         text, self._pending = self._pending.strip(), ""
         if not text or self.closed:
             return
+        if self._vm_task is not None and not self._vm_task.done():
+            try:  # don't answer a voicemail greeting while the AI is still deciding what it is
+                await asyncio.wait_for(asyncio.shield(self._vm_task), 2.5)
+            except Exception:  # noqa: BLE001 - undecided: treat as a person
+                log.debug("voicemail_check_slow", call_id=self.call_id)
+            if self.closed:
+                return
+        self._vm_done = True  # the person has taken a turn: the voicemail window is over
         self.heard = []
         self._owed += 1
+        self._turn_n += 1
+        self._reply_started = False
+        self._spawn(self._filler_later(self._turn_n))
         await self._relay_q.put({"type": "prompt", "voicePrompt": text, "last": True})
 
     async def _from_relay(self, msg: dict) -> None:
@@ -438,14 +621,17 @@ class ExotelBridge:
                 return
             self._tokens += token
             while (m := SENTENCE.match(self._tokens)) is not None:
+                self._reply_started = True
                 self.speak(m.group(1).strip())
                 self._tokens = self._tokens[m.end():]
             if last:
                 rest, self._tokens = self._tokens.strip(), ""
                 if rest:
+                    self._reply_started = True
                     self.speak(rest)
                 self._owed = max(0, self._owed - 1)
         elif t == "end":
+            self._ending = True
             self._spawn(self._end_after_speech())
 
     async def _end_after_speech(self, timeout: float = 30) -> None:

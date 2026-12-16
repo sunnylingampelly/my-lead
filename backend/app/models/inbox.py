@@ -25,7 +25,7 @@ class InboundEmail(Base):
     )
 
     id: Mapped[str] = uuid_pk()
-    provider: Mapped[str] = mapped_column(String(20), nullable=False)  # generic|ses|brevo|simulation
+    provider: Mapped[str] = mapped_column(String(20), nullable=False)  # generic|ses|simulation (older rows: brevo)
     provider_event_id: Mapped[str] = mapped_column(String(255), nullable=False)
     # Set once matched to an email we sent.
     organization_id: Mapped[str | None] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"),

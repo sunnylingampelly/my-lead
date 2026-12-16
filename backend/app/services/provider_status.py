@@ -21,7 +21,7 @@ def status(ctx: AppContext) -> dict:
         "communication_mode": s.COMMUNICATION_MODE,
         "simulation": not live,
         "providers": {
-            "email": {"simulation": True, "ses": aws, "brevo": _has(s.BREVO_API_KEY)},
+            "email": {"simulation": True, "ses": aws},
             "sms": {"simulation": True, "sns": aws and bool(s.AWS_REGION)},
             "voice": {"simulation": True,
                       "telnyx": _has(s.TELNYX_API_KEY, s.TELNYX_CONNECTION_ID),
