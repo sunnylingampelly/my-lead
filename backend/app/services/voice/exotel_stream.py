@@ -1,0 +1,509 @@
+"""What is said and heard on a live Exotel call, over Exotel's bidirectional audio stream (Connect Voice AI).
+
+Exotel opens /api/v1/public/voice/exotel/{call_id}/{token}/ws when the person answers and sends JSON events:
+connected, start (stream_sid), media (base64 16-bit PCM, 8 kHz, 20 ms a frame), dtmf, mark (a mark we sent has
+played) and stop. We send media (our audio, 100 ms a frame, multiples of 320 bytes), mark, clear (drop queued
+audio: barge-in) and stop (end the stream, which ends the call).
+
+AI agent calls: the conversation is the same RelaySession that runs Telnyx calls (agent prompt, knowledge,
+booking, "press 9", time limit, transcript). This bridge stands in for Telnyx Conversation Relay: Telnyx
+speech-to-text turns the person's audio into prompts, the replies are spoken sentence by sentence with Telnyx
+text-to-speech, and talking over the agent stops it (barge-in). The greeting always plays in full. A hand-off to
+a colleague isn't possible on an Exotel stream, so the agent offers a call back instead.
+
+Message calls: each script step (text-to-speech or a WAV recording), then the "press 9" prompt, a keypress
+window of 5 seconds and goodbye, as on Telnyx. Pressing 9 at any point opts out.
+
+The bridge is transport-agnostic (receive/send callables) and takes its speech engines as arguments, so it is
+tested without sockets. Database work runs in a thread.
+"""
+import array
+import asyncio
+import base64
+import io
+import re
+import sys
+import time
+import wave
+from collections.abc import Awaitable, Callable
+
+from app.core.database import SessionLocal
+from app.core.logging import get_logger
+from app.models import Contact
+from app.models.voice import VoiceCall, VoiceCampaign
+from app.providers.voice.telnyx import voice_for
+from app.services.voice import ai, events, rules, script
+from app.services.voice.relay import FINAL, RelaySession, _retry
+
+log = get_logger(__name__)
+RATE = 8000
+FRAME = 320  # 20 ms of 16-bit mono audio at 8 kHz
+CHUNK = 1600  # 100 ms per media event, as Exotel recommends
+LEAD = 0.4  # at most this many seconds of our audio queued at Exotel (more is dropped there)
+FLUSH_AFTER = 0.8  # quiet after a final transcript before the turn is answered
+KEYPRESS_WINDOW = 5.0
+SENTENCE = re.compile(r"^(.+?[.!?…])\s+", re.S)
+OPT_OUT_BYE = "You will not receive further calls from us. Goodbye."
+
+Receive = Callable[[], Awaitable[dict | None]]
+Send = Callable[[dict], Awaitable[None]]
+
+
+# ------------------------------------------------------------------ database steps (run in a thread)
+
+
+def load_call(call_id: str) -> dict | None:
+    """What the stream needs to know about the call: AI or message, language and voice, the message script."""
+    with SessionLocal() as db:
+        call = db.get(VoiceCall, call_id)
+        if call is None or call.status in FINAL:
+            return None
+        campaign = db.get(VoiceCampaign, call.campaign_id)
+        snap = (campaign.snapshot if campaign else None) or {}
+        agent = snap.get("agent") or {}
+        lang = agent.get("language") or snap.get("language") or "en-IN"
+        out = {"ai": snap.get("message_type") == "ai_agent", "language": lang, "attempt": call.attempts,
+               "voice": voice_for(lang, agent.get("voice") or snap.get("voice")),
+               "opt_out": bool(snap.get("opt_out_keypress", True)), "steps": [], "prompt": None}
+        if not out["ai"]:
+            contact = db.get(Contact, call.contact_id) if call.contact_id else None
+            sc = script.build(snap, contact, call.id)
+            out["steps"] = [{"kind": s.kind, "text": s.text, "url": s.url,
+                             "voice": voice_for(s.language or lang, s.voice)} for s in sc.steps]
+            if sc.gather_prompt is not None:
+                g = sc.gather_prompt
+                out["prompt"] = {"text": g.text, "voice": voice_for(g.language or lang, g.voice)}
+        return out
+
+
+def mark_answered(call_id: str, stream_sid: str) -> None:
+    """The stream starts when the person answers: record it even if Exotel's "answered" callback is late or lost."""
+    with SessionLocal() as db:
+        call = db.get(VoiceCall, call_id)
+        if call is not None:
+            events.apply(db, call, "answered", provider="exotel", provider_event_id=f"{stream_sid}:stream",
+                         answered_by="human")
+            db.commit()
+
+
+def record_keypress(call_id: str, attempt: int, digits: str) -> None:
+    with SessionLocal() as db:
+        call = db.get(VoiceCall, call_id)
+        if call is not None:
+            events.apply(db, call, "keypress", provider="exotel",
+                         provider_event_id=f"{call_id}:{attempt}:keypress", digits=digits)
+            db.commit()
+
+
+def recording_pcm(url: str) -> bytes | None:
+    """A message recording as 8 kHz mono PCM. WAV only: MP3 can't be decoded here."""
+    from app.services.voice import library
+
+    token = url.rstrip("/").rsplit("/", 1)[-1]
+    with SessionLocal() as db:
+        found = library.read_audio(db, token)
+    return wav_to_pcm(found[0]) if found else None
+
+
+def wav_to_pcm(data: bytes) -> bytes | None:
+    """16-bit (or 8-bit) PCM WAV, any rate, mono or stereo -> 16-bit mono 8 kHz. None if it isn't PCM WAV."""
+    try:
+        with wave.open(io.BytesIO(data)) as w:
+            channels, width, rate = w.getnchannels(), w.getsampwidth(), w.getframerate()
+            frames = w.readframes(w.getnframes())
+    except (wave.Error, EOFError):
+        return None
+    if width == 1:
+        samples = array.array("h", ((b - 128) << 8 for b in frames))
+    elif width == 2:
+        samples = array.array("h")
+        samples.frombytes(frames[: len(frames) // 2 * 2])
+        if sys.byteorder == "big":
+            samples.byteswap()
+    else:
+        return None
+    if channels > 1:
+        samples = array.array("h", (sum(samples[i:i + channels]) // channels
+                                    for i in range(0, len(samples) - channels + 1, channels)))
+    if rate != RATE and len(samples) > 1:
+        n = int(len(samples) * RATE / rate)
+        step = rate / RATE
+        out = array.array("h", [0]) * n
+        last = len(samples) - 1
+        for i in range(n):
+            x = i * step
+            j = int(x)
+            k = min(j + 1, last)
+            f = x - j
+            out[i] = int(samples[j] * (1 - f) + samples[k] * f)
+        samples = out
+    if sys.byteorder == "big":
+        samples.byteswap()
+    return samples.tobytes()
+
+
+# ------------------------------------------------------------------ the conversation
+
+
+class _AgentSession(RelaySession):
+    """The Telnyx conversation, fed by the bridge instead of Conversation Relay."""
+
+    def __init__(self, bridge: "ExotelBridge", receive, send, streamer=None):
+        super().__init__(bridge.call_id, receive, send, streamer)
+        self.bridge = bridge
+
+    async def on_setup(self, msg: dict) -> None:
+        await super().on_setup(msg)
+        if self.agent is None:
+            return
+        # No mid-call hand-off on an Exotel stream: without a transfer number the agent offers a call back.
+        self.agent = {k: v for k, v in self.agent.items() if k != "transfer_number"}
+        opening = next((t["text"] for t in self.transcript if t.get("role") == "assistant"), "")
+        self.bridge.greet(opening)
+
+
+class ExotelBridge:
+    def __init__(self, call_id: str, receive: Receive, send: Send, *, stt_factory=None, tts=None, loader=None,
+                 close: Callable[[], Awaitable[None]] | None = None, streamer=None):
+        from app.services.voice.speech import TelnyxSpeechToText, TelnyxTextToSpeech
+
+        self.call_id, self._receive, self._send, self._close = call_id, receive, send, close
+        self._stt_factory = stt_factory or TelnyxSpeechToText
+        self._tts = tts or TelnyxTextToSpeech()
+        self._load = loader or load_call
+        self._streamer = streamer
+        self.sid: str | None = None
+        self.info: dict | None = None
+        self.closed = False
+        self._stt = None
+        self._tasks: list[asyncio.Task] = []
+        self.session: _AgentSession | None = None
+        self._session_task: asyncio.Task | None = None
+        self._relay_q: asyncio.Queue = asyncio.Queue()
+        self._digits: asyncio.Queue = asyncio.Queue()
+        # Speaking: items (generation, text, pcm, voice, done) are synthesised and played in order.
+        self._say: asyncio.Queue = asyncio.Queue()
+        self._gen = 0
+        self._busy = False
+        self._buf = b""
+        self._play_until = 0.0
+        self._marks: dict[str, tuple[str | None, asyncio.Event]] = {}
+        self._mark_n = 0
+        self.heard: list[str] = []  # sentences of the current reply that have played
+        # Listening (AI calls).
+        self.listening = False  # false during the greeting: what's said over it isn't a turn
+        self._pending = ""
+        self._flush_task: asyncio.Task | None = None
+        self._tokens = ""
+        self._owed = 0  # replies the conversation still owes (one per prompt)
+        self._drop = 0  # replies to discard: the person talked over them
+        self._prompted = False  # message calls: the "press 9" prompt has started
+
+    # -------------------------------------------------------------- lifecycle
+
+    async def run(self) -> None:
+        try:
+            while not self.closed:
+                msg = await self._receive()
+                if msg is None:
+                    break
+                await self.on_event(msg)
+        finally:
+            self.closed = True
+            if self._session_task is not None:
+                await self._relay_q.put(None)
+                try:
+                    await asyncio.wait_for(self._session_task, 5)
+                except Exception:  # noqa: BLE001 - the transcript is saved by the session itself
+                    log.warning("exotel_session_end_slow", call_id=self.call_id)
+            for t in self._tasks:
+                t.cancel()
+            if self._stt is not None:
+                await self._stt.close()
+
+    def _spawn(self, coro) -> asyncio.Task:
+        t = asyncio.create_task(coro)
+        self._tasks.append(t)
+        return t
+
+    async def _out(self, msg: dict) -> None:
+        if not self.closed:
+            await self._send(msg)
+
+    async def hangup(self) -> None:
+        if self.closed:
+            return
+        if self.sid:
+            await self._send({"event": "stop", "stream_sid": self.sid})
+        self.closed = True
+        if self._close is not None:
+            await self._close()
+
+    async def on_event(self, msg: dict) -> None:
+        ev = msg.get("event")
+        if ev == "start":
+            await self.on_start(msg)
+        elif ev == "media":
+            if self._stt is not None:
+                try:
+                    pcm = base64.b64decode((msg.get("media") or {}).get("payload") or "")
+                except (ValueError, TypeError):
+                    return
+                try:
+                    await self._stt.send(pcm)
+                except Exception:  # noqa: BLE001 - the listener notices a dead stream
+                    log.debug("stt_send_failed", call_id=self.call_id)
+        elif ev == "dtmf":
+            digit = str((msg.get("dtmf") or {}).get("digit") or "")[:1]
+            if not digit or self.info is None:
+                return
+            if self.info["ai"]:
+                if digit == rules.OPT_OUT_DIGIT:
+                    await self.barge_in()
+                await self._relay_q.put({"type": "dtmf", "digit": digit})
+            else:
+                self._digits.put_nowait(digit)
+        elif ev == "mark":
+            found = self._marks.pop(str((msg.get("mark") or {}).get("name") or ""), None)
+            if found is not None:
+                text, done = found
+                if text:
+                    self.heard.append(text)
+                done.set()
+        elif ev == "stop":
+            self.closed = True
+
+    async def on_start(self, msg: dict) -> None:
+        if self.sid:
+            return
+        self.sid = str(msg.get("stream_sid") or (msg.get("start") or {}).get("stream_sid") or "")
+        self.info = await asyncio.to_thread(_retry, self._load, self.call_id)
+        if self.info is None:
+            await self.hangup()
+            return
+        await asyncio.to_thread(_retry, mark_answered, self.call_id, self.sid)
+        self._spawn(self._speaker())
+        if self.info["ai"]:
+            self._spawn(self._listen())
+            self.session = _AgentSession(self, self._relay_q.get, self._from_relay, self._streamer)
+            self._session_task = asyncio.create_task(self.session.run())
+            await self._relay_q.put({"type": "setup"})
+        else:
+            self._spawn(self._message())
+
+    # -------------------------------------------------------------- speaking
+
+    def speak(self, text: str | None = None, *, pcm: bytes | None = None, voice: str | None = None) -> asyncio.Event:
+        done = asyncio.Event()
+        self._say.put_nowait((self._gen, text, pcm, voice or (self.info or {}).get("voice"), done))
+        return done
+
+    def speaking(self) -> bool:
+        return self._busy or bool(self._marks) or not self._say.empty()
+
+    def greet(self, text: str) -> None:
+        done = self.speak(text)
+
+        async def open_ears():
+            await self._wait(done, 60)
+            self.listening = True
+
+        self._spawn(open_ears())
+
+    async def _wait(self, done: asyncio.Event, timeout: float) -> None:
+        try:
+            await asyncio.wait_for(done.wait(), timeout)
+        except TimeoutError:
+            log.warning("exotel_mark_timeout", call_id=self.call_id)
+
+    async def _speaker(self) -> None:
+        while True:
+            gen, text, pcm, voice, done = await self._say.get()
+            if gen != self._gen or self.closed:
+                done.set()
+                continue
+            self._busy = True
+            try:
+                if pcm is not None:
+                    await self._play(pcm, gen)
+                elif text:
+                    try:
+                        async for chunk in self._tts.synthesize(text, voice):
+                            if gen != self._gen:
+                                break
+                            await self._play(chunk, gen)
+                    except Exception:  # noqa: BLE001 - a sentence that can't be spoken is skipped, not fatal
+                        log.warning("exotel_tts_failed", call_id=self.call_id)
+                if gen == self._gen and not self.closed:
+                    await self._flush_audio(gen)
+                    self._mark_n += 1
+                    name = f"m{self._mark_n}"
+                    self._marks[name] = (text, done)
+                    await self._out({"event": "mark", "stream_sid": self.sid, "mark": {"name": name}})
+                else:
+                    done.set()
+            finally:
+                self._busy = False
+
+    async def _play(self, pcm: bytes, gen: int) -> None:
+        self._buf += pcm
+        while len(self._buf) >= CHUNK and gen == self._gen:
+            frame, self._buf = self._buf[:CHUNK], self._buf[CHUNK:]
+            await self._frame(frame, gen)
+
+    async def _flush_audio(self, gen: int) -> None:
+        if self._buf:
+            frame = self._buf + b"\x00" * (-len(self._buf) % FRAME)  # a partial frame would play short
+            self._buf = b""
+            await self._frame(frame, gen)
+
+    async def _frame(self, frame: bytes, gen: int) -> None:
+        ahead = self._play_until - time.monotonic()
+        if ahead > LEAD:
+            await asyncio.sleep(ahead - LEAD)
+        if gen != self._gen or self.closed:
+            return
+        self._play_until = max(self._play_until, time.monotonic()) + len(frame) / (2 * RATE)
+        await self._out({"event": "media", "stream_sid": self.sid,
+                         "media": {"payload": base64.b64encode(frame).decode()}})
+
+    async def barge_in(self) -> None:
+        """Stop talking now: drop queued speech and the audio Exotel hasn't played yet."""
+        self._gen += 1
+        self._buf, self._play_until, self._tokens = b"", 0.0, ""
+        while not self._say.empty():
+            self._say.get_nowait()[-1].set()
+        for _text, done in self._marks.values():
+            done.set()
+        self._marks.clear()
+        await self._out({"event": "clear", "stream_sid": self.sid})
+
+    # -------------------------------------------------------------- AI agent calls
+
+    async def _listen(self) -> None:
+        lang = (self.info or {}).get("language") or "en-IN"
+        self._stt = self._stt_factory(lang)
+        try:
+            await self._stt.connect()
+        except Exception:  # noqa: BLE001 - without speech-to-text the agent can't hear: end politely
+            log.exception("exotel_stt_connect_failed", call_id=self.call_id)
+            self._stt = None
+            await self._say_and_end(ai.ERROR_LINE)
+            return
+        async for r in self._stt.results():
+            if self.closed:
+                return
+            if not self.listening:
+                continue
+            text = r.get("text") or ""
+            if text and self.speaking():
+                # The person talked over the agent: stop, keep only what they heard, drop the rest of the reply.
+                await self.barge_in()
+                self._drop = self._owed
+                await self._relay_q.put({"type": "interrupt", "utteranceUntilInterrupt": " ".join(self.heard)})
+            if text and self._flush_task is not None:
+                self._flush_task.cancel()  # still talking
+                self._flush_task = None
+            if text and r.get("final"):
+                self._pending = f"{self._pending} {text}".strip()
+                self._flush_task = asyncio.create_task(self._flush_later(FLUSH_AFTER))
+            if r.get("utterance_end") and self._pending:
+                await self._flush()
+
+    async def _flush_later(self, delay: float) -> None:
+        await asyncio.sleep(delay)
+        self._flush_task = None
+        await self._flush()
+
+    async def _flush(self) -> None:
+        if self._flush_task is not None:
+            self._flush_task.cancel()
+            self._flush_task = None
+        text, self._pending = self._pending.strip(), ""
+        if not text or self.closed:
+            return
+        self.heard = []
+        self._owed += 1
+        await self._relay_q.put({"type": "prompt", "voicePrompt": text, "last": True})
+
+    async def _from_relay(self, msg: dict) -> None:
+        """What the conversation says (Conversation Relay messages) -> speech."""
+        t = msg.get("type")
+        if t == "text":
+            token, last = str(msg.get("token") or ""), bool(msg.get("last", True))
+            if self._drop:
+                if last:
+                    self._drop -= 1
+                    self._owed = max(0, self._owed - 1)
+                return
+            self._tokens += token
+            while (m := SENTENCE.match(self._tokens)) is not None:
+                self.speak(m.group(1).strip())
+                self._tokens = self._tokens[m.end():]
+            if last:
+                rest, self._tokens = self._tokens.strip(), ""
+                if rest:
+                    self.speak(rest)
+                self._owed = max(0, self._owed - 1)
+        elif t == "end":
+            self._spawn(self._end_after_speech())
+
+    async def _end_after_speech(self, timeout: float = 30) -> None:
+        deadline = time.monotonic() + timeout
+        while self.speaking() and time.monotonic() < deadline and not self.closed:
+            await asyncio.sleep(0.1)
+        await self.hangup()
+
+    async def _say_and_end(self, line: str) -> None:
+        await self._wait(self.speak(line), 30)
+        await self.hangup()
+
+    # -------------------------------------------------------------- message calls
+
+    async def _play_message(self) -> None:
+        info = self.info or {}
+        for st in info["steps"]:
+            if st["kind"] == "play" and st.get("url"):
+                pcm = await asyncio.to_thread(recording_pcm, st["url"])
+                if pcm is None:
+                    log.warning("exotel_recording_unplayable", call_id=self.call_id)
+                    continue
+                done = self.speak(pcm=pcm)
+            else:
+                done = self.speak(st.get("text") or "", voice=st.get("voice"))
+            await self._wait(done, 600)
+        if info.get("prompt"):
+            self._prompted = True
+            await self._wait(self.speak(info["prompt"]["text"], voice=info["prompt"]["voice"]), 120)
+
+    async def _message(self) -> None:
+        info = self.info or {}
+        play = asyncio.create_task(self._play_message())
+        digits = None
+        try:
+            while True:
+                get = asyncio.create_task(self._digits.get())
+                done, _ = await asyncio.wait({play, get}, return_when=asyncio.FIRST_COMPLETED)
+                if get in done:
+                    d = get.result()
+                    if d == rules.OPT_OUT_DIGIT or self._prompted:
+                        digits = d
+                        break
+                    continue  # other keys during the message itself mean nothing
+                get.cancel()
+                if info.get("prompt"):
+                    try:
+                        digits = await asyncio.wait_for(self._digits.get(), KEYPRESS_WINDOW)
+                    except TimeoutError:
+                        digits = None
+                break
+        finally:
+            if not play.done():
+                play.cancel()
+        if digits:
+            if self.speaking():
+                await self.barge_in()
+            await asyncio.to_thread(_retry, record_keypress, self.call_id, info["attempt"], digits)
+            opted = digits == rules.OPT_OUT_DIGIT and info.get("opt_out", True)
+            await self._wait(self.speak(OPT_OUT_BYE if opted else "Goodbye."), 30)
+        await self._end_after_speech()

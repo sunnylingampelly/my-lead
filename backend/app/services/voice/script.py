@@ -104,5 +104,16 @@ def status_callback(provider: str, call_id: str, attempt: int) -> str | None:
     """Telnyx posts every call event to one webhook; the call is identified by its client_state."""
     if provider == "telnyx":
         return render.public_url("/webhooks/voice/telnyx")
+    if provider == "exotel":
+        # Exotel doesn't sign callbacks: the secret in the path proves the callback is Exotel's.
+        return render.public_url(f"/webhooks/voice/exotel/{settings.EXOTEL_WEBHOOK_SECRET or 'dev'}")
     return None
+
+
+def exotel_stream_url(call_id: str) -> str:
+    """The WebSocket Exotel streams the call's audio to (token bound to the call, in the path)."""
+    from app.services.voice import relay
+
+    base = render.public_url(f"/public/voice/exotel/{call_id}/{relay.ws_token(call_id)}/ws")
+    return ("wss://" if base.startswith("https://") else "ws://") + base.split("://", 1)[1]
 

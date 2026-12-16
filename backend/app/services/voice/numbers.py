@@ -185,7 +185,7 @@ def admin_add(db: Session, actor_id: str, items: list[dict]) -> dict:
         number = _clean(str(it.get("number") or ""))
         country, kind = str(it.get("country") or "").upper(), str(it.get("kind") or "")
         provider = str(it.get("provider") or "simulation").lower()
-        if provider not in ("telnyx", "simulation"):
+        if provider not in ("telnyx", "exotel", "simulation"):
             skipped.append({"number": number, "reason": "Unknown provider"})
             continue
         err = rules.validate_caller(country, kind, number)

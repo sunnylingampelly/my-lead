@@ -88,6 +88,16 @@ def process_voice_webhook(webhook_event_id: str) -> str:
                 if p.get("ccid") and call.provider_call_id != p["ccid"]:
                     call.provider_call_id = str(p["ccid"])
                 applied = telnyx_flow.handle(db, call, p, w.event_id)
+        elif provider == "exotel":
+            from app.services.voice import exotel_flow
+
+            call = db.get(VoiceCall, p.get("call_ref"))
+            if call is not None and p.get("attempt") is not None and int(p["attempt"]) != call.attempts:
+                call = None  # a late event from an earlier attempt
+            if call is not None:
+                if p.get("sid") and not call.provider_call_id:
+                    call.provider_call_id = str(p["sid"])
+                applied = exotel_flow.handle(db, call, p, w.event_id)
         else:  # the simulator
             call = db.scalar(select(VoiceCall).where(VoiceCall.provider == provider,
                                                      VoiceCall.provider_call_id == str(p.get("call_id"))))
