@@ -180,8 +180,9 @@ function ComingSoon({ items, collapsed }: { items: NavItem[]; collapsed: boolean
         <div className="ml-[17px] mt-0.5 space-y-px border-l border-sidebar-border pl-2.5 animate-in fade-in-0 slide-in-from-top-1">
           {items.map((i) => (
             <Tooltip key={i.label} content={i.soon} side="right">
-              <div className="flex h-7 cursor-default items-center gap-2 rounded-md px-2 text-[12.5px] text-sidebar-muted/70" aria-disabled="true">
-                <i.icon className="size-3.5" /> {i.label}
+              <div className="flex h-7 min-w-0 cursor-default items-center gap-2 rounded-md px-2 text-[12.5px] text-sidebar-muted/70" aria-disabled="true">
+                <i.icon className="size-3.5 shrink-0" />
+                <span className="truncate">{i.label}</span>
               </div>
             </Tooltip>
           ))}
