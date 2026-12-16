@@ -11,6 +11,13 @@ function scrubUrl(url: string | undefined) {
   return url ? url.replace(SCRUB_QS, '$1[Filtered]') : url
 }
 
+function traceRate() {
+  const raw = String(import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE ?? '').trim()
+  const set = Number(raw)
+  if (raw !== '' && Number.isFinite(set)) return Math.min(1, Math.max(0, set))
+  return import.meta.env.DEV ? 1 : 0.1
+}
+
 export function initErrorTracking() {
   const dsn = import.meta.env.VITE_SENTRY_DSN as string | undefined
   if (!dsn) return
@@ -19,10 +26,13 @@ export function initErrorTracking() {
       .then((Sentry) => {
         Sentry.init({
           dsn,
-          environment: (import.meta.env.VITE_SENTRY_ENVIRONMENT as string | undefined) ?? import.meta.env.MODE,
-          release: (import.meta.env.VITE_SENTRY_RELEASE as string | undefined) ?? 'leadorbit-frontend@0.1.0',
+          environment: (import.meta.env.VITE_SENTRY_ENVIRONMENT as string | undefined) || import.meta.env.MODE,
+          release: (import.meta.env.VITE_SENTRY_RELEASE as string | undefined) || 'leadorbit-frontend@0.1.0',
           sendDefaultPii: false,
-          tracesSampleRate: 0,
+          // Page loads and navigations, with the API calls they make (same-origin only, so trace headers never
+          // go to other sites). Every trace in development, 10% in production unless VITE_SENTRY_TRACES_SAMPLE_RATE says otherwise.
+          integrations: [Sentry.browserTracingIntegration()],
+          tracesSampleRate: traceRate(),
           beforeSend(event) {
             if (event.request) {
               delete event.request.cookies

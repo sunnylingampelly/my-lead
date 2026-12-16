@@ -39,7 +39,16 @@ def scrub_event(event: dict[str, Any], hint: dict | None = None) -> dict[str, An
     return event
 
 
-def init_error_reporting() -> bool:
+def traces_sample_rate() -> float:
+    """SENTRY_TRACES_SAMPLE_RATE when set, otherwise every trace in development and 10% elsewhere."""
+    if settings.SENTRY_TRACES_SAMPLE_RATE is not None:
+        return max(0.0, min(1.0, settings.SENTRY_TRACES_SAMPLE_RATE))
+    return 1.0 if settings.ENVIRONMENT == "development" else 0.1
+
+
+def init_error_reporting(service: str = "backend") -> bool:
+    """Start Sentry for this process: "backend" (the API), "worker" or "scheduler" (Celery). The Celery
+    integration turns on by itself in the worker, so failed jobs are reported with their task name."""
     if not settings.SENTRY_DSN:
         return False
     try:
@@ -53,9 +62,9 @@ def init_error_reporting() -> bool:
         release=settings.SENTRY_RELEASE or "leadorbit-backend@0.1.0",
         send_default_pii=False,
         max_request_body_size="never",
-        traces_sample_rate=settings.SENTRY_TRACES_SAMPLE_RATE,
+        traces_sample_rate=traces_sample_rate(),
         before_send=scrub_event,
         before_send_transaction=scrub_event,
     )
-    sentry_sdk.set_tag("service", "backend")
+    sentry_sdk.set_tag("service", service)
     return True

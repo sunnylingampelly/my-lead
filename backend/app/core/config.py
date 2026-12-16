@@ -279,7 +279,9 @@ class Settings(BaseSettings):
     SENTRY_DSN: str | None = None
     # Release tag for error reports (e.g. a git SHA or version). Defaults to the app version.
     SENTRY_RELEASE: str | None = None
-    SENTRY_TRACES_SAMPLE_RATE: float = 0.0
+    # Share of requests and jobs traced for performance. Unset: every one in development (to see a trace when
+    # testing), 10% elsewhere. 0 turns tracing off.
+    SENTRY_TRACES_SAMPLE_RATE: float | None = None
     # Where backups are written (the Docker `backup` service, or scripts/backup_db.py); admin shows the newest one.
     BACKUP_DIR: str | None = None
     # Off-site copies: the worker uploads every finished backup to s3://<BACKUP_S3_BUCKET or S3_BUCKET>/<prefix>

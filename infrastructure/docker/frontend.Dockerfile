@@ -10,6 +10,14 @@ EXPOSE 5173
 CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
 
 FROM deps AS build
+# Sentry for the web app is baked in at build time (Vite reads VITE_* while building). Empty: no Sentry.
+ARG VITE_SENTRY_DSN=""
+ARG VITE_SENTRY_ENVIRONMENT="production"
+ARG VITE_SENTRY_RELEASE=""
+ARG VITE_SENTRY_TRACES_SAMPLE_RATE=""
+# Sentry auth token for the source map upload (empty: no source maps). It exists only in this build stage; the
+# prod image below is nginx plus dist, so the token is not part of what ships.
+ARG SENTRY_AUTH_TOKEN=""
 COPY . .
 RUN npm run build
 
