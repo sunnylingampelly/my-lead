@@ -197,7 +197,7 @@ export function appNav(app: Application | null): NavItem[] {
       ? [{ label: 'WhatsApp', icon: WhatsAppIcon, soon: 'WhatsApp inbox, broadcasts and journeys are coming soon' }]
       : []),
     ...(!app.lead_ads_enabled && can('lead_sources.read')
-      ? [{ label: 'Facebook & Instagram lead ads', icon: FacebookIcon, soon: 'Leads from your Facebook and Instagram lead ads are coming soon' }]
+      ? [{ label: 'Facebook lead ads', icon: FacebookIcon, soon: 'Leads from your Facebook and Instagram lead ads are coming soon' }]
       : []),
     ...(!social && can('social.read')
       ? [{ label: 'Messenger & Instagram', icon: MessengerIcon, soon: 'Messenger and Instagram messages in your inbox are coming soon' }]
