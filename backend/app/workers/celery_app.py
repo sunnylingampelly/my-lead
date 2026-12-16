@@ -1,7 +1,7 @@
 """Celery application shared by the worker and beat (scheduler) services."""
 from celery import Celery
 from celery.schedules import crontab
-from celery.signals import task_failure
+from celery.signals import beat_init, celeryd_init, task_failure
 
 from app.core.config import settings
 from app.core.logging import configure_logging
@@ -210,6 +210,21 @@ celery_app.conf.update(
 
 # Outbound webhooks: collect CRM events from every session the worker uses (see services/developers/events.py).
 from app.services.developers import events as _webhook_events  # noqa: E402,F401
+
+
+@celeryd_init.connect
+def _sentry_worker(**_kw):
+    """Report errors from background jobs (campaign sends, imports, webhooks...) to Sentry, as the API does."""
+    from app.core.error_reporting import init_error_reporting
+
+    init_error_reporting("worker")
+
+
+@beat_init.connect
+def _sentry_scheduler(**_kw):
+    from app.core.error_reporting import init_error_reporting
+
+    init_error_reporting("scheduler")
 
 
 @task_failure.connect

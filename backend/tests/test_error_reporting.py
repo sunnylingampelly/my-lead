@@ -2,6 +2,7 @@
 import sentry_sdk
 
 from app.core import error_reporting
+from app.core.config import settings
 from app.core.error_reporting import FILTERED, scrub_event
 
 
@@ -35,3 +36,30 @@ def test_header_list_form_and_init(monkeypatch):
     assert error_reporting.init_error_reporting() is True
     assert seen["send_default_pii"] is False and seen["max_request_body_size"] == "never"
     assert seen["environment"] == "test" and seen["release"] and seen["before_send"] is scrub_event
+
+
+def test_trace_rate_follows_the_environment(monkeypatch):
+    monkeypatch.setattr(settings, "SENTRY_TRACES_SAMPLE_RATE", None)
+    monkeypatch.setattr(settings, "ENVIRONMENT", "development")
+    assert error_reporting.traces_sample_rate() == 1.0
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    assert error_reporting.traces_sample_rate() == 0.1
+    monkeypatch.setattr(settings, "SENTRY_TRACES_SAMPLE_RATE", 0.0)
+    assert error_reporting.traces_sample_rate() == 0.0
+    monkeypatch.setattr(settings, "SENTRY_TRACES_SAMPLE_RATE", 5)
+    assert error_reporting.traces_sample_rate() == 1.0
+
+
+def test_worker_and_scheduler_report_with_their_own_tag(monkeypatch):
+
+
+    calls, tags = [], {}
+    monkeypatch.setattr(settings, "SENTRY_DSN", "https://key@o0.ingest.sentry.io/1")
+    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: calls.append(kw))
+    monkeypatch.setattr(sentry_sdk, "set_tag", lambda k, v: tags.__setitem__(k, v))
+    from app.workers import celery_app
+
+    celery_app._sentry_worker()
+    assert tags["service"] == "worker" and calls[-1]["send_default_pii"] is False
+    celery_app._sentry_scheduler()
+    assert tags["service"] == "scheduler"

@@ -112,6 +112,14 @@ services:
       context: ./frontend
       dockerfile: ../infrastructure/docker/frontend.Dockerfile
       target: prod
+      # Sentry for the web app, from .env.production (VITE_SENTRY_DSN empty or missing: no Sentry).
+      args:
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        VITE_SENTRY_ENVIRONMENT: ${VITE_SENTRY_ENVIRONMENT:-production}
+        VITE_SENTRY_RELEASE: ${VITE_SENTRY_RELEASE:-}
+        VITE_SENTRY_TRACES_SAMPLE_RATE: ${VITE_SENTRY_TRACES_SAMPLE_RATE:-}
+        # Source maps for readable stack traces (empty: none). Used only while building; not in the served image.
+        SENTRY_AUTH_TOKEN: ${SENTRY_AUTH_TOKEN:-}
     # Only reachable from the server itself: Caddy (or another TLS proxy) on the host serves 80/443 and
     # forwards here. See docs/SERVER_SETUP.md.
     ports:

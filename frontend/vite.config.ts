@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { sentryVitePlugin } from '@sentry/vite-plugin'
 
 /** Builds the hand-written service worker (pwa/sw.js) into dist/sw.js, filling in this build's version and the
  * app shell to precache: the entry chunk with its static imports and CSS, plus the offline page's needs. */
@@ -45,10 +46,29 @@ function serviceWorker(): Plugin {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const target = env.VITE_PROXY_TARGET || 'http://127.0.0.1:8010'
+  // Readable production stack traces in Sentry: with a Sentry auth token at build time, source maps are made,
+  // uploaded to the leadorbit-frontend project and then deleted from dist, so they are never served publicly.
+  // Without a token the build is unchanged (no maps).
+  const sentryToken = env.SENTRY_AUTH_TOKEN || process.env.SENTRY_AUTH_TOKEN
   return {
-    plugins: [react(), serviceWorker()],
+    plugins: [
+      react(),
+      serviceWorker(),
+      ...(sentryToken
+        ? [
+            sentryVitePlugin({
+              org: 'leadorbit',
+              project: 'leadorbit-frontend',
+              authToken: sentryToken,
+              sourcemaps: { filesToDeleteAfterUpload: ['./dist/**/*.map'] },
+              telemetry: false,
+            }),
+          ]
+        : []),
+    ],
     resolve: { alias: { '@': path.resolve(__dirname, './src') } },
     build: {
+      sourcemap: sentryToken ? 'hidden' : false,
       rollupOptions: {
         output: {
           // Heavy libraries get their own long-cached chunks, loaded only by the pages that use them.
