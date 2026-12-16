@@ -81,11 +81,25 @@ def _whatsapp_enabled() -> bool:
     return bool(settings.WHATSAPP_ENABLED)
 
 
+def _lead_ads_enabled() -> bool:
+    from app.core.config import settings
+
+    return bool(settings.LEAD_ADS_ENABLED)
+
+
+def _social_dms_enabled() -> bool:
+    from app.core.config import settings
+
+    return bool(settings.SOCIAL_DMS_ENABLED)
+
+
 class MyApplicationOut(ApplicationOut):
     role: str
     permissions: list[str]
-    # Platform switch for the WhatsApp module (the sidebar hides it while off).
+    # Platform switches for modules that are "coming soon" while off (the app shows them as coming soon).
     whatsapp_enabled: bool = Field(default_factory=_whatsapp_enabled)
+    lead_ads_enabled: bool = Field(default_factory=_lead_ads_enabled)
+    social_dms_enabled: bool = Field(default_factory=_social_dms_enabled)
 
 
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")

@@ -360,7 +360,7 @@ export function PhonePreview({ header, body, footer, buttons = [], values = [], 
 
 /** WhatsApp switched off on this server: a short note instead of the page. */
 export function WhatsAppOff() {
-  return <EmptyState icon={WhatsAppIcon} title="WhatsApp isn't switched on yet" description="WhatsApp messaging isn't available on Lead Orbit yet. Check back soon." />
+  return <EmptyState icon={WhatsAppIcon} title="WhatsApp is coming soon" description="WhatsApp inbox, broadcasts and journeys are on their way to Lead Orbit. We'll let you know when they're ready." />
 }
 
 /** No number connected yet: points to Setup. */

@@ -120,7 +120,10 @@ def _exists(db: Session, application_id: str, mid: str) -> bool:
 
 
 def handle_event(db: Session, obj: str, entry_id: str, ev: dict) -> SocialMessage | None:
-    """One messaging event. Returns the message it stored or changed, or None."""
+    """One messaging event. Returns the message it stored or changed, or None (always None while Messenger &
+    Instagram are coming soon)."""
+    if not accounts.enabled():
+        return None
     a, channel = _account_for(db, obj, entry_id)
     if a is None:
         return None
@@ -406,6 +409,7 @@ def detail(db: Session, ctx, conv_id: str) -> dict:
 def reply(db: Session, ctx, conv_id: str, text: str) -> dict:
     """Send a reply. The message row is committed as "sending" before Meta is called, so a crash can never send it
     twice; Meta's answer then marks it sent or failed."""
+    accounts.require_enabled()
     ctx.require(Perm.SOCIAL_REPLY)
     c = _conv(db, ctx, conv_id)
     text = (text or "").strip()
@@ -530,6 +534,7 @@ def simulate_inbound(db: Session, ctx, account_id: str, channel: str, text: str,
     """A test Page only: pretend a person wrote (the same path as Meta's webhook)."""
     import uuid
 
+    accounts.require_enabled()
     ctx.require(Perm.SOCIAL_REPLY)
     a = accounts.get_account(db, ctx, account_id)
     if not a.simulated or accounts.configured():

@@ -62,8 +62,9 @@ export function ChatInboxPage() {
   const selectedEmail = params.get('e')
   const selectedSocial = params.get('s')
   const [channel, setChannel] = useState<InboxChannel>('all')
-  // Website chat and email need chat.read; Messenger / Instagram need social.read.
-  const channels = CHANNELS.filter(([k]) => k === 'all' || (k === 'social' ? can('social.read') : can('chat.read')))
+  // Website chat and email need chat.read; Messenger / Instagram need social.read and are hidden while coming soon.
+  const social = !!app?.social_dms_enabled && can('social.read')
+  const channels = CHANNELS.filter(([k]) => k === 'all' || (k === 'social' ? social : can('chat.read')))
   const [filter, setFilter] = useState('open')
   const [q, setQ] = useState('')
   const [presence, setPresence] = useState<'online' | 'away' | 'offline'>('offline')
@@ -139,7 +140,7 @@ export function ChatInboxPage() {
     <div>
       <PageHeader
         title="Inbox"
-        description="Website chats, email replies and Messenger / Instagram messages from your leads in one place."
+        description={social ? 'Website chats, email replies and Messenger / Instagram messages from your leads in one place.' : 'Website chats and email replies from your leads in one place.'}
         breadcrumbs={[{ label: org?.name ?? '' }, { label: app!.name, to: `/apps/${appId}` }, { label: 'Chat', to: `/apps/${appId}/chat` }, { label: 'Inbox' }]}
         actions={
           <>
@@ -150,7 +151,7 @@ export function ChatInboxPage() {
                 <option value="offline">⚪ Offline</option>
               </Select>
             )}
-            {can('social.read') && (
+            {social && (
               <Button variant="outline" asChild>
                 <Link to={`/apps/${appId}/chat/social`}>Messenger & Instagram</Link>
               </Button>
@@ -215,7 +216,7 @@ export function ChatInboxPage() {
             ) : list.isError ? (
               <ErrorState error={list.error} onRetry={() => list.refetch()} />
             ) : !list.data?.items.length ? (
-              <EmptyState icon={MessageSquareText} title="No conversations" description={filter === 'open' ? 'Chats that need a person, email replies and Messenger / Instagram messages from leads show up here.' : 'Nothing here right now.'} />
+              <EmptyState icon={MessageSquareText} title="No conversations" description={filter === 'open' ? (social ? 'Chats that need a person, email replies and Messenger / Instagram messages from leads show up here.' : 'Chats that need a person and email replies from leads show up here.') : 'Nothing here right now.'} />
             ) : (
               <ul>
                 {list.data.items.map((c) => (

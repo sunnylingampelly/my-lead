@@ -198,21 +198,31 @@ function NewSourceDialog({ open, onOpenChange, atLimit, limit }: { open: boolean
           {KIND_ORDER.map((k) => {
             const m = KIND_META[k]
             const Icon = m.icon
+            const soon = k === 'facebook' && !app?.lead_ads_enabled
             return (
               <button
                 key={k}
                 type="button"
                 role="radio"
                 aria-checked={kind === k}
+                aria-disabled={soon || undefined}
+                disabled={soon}
                 onClick={() => setKind(k)}
                 data-testid={`kind-${k}`}
-                className={cn('flex items-start gap-3 rounded-lg border p-3 text-left transition hover:border-primary/50', kind === k && 'border-primary bg-accent/50 ring-1 ring-primary')}
+                className={cn(
+                  'flex items-start gap-3 rounded-lg border p-3 text-left transition',
+                  soon ? 'cursor-not-allowed opacity-60' : 'hover:border-primary/50',
+                  kind === k && 'border-primary bg-accent/50 ring-1 ring-primary',
+                )}
               >
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-primary">
                   <Icon className="size-4" />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium">{m.name}</span>
+                  <span className="flex items-center gap-1.5 text-sm font-medium">
+                    {m.name}
+                    {soon && <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Coming soon</span>}
+                  </span>
                   <span className="block text-xs text-muted-foreground">{m.blurb}</span>
                 </span>
               </button>

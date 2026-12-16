@@ -154,7 +154,10 @@ def test_module_permissions_are_separate(org):
     assert {Perm.VOICE_READ, Perm.BOOKINGS_READ, Perm.WHATSAPP_READ} <= viewer and Perm.VOICE_WRITE not in viewer
 
 
-def test_social_only_role_sees_only_social_in_the_inbox(org):
+def test_social_only_role_sees_only_social_in_the_inbox(org, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "SOCIAL_DMS_ENABLED", True)
     a = org
     r = a.post(f"{a.o}/custom-roles", json={"name": "Social desk", "permissions": ["social.reply"]})
     m = invite_and_join(a, "sd@example.com", "viewer", [a.app_id])

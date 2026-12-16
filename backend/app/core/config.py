@@ -196,6 +196,10 @@ class Settings(BaseSettings):
     # COMMUNICATION_MODE; live = real Facebook Pages and leads (needs META_APP_ID/SECRET). Optional: a Facebook
     # Login for Business configuration id for the Page connection (otherwise the scopes below are requested).
     LEAD_ADS_MODE: Literal["", "simulation", "live"] = ""
+    # Facebook & Instagram lead ads are "coming soon" until the Meta app is approved for leads_retrieval: while
+    # False the lead source shows as coming soon, every lead-ads write is refused (LEAD_ADS_COMING_SOON) and the
+    # leadgen webhook and the 15-minute poll do nothing.
+    LEAD_ADS_ENABLED: bool = False
     META_LEADS_CONFIG_ID: str | None = None
     META_LEADS_SCOPES: str = ("pages_show_list,pages_read_engagement,pages_manage_metadata,pages_manage_ads,"
                               "leads_retrieval,business_management")
@@ -203,6 +207,9 @@ class Settings(BaseSettings):
     # live = real Facebook Pages and Instagram accounts (needs META_APP_ID/SECRET). Optional: a Facebook Login for
     # Business configuration id for this connection (otherwise the scopes below are requested).
     SOCIAL_DMS_MODE: Literal["", "simulation", "live"] = ""
+    # Messenger & Instagram DMs are "coming soon" until Meta approves the messaging permissions: while False the
+    # inbox leaves them out, every write is refused (SOCIAL_DMS_COMING_SOON) and their webhook events are ignored.
+    SOCIAL_DMS_ENABLED: bool = False
     META_DMS_CONFIG_ID: str | None = None
     META_DMS_SCOPES: str = ("pages_show_list,pages_manage_metadata,pages_messaging,pages_read_engagement,"
                             "instagram_basic,instagram_manage_messages,business_management")
