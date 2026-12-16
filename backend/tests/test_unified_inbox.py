@@ -395,16 +395,6 @@ def test_webhook_secrets_and_signatures(mail, monkeypatch):
     r = client.post(url, content=body, headers={"X-Signature": sig})
     assert r.status_code == 200 and inbound_rows()[0].status == "replied"
 
-    # Brevo inbound parsing: token in the URL.
-    item = {"Uuid": ["b-1"], "MessageId": "brevo-1@mail.example", "From": {"Name": "Ravi", "Address": "ravi@example.com"},
-            "To": [{"Address": to}], "Subject": "Re: Your quote", "RawTextBody": "Brevo reply\n> quoted",
-            "ExtractedMarkdownMessage": "Brevo reply", "Headers": {}}
-    burl = "/api/v1/webhooks/email/inbound/brevo"
-    assert client.post(burl, params={"token": "nope"}, json={"items": [item]}).status_code == 401
-    r = client.post(burl, params={"token": SECRET}, json={"items": [item]})
-    assert r.status_code == 200 and r.json()["stored"] == 1
-    assert inbound_rows()[-1].status == "replied"
-
     # SES via SNS: the signature is verified (an untrusted certificate URL fails before any download).
     surl = "/api/v1/webhooks/email/inbound/ses"
     raw = (f"From: Ravi <ravi@example.com>\r\nTo: {to}\r\nSubject: Re: Your quote\r\nMessage-ID: <ses-1@x>\r\n"
@@ -430,4 +420,3 @@ def test_webhook_secrets_and_signatures(mail, monkeypatch):
     # Not configured: refused.
     monkeypatch.setattr(settings, "INBOUND_EMAIL_WEBHOOK_SECRET", None)
     assert client.post(url, content=body, headers={"X-Inbound-Secret": SECRET}).status_code == 503
-    assert client.post(burl, params={"token": SECRET}, json={"items": [item]}).status_code == 503

@@ -191,7 +191,6 @@ function DeliveryTab() {
                   <Select id="ep" value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value)} onBlur={field.onBlur} ref={field.ref}>
                     {opt('email', 'simulation', 'Simulation')}
                     {opt('email', 'ses', 'Amazon SES')}
-                    {opt('email', 'brevo', 'Brevo')}
                   </Select>
                 )}
               />

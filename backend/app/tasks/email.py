@@ -94,7 +94,7 @@ def resume_sending_campaigns() -> int:
 @celery_app.task(name="app.tasks.email.process_webhook_event", autoretry_for=(OperationalError,),
                  retry_backoff=True, max_retries=5)
 def process_webhook_event(webhook_event_id: str) -> str:
-    from app.providers.email.webhooks import WebhookError, parse_brevo, parse_ses
+    from app.providers.email.webhooks import WebhookError, parse_ses
     from app.services.email import events
 
     with SessionLocal() as db:
@@ -102,8 +102,7 @@ def process_webhook_event(webhook_event_id: str) -> str:
         if w is None or w.status in ("processed", "ignored"):
             return w.status if w else "missing"
         try:
-            items = parse_ses(w.payload) if w.provider == "ses" else parse_brevo(w.payload) \
-                if w.provider == "brevo" else []
+            items = parse_ses(w.payload) if w.provider == "ses" else []
             if w.provider == "simulation":
                 from app.providers.email.webhooks import NormalizedEvent, _ts
 

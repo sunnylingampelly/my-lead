@@ -411,7 +411,7 @@ export function PrivacyPolicyPage() {
         <List
           items={[
             'Amazon Web Services (hosting);',
-            'email delivery providers such as Amazon SES or Brevo (sending your emails);',
+            'email delivery providers such as Amazon SES (sending your emails);',
             'Cashfree Payments (payments and refunds);',
             'Telnyx (AI phone calls, where you use them);',
             'OpenRouter and the AI model providers it routes to (AI replies, drafts and summaries), called without asking them to store your data;',

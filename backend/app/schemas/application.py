@@ -118,7 +118,7 @@ class ApplicationSettingsOut(ORMModel):
 
 class ApplicationSettingsUpdate(BaseModel):
     contact_identity_rule: Literal["email", "phone", "email_or_phone"] | None = None
-    default_email_provider: Literal["simulation", "ses", "brevo"] | None = None
+    default_email_provider: Literal["simulation", "ses"] | None = None
     default_sms_provider: Literal["simulation", "sns"] | None = None
     default_voice_provider: Literal["simulation", "telnyx", "exotel"] | None = None
     quiet_hours_start: str | None = None

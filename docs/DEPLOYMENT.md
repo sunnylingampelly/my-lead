@@ -53,7 +53,6 @@ Configure only what you use. Admins can see which providers are configured under
 
 | Purpose | Settings | Webhook URL to register with the provider |
 | --- | --- | --- |
-| Email (Brevo) | `BREVO_API_KEY`, `BREVO_WEBHOOK_TOKEN` | `/api/v1/webhooks/email/brevo?token=<BREVO_WEBHOOK_TOKEN>` |
 | Email (Amazon SES) | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | SNS subscription to `/api/v1/webhooks/email/ses` |
 | SMS India and US (Amazon SNS) | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (or an IAM role), optional `AWS_ACCOUNT_ID` | Replies: SNS topic for two-way SMS subscribed to `/api/v1/webhooks/sms/sns`. Receipts: enable SNS delivery status logging; the app reads them from CloudWatch (needs `sns:Publish`, `logs:FilterLogEvents`, `sts:GetCallerIdentity`) |
 | Voice (Telnyx Call Control, the only voice provider) | `TELNYX_API_KEY`, `TELNYX_CONNECTION_ID` (the Call Control application), `TELNYX_PUBLIC_KEY`, `VOICE_LIVE_COUNTRIES` | Set per call automatically (`/api/v1/webhooks/voice/telnyx`); AI calls connect to `wss://<host>/api/v1/public/voice/agent/<call>/ws` (the proxy must allow WebSocket upgrades) |

@@ -27,7 +27,7 @@ class Parsed:
     message_id: str = ""
     in_reply_to: list[str] = field(default_factory=list)
     references: list[str] = field(default_factory=list)
-    # Provider hints: a pre-extracted reply (Brevo), spam / virus verdicts (SES).
+    # Provider hints: a pre-extracted reply, spam / virus verdicts (SES).
     extracted: str = ""
     spam: bool = False
 
@@ -165,29 +165,6 @@ def from_ses(notification: dict) -> Parsed | None:
                            headers=headers))
     verdicts = [(receipt.get(k) or {}).get("status") for k in ("spamVerdict", "virusVerdict")]
     p.spam = "FAIL" in verdicts
-    return p
-
-
-def from_brevo(item: dict) -> Parsed:
-    """One item of a Brevo inbound-parsing webhook ({"items": [...]})."""
-    raw_headers = item.get("Headers") or {}
-    headers = {str(k).lower(): (", ".join(map(str, v)) if isinstance(v, list) else str(v))
-               for k, v in raw_headers.items()}
-    sender = item.get("From") or {}
-    recips = [r.get("Address", "") for r in (item.get("To") or []) + (item.get("Cc") or []) if isinstance(r, dict)]
-    recips += [str(r) for r in item.get("Recipients") or []]
-    if item.get("MessageId") and "message-id" not in headers:
-        headers["message-id"] = f"<{str(item['MessageId']).strip('<>')}>"
-    if item.get("InReplyTo") and "in-reply-to" not in headers:
-        headers["in-reply-to"] = f"<{str(item['InReplyTo']).strip('<>')}>"
-    p = _finish(Parsed(from_email=sender.get("Address") or "", from_name=sender.get("Name") or "", recipients=recips,
-                       subject=item.get("Subject") or "", text=item.get("RawTextBody") or "",
-                       html=item.get("RawHtmlBody") or "", headers=headers,
-                       extracted=item.get("ExtractedMarkdownMessage") or ""))
-    try:
-        p.spam = float(item.get("SpamScore") or 0) >= 5
-    except (TypeError, ValueError):
-        pass
     return p
 
 

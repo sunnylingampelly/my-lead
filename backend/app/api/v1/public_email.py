@@ -161,26 +161,6 @@ async def ses_webhook(request: Request, db: DB):
     return {"received": True}
 
 
-@router.post("/webhooks/email/brevo", include_in_schema=False)
-async def brevo_webhook(request: Request, db: DB, token: str = ""):
-    if not settings.BREVO_WEBHOOK_TOKEN:
-        return JSONResponse({"error": "webhook not configured"}, status_code=503)
-    if not hmac.compare_digest(token, settings.BREVO_WEBHOOK_TOKEN):
-        raise Unauthorized("Invalid token", code="INVALID_SIGNATURE")
-    try:
-        payload = json.loads(await request.body())
-    except ValueError:
-        return JSONResponse({"error": "invalid json"}, status_code=400)
-    from app.providers.email.webhooks import parse_brevo
-
-    items = payload if isinstance(payload, list) else [payload]
-    for p in items:
-        parsed = parse_brevo(p)
-        if parsed:
-            _queue(_store(db, "brevo", parsed[0].event_id, p.get("event"), p, True))
-    return {"received": True}
-
-
 def simulation_signature(body: bytes) -> str:
     key = hashlib.sha256(f"sim-webhook:{settings.SECRET_KEY}".encode()).digest()
     return hmac.new(key, body, hashlib.sha256).hexdigest()

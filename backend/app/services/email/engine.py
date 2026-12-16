@@ -43,10 +43,6 @@ def provider_for(app_settings: ApplicationSettings | None) -> tuple[EmailProvide
     choice = (app_settings.default_email_provider if app_settings else "simulation") or "simulation"
     if settings.COMMUNICATION_MODE != "live" or choice == "simulation":
         return SimulationEmailProvider(), "simulation"
-    if choice == "brevo" and settings.BREVO_API_KEY:
-        from app.providers.email.brevo import BrevoEmailProvider
-
-        return BrevoEmailProvider(settings.BREVO_API_KEY), "brevo"
     if choice == "ses":
         from app.providers.email.ses import SesEmailProvider
 

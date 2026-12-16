@@ -288,8 +288,7 @@ def effective_settings() -> dict:
         "queue": "in-process" if s.CELERY_TASK_ALWAYS_EAGER else "celery",
         "storage": s.STORAGE_BACKEND, "public_url": s.BACKEND_PUBLIC_URL,
         "providers": {
-            "email": {"brevo": has(s.BREVO_API_KEY), "ses": has(s.AWS_ACCESS_KEY_ID, s.AWS_SECRET_ACCESS_KEY),
-                      "brevo_webhook": has(s.BREVO_WEBHOOK_TOKEN)},
+            "email": {"ses": has(s.AWS_ACCESS_KEY_ID, s.AWS_SECRET_ACCESS_KEY)},
             "sms": {"sns": has(s.AWS_ACCESS_KEY_ID, s.AWS_SECRET_ACCESS_KEY)},
             "voice": {"telnyx": has(s.TELNYX_API_KEY, s.TELNYX_CONNECTION_ID),
                       "telnyx_signatures": has(s.TELNYX_PUBLIC_KEY),
