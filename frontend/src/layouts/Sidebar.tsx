@@ -42,21 +42,46 @@ function Item({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boole
   const { pathname } = useLocation()
   const inSection = !!item.to && (pathname === item.to || !!item.children?.some((c) => pathname.startsWith(c.to)))
   const [pinnedOpen, setPinnedOpen] = usePersistedFlag(`sc-nav-open-${item.label}`, false)
-  const expanded = !!item.children && !collapsed && (inSection || pinnedOpen)
+  // Folding a group you are inside lasts until you move to another page.
+  const [closedAt, setClosedAt] = useState<string | null>(null)
+  const expanded = !!item.children && !collapsed && closedAt !== pathname && (inSection || pinnedOpen)
   const base = cn(rowBase, collapsed ? 'w-8 justify-center' : 'px-2.5')
+  const open = () => {
+    setClosedAt(null)
+    setPinnedOpen(true)
+  }
+  const fold = () => {
+    setPinnedOpen(false)
+    if (inSection) setClosedAt(pathname)
+  }
 
+  // A group's row is its dropdown: clicking it opens the group and its main page, clicking again folds it. Its
+  // pages are the sub-items, so only the one you are on is highlighted (the row is, while folded).
   const link = (
     <NavLink
       to={item.to!}
       end={item.end}
-      onClick={onNavigate}
+      onClick={(e) => {
+        if (item.children && !collapsed) {
+          if (expanded) {
+            e.preventDefault()
+            fold()
+            return
+          }
+          // Going to the group's page opens it; on a phone the menu stays up so its pages can be picked.
+          setClosedAt(null)
+          return
+        }
+        onNavigate?.()
+      }}
+      aria-expanded={item.children && !collapsed ? expanded : undefined}
       className={({ isActive }) =>
         cn(
           base,
           !collapsed && item.children && 'pr-8',
-          isActive || (collapsed && inSection)
+          (item.children ? inSection && (collapsed || !expanded) : isActive || (collapsed && inSection))
             ? cn('bg-sidebar-accent text-white', !collapsed && 'before:absolute before:-left-2.5 before:h-4 before:w-[3px] before:rounded-r before:bg-indigo-400')
-            : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-white',
+            : cn('text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-white', expanded && 'text-white'),
         )
       }
     >
@@ -84,10 +109,10 @@ function Item({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boole
     <div>
       <div className="relative">
         {link}
-        {item.children && !inSection && (
+        {item.children && (
           <button
             type="button"
-            onClick={() => setPinnedOpen(!pinnedOpen)}
+            onClick={() => (expanded ? fold() : open())}
             className="absolute right-1 top-1 flex size-6 items-center justify-center rounded text-sidebar-muted transition hover:bg-sidebar-accent hover:text-white"
             aria-label={`${expanded ? 'Hide' : 'Show'} ${item.label} pages`}
             aria-expanded={expanded}

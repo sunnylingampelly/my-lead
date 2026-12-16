@@ -77,6 +77,7 @@ export function appNav(app: Application | null): NavItem[] {
       shortcut: 'G A',
       section: 'Manage leads',
       children: [
+        { label: 'Overview', to: `${base}/audience`, end: true },
         { label: 'All contacts', to: `${base}/audience/contacts`, shortcut: 'G C' },
         { label: 'Segments', to: `${base}/audience/segments`, shortcut: 'G S' },
         { label: 'Lists', to: `${base}/audience/lists`, shortcut: 'G L' },
@@ -131,6 +132,7 @@ export function appNav(app: Application | null): NavItem[] {
             shortcut: 'G M',
             section: 'Talk to customers',
             children: [
+              { label: 'Overview', to: `${base}/email`, end: true },
               { label: 'Campaigns', to: `${base}/email/campaigns` },
               { label: 'Templates', to: `${base}/email/templates` },
               ...(can('settings.read') ? [{ label: 'Sender addresses', to: `${base}/email/senders` }] : []),
@@ -148,6 +150,7 @@ export function appNav(app: Application | null): NavItem[] {
             shortcut: 'G V',
             section: 'Talk to customers',
             children: [
+              { label: 'Overview', to: `${base}/voice`, end: true },
               { label: 'Call campaigns', to: `${base}/voice/campaigns` },
               { label: 'Calling agents', to: `${base}/voice/agents` },
               { label: 'AI receptionist', to: `${base}/voice/receptionist` },
