@@ -331,6 +331,29 @@ def reply_sync(agent: dict, messages: list[dict], values: dict[str, str]) -> dic
     return {"text": ERROR_LINE, "end": True, "transfer": False, "simulated": False, "error": err}
 
 
+VOICEMAIL_CHECK = """You hear the first seconds of an outbound phone call. Decide whether the speaker is an answering \
+machine, voicemail greeting or a network announcement (number switched off, not reachable, busy, does not exist), \
+or a real person. Answer with exactly one word: MACHINE or PERSON."""
+
+
+async def looks_like_voicemail(heard: str) -> bool | None:
+    """True if what the call heard first is a voicemail greeting or network announcement; None if unsure or no AI.
+    A tiny request on the agent's model, part of the call's per-minute AI price like the conversation itself."""
+    if not configured() or not heard.strip():
+        return None
+    client = oai.async_client(timeout=4.0, max_retries=0)
+    try:
+        response = await client.responses.create(model=settings.AI_AGENT_MODEL, max_output_tokens=16, store=False,
+                                                 instructions=VOICEMAIL_CHECK, input=heard[:600])
+        word = (getattr(response, "output_text", "") or "").strip().upper()
+        return True if word.startswith("MACHINE") else False if word.startswith("PERSON") else None
+    except Exception:  # noqa: BLE001 - unsure: the call carries on as a conversation
+        log.warning("voicemail_check_failed")
+        return None
+    finally:
+        await client.close()
+
+
 # ------------------------------------------------------------------ post-call extraction
 
 TYPE_MAP = {"text": str, "yes_no": bool, "number": float, "date": str}
