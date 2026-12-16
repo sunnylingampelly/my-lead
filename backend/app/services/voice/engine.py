@@ -265,6 +265,7 @@ def _place_batch(db: Session, c: VoiceCampaign, app: Application, quiet: tuple[s
                 status_callback=script.status_callback(pname, call.id, call.attempts),
                 idempotency_key=f"{call.id}:{call.attempts}",
                 meta={"state": {"c": call.id, "a": call.attempts},
+                      "stream_url": script.exotel_stream_url(call.id) if pname == "exotel" else None,
                       "time_limit_secs": (int((snap.get("agent") or {}).get("max_call_minutes") or 5) * 60 + 60)
                       if ai_call else 600}))
         except TransientVoiceError as exc:

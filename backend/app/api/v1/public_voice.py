@@ -1,5 +1,5 @@
-"""Public voice endpoints: recordings fetched by Telnyx, the Telnyx call webhook, the AI-agent WebSocket and the
-simulator hook.
+"""Public voice endpoints: recordings fetched by Telnyx, the Telnyx call webhook, the AI-agent WebSocket, the
+Exotel status callback and audio stream, and the simulator hook.
 
 Recording URLs carry HMAC-signed tokens bound to one recording. Telnyx webhooks are verified with Telnyx's Ed25519
 signature (required whenever TELNYX_PUBLIC_KEY is set, and always in production), stored once by event id and
@@ -80,6 +80,70 @@ async def telnyx_webhook(request: Request, db: DB):
         "result": p.get("result"), "digit": p.get("digit"), "digits": p.get("digits"), "status": p.get("status"),
         "reason": p.get("reason")})
     return Response(status_code=204)
+
+
+@router.post("/webhooks/voice/exotel/{secret}", include_in_schema=False)
+async def exotel_webhook(secret: str, request: Request, db: DB):
+    """Exotel status callbacks (answered, terminal). Exotel doesn't sign them: the secret in the path is checked."""
+    from app.providers.voice.exotel import parse_callback
+
+    expected = settings.EXOTEL_WEBHOOK_SECRET or ("" if settings.ENVIRONMENT == "production" else "dev")
+    if not expected or not hmac.compare_digest(secret.encode(), expected.encode()):
+        raise Unauthorized("Invalid callback", code="INVALID_SIGNATURE")
+    raw: dict = {}
+    if "json" in (request.headers.get("content-type") or ""):
+        try:
+            data = json.loads(await request.body() or b"{}")
+            raw = data if isinstance(data, dict) else {}
+        except ValueError:
+            return Response(status_code=204)
+    else:
+        form = await request.form()
+        raw = {k: v for k, v in form.items() if isinstance(v, str)}
+    p = parse_callback(raw)
+    if not p["sid"] or not p["call_ref"]:
+        return Response(status_code=204)  # not one of our calls
+    event_id = f"{p['sid']}:{p['event'] or 'status'}:{p['status']}"
+    _store(db, "voice_exotel", event_id, p)
+    return Response(status_code=204)
+
+
+@router.websocket("/public/voice/exotel/{call_id}/{token}/ws")
+async def exotel_stream(websocket: WebSocket, call_id: str, token: str):
+    """Exotel's bidirectional audio stream for one call (message or AI agent). The token is bound to the call."""
+    from app.services.voice import relay
+    from app.services.voice.exotel_stream import ExotelBridge
+
+    if not relay.verify(call_id, token):
+        await websocket.close(code=1008)
+        return
+    await websocket.accept()
+
+    async def receive() -> dict | None:
+        try:
+            raw = await websocket.receive_text()
+        except (WebSocketDisconnect, RuntimeError):
+            return None
+        try:
+            msg = json.loads(raw)
+        except ValueError:
+            return {}
+        return msg if isinstance(msg, dict) else {}
+
+    async def send(msg: dict) -> None:
+        try:
+            await websocket.send_text(json.dumps(msg))
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+
+    async def close() -> None:
+        try:
+            await websocket.close()
+        except RuntimeError:
+            pass
+
+    await ExotelBridge(call_id, receive, send, close=close).run()
+    await close()
 
 
 # ------------------------------------------------------------------ AI agents (Telnyx Conversation Relay)

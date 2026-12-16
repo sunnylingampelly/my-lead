@@ -134,14 +134,29 @@ class Settings(BaseSettings):
     AWS_ACCOUNT_ID: str | None = None
     SNS_SMS_RECEIPTS_ENABLED: bool = True
     SMS_RATE_PER_SECOND: float = 10.0
-    # Voice: Telnyx is the only provider (Call Control, used only when COMMUNICATION_MODE=live). The Call Control
-    # application (TELNYX_CONNECTION_ID) holds the outbound voice profile; its webhook URL can stay unset because
-    # every call sets <BACKEND_PUBLIC_URL>/api/v1/webhooks/voice/telnyx itself.
+    # Voice providers (used only when COMMUNICATION_MODE / VOICE_MODE is live). Each pool number names its provider,
+    # so a call goes through the provider of the number it is dialled from.
+    # Telnyx (Call Control): the Call Control application (TELNYX_CONNECTION_ID) holds the outbound voice profile;
+    # its webhook URL can stay unset because every call sets <BACKEND_PUBLIC_URL>/api/v1/webhooks/voice/telnyx.
     TELNYX_API_KEY: str | None = None
     TELNYX_CONNECTION_ID: str | None = None
     TELNYX_PUBLIC_KEY: str | None = None  # base64 Ed25519 key from Keys & Credentials, for webhook signatures
-    # Countries live calls may go to. India needs 140/160-series caller IDs that Telnyx doesn't provide, and the UAE
-    # is off at launch, so only the US is on until a compliant route is confirmed. Simulation works everywhere.
+    # Exotel (India: 140-series and 160-series ExoPhones). Calls use Exotel's Connect Voice AI API: Exotel streams the
+    # call audio both ways over our WebSocket, and Lead Orbit does the speech (Telnyx speech-to-text and text-to-speech
+    # with TELNYX_API_KEY) for AI agents and message calls alike. API key, token and account SID are under
+    # Settings > API Settings in Exotel; EXOTEL_SUBDOMAIN is api.in.exotel.com (Mumbai) or api.exotel.com (Singapore).
+    EXOTEL_API_KEY: str | None = None
+    EXOTEL_API_TOKEN: str | None = None
+    EXOTEL_ACCOUNT_SID: str | None = None
+    EXOTEL_SUBDOMAIN: str = "api.in.exotel.com"
+    # Exotel doesn't sign its callbacks: this secret goes in the callback and stream URLs instead (required in
+    # production; any long random string).
+    EXOTEL_WEBHOOK_SECRET: str | None = None
+    # Speech for Exotel calls (Telnyx speech APIs). The engine/model must understand the call's language.
+    VOICE_STT_ENGINE: str = "Deepgram"
+    VOICE_STT_MODEL: str = "deepgram/nova-3"
+    # Countries live calls may go to. India needs 140/160-series caller IDs (Exotel), and the UAE is off at launch.
+    # Add "IN" once Exotel numbers are in the pool. Simulation works everywhere.
     VOICE_LIVE_COUNTRIES: list[str] = ["US"]
     # Inbound AI receptionist: a dedicated US number per business, charged monthly from the wallet (about 3x the
     # ~$1 Telnyx cost; one included on Pro). Unpaid renewals pause answering; the number is released after the grace.

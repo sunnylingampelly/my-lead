@@ -509,7 +509,8 @@ def test_call(db: Session, ctx: AppContext, campaign_id: str, data: TestCall) ->
             res = provider.place(OutboundCall(
                 to=ph.e164, caller_id=pn.number, script=script.build(snap, None, call.id),
                 status_callback=script.status_callback(pname, call.id, 1), idempotency_key=f"{call.id}:1",
-                meta={"state": {"c": call.id, "a": 1}, "time_limit_secs": max_minutes * 60 + 60},
+                meta={"state": {"c": call.id, "a": 1}, "time_limit_secs": max_minutes * 60 + 60,
+                      "stream_url": script.exotel_stream_url(call.id) if pname == "exotel" else None},
                 machine_detection=False))
         except TransientVoiceError as exc:
             raise ValidationFailed("The phone network is busy right now. Try the test call again in a minute.",
