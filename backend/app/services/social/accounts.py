@@ -104,7 +104,17 @@ def _audit(db: Session, ctx, action: str, a: SocialAccount, summary: str) -> Non
 # ------------------------------------------------------------------ Facebook Login
 
 
+def enabled() -> bool:
+    return bool(settings.SOCIAL_DMS_ENABLED)
+
+
+def require_enabled() -> None:
+    if not enabled():
+        raise ValidationFailed("Messenger & Instagram messages are coming soon.", code="SOCIAL_DMS_COMING_SOON")
+
+
 def start(db: Session, ctx, session_id: str | None) -> tuple[str, str]:
+    require_enabled()
     ctx.require(Perm.SETTINGS_WRITE)
     if not configured():
         raise ValidationFailed("Facebook isn't set up on this server yet. Use a test Page for now.",
@@ -209,6 +219,7 @@ def pending_pages(db: Session, ctx) -> list[dict]:
 
 
 def choose_page(db: Session, ctx, page_id: str) -> SocialAccount:
+    require_enabled()
     ctx.require(Perm.SETTINGS_WRITE)
     p = _pending_row(db, ctx.application_id)
     chosen = next((x for x in _pending(p) if x["id"] == str(page_id)), None)
@@ -248,6 +259,7 @@ def choose_page(db: Session, ctx, page_id: str) -> SocialAccount:
 
 def connect_test(db: Session, ctx) -> SocialAccount:
     """A test Page with a test Instagram account that never reach Meta."""
+    require_enabled()
     ctx.require(Perm.SETTINGS_WRITE)
     if configured():
         raise ValidationFailed("This server uses real Facebook Pages; connect yours with Facebook instead.",
@@ -280,6 +292,7 @@ def disconnect(db: Session, ctx, account_id: str) -> None:
 
 
 def set_channels(db: Session, ctx, account_id: str, messenger: bool | None, instagram: bool | None) -> SocialAccount:
+    require_enabled()
     ctx.require(Perm.SETTINGS_WRITE)
     a = get_account(db, ctx, account_id)
     if messenger is not None:

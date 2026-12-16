@@ -10,7 +10,7 @@ import { socialApi, sqk } from '@/api/social'
 import { FacebookIcon } from '@/components/icons/FacebookIcon'
 import { InstagramIcon } from '@/components/icons/InstagramIcon'
 import { MessengerIcon } from '@/components/icons/MessengerIcon'
-import { ErrorState, LoadingRows, PageHeader } from '@/components/page'
+import { EmptyState, ErrorState, LoadingRows, PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/dialog'
@@ -48,7 +48,8 @@ export function SocialSetupPage() {
     setParams({}, { replace: true })
   }, [result]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ov = useQuery({ queryKey: sqk.overview(appId), queryFn: () => api.overview() })
+  const on = !!app?.social_dms_enabled
+  const ov = useQuery({ queryKey: sqk.overview(appId), queryFn: () => api.overview(), enabled: on })
   const pages = useQuery({ queryKey: sqk.pages(appId), queryFn: () => api.pages(), enabled: !!ov.data?.choosing_page && write })
 
   const set = (o: SocialOverview) => {
@@ -75,6 +76,13 @@ export function SocialSetupPage() {
       actions={<Button variant="outline" asChild><Link to={`/apps/${appId}/chat/inbox`}><Inbox /> Open inbox</Link></Button>}
     />
   )
+  if (!on)
+    return (
+      <div>
+        {header}
+        <EmptyState icon={MessengerIcon} title="Messenger & Instagram are coming soon" description="Answering Facebook Messenger and Instagram DMs from the Lead Orbit inbox is on its way. We'll let you know when it's ready." />
+      </div>
+    )
   if (ov.isLoading) return <div>{header}<LoadingRows /></div>
   if (ov.isError || !ov.data) return <div>{header}<ErrorState error={ov.error} onRetry={() => ov.refetch()} /></div>
   const o = ov.data

@@ -139,8 +139,12 @@ export interface Application {
   updated_at: string
   role: RoleKey
   permissions: string[]
-  /** WhatsApp is switched on for this server (the WhatsApp module and its options are shown). */
+  /** WhatsApp is switched on for this server (otherwise it is shown as coming soon). */
   whatsapp_enabled?: boolean
+  /** Facebook & Instagram lead ads are switched on (otherwise shown as coming soon). */
+  lead_ads_enabled?: boolean
+  /** Messenger & Instagram DMs are switched on (otherwise shown as coming soon). */
+  social_dms_enabled?: boolean
 }
 
 export interface ApplicationSettings {

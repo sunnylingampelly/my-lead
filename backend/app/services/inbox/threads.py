@@ -86,9 +86,12 @@ def list_items(db: Session, ctx, params: PageParams, channel: str = "all", f: st
                q: str | None = None) -> dict:
     """Chats, email threads and social DMs together, newest activity first."""
     from app.models.social import SocialConversation
+    from app.services.social import accounts as social_accounts
     from app.services.social import messaging as social
 
-    chat_ok, social_ok = ctx.has(Perm.CHAT_READ), ctx.has(Perm.SOCIAL_READ)
+    # Messenger & Instagram stay out of the inbox while they are coming soon.
+    chat_ok = ctx.has(Perm.CHAT_READ)
+    social_ok = ctx.has(Perm.SOCIAL_READ) and social_accounts.enabled()
     if not (chat_ok or social_ok):
         ctx.require(Perm.CHAT_READ)
     if channel not in CHANNELS:

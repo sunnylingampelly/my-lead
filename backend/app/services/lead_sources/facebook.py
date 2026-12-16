@@ -61,7 +61,20 @@ def _hash(v: str) -> str:
     return hashlib.sha256(v.encode()).hexdigest()
 
 
-def _source(db: Session, ctx, source_id: str, write: bool = True) -> LeadSource:
+def enabled() -> bool:
+    return bool(settings.LEAD_ADS_ENABLED)
+
+
+def require_enabled() -> None:
+    if not enabled():
+        raise ValidationFailed("Facebook & Instagram lead ads are coming soon.", code="LEAD_ADS_COMING_SOON")
+
+
+def _source(db: Session, ctx, source_id: str, write: bool = True, allow_off: bool = False) -> LeadSource:
+    """The facebook source, checked for the caller. Writes are refused while lead ads are coming soon, except
+    the ones that only clean up (disconnecting a Page connected earlier)."""
+    if write and not allow_off:
+        require_enabled()
     ctx.require(Perm.LEAD_SOURCES_WRITE if write else Perm.LEAD_SOURCES_READ)
     s = db.get(LeadSource, source_id) if source_id else None
     if s is None or s.application_id != ctx.application_id:
@@ -260,7 +273,7 @@ def connect_test(db: Session, ctx, source_id: str) -> MetaLeadPage:
 
 
 def disconnect(db: Session, ctx, source_id: str) -> None:
-    s = _source(db, ctx, source_id)
+    s = _source(db, ctx, source_id, allow_off=True)
     p = page_of(db, s.id)
     if p is None or p.status != "connected":
         raise NotFound("No Facebook Page is connected")
@@ -340,6 +353,8 @@ def _fail(page: MetaLeadPage, exc: Exception) -> None:
 
 def handle_webhook(db: Session, value: dict) -> int:
     """Meta's leadgen event ({leadgen_id, page_id, form_id, ...}): read the lead and take it in."""
+    if not enabled():
+        return 0
     page_id, leadgen_id = str(value.get("page_id") or ""), str(value.get("leadgen_id") or "")
     if not page_id or not leadgen_id:
         return 0
@@ -403,7 +418,9 @@ def simulate_lead(db: Session, ctx, source_id: str, platform: str = "fb") -> dic
 
 
 def poll_due() -> int:
-    """Celery beat: poll each connected real Page every 15 minutes."""
+    """Celery beat: poll each connected real Page every 15 minutes (nothing while lead ads are coming soon)."""
+    if not enabled():
+        return 0
     from app.core.database import SessionLocal
 
     n = 0

@@ -22,6 +22,7 @@ from app.utils.time import utcnow
 @pytest.fixture(autouse=True)
 def _meta_secret(monkeypatch):
     monkeypatch.setattr(settings, "META_APP_SECRET", "test-app-secret")
+    monkeypatch.setattr(settings, "LEAD_ADS_ENABLED", True)
     yield
     meta_http.transport = None
 

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ChevronDown, Download, History, KeyRound, MoreHorizontal, Plus, RefreshCw, Send, Trash2, Webhook, X } from 'lucide-react'
+import { ChevronDown, Clock3, Download, History, KeyRound, MoreHorizontal, Plus, RefreshCw, Send, Trash2, Webhook, X } from 'lucide-react'
 import { errorMessage } from '@/api/client'
 import { leadSourcesApi, lsk, useLeadDeliveries, useLeadSource, useLeadSourcesMeta } from '@/api/leadSources'
 import { EmptyState, ErrorState, LoadingRows, PageHeader } from '@/components/page'
@@ -125,7 +125,15 @@ export function LeadSourceDetailPage() {
                 hint={s.kind === 'facebook' ? (s.enabled ? 'New leads from the connected Page are added.' : 'Turned off: leads from the Page are not added as contacts.') : s.enabled ? 'Leads sent to the URL are accepted.' : 'Turned off: leads sent to the URL are refused and not stored as contacts.'}
               />
             )}
-            {s.kind === 'facebook' && s.facebook ? (
+            {s.kind === 'facebook' && !app?.lead_ads_enabled ? (
+              <div className="flex items-start gap-3 rounded-lg border bg-muted/40 px-4 py-3 text-sm" data-testid="lead-ads-coming-soon">
+                <Clock3 className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <div>
+                  <p className="font-medium">Facebook & Instagram lead ads are coming soon</p>
+                  <p className="text-muted-foreground">You can’t connect a Page or receive leads from lead ads yet. Use another lead source for now; we’ll let you know when this is ready.</p>
+                </div>
+              </div>
+            ) : s.kind === 'facebook' && s.facebook ? (
               <FacebookConnect appId={appId} source={s} write={write} />
             ) : s.url ? (
               <>

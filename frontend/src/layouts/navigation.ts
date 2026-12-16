@@ -21,6 +21,8 @@ import {
   Webhook,
   Workflow,
 } from 'lucide-react'
+import { FacebookIcon } from '@/components/icons/FacebookIcon'
+import { MessengerIcon } from '@/components/icons/MessengerIcon'
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
 import type { Application, Organization } from '@/types/api'
 
@@ -55,7 +57,8 @@ export function appNav(app: Application | null): NavItem[] {
   if (!app) return []
   const base = `/apps/${app.id}`
   const can = (p: string) => app.permissions.includes(p)
-  if (app.role === 'sales_rep') return salesRepNav(base, can, !!app.whatsapp_enabled)
+  const social = !!app.social_dms_enabled
+  if (app.role === 'sales_rep') return salesRepNav(base, can, !!app.whatsapp_enabled, social)
   return [
     { label: 'Home', icon: LayoutDashboard, to: base, end: true, shortcut: 'G D' },
     ...(can('crm.read') ? [{ label: 'My day', icon: Sun, to: `${base}/crm/today` }] : []),
@@ -152,7 +155,7 @@ export function appNav(app: Application | null): NavItem[] {
           },
         ]
       : []),
-    ...(can('chat.read') || can('social.read')
+    ...(can('chat.read') || (social && can('social.read'))
       ? [
           {
             label: 'Website chat',
@@ -164,7 +167,7 @@ export function appNav(app: Application | null): NavItem[] {
             children: [
               { label: 'Inbox', to: `${base}/chat/inbox` },
               ...(can('chat.read') ? [{ label: 'Chatbots', to: `${base}/chat/bots` }] : []),
-              ...(can('social.read') ? [{ label: 'Messenger & Instagram', to: `${base}/chat/social` }] : []),
+              ...(social && can('social.read') ? [{ label: 'Messenger & Instagram', to: `${base}/chat/social` }] : []),
               ...(can('chat.read') ? [{ label: 'Chat reports', to: `${base}/chat`, end: true }] : []),
             ],
           },
@@ -187,6 +190,17 @@ export function appNav(app: Application | null): NavItem[] {
             ],
           },
         ]
+      : []),
+
+    // Not available yet: shown in the sidebar's "Coming soon" group (items without a link).
+    ...(!app.whatsapp_enabled && can('whatsapp.read')
+      ? [{ label: 'WhatsApp', icon: WhatsAppIcon, soon: 'WhatsApp inbox, broadcasts and journeys are coming soon' }]
+      : []),
+    ...(!app.lead_ads_enabled && can('lead_sources.read')
+      ? [{ label: 'Facebook & Instagram lead ads', icon: FacebookIcon, soon: 'Leads from your Facebook and Instagram lead ads are coming soon' }]
+      : []),
+    ...(!social && can('social.read')
+      ? [{ label: 'Messenger & Instagram', icon: MessengerIcon, soon: 'Messenger and Instagram messages in your inbox are coming soon' }]
       : []),
 
     // Automate: work that runs by itself.
@@ -235,7 +249,7 @@ export function appNav(app: Application | null): NavItem[] {
  * Sales reps work only their own leads (the API scopes every list to records they own or are assigned), so they get
  * a short sidebar: their leads, deals, tasks and chats, without the modules their role can't use.
  */
-function salesRepNav(base: string, can: (p: string) => boolean, whatsapp: boolean): NavItem[] {
+function salesRepNav(base: string, can: (p: string) => boolean, whatsapp: boolean, social: boolean): NavItem[] {
   return [
     { label: 'Overview', icon: LayoutDashboard, to: base, end: true, shortcut: 'G D' },
     {
@@ -261,8 +275,9 @@ function salesRepNav(base: string, can: (p: string) => boolean, whatsapp: boolea
         { label: 'My numbers', to: `${base}/crm/reports` },
       ],
     },
-    ...(can('chat.reply') || can('social.reply') ? [{ label: 'Inbox', icon: MessagesSquare, to: `${base}/chat/inbox`, shortcut: 'G H' }] : []),
+    ...(can('chat.reply') || (social && can('social.reply')) ? [{ label: 'Inbox', icon: MessagesSquare, to: `${base}/chat/inbox`, shortcut: 'G H' }] : []),
     ...(whatsapp && can('whatsapp.read') ? [{ label: 'WhatsApp', icon: WhatsAppIcon, to: `${base}/whatsapp`, end: true }] : []),
+    ...(!whatsapp && can('whatsapp.read') ? [{ label: 'WhatsApp', icon: WhatsAppIcon, soon: 'WhatsApp messaging is coming soon' }] : []),
     ...(can('ai.use') ? [{ label: 'AI Assistant', icon: Sparkles, to: `${base}/ai/assistant` }] : []),
   ]
 }

@@ -132,6 +132,10 @@ def meta(db: Session, ctx) -> dict:
 
 def create_source(db: Session, ctx, body: LeadSourceCreate) -> LeadSource:
     ctx.require(Perm.LEAD_SOURCES_WRITE)
+    if body.kind == "facebook":
+        from app.services.lead_sources import facebook
+
+        facebook.require_enabled()
     plans.check_limit(db, ctx.organization_id, "lead_sources", _count_sources(db, ctx.organization_id))
     s = LeadSource(organization_id=ctx.organization_id, application_id=ctx.application_id, name=body.name.strip(),
                    kind=body.kind, public_key=_new_key(db),
