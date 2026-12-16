@@ -14,7 +14,7 @@ export interface DltConfig {
 }
 
 export type VoiceCategory = 'promotional' | 'transactional' | 'service'
-export type CallerKind = 'series_140' | 'series_160' | 'local' | 'toll_free'
+export type CallerKind = 'series_140' | 'series_160' | 'exophone' | 'local' | 'toll_free'
 export type VoiceLanguage = 'en-IN' | 'hi-IN' | 'ta-IN' | 'te-IN' | 'en-US' | 'es-US' | 'ar-AE'
 export type VoiceMessageType = 'audio' | 'tts' | 'ai_agent'
 

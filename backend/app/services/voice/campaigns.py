@@ -439,7 +439,7 @@ def test_call(db: Session, ctx: AppContext, campaign_id: str, data: TestCall) ->
     from app.providers.voice.factory import provider_for
     from app.services.billing import wallet as wl
     from app.services.voice import engine, events
-    from app.services.voice.numbers import availability, live_country, pick_caller
+    from app.services.voice.numbers import availability, live_country, pick_caller, test_kinds
     from app.utils.contact_normalize import InvalidValue, parse_phone
 
     ctx.require(Perm.VOICE_WRITE)
@@ -481,7 +481,7 @@ def test_call(db: Session, ctx: AppContext, campaign_id: str, data: TestCall) ->
         # Development: a test call to a country that isn't live yet goes out from a live US number instead.
         via = "US" if (settings.VOICE_TEST_CALLS_ANY_COUNTRY and settings.ENVIRONMENT != "production"
                        and settings.voice_live and not live_country(country)) else country
-        problem = availability(db, via, c.category, ai=True)
+        problem = availability(db, via, c.category, ai=True, test=True)
         if problem:
             raise ValidationFailed(problem, code="CALLING_UNAVAILABLE")
         unit, cur = rules.price_per_minute(country, ai=True)
@@ -499,7 +499,7 @@ def test_call(db: Session, ctx: AppContext, campaign_id: str, data: TestCall) ->
                          contact_id=None, to_phone=ph.e164, country=country, status="placing", agent_id=agent.id)
         db.add(call)
         db.flush()
-        pn = pick_caller(db, country=via, kind=caller_kinds(via, c.category), contact_id=None)
+        pn = pick_caller(db, country=via, kind=test_kinds(via, c.category), contact_id=None)
         if pn is None:
             raise ValidationFailed(f"Calling to {COUNTRY_NAME.get(country, country)} isn't available yet",
                                    code="CALLING_UNAVAILABLE")

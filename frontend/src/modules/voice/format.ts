@@ -9,6 +9,7 @@ export const CATEGORY_LABEL: Record<VoiceCategory, string> = {
 export const CALLER_KIND_LABEL: Record<CallerKind, string> = {
   series_140: '140-series (promotional)',
   series_160: '160-series (service & transactional)',
+  exophone: 'ExoPhone (regular number)',
   local: 'Local number',
   toll_free: 'Toll-free number',
 }
