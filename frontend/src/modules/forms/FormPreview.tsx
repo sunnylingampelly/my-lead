@@ -187,7 +187,7 @@ export function FormPreview({
         {visible.map((f) => (
           <div
             key={f.id}
-            className={`${narrow || f.width === 'full' || d.label_position === 'left' ? 'col-span-full' : ''} min-w-0 rounded-md transition ${selectedId === f.id ? 'outline outline-2 outline-offset-4' : ''}`}
+            className={`${narrow || f.width === 'full' || f.type === 'phone' || d.label_position === 'left' ? 'col-span-full' : ''} min-w-0 rounded-md transition ${selectedId === f.id ? 'outline outline-2 outline-offset-4' : ''}`}
             style={selectedId === f.id ? { outlineColor: d.primary_color } : undefined}
             onClickCapture={() => onSelect?.(f.id)}
           >
@@ -385,7 +385,7 @@ function PreviewField({
       control = (
         <div className="flex gap-2">
           {/* The flag is drawn beside the native list (option text can't hold an image, and emoji flags don't show on Windows). */}
-          <div style={{ position: 'relative', flex: 'none', width: 112 }}>
+          <div style={{ position: 'relative', flex: 'none', width: 132 }}>
             <span aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 flex -translate-y-1/2">
               <CountryFlag code={country} decorative />
             </span>

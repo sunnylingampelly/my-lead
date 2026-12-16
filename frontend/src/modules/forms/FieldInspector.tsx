@@ -96,18 +96,21 @@ export function FieldInspector({
 
         {!hidden && (
           <div className="flex flex-wrap items-end gap-4">
-            <div className="space-y-1.5">
-              <span className="block text-sm font-medium">Width</span>
-              <Segmented
-                label="Width"
-                value={f.width}
-                onChange={(v) => onChange({ width: v })}
-                options={[
-                  ['full', 'Full'],
-                  ['half', 'Half'],
-                ]}
-              />
-            </div>
+            {/* A phone number always gets a full row (country code beside the number), so it has no width choice. */}
+            {f.type !== 'phone' && (
+              <div className="space-y-1.5">
+                <span className="block text-sm font-medium">Width</span>
+                <Segmented
+                  label="Width"
+                  value={f.width}
+                  onChange={(v) => onChange({ width: v })}
+                  options={[
+                    ['full', 'Full'],
+                    ['half', 'Half'],
+                  ]}
+                />
+              </div>
+            )}
             {steps.length > 1 && (
               <Field label="Step" htmlFor="fi-step" className="min-w-[8rem] flex-1">
                 <Select id="fi-step" value={Math.min(f.step, steps.length - 1)} onChange={(e) => onChange({ step: Number(e.target.value) })}>
