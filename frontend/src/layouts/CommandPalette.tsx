@@ -175,7 +175,9 @@ export function CommandPalette({ open, onOpenChange, onShortcuts }: { open: bool
           list.push({ id: 'a-assistant', group: 'Actions', label: 'Ask the AI Assistant', icon: item.icon, run: () => openAssistant(), shortcut: 'Ctrl J', keywords: 'ai copilot help chat' })
           continue
         }
-        list.push({ id: `n-${c.to}`, group: 'Go to', label: c.label, hint: item.label, icon: item.icon, run: go(c.to), shortcut })
+        // A group's "Overview" sub-item is listed under the group's own name (Email, AI calls).
+        const overview = c === sharedChild && c.label === 'Overview'
+        list.push({ id: `n-${c.to}`, group: 'Go to', label: overview ? item.label : c.label, hint: overview ? undefined : item.label, icon: item.icon, run: go(c.to), shortcut })
       }
     }
     list.push({ id: 'n-account', group: 'Go to', label: 'Account and security', icon: User, run: go('/account'), keywords: 'profile password sessions' })
