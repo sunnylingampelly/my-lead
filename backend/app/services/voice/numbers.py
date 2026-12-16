@@ -23,8 +23,9 @@ from app.schemas.common import Page, PageParams
 from app.services import audit_service
 from app.services.voice import rules
 
-KINDS = {"IN": ("series_140", "series_160"), "US": ("local", "toll_free")}
+KINDS = {"IN": ("series_140", "series_160", "exophone"), "US": ("local", "toll_free")}
 KIND_LABELS = {"series_140": "140-series (promotional)", "series_160": "160-series (service & transactional)",
+               "exophone": "ExoPhone (regular number: service, transactional and test calls)",
                "local": "Local", "toll_free": "Toll-free"}
 COUNTRY_NAME = {"IN": "India", "AE": "the UAE", "US": "the United States"}
 # Statuses a number may be called from. "assigned"/"quarantined" only exist on rows from the old rental flow.
@@ -34,11 +35,21 @@ USABLE = ("available",)
 def kinds_for(country: str | None, category: str) -> tuple[str, ...]:
     """Number kinds that may place this category of call to this country, in order of preference."""
     if country == "IN":
-        return ("series_140",) if category == "promotional" else ("series_160",)
+        # TRAI: promotional calls only from 140-series numbers. Service and transactional calls from 160-series
+        # numbers (required for banks, insurers and government) or, for other businesses, a regular ExoPhone.
+        return ("series_140",) if category == "promotional" else ("series_160", "exophone")
     if country == "AE":
         # UAE calls must come from the customer's own licensed UAE number (not supported yet): no pool kind.
         return ("customer_uae",)
     return ("local", "toll_free")
+
+
+def test_kinds(country: str | None, category: str) -> tuple[str, ...]:
+    """A test call rings your own phone (not a marketing call), so in India any pool number may place it."""
+    kinds = kinds_for(country, category)
+    if country == "IN":
+        kinds += tuple(k for k in KINDS["IN"] if k not in kinds)
+    return kinds
 
 
 def _usable(provider: str) -> bool:
@@ -88,7 +99,8 @@ def pick_caller(db: Session, *, country: str | None, kind: str | tuple[str, ...]
     return best[h % len(best)]
 
 
-def availability(db: Session, country: str | None, category: str, ai: bool = False) -> str | None:
+def availability(db: Session, country: str | None, category: str, ai: bool = False,
+                 test: bool = False) -> str | None:
     """None when Lead Orbit can place this category of call to this country; otherwise why not."""
     if country == "AE":
         from app.services import uae
@@ -102,7 +114,7 @@ def availability(db: Session, country: str | None, category: str, ai: bool = Fal
         return None
     if not live_country(country):
         return f"Calling to {COUNTRY_NAME[country]} is coming soon."
-    if not _candidates(db, country, kinds_for(country, category)):
+    if not _candidates(db, country, test_kinds(country, category) if test else kinds_for(country, category)):
         return f"Calling to {COUNTRY_NAME[country]} isn't available yet. Contact support."
     return None
 

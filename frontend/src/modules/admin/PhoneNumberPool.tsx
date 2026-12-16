@@ -39,7 +39,7 @@ interface PoolPage {
   counts: Record<string, number>
 }
 
-const KINDS = { IN: [['series_140', '140-series (promotional)'], ['series_160', '160-series (service)']], US: [['local', 'Local'], ['toll_free', 'Toll-free']] } as const
+const KINDS = { IN: [['series_140', '140-series (promotional)'], ['series_160', '160-series (service)'], ['exophone', 'ExoPhone (regular number)']], US: [['local', 'Local'], ['toll_free', 'Toll-free']] } as const
 const STATUS_VARIANT = { available: 'success', assigned: 'default', quarantined: 'warning', retired: 'secondary' } as const
 
 function AddNumbersDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {

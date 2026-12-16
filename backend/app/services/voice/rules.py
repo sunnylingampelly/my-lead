@@ -53,8 +53,10 @@ def validate_caller(country: str, kind: str, number: str) -> str | None:
             return "Indian promotional calls must come from a 140-series number (for example +911401234567)."
         if kind == "series_160" and not re.fullmatch(r"\+91160\d{5,7}", number):
             return "Indian service and transactional calls must come from a 160-series number (for example +911601234567)."
-        if kind not in ("series_140", "series_160"):
-            return "Choose a 140-series or 160-series number."
+        if kind == "exophone" and not re.fullmatch(r"\+91[2-9]\d{9}", number):
+            return "Enter the ExoPhone in international format, for example +914048957077."
+        if kind not in ("series_140", "series_160", "exophone"):
+            return "Choose a 140-series, 160-series or ExoPhone number."
     elif country == "US":
         if not re.fullmatch(r"\+1\d{10}", number):
             return "Enter the number in E.164 format, for example +14155550100."
@@ -73,7 +75,9 @@ def validate_caller(country: str, kind: str, number: str) -> str | None:
 def caller_fits_category(country: str, kind: str, category: str) -> bool:
     if country != "IN":
         return True
-    return (kind == "series_140") == (category == "promotional")
+    if category == "promotional":
+        return kind == "series_140"
+    return kind in ("series_160", "exophone")
 
 
 def next_allowed(now_utc: datetime, tz_name: str | None, country: str | None, category: str,

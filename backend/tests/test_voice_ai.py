@@ -77,8 +77,8 @@ def test_pick_caller_is_stable_per_contact_and_follows_the_category(app_in, monk
                 for _ in range(3)} == {first.id}
         assert {numbers.pick_caller(db, country="IN", kind="series_140", contact_id=f"c-{i}").id
                 for i in range(30)} == {p1, p2}
-        # Service and transactional calls to India come from 160-series numbers.
-        assert numbers.kinds_for("IN", "service") == ("series_160",)
+        # Service and transactional calls to India come from 160-series numbers (then a regular ExoPhone).
+        assert numbers.kinds_for("IN", "service") == ("series_160", "exophone")
         assert numbers.pick_caller(db, country="IN", kind=numbers.kinds_for("IN", "service"), contact_id="c-1").id == s1
         assert numbers.pick_caller(db, country="GB", kind="local", contact_id="c-1") is None
         # A retired number is never used again.

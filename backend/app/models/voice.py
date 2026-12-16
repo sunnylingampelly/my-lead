@@ -23,7 +23,7 @@ class PhoneNumber(TimestampMixin, Base):
     id: Mapped[str] = uuid_pk()
     number: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)  # E.164
     country: Mapped[str] = mapped_column(String(2), nullable=False)
-    kind: Mapped[str] = mapped_column(String(20), nullable=False)  # series_140|series_160|local|toll_free
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)  # series_140|series_160|exophone|local|toll_free
     provider: Mapped[str] = mapped_column(String(20), nullable=False, default="simulation")
     provider_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="available")
@@ -53,7 +53,7 @@ class VoiceCallerId(TenantMixin, TimestampMixin, Base):
     number: Mapped[str] = mapped_column(String(20), nullable=False)  # E.164
     label: Mapped[str | None] = mapped_column(String(80), nullable=True)
     country: Mapped[str] = mapped_column(String(2), nullable=False)
-    kind: Mapped[str] = mapped_column(String(20), nullable=False)  # series_140|series_160|local|toll_free
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)  # series_140|series_160|exophone|local|toll_free
     provider: Mapped[str] = mapped_column(String(20), nullable=False, default="simulation")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")  # pending|active
     attested_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

@@ -429,3 +429,19 @@ def test_a_slow_reply_gets_a_filler_that_isnt_part_of_the_reply(monkeypatch):
     assert [text for text, _ in b._marks.values()] == [None, "About five lakh rupees."]  # the filler isn't "heard"
     b, tts = asyncio.run(go(0))
     assert tts.spoken == ["About five lakh rupees."]  # a quick reply needs no filler
+
+
+def test_regular_exophones_place_service_and_test_calls_but_never_promotional_ones():
+    from app.services.voice import numbers, rules
+
+    assert rules.validate_caller("IN", "exophone", "+914048957077") is None
+    assert rules.validate_caller("IN", "exophone", "+919513886363") is None
+    assert rules.validate_caller("IN", "exophone", "+9140489") is not None
+    # TRAI: promotional calls only from 140-series numbers; service/transactional also from a regular ExoPhone.
+    assert numbers.kinds_for("IN", "promotional") == ("series_140",)
+    assert numbers.kinds_for("IN", "service") == ("series_160", "exophone")
+    assert not rules.caller_fits_category("IN", "exophone", "promotional")
+    assert rules.caller_fits_category("IN", "exophone", "transactional")
+    # A test call rings your own phone: any India pool number may place it, the category's own kinds first.
+    assert numbers.test_kinds("IN", "promotional") == ("series_140", "series_160", "exophone")
+    assert numbers.test_kinds("US", "promotional") == ("local", "toll_free")
