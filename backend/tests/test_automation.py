@@ -412,3 +412,31 @@ def test_analytics_links_automation_steps(auto):
     assert d["totals"]["email_sent"] == 1 and d["previous"]["totals"]["email_sent"] == 0
     assert d["changes"]["email_sent"] is None
     assert a.get(f"{a.base}/analytics", params={"rank": "rate"}).json()["top_campaigns"][0]["id"] == row["id"]
+
+
+def test_failed_run_does_not_block_reentry(auto):
+    """A run that failed on a system error (re-entry off) restarts on the next trigger or a manual enrollment."""
+    a = auto
+    asha = a.contacts["Asha"]
+    w = a.post(f"{a.a}/workflows", json={"name": "Retry", "graph": tag_flow(a)}).json()
+    assert a.post(f"{a.a}/workflows/{w['id']}/publish", json={"activate": True}).status_code == 200
+    url = f"{a.a}/workflows/{w['id']}/enroll"
+    assert a.post(url, json={"contact_ids": [asha]}).json()["enrolled"] == 1
+    with SessionLocal() as db:
+        db.execute(update(WorkflowRun).where(WorkflowRun.workflow_id == w["id"])
+                   .values(status="failed", exit_reason="OperationalError", current_node_id=None))
+        db.commit()
+    assert a.post(url, json={"contact_ids": [asha]}).json()["enrolled"] == 1
+    with SessionLocal() as db:
+        runs = list(db.scalars(select(WorkflowRun).where(WorkflowRun.workflow_id == w["id"])))
+    assert sorted(r.status for r in runs) == ["failed", "waiting"]
+    # The same trigger key again: the failed run is restarted, not duplicated (one run per contact and trigger).
+    with SessionLocal() as db:
+        wf = db.get(engine.Workflow, w["id"])
+        db.execute(update(WorkflowRun).where(WorkflowRun.workflow_id == w["id"], WorkflowRun.status == "waiting")
+                   .values(status="failed"))
+        assert engine.enroll(db, wf, [(asha, runs[0].trigger_key)]) == 1
+        db.commit()
+        again = list(db.scalars(select(WorkflowRun).where(WorkflowRun.workflow_id == w["id"])))
+    assert len(again) == 2 and sum(r.status == "waiting" for r in again) == 1
+    assert all(r.exit_reason is None for r in again if r.status == "waiting")

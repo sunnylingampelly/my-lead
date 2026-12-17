@@ -146,18 +146,25 @@ def enroll(db: Session, w: Workflow, pairs: list[tuple[str, str]]) -> int:
     if not pairs or first is None:
         return 0
     contact_ids = list({c for c, _ in pairs})
-    existing = set(db.execute(select(WorkflowRun.contact_id, WorkflowRun.trigger_key).where(
-        WorkflowRun.workflow_id == w.id, WorkflowRun.contact_id.in_(contact_ids))).all())
-    active = set(db.scalars(select(WorkflowRun.contact_id).where(
-        WorkflowRun.workflow_id == w.id, WorkflowRun.contact_id.in_(contact_ids),
-        WorkflowRun.status.in_(("waiting", "running")))))
+    # A run that failed (a system error, not the journey) does not count as having taken the journey: the next
+    # trigger, or a manual enrollment, starts it again.
+    runs = list(db.scalars(select(WorkflowRun).where(WorkflowRun.workflow_id == w.id,
+                                                     WorkflowRun.contact_id.in_(contact_ids))))
+    existing = {(r.contact_id, r.trigger_key) for r in runs if r.status != "failed"}
+    failed = {(r.contact_id, r.trigger_key): r for r in runs if r.status == "failed"}
+    active = {r.contact_id for r in runs if r.status in ("waiting", "running")}
     now, created = utcnow(), 0
     for contact_id, key in dict.fromkeys(pairs):
         if (contact_id, key) in existing or contact_id in active:
             continue  # already enrolled for this event, or still on the journey
-        db.add(WorkflowRun(organization_id=w.organization_id, application_id=w.application_id, workflow_id=w.id,
-                           contact_id=contact_id, trigger_key=key[:120], status="waiting", current_node_id=first,
-                           wake_at=now, version=w.version, steps_taken=0, started_at=now))
+        old = failed.get((contact_id, key[:120]))
+        if old is not None:  # one run per contact and trigger: restart the failed one from the first step
+            old.status, old.current_node_id, old.wake_at, old.version = "waiting", first, now, w.version
+            old.steps_taken, old.started_at, old.finished_at, old.exit_reason = 0, now, None, None
+        else:
+            db.add(WorkflowRun(organization_id=w.organization_id, application_id=w.application_id, workflow_id=w.id,
+                               contact_id=contact_id, trigger_key=key[:120], status="waiting", current_node_id=first,
+                               wake_at=now, version=w.version, steps_taken=0, started_at=now))
         active.add(contact_id)
         created += 1
     return created
@@ -172,7 +179,8 @@ def enroll_manual(db: Session, w: Workflow, contact_ids: list[str]) -> tuple[int
     valid = set(db.scalars(select(Contact.id).where(Contact.application_id == w.application_id, Contact.id.in_(ids),
                                                     Contact.status != "blocked")))
     previous = set(db.scalars(select(WorkflowRun.contact_id).where(WorkflowRun.workflow_id == w.id,
-                                                                   WorkflowRun.contact_id.in_(list(valid)))))
+                                                                   WorkflowRun.contact_id.in_(list(valid)),
+                                                                   WorkflowRun.status != "failed")))
     stamp = utcnow().strftime("%Y%m%d%H%M%S")
     pairs = [(c, f"manual:{stamp}:{secrets.token_hex(4)}") for c in ids
              if c in valid and (w.allow_reentry or c not in previous)]
