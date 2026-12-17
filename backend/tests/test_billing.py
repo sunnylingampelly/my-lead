@@ -258,3 +258,75 @@ def test_wallet_currency_follows_the_country_until_money_moves(owner):
     r = owner.patch(o, json={"country": "US"})
     assert r.status_code == 422 and r.json()["error"]["code"] == "WALLET_CURRENCY_LOCKED"
     assert owner.get(o).json()["country"] == "IN" and owner.get(f"{o}/billing").json()["currency"] == "INR"
+
+
+def _notes(a, type_: str) -> list[dict]:
+    return [n for n in a.get("/notifications").json()["items"] if n["type"] == type_]
+
+
+def _debit(org_id: str, amount: str, key: str, days_ago: int = 0) -> None:
+    from datetime import timedelta
+
+    from app.utils.time import utcnow
+
+    with SessionLocal() as db:
+        w = wl.get_wallet(db, org_id)
+        tx = wl.post(db, w, "usage", Decimal("-" + amount), description="Usage", idempotency_key=key, channel="email")
+        if days_ago:
+            tx.created_at = utcnow() - timedelta(days=days_ago)
+        db.commit()
+
+
+def test_low_balance_alert_counts_holds_and_mentions_autopay(india):
+    from app.models import PaymentMandate
+
+    a = india  # 1000 INR, alert level 500
+    with SessionLocal() as db:
+        w = wl.get_wallet(db, a.org["id"])
+        db.add(WalletHold(wallet_id=w.id, application_id=a.app_id, reference_type="email_campaign",
+                          reference_id="00000000-0000-0000-0000-0000000000a1", amount=450, description="Running",
+                          status="open"))
+        db.add(PaymentMandate(organization_id=a.org["id"], subscription_ref="sub-test-1", status="active",
+                              max_amount=5000, auto_recharge=True, recharge_below=500, recharge_amount=2000))
+        db.commit()
+    _debit(a.org["id"], "100", "u1")  # balance 900 is above 500, but only 450 is available
+    [note] = _notes(a, "low_balance")
+    assert "INR 450.00 available" in note["body"] and "UPI AutoPay will add INR 2,000.00" in note["body"]
+    assert a.get(a.b).json()["low"] is True
+    _debit(a.org["id"], "10", "u2")
+    assert len(_notes(a, "low_balance")) == 1  # at most once a day
+
+
+def test_empty_wallet_alert_once_and_reset_by_credit(india):
+    a = india
+    _debit(a.org["id"], "1000", "e1")
+    [note] = _notes(a, "wallet_empty")
+    assert note["level"] == "error" and "paused" in note["body"] and "Add credit" in note["body"]
+    assert _notes(a, "low_balance") == []  # one alert, not two
+    _debit(a.org["id"], "1", "e2")
+    assert len(_notes(a, "wallet_empty")) == 1
+    with SessionLocal() as db:
+        w = wl.get_wallet(db, a.org["id"])
+        assert w.low_balance_notified_at is not None  # the AI Team low_balance trigger still fires
+        wl.post(db, w, "adjustment", Decimal("2000"), description="Top-up", idempotency_key="t1")
+        db.commit()
+        assert w.empty_notified_at is None and w.low_balance_notified_at is None
+    _debit(a.org["id"], "2000", "e3")
+    assert len(_notes(a, "wallet_empty")) == 2
+
+
+def test_runway_alert_warns_before_the_alert_level(india):
+    a = india
+    set_balance(a.org["id"], "5000")
+    for i in range(7):  # 100 a day over the last 7 days
+        _debit(a.org["id"], "100", f"r{i}", days_ago=i)
+    with SessionLocal() as db:
+        assert wl.run_runway_alerts(db) == 0  # 4300 left at 100 a day lasts 43 days
+    for i in range(7):
+        _debit(a.org["id"], "500", f"s{i}", days_ago=i)  # now 600 a day, 800 left (above 500): about 1 day
+    assert _notes(a, "low_balance") == []
+    with SessionLocal() as db:
+        assert wl.run_runway_alerts(db) == 1
+        assert wl.run_runway_alerts(db) == 0  # not again within 3 days
+    [note] = _notes(a, "wallet_runway")
+    assert "about 1 day" in note["body"] and "INR 600.00 a day" in note["body"]

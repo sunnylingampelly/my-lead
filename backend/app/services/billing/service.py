@@ -81,7 +81,7 @@ def summary(db: Session, ctx, application_id: str | None = None) -> dict:
         "held": float(wl.held(db, w)),
         "available": float(available),
         "low_balance_threshold": float(w.low_balance_threshold),
-        "low": wl.dec(w.balance) < wl.dec(w.low_balance_threshold),
+        "low": available < wl.dec(w.low_balance_threshold),
         "month_usage": {"total": round(sum(by_channel.values()), 2), "by_channel": by_channel},
         "daily_usage": [{"date": d, "amount": daily.get(d, 0)} for d in days],
         "per_application": sorted(per_app, key=lambda x: -x["spend"]),

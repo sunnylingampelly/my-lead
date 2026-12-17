@@ -867,7 +867,7 @@ export function BillingPage() {
           {s.low && (
             <div className="flex items-start gap-3 rounded-lg border border-danger-border bg-danger-soft px-4 py-3 text-sm text-danger-strong" data-testid="low-balance">
               <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-              <div>The balance is below your alert level of {formatMoney(s.low_balance_threshold, cur)}. Campaigns that need more than the available credit will not start.</div>
+              <div>Available credit is below your alert level of {formatMoney(s.low_balance_threshold, cur)}. Campaigns that need more than the available credit will not start.</div>
             </div>
           )}
           {s.forecast?.pro_savings && s.forecast.pro_savings.net > 0 && (

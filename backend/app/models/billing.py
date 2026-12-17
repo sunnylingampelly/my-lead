@@ -20,6 +20,9 @@ class Wallet(TimestampMixin, Base):
     balance: Mapped[float] = mapped_column(Numeric(14, 4), nullable=False, default=0)
     low_balance_threshold: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False, default=0)
     low_balance_notified_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # "Out of credit" alert (at most daily) and "runs out in a few days" early warning (daily check).
+    empty_notified_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    runway_notified_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class WalletTransaction(Base):

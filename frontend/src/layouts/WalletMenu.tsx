@@ -82,7 +82,7 @@ export function WalletMenu({ orgId, data }: { orgId: string; data: BillingSummar
           {data.low && (
             <p className="flex items-start gap-1.5 rounded-md border border-danger-border bg-danger-soft px-2.5 py-2 text-xs text-danger-strong">
               <TriangleAlert className="mt-px size-3.5 shrink-0" />
-              Below your alert level of {money(data.low_balance_threshold)}. Campaigns pause when the wallet runs out.
+              Available credit is below your alert level of {money(data.low_balance_threshold)}. Campaigns pause when the wallet runs out.
             </p>
           )}
           {data.test_mode && <p className="text-[11px] text-muted-foreground">Simulation mode: test credit, nothing is charged for real.</p>}

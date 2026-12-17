@@ -238,26 +238,102 @@ def post(db: Session, w: Wallet, type_: str, amount, *, description: str, idempo
         sp.rollback()
         return None
     w.balance = new_balance
-    if new_balance < dec(w.low_balance_threshold) and amt < 0:
-        _low_balance(db, w)
-    elif new_balance >= dec(w.low_balance_threshold):
-        w.low_balance_notified_at = None
+    threshold = dec(w.low_balance_threshold)
+    # Alerts look at the available credit (balance minus holds for running campaigns): that is what new work can use.
+    if amt < 0:
+        avail = available(db, w)
+        if avail <= 0:
+            _empty(db, w, avail)
+        elif avail < threshold:
+            _low_balance(db, w, avail)
+    elif amt > 0 and new_balance >= threshold:
+        w.low_balance_notified_at = w.empty_notified_at = w.runway_notified_at = None
     return tx
 
 
-def _low_balance(db: Session, w: Wallet) -> None:
-    if w.low_balance_notified_at and w.low_balance_notified_at > utcnow() - timedelta(days=1):
-        return
+def _admins(db: Session, w: Wallet):
     from app.models import OrganizationMember
+
+    return list(db.scalars(select(OrganizationMember.user_id).where(
+        OrganizationMember.organization_id == w.organization_id, OrganizationMember.role_key.in_(("owner", "admin")))))
+
+
+def _autopay_note(db: Session, w: Wallet) -> str | None:
+    """With UPI AutoPay auto-recharge on, the alert says a top-up is on its way, so nobody pays twice."""
+    from app.models import PaymentMandate
+
+    m = db.scalar(select(PaymentMandate).where(PaymentMandate.organization_id == w.organization_id,
+                                               PaymentMandate.status == "active",
+                                               PaymentMandate.auto_recharge.is_(True)).limit(1))
+    if m is None or not m.recharge_amount:
+        return None
+    return (f"UPI AutoPay will add {w.currency} {dec(m.recharge_amount):,.2f}; your bank notifies you a day before "
+            "the debit, so there is no need to top up by hand.")
+
+
+def _alert(db: Session, w: Wallet, type_: str, level: str, title: str, body: str) -> None:
     from app.services.notification_service import notify
 
-    w.low_balance_notified_at = utcnow()
-    owners = db.scalars(select(OrganizationMember.user_id).where(
-        OrganizationMember.organization_id == w.organization_id, OrganizationMember.role_key.in_(("owner", "admin"))))
-    for uid in owners:
-        notify(db, uid, type_="low_balance", level="warning", title="Wallet balance is low",
-               body=f"{w.currency} {dec(w.balance):,.2f} left. Add credit to keep campaigns sending.",
+    for uid in _admins(db, w):
+        notify(db, uid, type_=type_, level=level, title=title, body=body,
                link=f"/orgs/{w.organization_id}/billing", organization_id=w.organization_id)
+
+
+def _low_balance(db: Session, w: Wallet, avail: Decimal | None = None) -> None:
+    if w.low_balance_notified_at and w.low_balance_notified_at > utcnow() - timedelta(days=1):
+        return
+    avail = available(db, w) if avail is None else avail
+    w.low_balance_notified_at = utcnow()
+    note = _autopay_note(db, w)
+    _alert(db, w, "low_balance", "warning", "Wallet balance is low",
+           f"{w.currency} {avail:,.2f} available. " + (note or "Add credit to keep campaigns sending."))
+
+
+def _empty(db: Session, w: Wallet, avail: Decimal) -> None:
+    """Out of credit: new campaigns, AI calls and AI replies stop until credit is added. At most once a day."""
+    now = utcnow()
+    w.low_balance_notified_at = w.low_balance_notified_at or now  # the low-balance alert (and AI Team trigger) count too
+    if w.empty_notified_at and w.empty_notified_at > now - timedelta(days=1):
+        return
+    w.empty_notified_at = now
+    note = _autopay_note(db, w)
+    _alert(db, w, "wallet_empty", "error", "Wallet is out of credit",
+           f"{w.currency} {avail:,.2f} available. Campaigns, AI calls and AI replies are paused until credit is "
+           "added. " + (note or "Add credit to restart them."))
+
+
+RUNWAY_DAYS = 3  # warn when the credit lasts fewer days than this at the last 7 days' pace
+
+
+def run_runway_alerts(db: Session, now=None) -> int:
+    """Daily early warning: the credit is still above the alert level but runs out within RUNWAY_DAYS at the
+    last 7 days' pace. At most once every RUNWAY_DAYS days per wallet."""
+    now = now or utcnow()
+    since = now - timedelta(days=7)
+    spend = db.execute(select(WalletTransaction.wallet_id, func.sum(WalletTransaction.amount)).where(
+        WalletTransaction.type == "usage", WalletTransaction.created_at >= since)
+        .group_by(WalletTransaction.wallet_id).having(func.sum(WalletTransaction.amount) < 0)).all()
+    sent = 0
+    for wallet_id, total in spend:
+        w = db.get(Wallet, wallet_id)
+        if w is None or (w.runway_notified_at and w.runway_notified_at > now - timedelta(days=RUNWAY_DAYS)):
+            continue
+        daily = -dec(total) / 7
+        avail = available(db, w)
+        if avail <= 0 or avail < dec(w.low_balance_threshold) or daily <= 0:
+            continue  # the low-balance / empty alerts cover these
+        days = avail / daily
+        if days >= RUNWAY_DAYS:
+            continue
+        w.runway_notified_at = now
+        left = "less than a day" if days < 1 else f"about {int(days)} day{'s' if int(days) != 1 else ''}"
+        note = _autopay_note(db, w)
+        _alert(db, w, "wallet_runway", "warning", "Credit runs out soon",
+               f"At your last 7 days' pace ({w.currency} {daily:,.2f} a day), {w.currency} {avail:,.2f} lasts {left}. "
+               + (note or "Add credit so campaigns keep sending."))
+        sent += 1
+    db.commit()
+    return sent
 
 
 # ------------------------------------------------------------------ holds
