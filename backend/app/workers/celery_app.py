@@ -167,6 +167,10 @@ celery_app.conf.update(
             "task": "app.tasks.billing.run_autopay",
             "schedule": crontab(minute="7,37"),
         },
+        "wallet-runway-alerts": {
+            "task": "app.tasks.billing.wallet_runway_alerts",
+            "schedule": crontab(minute=30, hour=3),  # 09:00 IST
+        },
         "renew-subscriptions": {
             "task": "app.tasks.billing.renew_subscriptions",
             "schedule": crontab(minute="*/10"),

@@ -101,6 +101,8 @@ ALERT_TYPES: dict[str, tuple[str, str]] = {
     "privacy_request_due": ("privacy", "Open request"),
     "privacy_breach": ("privacy", "Open breach"),
     "low_balance": ("billing", "Add credit"),
+    "wallet_empty": ("billing", "Add credit"),
+    "wallet_runway": ("billing", "Add credit"),
     "chat_wallet_empty": ("billing", "Add credit"),
     "chat_spend_cap": ("billing", "Review chatbot"),
     "ai_wallet_empty": ("billing", "Add credit"),
