@@ -71,9 +71,11 @@ def update_workflow(workflow_id: str, body: WorkflowUpdate, ctx: AppCtx, db: DB)
 
 @router.get("/workflows/{workflow_id}/validate")
 def validate(workflow_id: str, ctx: AppCtx, db: DB):
-    """Check the draft graph. Read-only: hidden campaigns are only created when publishing."""
+    """Check the draft graph with the same checks as publishing (including each send step's own pre-send
+    checks), so "Ready" means Activate will work. Read-only: the hidden campaigns the deep checks build are
+    rolled back; they are only kept when publishing."""
     ctx.require(Perm.AUTOMATION_READ)
-    issues = workflows.validate(db, ctx, workflows._get(db, ctx, workflow_id))
+    issues = workflows.validate(db, ctx, workflows._get(db, ctx, workflow_id), deep=True)
     warnings = workflows.warnings(db, ctx, workflows._get(db, ctx, workflow_id))
     db.rollback()
     return {"valid": not issues, "issues": workflows.issues_out(issues), "warnings": workflows.issues_out(warnings)}

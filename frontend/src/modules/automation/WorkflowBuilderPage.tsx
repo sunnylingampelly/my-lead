@@ -18,9 +18,9 @@ import {
   useReactFlow,
 } from '@xyflow/react'
 import { AlertTriangle, ArrowLeft, BarChart3, CheckCircle2, Cloud, CloudOff, FlaskConical, Loader2, MoreHorizontal, Pause, Play, Plus, Rocket, Settings2, UserPlus } from 'lucide-react'
-import { automationApi, type FlowEdge, type FlowNode, type NodeType, type Workflow, useWorkflow, useWorkflowStats, wqk } from '@/api/automation'
+import { automationApi, type FlowEdge, type FlowNode, type NodeType, type Workflow, type WorkflowIssue, useWorkflow, useWorkflowStats, wqk } from '@/api/automation'
 import { useLists, useSegments, useTags } from '@/api/audience'
-import { errorMessage } from '@/api/client'
+import { ApiError, errorMessage } from '@/api/client'
 import { useSenders, useTemplates } from '@/api/email'
 import { useAgents } from '@/api/voice'
 import { useWhatsAppTemplates } from '@/api/whatsapp'
@@ -468,8 +468,18 @@ function Builder() {
       await qc.invalidateQueries({ queryKey: wqk.all(appId) })
       toast.success(msg)
     } catch (e) {
-      toast.error(errorMessage(e))
-      validation.refetch()
+      // A refused publish lists the problem steps: highlight them and name the first one, not just "fix the
+      // highlighted steps".
+      const found = e instanceof ApiError && e.code === 'WORKFLOW_INVALID' && Array.isArray(e.details) ? (e.details as WorkflowIssue[]) : []
+      if (found.length && w) {
+        qc.setQueryData(wqk.validate(appId, w.id), (old: { warnings?: WorkflowIssue[] } | undefined) => ({ valid: false, issues: found, warnings: old?.warnings ?? [] }))
+        const first = found[0]
+        toast.error(`${stepLabel(first.node_id)}: ${first.message}`)
+        if (first.node_id) focusNode(first.node_id)
+      } else {
+        toast.error(errorMessage(e))
+        validation.refetch()
+      }
     } finally {
       setBusy(false)
       setConfirm(null)
