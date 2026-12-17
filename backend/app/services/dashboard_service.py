@@ -3,8 +3,9 @@
 The getting-started checklist is derived from real setup records (senders, registrations,
 workflows, deals) and ordered by dependency, so a new user always has a next step. Once the application's
 industry is known (chosen in onboarding, or suggested by the organization's signup answer), the checklist adds the
-industry's setup pack, its lead sources and its booking page, in that industry's words. Hiding the checklist is
-stored per user on the server (services/onboarding)."""
+industry's setup pack, its lead sources and its booking page, in that industry's words. Once the application's goals
+are chosen (services/onboarding/packs.GOALS), steps for channels it doesn't want are left out, and wanting AI calls
+adds a calling-agent step. Hiding the checklist is stored per user on the server (services/onboarding)."""
 from datetime import timedelta
 
 from sqlalchemy import func, select
@@ -185,6 +186,7 @@ def _facts(db: Session, ctx: AppContext) -> dict:
         "live_forms": _count(db, LeadForm, LeadForm.application_id == app_id, LeadForm.published_version.is_not(None)),
         "live_chatbots": _live_chatbots(db, app_id),
         "topped_up": _topped_up(db, org_id),
+        "goals": ctx.application.goals or [],
         **_industry_facts(db, ctx),
     }
 
@@ -235,6 +237,34 @@ def _industry_steps(ctx: AppContext, f: dict, items: list[dict], item) -> list[d
     return out
 
 
+# Checklist steps that only matter for some goals; steps not listed suit every business.
+STEP_GOALS: dict[str, tuple[str, ...]] = {
+    "verify_sender": ("email", "follow_up"),
+    "first_email": ("email",),
+    "create_segment": ("email",),
+    "add_chatbot": ("chat",),
+    "lead_source": ("leads",),
+    "booking_page": ("bookings",),
+}
+
+
+def _goal_steps(db: Session, ctx: AppContext, f: dict, items: list[dict], item) -> list[dict]:
+    """Leave out steps for channels the application didn't choose, and add the AI calling agent for "calls"."""
+    goals = set(f.get("goals") or [])
+    if not goals:
+        return items
+    out = [i for i in items if not (set(STEP_GOALS.get(i["key"], ())) and not goals & set(STEP_GOALS[i["key"]]))]
+    if "calls" in goals:
+        from app.models.voice import VoiceAgent
+
+        active = _count(db, VoiceAgent, VoiceAgent.application_id == ctx.application_id, VoiceAgent.status == "active")
+        step = item("voice_agent", "Set up your AI calling agent", active > 0, f"/apps/{ctx.application_id}/voice/agents",
+                    "Set up agent", Perm.VOICE_WRITE, detail="Done when an agent is switched on")
+        at = next((n + 1 for n, i in enumerate(out) if i["key"] == "top_up"), len(out))
+        out.insert(at, step)
+    return out
+
+
 def checklist(db: Session, ctx: AppContext, facts: dict | None = None) -> list[dict]:
     """Getting-started steps in dependency order, computed from real records. `available` is False
     when the viewer's role cannot do the step (the UI then says to ask an admin)."""
@@ -277,7 +307,7 @@ def checklist(db: Session, ctx: AppContext, facts: dict | None = None) -> list[d
     ]
     if not settings.SMS_ENABLED:  # SMS is not offered: no SMS step in the checklist
         items = [i for i in items if i["key"] != "sms_setup"]
-    return _industry_steps(ctx, f, items, item)
+    return _goal_steps(db, ctx, f, _industry_steps(ctx, f, items, item), item)
 
 
 def overview(db: Session, ctx: AppContext) -> dict:

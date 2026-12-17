@@ -23,6 +23,8 @@ class Application(TimestampMixin, SoftDeleteMixin, Base):
     timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="UTC")
     default_country: Mapped[str | None] = mapped_column(String(2), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    # What the business wants Lead Orbit for (services/onboarding/packs.GOALS); None until chosen = show everything.
+    goals: Mapped[list | None] = mapped_column(JSON, nullable=True)
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     settings: Mapped["ApplicationSettings"] = relationship(

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { ChevronDown, ChevronsLeft, ChevronsRight, Clock3, ListChecks, ShieldCheck } from 'lucide-react'
+import { ChevronDown, ChevronsLeft, ChevronsRight, Clock3, ListChecks, MoreHorizontal, ShieldCheck, SlidersHorizontal } from 'lucide-react'
 import { useChecklist, useProvidersStatus } from '@/api/queries'
 import { useAiStatus } from '@/api/ai'
 import { openAssistant } from '@/modules/ai/lib'
@@ -11,7 +11,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { useUser } from '@/hooks/useAuth'
 import { APP_COLORS, cn } from '@/lib/utils'
 import { normaliseTimezone } from '@/lib/timezones'
-import { appNav, orgNav, type NavItem } from './navigation'
+import { appNav, byGoals, orgNav, type NavItem } from './navigation'
 
 function usePersistedFlag(key: string, initial: boolean): [boolean, (v: boolean) => void] {
   const [v, setV] = useState(() => {
@@ -217,6 +217,70 @@ function ComingSoon({ items, collapsed }: { items: NavItem[]; collapsed: boolean
   )
 }
 
+/** Modules outside the application's goals, folded into one row (opened while you're on one of them). */
+function MoreModules({ items, collapsed, onNavigate, setupHref, canSetUp }: {
+  items: NavItem[]
+  collapsed: boolean
+  onNavigate?: () => void
+  setupHref: string
+  canSetUp: boolean
+}) {
+  const { pathname } = useLocation()
+  const [pinned, setPinned] = usePersistedFlag('sc-nav-more-open', false)
+  const [closedAt, setClosedAt] = useState<string | null>(null)
+  if (!items.length) return null
+  const inside = items.some((i) => i.to && (pathname === i.to || pathname.startsWith(`${i.to}/`) || i.children?.some((c) => pathname.startsWith(c.to))))
+  const open = closedAt !== pathname && (pinned || inside)
+  if (collapsed)
+    return (
+      <div className="space-y-0.5">
+        {items.map((i) => (
+          <Item key={i.label} item={i} collapsed onNavigate={onNavigate} />
+        ))}
+      </div>
+    )
+  return (
+    <div data-testid="nav-more">
+      <button
+        type="button"
+        onClick={() => {
+          if (open) {
+            setPinned(false)
+            if (inside) setClosedAt(pathname)
+          } else {
+            setClosedAt(null)
+            setPinned(true)
+          }
+        }}
+        className={cn(rowBase, 'w-full px-2.5 text-sidebar-muted hover:bg-sidebar-accent/60 hover:text-white')}
+        aria-expanded={open}
+      >
+        <MoreHorizontal className="size-4 shrink-0" />
+        <span className="flex-1 text-left">More</span>
+        <span className="rounded bg-sidebar-accent px-1.5 text-[10px] font-semibold tabular-nums">{items.length}</span>
+        <ChevronDown className={cn('size-3.5 transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div className="mt-0.5 space-y-0.5 animate-in fade-in-0 slide-in-from-top-1">
+          {items.map((i) => (
+            <Item key={i.label} item={i} collapsed={false} onNavigate={onNavigate} />
+          ))}
+          {canSetUp && (
+            <Link
+              to={setupHref}
+              onClick={onNavigate}
+              className="flex h-7 items-center gap-2 rounded-md px-2.5 text-[12px] text-sidebar-muted transition-colors hover:bg-sidebar-accent/60 hover:text-white"
+              data-testid="nav-change-goals"
+            >
+              <SlidersHorizontal className="size-3.5" /> Change what's shown
+            </Link>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** "Setup x/y" progress pill linking to the dashboard checklist; hidden when complete or dismissed. */
 function SetupPill({ appId, collapsed, onNavigate }: { appId: string; collapsed: boolean; onNavigate?: () => void }) {
   const hidden = useChecklistHidden(appId)
@@ -261,7 +325,8 @@ function sections(items: NavItem[]): [string, NavItem[]][] {
 export function Sidebar({ collapsed = false, onToggle, onNavigate }: { collapsed?: boolean; onToggle?: () => void; onNavigate?: () => void }) {
   const { app, org } = useWorkspace()
   const all = appNav(app)
-  const live = all.filter((i) => i.to)
+  // Modules for the application's goals first; the rest wait under "More".
+  const { focus: live, more } = byGoals(all.filter((i) => i.to), app?.goals)
   const soon = all.filter((i) => !i.to)
   const orgItems = orgNav(org)
   const user = useUser()
@@ -308,6 +373,18 @@ export function Sidebar({ collapsed = false, onToggle, onNavigate }: { collapsed
             ))}
           </div>
         ))}
+        {app && more.length > 0 && (
+          <div className="mt-4">
+            {collapsed && <div className="mx-auto mb-2 h-px w-6 bg-sidebar-border" />}
+            <MoreModules
+              items={more}
+              collapsed={collapsed}
+              onNavigate={onNavigate}
+              setupHref={`/apps/${app.id}/onboarding`}
+              canSetUp={app.permissions.includes('settings.write')}
+            />
+          </div>
+        )}
         <div className="mt-1">
           <ComingSoon items={soon} collapsed={collapsed} />
         </div>

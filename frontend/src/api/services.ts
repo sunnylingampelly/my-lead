@@ -8,6 +8,7 @@ import type {
   AuthResponse,
   ChecklistItem,
   DashboardData,
+  GoalKey,
   OnboardingApplyResponse,
   OnboardingItemKey,
   OnboardingOverview,
@@ -156,8 +157,11 @@ export const appApi = {
 /** First-run onboarding: "What do you sell?", the industry setup pack and sample data. */
 export const onboardingApi = {
   get: (appId: string) => data(http.get<OnboardingOverview>(`/apps/${appId}/onboarding`)),
-  apply: (appId: string, body: { industry: string; items: OnboardingItemKey[]; website?: string | null; sample_data?: boolean }) =>
-    data(http.post<OnboardingApplyResponse>(`/apps/${appId}/onboarding/apply`, body)),
+  apply: (
+    appId: string,
+    body: { industry: string; items: OnboardingItemKey[]; website?: string | null; sample_data?: boolean; goals?: GoalKey[] },
+  ) => data(http.post<OnboardingApplyResponse>(`/apps/${appId}/onboarding/apply`, body)),
+  setGoals: (appId: string, goals: GoalKey[]) => data(http.put<{ goals: GoalKey[] }>(`/apps/${appId}/onboarding/goals`, { goals })),
   addSample: (appId: string) => data(http.post<SampleDataCounts>(`/apps/${appId}/onboarding/sample-data`)),
   removeSample: (appId: string) =>
     data(http.delete<{ contacts: number; deals: number; tasks: number }>(`/apps/${appId}/onboarding/sample-data`)),

@@ -38,16 +38,20 @@ from app.models import (
 from app.models.booking import BookingPage
 from app.models.lead_sources import LeadSource
 from app.models.onboarding import ApplicationOnboarding, ChecklistDismissal
+from app.models.voice import VoiceAgent
 from app.services import audit_service
 from app.services.billing import plans
 from app.services.onboarding.packs import (
+    GOALS,
     INDUSTRIES,
+    ITEM_GOALS,
     ITEMS,
     PACKS,
     SAMPLE_CITIES,
     SAMPLE_DEALS,
     SAMPLE_PEOPLE,
     SAMPLE_TAG,
+    clean_goals,
     industry_key,
 )
 from app.utils.time import utcnow
@@ -123,6 +127,33 @@ def preview(pack: dict) -> list[dict]:
         {"key": "lead_sources", "label": ITEMS["lead_sources"], "title": ", ".join(n for _, n in pack["lead_sources"]),
          "details": [n for _, n in pack["lead_sources"]],
          "note": "Each gets a webhook URL to paste into the portal or ad account."},
+        {"key": "email_sequence", "label": ITEMS["email_sequence"], "title": _sequence_name(pack),
+         "details": [f"Day 2: {_followups(pack)[0][0]}", f"Day 5: {_followups(pack)[1][0]}", "Stops when they reply"],
+         "note": "Follows the instant reply to new form leads. Saved as a draft; on Starter (2 workflows) the emails "
+                 "are saved as templates only."},
+        {"key": "voice_agent", "label": ITEMS["voice_agent"], "title": pack["voice_agent"]["name"],
+         "details": [pack["voice_agent"]["goal"][:1].upper() + pack["voice_agent"]["goal"][1:],
+                     "Notes what they need in the CRM"],
+         "note": "Saved as a draft: listen to a test call to your own phone before it calls anyone."},
+    ]
+
+
+def _sequence_name(pack: dict) -> str:
+    return f"Follow up new {pack['terms']['lead']}s"[:120]
+
+
+def _followups(pack: dict) -> list[tuple[str, str]]:
+    """(subject, body) of the two follow-up emails after the instant reply."""
+    t = pack["terms"]
+    hi = "Hi {{ first_name | default: \"there\" }},"
+    return [
+        (f"A few things that help with your {t['lead']}",
+         f"{hi}\n\nFollowing up on your {t['lead']}. {pack['nurture_tip']}\n\nReply to this email with any "
+         f"question, or pick a time for a {t['meeting']} and we'll take it from there.\n\nBest regards"),
+        (f"Shall we plan your {t['meeting']}?",
+         f"{hi}\n\nJust checking in: are you still looking? If the timing isn't right, no problem, reply and let us "
+         f"know when suits you better. If you're ready, reply with a good time for a {t['meeting']}.\n\nBest "
+         "regards"),
     ]
 
 
@@ -135,6 +166,9 @@ def overview(db: Session, ctx) -> dict:
         "industry": row.industry if row and row.industry else None,
         "suggested_industry": industry_for(db, ctx.application_id, ctx.organization) or "other",
         "industries": [{"key": k, "label": v} for k, v in INDUSTRIES.items()],
+        "goals": ctx.application.goals or [],
+        "goal_options": [{"key": k, **v} for k, v in GOALS.items()],
+        "item_goals": {k: list(v) for k, v in ITEM_GOALS.items()},
         "packs": {k: preview(p) for k, p in PACKS.items()},
         "applied_items": sorted((row.applied or {}).keys()) if row else [],
         "applied_at": row.applied_at if row else None,
@@ -145,7 +179,8 @@ def overview(db: Session, ctx) -> dict:
                  "workflows": _remaining(db, org_id, "workflows"),
                  "booking_pages": _remaining(db, org_id, "booking_pages"),
                  "chatbots": _remaining(db, org_id, "chatbots"),
-                 "lead_forms": _remaining(db, org_id, "lead_forms")},
+                 "lead_forms": _remaining(db, org_id, "lead_forms"),
+                 "voice_agents": _remaining(db, org_id, "voice_agents")},
         "sample": _sample_counts(db, ctx, sample),
         "can_apply": ctx.has(Perm.SETTINGS_WRITE),
     }
@@ -448,14 +483,114 @@ def _apply_lead_sources(db: Session, ctx, pack: dict, rec: dict, res: _Result) -
             res.skipped.append(f"{name}: {out}")
 
 
+def _html(text: str) -> str:
+    return "".join(f"<p>{para.replace(chr(10), '<br>')}</p>" for para in text.split("\n\n"))
+
+
+def _apply_email_sequence(db: Session, ctx, pack: dict, rec: dict, res: _Result) -> None:
+    """Two follow-up emails (day 2 and day 5 after a form lead) as templates, and a draft workflow sending them that
+    stops when the lead replies. A plan without room for the workflow keeps the templates."""
+    from app.schemas.email import TemplateBody
+    from app.services.automation import workflows
+    from app.services.email import templates as email_templates
+
+    name = _sequence_name(pack)
+    tpl_ids = _exists(db, ctx, EmailTemplate, rec.get("template_ids"))
+    if len(tpl_ids) < 2:
+        made = []
+        for i, (subject, body) in enumerate(_followups(pack), start=1):
+            ok, out = _attempt(db, lambda n=i, sj=subject, b=body: email_templates.create_template(db, ctx, TemplateBody(
+                name=f"{name}: email {n}"[:120], subject=sj, editor="html", html=_html(b), text=b)))
+            if not ok:
+                res.skipped.append(f"Email {i}: {out}")
+                return
+            made.append(out.id)
+        tpl_ids = made
+        rec["template_ids"] = made
+        res.created.append("2 email templates")
+    else:
+        res.existing.append("2 email templates")
+    if _exists(db, ctx, Workflow, rec.get("ids")) or db.scalar(select(Workflow.id).where(
+            Workflow.application_id == ctx.application_id, Workflow.name == name)):
+        res.existing.append(name)
+        return
+
+    def make():
+        graph = {"nodes": [_node("trigger", "trigger", 0, kind="form_submitted"),
+                           _node("wait1", "wait", 140, amount=2, unit="days"),
+                           _node("email1", "send_email", 280, label="Follow-up 1", template_id=tpl_ids[0]),
+                           _node("wait2", "wait", 420, amount=3, unit="days"),
+                           _node("email2", "send_email", 560, label="Follow-up 2", template_id=tpl_ids[1])],
+                 "edges": _edges("trigger", "wait1", "email1", "wait2", "email2")}
+        w = workflows.create_workflow(db, ctx, name, f"Two follow-up emails after a new {pack['terms']['lead']} "
+                                      "(day 2 and day 5). Stops when they reply.", graph)
+        return workflows.update_workflow(db, ctx, w.id, {"stop_on_reply": True})
+
+    ok, out = _attempt(db, make)
+    if ok:
+        res.created.append(name)
+        rec["ids"] = [out.id]
+    else:
+        res.skipped.append(f"{name}: {out} The emails are saved as templates.")
+
+
+def _apply_voice_agent(db: Session, ctx, pack: dict, rec: dict, res: _Result) -> None:
+    from app.schemas.voice_ai import AgentCreate
+    from app.services.voice import agents
+
+    spec, terms, bot = pack["voice_agent"], pack["terms"], pack["chatbot"]
+    if _exists(db, ctx, VoiceAgent, rec.get("ids")):
+        res.existing.append(spec["name"])
+        return
+
+    def make():
+        a = agents.create_agent(db, ctx, AgentCreate(name=spec["name"], template=spec["template"]))
+        a.goal = spec["goal"][:1].upper() + spec["goal"][1:] + "."
+        a.greeting = (f"Hi {{{{first_name}}}}, this is Maya from {{{{business_name}}}}. You recently sent us a "
+                      f"{terms['lead']}. Is now a good time for two minutes?")[:500]
+        a.instructions = (
+            f"You are Maya, a friendly assistant for {{{{business_name}}}}.\n"
+            f"Goal: {spec['goal']}.\n"
+            f"Ask, one question at a time and only when it fits: {bot['ask']}.\n"
+            f"If they're interested, offer a {terms['meeting']} and agree a day and time; repeat it back clearly.\n"
+            "Tone: warm, clear and brief. Listen more than you talk.\n"
+            "Don't: quote prices, dates or availability that aren't in the knowledge, pressure them, or keep going "
+            "if they want to stop." + (f"\n{bot['extra']}" if bot.get("extra") else ""))
+        return a
+
+    ok, out = _attempt(db, make)
+    if ok:
+        res.created.append(spec["name"])
+        rec["ids"] = [out.id]
+    else:
+        res.skipped.append(f"{spec['name']}: {out}")
+
+
+def set_goals(db: Session, ctx, goals: list[str] | None) -> list[str] | None:
+    ctx.require(Perm.SETTINGS_WRITE)
+    unknown = [g for g in goals or [] if g not in GOALS]
+    if unknown:
+        raise ValidationFailed(f"Unknown goal: {unknown[0]}", code="INVALID_GOAL", details={"field": "goals"})
+    ctx.application.goals = clean_goals(goals)
+    audit_service.record(db, "onboarding.goals_set", actor_user_id=ctx.user.id if ctx.user else None,
+                         organization_id=ctx.organization_id, application_id=ctx.application_id,
+                         target_type="application", target_id=ctx.application_id,
+                         summary=("Goals: " + ", ".join(GOALS[g]["label"] for g in ctx.application.goals)
+                                  if ctx.application.goals else "Goals cleared: showing every module")[:255])
+    return ctx.application.goals
+
+
 def apply(db: Session, ctx, industry: str, items: list[str], *, website: str | None = None,
-          sample_data: bool = False) -> dict:
-    """Store the industry and apply the chosen pack items (any subset of ITEMS). Safe to call again."""
+          sample_data: bool = False, goals: list[str] | None = None) -> dict:
+    """Store the industry (and goals, when given) and apply the chosen pack items (any subset of ITEMS). Safe to
+    call again."""
     ctx.require(Perm.SETTINGS_WRITE)
     pack = _check_industry(industry)
     unknown = [i for i in items if i not in ITEMS]
     if unknown:
         raise ValidationFailed(f"Unknown setup item: {unknown[0]}", code="INVALID_ITEM")
+    if goals is not None:
+        set_goals(db, ctx, goals)
     row = state(db, ctx, create=True)
     if row.industry and row.industry != industry:
         # Another industry's records stay (they are the customer's now); the new pack is tracked afresh.
@@ -482,6 +617,10 @@ def apply(db: Session, ctx, industry: str, items: list[str], *, website: str | N
             _apply_workflows(db, ctx, pack, rec, res)
         elif key == "lead_sources":
             _apply_lead_sources(db, ctx, pack, rec, res)
+        elif key == "email_sequence":
+            _apply_email_sequence(db, ctx, pack, rec, res)
+        elif key == "voice_agent":
+            _apply_voice_agent(db, ctx, pack, rec, res)
         results.append(res.out())
     row.applied = applied  # a new dict, so the JSON column sees the change
     if items:
@@ -490,9 +629,10 @@ def apply(db: Session, ctx, industry: str, items: list[str], *, website: str | N
                          organization_id=ctx.organization_id, application_id=ctx.application_id,
                          target_type="application", target_id=ctx.application_id,
                          summary=f"Applied the {INDUSTRIES[industry]} setup pack"[:255],
-                         meta={"industry": industry, "items": [r["key"] for r in results]})
+                         meta={"industry": industry, "items": [r["key"] for r in results],
+                               "goals": ctx.application.goals})
     sample = add_sample_data(db, ctx) if sample_data else _sample_counts(db, ctx, row.sample or {})
-    return {"industry": industry, "results": results, "sample": sample}
+    return {"industry": industry, "goals": ctx.application.goals or [], "results": results, "sample": sample}
 
 
 # ------------------------------------------------------------------ sample data

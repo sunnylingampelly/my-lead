@@ -16,6 +16,11 @@ test('industry setup pack with sample data, then remove the sample data', async 
   await expect(page.getByTestId('industry-real_estate')).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByTestId('pack-item-pipeline')).toContainText('Site visit scheduled')
   await expect(page.getByTestId('pack-item-lead_sources')).toContainText('99acres')
+  // Goals: "Get more leads" alone leaves the AI calling agent unticked and moves AI calls under "More".
+  await page.getByTestId('goal-leads').click()
+  await expect(page.getByTestId('goal-leads')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByLabel('AI calling agent')).not.toBeChecked()
+  await expect(page.getByLabel('Lead sources')).toBeChecked()
   await page.getByLabel('Add sample data').check()
   await page.getByTestId('apply-pack').click()
 
@@ -23,6 +28,12 @@ test('industry setup pack with sample data, then remove the sample data', async 
   await expect(results).toBeVisible()
   await expect(page.getByTestId('result-pipeline')).toContainText('Property sales')
   await expect(page.getByTestId('result-lead_sources')).toContainText('Skipped') // Starter: 2 of 3
+  await expect(page.getByTestId('result-voice_agent')).toHaveCount(0)
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  await expect(nav.getByTestId('nav-more')).toBeVisible()
+  await expect(nav.getByRole('link', { name: 'AI calls', exact: true })).toHaveCount(0)
+  await nav.getByRole('button', { name: /More/ }).click()
+  await expect(nav.getByRole('link', { name: 'AI calls', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Go to the dashboard' }).click()
 
   await expect(page.getByTestId('checklist-setup_pack')).toBeVisible()

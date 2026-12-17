@@ -26,7 +26,35 @@ ITEMS: dict[str, str] = {
     "booking_page": "Booking page",
     "workflows": "Automation starters",
     "lead_sources": "Lead sources",
+    "email_sequence": "Email follow-up sequence",
+    "voice_agent": "AI calling agent",
 }
+
+# What a business wants Lead Orbit for, chosen at setup (several allowed). The sidebar, the getting-started checklist
+# and the setup pack's preselected items follow these (frontend/src/layouts/navigation.ts tags its modules the same).
+GOALS: dict[str, dict[str, str]] = {
+    "leads": {"label": "Get more leads", "hint": "Lead forms, lead sources and prospect finder"},
+    "follow_up": {"label": "Follow up and close deals", "hint": "Pipeline, tasks and automatic follow-ups"},
+    "email": {"label": "Email my contacts", "hint": "Campaigns, newsletters and email sequences"},
+    "calls": {"label": "Call leads with AI", "hint": "AI agents that call, qualify and book"},
+    "bookings": {"label": "Book meetings and appointments", "hint": "Booking pages and video meetings"},
+    "chat": {"label": "Chat with website visitors", "hint": "Website chatbot and live chat inbox"},
+}
+
+# Setup pack items preselected for each goal; the pipeline, contact fields, form and workflows suit every business.
+ITEM_GOALS: dict[str, tuple[str, ...]] = {
+    "chatbot": ("chat", "leads"),
+    "booking_page": ("bookings",),
+    "lead_sources": ("leads",),
+    "email_sequence": ("email", "follow_up"),
+    "voice_agent": ("calls",),
+}
+
+
+def clean_goals(goals: list[str] | None) -> list[str] | None:
+    """Known goal keys in GOALS order, or None (show everything) when none are chosen."""
+    chosen = [g for g in GOALS if g in set(goals or [])]
+    return chosen or None
 
 # Free-text industry (organization signup, older values) -> pack key. First match wins.
 _KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -93,6 +121,10 @@ PACKS: dict[str, dict] = {
         "booking_page": {"name": "Site visit", "duration": 60, "location": "in_person",
                          "description": "Pick a time to visit the project with our sales team."},
         "lead_sources": [("99acres", "99acres"), ("magicbricks", "MagicBricks"), ("housing", "Housing.com")],
+        "voice_agent": {"template": "lead_qualification", "name": "Site visit caller",
+                        "goal": "qualify property enquiries and book a site visit"},
+        "nurture_tip": "Share two or three projects that match their budget and location, with one honest line on "
+                       "what makes each worth a visit.",
         "terms": {"lead": "property enquiry", "meeting": "site visit", "deal": "property deal"},
     },
     "education": {
@@ -118,6 +150,9 @@ PACKS: dict[str, dict] = {
         "booking_page": {"name": "Counselling session", "duration": 30, "location": "video",
                          "description": "Book a free counselling session to plan your admission."},
         "lead_sources": [("google_ads", "Google Ads lead form"), ("generic", "Education portals (Shiksha and others)")],
+        "voice_agent": {"template": "lead_qualification", "name": "Admissions caller",
+                        "goal": "qualify admission enquiries and book a counselling session"},
+        "nurture_tip": "Share what students who joined last year went on to do, and the dates that matter for the next intake.",
         "terms": {"lead": "admission enquiry", "meeting": "counselling session", "deal": "admission"},
     },
     "clinic": {
@@ -142,6 +177,9 @@ PACKS: dict[str, dict] = {
         "booking_page": {"name": "Appointment", "duration": 30, "location": "in_person",
                          "description": "Choose a time for your appointment."},
         "lead_sources": [("google_ads", "Google Ads lead form"), ("justdial", "JustDial")],
+        "voice_agent": {"template": "appointment", "name": "Appointment caller",
+                        "goal": "call patient enquiries back and book or confirm an appointment"},
+        "nurture_tip": "Explain what to expect at a first visit, how long it takes and what to bring.",
         "terms": {"lead": "appointment request", "meeting": "appointment", "deal": "treatment"},
     },
     "agency": {
@@ -166,6 +204,9 @@ PACKS: dict[str, dict] = {
         "booking_page": {"name": "Discovery call", "duration": 30, "location": "video",
                          "description": "A 30-minute call to understand your goals."},
         "lead_sources": [("google_ads", "Google Ads lead form"), ("zapier", "Zapier or Make")],
+        "voice_agent": {"template": "lead_qualification", "name": "New business caller",
+                        "goal": "qualify project enquiries and book a discovery call"},
+        "nurture_tip": "Share a short example of a similar client and the result you got for them.",
         "terms": {"lead": "project enquiry", "meeting": "discovery call", "deal": "project"},
     },
     "manufacturing": {
@@ -190,6 +231,9 @@ PACKS: dict[str, dict] = {
         "booking_page": {"name": "Requirement call", "duration": 30, "location": "phone",
                          "description": "A short call with our sales team about your requirement."},
         "lead_sources": [("indiamart", "IndiaMART"), ("google_ads", "Google Ads lead form")],
+        "voice_agent": {"template": "lead_qualification", "name": "Requirement caller",
+                        "goal": "understand buy requirements and set up a quotation"},
+        "nurture_tip": "Share your capacity, lead times, certifications and how samples work.",
         "terms": {"lead": "buy requirement", "meeting": "requirement call", "deal": "order"},
     },
     "local_services": {
@@ -213,6 +257,9 @@ PACKS: dict[str, dict] = {
         "booking_page": {"name": "Book a visit", "duration": 60, "location": "in_person",
                          "description": "Pick a time for our team to visit."},
         "lead_sources": [("justdial", "JustDial"), ("google_ads", "Google Ads lead form")],
+        "voice_agent": {"template": "appointment", "name": "Service booking caller",
+                        "goal": "call service requests back and book a visit"},
+        "nurture_tip": "Share the areas you cover, how pricing works and what customers say about you.",
         "terms": {"lead": "service request", "meeting": "visit", "deal": "job"},
     },
     "ecommerce": {
@@ -236,6 +283,9 @@ PACKS: dict[str, dict] = {
         "booking_page": {"name": "Bulk order call", "duration": 20, "location": "phone",
                          "description": "A short call about your bulk or corporate order."},
         "lead_sources": [("zapier", "Zapier or Make (your store)"), ("google_ads", "Google Ads lead form")],
+        "voice_agent": {"template": "lead_qualification", "name": "Bulk order caller",
+                        "goal": "qualify bulk and corporate enquiries and send a quote"},
+        "nurture_tip": "Share your bulk pricing tiers, customisation options and delivery times.",
         "terms": {"lead": "enquiry", "meeting": "call", "deal": "order"},
     },
     "other": {
@@ -255,6 +305,9 @@ PACKS: dict[str, dict] = {
         "booking_page": {"name": "Consultation", "duration": 30, "location": "phone",
                          "description": "Book a call with our team."},
         "lead_sources": [("google_ads", "Google Ads lead form"), ("zapier", "Zapier or Make")],
+        "voice_agent": {"template": "lead_qualification", "name": "Lead caller",
+                        "goal": "qualify new enquiries and book a call with the team"},
+        "nurture_tip": "Share a short example of how you have helped someone like them.",
         "terms": {"lead": "enquiry", "meeting": "call", "deal": "deal"},
     },
 }

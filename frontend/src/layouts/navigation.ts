@@ -24,7 +24,7 @@ import {
 import { FacebookIcon } from '@/components/icons/FacebookIcon'
 import { MessengerIcon } from '@/components/icons/MessengerIcon'
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
-import type { Application, Organization } from '@/types/api'
+import type { Application, GoalKey, Organization } from '@/types/api'
 
 export interface NavChild {
   label: string
@@ -49,6 +49,16 @@ export interface NavItem {
   children?: NavChild[]
   /** The sidebar section this item starts or belongs to (e.g. "Get leads"); none = the top group. */
   section?: string
+  /** The goals this module serves (chosen at setup). When the application has goals and none of these is among
+   * them, the sidebar moves the module under "More". Untagged modules suit every business. */
+  goals?: GoalKey[]
+}
+
+/** Splits the application's modules into those for its goals and the rest ("More"); no goals = everything focused. */
+export function byGoals(items: NavItem[], goals: GoalKey[] | null | undefined): { focus: NavItem[]; more: NavItem[] } {
+  if (!goals?.length) return { focus: items, more: [] }
+  const fits = (i: NavItem) => !i.goals || i.goals.some((g) => goals.includes(g))
+  return { focus: items.filter(fits), more: items.filter((i) => !fits(i)) }
 }
 
 /** Single source of truth for navigation: the sidebar, command palette and shortcuts all use it.
@@ -61,12 +71,12 @@ export function appNav(app: Application | null): NavItem[] {
   if (app.role === 'sales_rep') return salesRepNav(base, can, !!app.whatsapp_enabled, social)
   return [
     { label: 'Home', icon: LayoutDashboard, to: base, end: true, shortcut: 'G D' },
-    ...(can('crm.read') ? [{ label: 'My day', icon: Sun, to: `${base}/crm/today` }] : []),
+    ...(can('crm.read') ? [{ label: 'My day', icon: Sun, to: `${base}/crm/today`, goals: ['follow_up' as const] }] : []),
 
     // Get leads: everything that brings new people in.
     ...(can('forms.read') ? [{ label: 'Lead forms', icon: ClipboardList, to: `${base}/forms`, shortcut: 'G F', section: 'Get leads' }] : []),
-    ...(can('lead_sources.read') ? [{ label: 'Lead sources', icon: Webhook, to: `${base}/lead-sources`, section: 'Get leads' }] : []),
-    ...(can('prospects.read') || can('outreach.read') ? [{ label: 'Prospect finder', icon: Radar, to: `${base}/prospects`, section: 'Get leads' }] : []),
+    ...(can('lead_sources.read') ? [{ label: 'Lead sources', icon: Webhook, to: `${base}/lead-sources`, section: 'Get leads', goals: ['leads' as const] }] : []),
+    ...(can('prospects.read') || can('outreach.read') ? [{ label: 'Prospect finder', icon: Radar, to: `${base}/prospects`, section: 'Get leads', goals: ['leads' as const] }] : []),
 
     // Manage leads: the people, the sales pipeline and appointments with them.
     {
@@ -113,6 +123,7 @@ export function appNav(app: Application | null): NavItem[] {
             icon: CalendarCheck,
             to: `${base}/bookings`,
             section: 'Manage leads',
+            goals: ['bookings' as const, 'calls' as const],
             children: [
               { label: 'Bookings', to: `${base}/bookings` },
               { label: 'Video meetings', to: `${base}/meetings` },
@@ -131,6 +142,7 @@ export function appNav(app: Application | null): NavItem[] {
             end: true,
             shortcut: 'G M',
             section: 'Talk to customers',
+            goals: ['email' as const, 'follow_up' as const],
             children: [
               { label: 'Overview', to: `${base}/email`, end: true },
               { label: 'Campaigns', to: `${base}/email/campaigns` },
@@ -149,6 +161,7 @@ export function appNav(app: Application | null): NavItem[] {
             end: true,
             shortcut: 'G V',
             section: 'Talk to customers',
+            goals: ['calls' as const],
             children: [
               { label: 'Overview', to: `${base}/voice`, end: true },
               { label: 'Call campaigns', to: `${base}/voice/campaigns` },
@@ -167,6 +180,7 @@ export function appNav(app: Application | null): NavItem[] {
             end: true,
             shortcut: 'G H',
             section: 'Talk to customers',
+            goals: ['chat' as const],
             children: [
               { label: 'Inbox', to: `${base}/chat/inbox` },
               ...(can('chat.read') ? [{ label: 'Chatbots', to: `${base}/chat/bots` }] : []),
@@ -184,6 +198,7 @@ export function appNav(app: Application | null): NavItem[] {
             to: `${base}/whatsapp`,
             end: true,
             section: 'Talk to customers',
+            goals: ['chat' as const, 'follow_up' as const],
             children: [
               { label: 'Inbox', to: `${base}/whatsapp`, end: true },
               { label: 'Broadcasts', to: `${base}/whatsapp/campaigns` },

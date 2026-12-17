@@ -10,7 +10,9 @@ from app.services.onboarding import service
 
 router = APIRouter(prefix="/apps/{app_id}", tags=["Onboarding"])
 
-Item = Literal["pipeline", "contact_fields", "form", "chatbot", "booking_page", "workflows", "lead_sources"]
+Item = Literal["pipeline", "contact_fields", "form", "chatbot", "booking_page", "workflows", "lead_sources",
+               "email_sequence", "voice_agent"]
+Goal = Literal["leads", "follow_up", "email", "calls", "bookings", "chat"]
 
 
 class ApplyIn(BaseModel):
@@ -18,6 +20,11 @@ class ApplyIn(BaseModel):
     items: list[Item] = Field(default_factory=list, max_length=10)
     website: str | None = Field(default=None, max_length=255)  # for the chatbot, when the organization has none
     sample_data: bool = False
+    goals: list[Goal] | None = Field(default=None, max_length=10)  # None keeps the goals chosen before
+
+
+class GoalsIn(BaseModel):
+    goals: list[Goal] = Field(default_factory=list, max_length=10)  # empty = show every module
 
 
 class HiddenIn(BaseModel):
@@ -34,9 +41,16 @@ def get_onboarding(ctx: AppCtx, db: DB):
 @router.post("/onboarding/apply")
 def apply_pack(body: ApplyIn, ctx: AppCtx, db: DB):
     out = service.apply(db, ctx, body.industry, list(dict.fromkeys(body.items)), website=body.website,
-                        sample_data=body.sample_data)
+                        sample_data=body.sample_data, goals=body.goals)
     db.commit()
     return out
+
+
+@router.put("/onboarding/goals")
+def set_goals(body: GoalsIn, ctx: AppCtx, db: DB):
+    goals = service.set_goals(db, ctx, list(dict.fromkeys(body.goals)))
+    db.commit()
+    return {"goals": goals or []}
 
 
 @router.post("/onboarding/sample-data")
