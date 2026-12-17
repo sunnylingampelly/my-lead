@@ -29,6 +29,7 @@ from app.models.audit import AuditLog, DataRequest
 from app.models.automation import Workflow, WorkflowRun, WorkflowStep
 from app.models.base import Base
 from app.models.billing import Subscription, UsageSettlement, Wallet, WalletHold, WalletTransaction
+from app.models.blog import BlogPost
 from app.models.booking import Booking, BookingPage
 from app.models.calendar import CalendarBusyCache, CalendarConnection, CalendarOAuthState
 from app.models.chat import (
@@ -134,6 +135,7 @@ from app.models.voice import (
 from app.models.whatsapp import WaAccount, WaCampaign, WaConversation, WaMessage, WaTemplate
 
 __all__ = [
+    "BlogPost",
     "SocialAccount",
     "SocialConversation",
     "SocialMessage",

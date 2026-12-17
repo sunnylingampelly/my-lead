@@ -10,6 +10,7 @@ from app.api.v1 import (
     auth,
     automation,
     billing,
+    blog,
     booking,
     calendar,
     chat,
@@ -108,6 +109,8 @@ api_router.include_router(billing.router)
 api_router.include_router(analytics.router)
 api_router.include_router(admin.router)
 api_router.include_router(admin.public)
+api_router.include_router(blog.router)
+api_router.include_router(blog.public)
 api_router.include_router(support_tickets.router)
 api_router.include_router(saved_views.router)
 api_router.include_router(site_assistant.router)
