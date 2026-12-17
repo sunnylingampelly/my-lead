@@ -26,7 +26,7 @@ import { Field, Input } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn } from '@/lib/utils'
-import type { OnboardingApplyResponse, OnboardingItemKey, OnboardingOverview, OnboardingPackItem } from '@/types/api'
+import type { GoalKey, OnboardingApplyResponse, OnboardingItemKey, OnboardingOverview, OnboardingPackItem } from '@/types/api'
 
 const ICONS: Record<string, LucideIcon> = {
   real_estate: Building2,
@@ -39,20 +39,35 @@ const ICONS: Record<string, LucideIcon> = {
   other: Sparkles,
 }
 
-/** How many of an item the plan still has room for (null = no limit), for the "Starter has room for…" note. */
-function roomFor(item: OnboardingPackItem, room: OnboardingOverview['room']): { left: number; wanted: number } | null {
+/** How many of an item the plan still has room for (null = no limit), for the "Starter has room for…" note.
+ * `before` is what earlier chosen items take from the same limit (the automation starters use workflows first). */
+function roomFor(item: OnboardingPackItem, room: OnboardingOverview['room'], before = 0): { left: number; wanted: number } | null {
   const map: Partial<Record<OnboardingItemKey, [keyof OnboardingOverview['room'], number]>> = {
     lead_sources: ['lead_sources', item.details.length],
     contact_fields: ['contact_fields', item.details.length],
     workflows: ['workflows', item.details.length],
+    email_sequence: ['workflows', 1],
     booking_page: ['booking_pages', 1],
     chatbot: ['chatbots', 1],
     form: ['lead_forms', 1],
+    voice_agent: ['voice_agents', 1],
   }
   const m = map[item.key]
   if (!m) return null
-  const left = room[m[0]]
-  return left === null || left >= m[1] ? null : { left, wanted: m[1] }
+  const raw = room[m[0]]
+  if (raw === null) return null
+  const left = Math.max(0, raw - before)
+  return left >= m[1] ? null : { left, wanted: m[1] }
+}
+
+/** Pack items left unticked for these goals: an item tied to goals is ticked only when one of them is chosen. With no
+ * goals everything is ticked except the AI calling agent (it uses Starter's one agent). */
+function skippedFor(goals: GoalKey[], itemGoals: OnboardingOverview['item_goals']): Set<OnboardingItemKey> {
+  const out = new Set<OnboardingItemKey>()
+  for (const [key, gs] of Object.entries(itemGoals) as [OnboardingItemKey, GoalKey[]][]) {
+    if (goals.length ? !gs.some((g) => goals.includes(g)) : key === 'voice_agent') out.add(key)
+  }
+  return out
 }
 
 function Results({ appId, data }: { appId: string; data: OnboardingApplyResponse }) {
@@ -114,6 +129,7 @@ export function SetupPackPage() {
   const q = useQuery({ queryKey: ['apps', appId, 'onboarding'], queryFn: () => onboardingApi.get(appId) })
   const d = q.data
   const [industry, setIndustry] = useState<string | null>(null)
+  const [goals, setGoals] = useState<GoalKey[] | null>(null)
   const [skipped, setSkipped] = useState<Set<OnboardingItemKey>>(new Set())
   const [sample, setSample] = useState(false)
   const [website, setWebsite] = useState('')
@@ -123,6 +139,21 @@ export function SetupPackPage() {
   useEffect(() => {
     if (d && industry === null) setIndustry(d.industry ?? d.suggested_industry)
   }, [d, industry])
+
+  useEffect(() => {
+    if (d && goals === null) {
+      setGoals(d.goals)
+      setSkipped(skippedFor(d.goals, d.item_goals))
+    }
+  }, [d, goals])
+
+  const goalsChanged = !!d && !!goals && (goals.length !== d.goals.length || goals.some((g) => !d.goals.includes(g)))
+  const toggleGoal = (g: GoalKey) => {
+    if (!d) return
+    const next = (goals ?? []).includes(g) ? (goals ?? []).filter((x) => x !== g) : [...(goals ?? []), g]
+    setGoals(next)
+    setSkipped(skippedFor(next, d.item_goals))
+  }
 
   const pack = useMemo(() => (d && industry ? d.packs[industry] ?? [] : []), [d, industry])
   const chosen = pack.filter((i) => !skipped.has(i.key)).map((i) => i.key)
@@ -140,9 +171,16 @@ export function SetupPackPage() {
     if (!industry) return
     setBusy(true)
     try {
-      const r = await onboardingApi.apply(appId, { industry, items: chosen, website: website.trim() || null, sample_data: sample })
+      const r = await onboardingApi.apply(appId, {
+        industry,
+        items: chosen,
+        website: website.trim() || null,
+        sample_data: sample,
+        ...(goals ? { goals } : {}),
+      })
       setResult(r)
-      await qc.invalidateQueries({ queryKey: ['apps', appId] })
+      // ['apps'] also covers the application list, so the sidebar picks up the goals.
+      await qc.invalidateQueries({ queryKey: ['apps'] })
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (e) {
       toast.error(errorMessage(e))
@@ -155,8 +193,8 @@ export function SetupPackPage() {
     <>
       <PageHeader
         breadcrumbs={[{ label: org?.name ?? '' }, { label: app!.name, to: `/apps/${appId}` }, { label: 'Set up' }]}
-        title="What do you sell?"
-        description="Lead Orbit sets up a pipeline, a form, a chatbot, a booking page, automations and lead sources for your kind of business. Untick anything you don't want; you can change it all later."
+        title="Set up your workspace"
+        description="Tell us what you want to do and what you sell. Lead Orbit shows the modules you need and sets up a pipeline, a form, automations and more for your kind of business. You can change it all later."
       />
       {q.isLoading ? (
         <Card>
@@ -177,7 +215,40 @@ export function SetupPackPage() {
           )}
           <Card>
             <CardHeader>
-              <CardTitle>Your business</CardTitle>
+              <CardTitle>What do you want Lead Orbit to do?</CardTitle>
+              <CardDescription>Pick one or more. Your menu shows these first; everything else stays under “More” in the sidebar.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div role="group" aria-label="Your goals" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {d.goal_options.map((g) => {
+                  const on = (goals ?? []).includes(g.key)
+                  return (
+                    <button
+                      key={g.key}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => toggleGoal(g.key)}
+                      data-testid={`goal-${g.key}`}
+                      className={cn(
+                        'flex items-start gap-2.5 rounded-lg border p-3 text-left text-sm transition-colors',
+                        on ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:border-primary/40 hover:bg-muted/40',
+                      )}
+                    >
+                      <CheckCircle2 className={cn('mt-0.5 size-4 shrink-0', on ? 'text-primary' : 'text-muted-foreground/40')} aria-hidden />
+                      <span className="min-w-0">
+                        <span className="block font-medium leading-tight">{g.label}</span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">{g.hint}</span>
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>What do you sell?</CardTitle>
               <CardDescription>{d.industry ? 'Chosen earlier. Pick another to see its setup.' : 'Suggested from your sign-up. Pick the closest match.'}</CardDescription>
             </CardHeader>
             <CardContent>
@@ -217,7 +288,8 @@ export function SetupPackPage() {
             <CardContent className="space-y-2">
               {pack.map((item) => {
                 const on = !skipped.has(item.key)
-                const room = roomFor(item, d.room)
+                const workflowsFirst = item.key === 'email_sequence' && !skipped.has('workflows') ? (pack.find((i) => i.key === 'workflows')?.details.length ?? 0) : 0
+                const room = roomFor(item, d.room, workflowsFirst)
                 return (
                   <label
                     key={item.key}
@@ -269,7 +341,7 @@ export function SetupPackPage() {
           </Card>
 
           <div className="flex flex-wrap gap-2">
-            <Button onClick={apply} loading={busy} disabled={!d.can_apply || !industry || (chosen.length === 0 && !sample)} data-testid="apply-pack">
+            <Button onClick={apply} loading={busy} disabled={!d.can_apply || !industry || (chosen.length === 0 && !sample && !goalsChanged)} data-testid="apply-pack">
               Set up my workspace
             </Button>
             <Button variant="ghost" onClick={() => navigate(`/apps/${appId}`)} data-testid="skip-setup">

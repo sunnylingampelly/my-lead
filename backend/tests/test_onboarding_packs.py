@@ -1,5 +1,6 @@
 """Onboarding: "What do you sell?" setup packs (every pack applies within Starter's limits, re-applying is a no-op),
-sample data (added and removed without touching anything else), the industry-aware getting-started checklist,
+goals (what the business wants Lead Orbit for: shown on the application, focusing the checklist), the email
+follow-up sequence and AI calling agent pack items, sample data (added and removed without touching anything else), the industry-aware getting-started checklist,
 server-side checklist dismissal, and tenant isolation."""
 import pytest
 from sqlalchemy import func, select
@@ -11,6 +12,7 @@ from app.models import (
     ContactAttributeDefinition,
     CrmTask,
     Deal,
+    EmailTemplate,
     LeadForm,
     Pipeline,
     PipelineStage,
@@ -19,8 +21,9 @@ from app.models import (
 )
 from app.models.booking import BookingPage
 from app.models.lead_sources import LeadSource
+from app.models.voice import VoiceAgent
 from app.services.billing import plans
-from app.services.onboarding.packs import INDUSTRIES, ITEMS, PACKS, industry_key
+from app.services.onboarding.packs import GOALS, INDUSTRIES, ITEMS, PACKS, industry_key
 from tests.conftest import Api, invite_and_join
 
 ALL = list(ITEMS)
@@ -80,10 +83,14 @@ def test_each_pack_applies_within_starter_limits(industry):
     res = {r["key"]: r for r in out["results"]}
     assert set(res) == set(ITEMS)
     pack = PACKS[industry]
-    # Everything fits Starter except a third suggested lead source.
+    # Everything fits Starter except a third suggested lead source, and the follow-up workflow (Starter has 2
+    # workflows, the automation starters): its emails are kept as templates.
     for key, r in res.items():
         if key == "lead_sources" and len(pack["lead_sources"]) > 2:
             assert r["status"] == "partial" and len(r["created"]) == 2 and "Starter" in r["skipped"][0], r
+        elif key == "email_sequence":
+            assert r["status"] == "partial" and r["created"] == ["2 email templates"], r
+            assert "saved as templates" in r["skipped"][0], r
         elif key == "pipeline" and industry == "other":
             assert r["status"] == "exists", r  # "Other" keeps the default pipeline as it is
         else:
@@ -96,6 +103,8 @@ def test_each_pack_applies_within_starter_limits(industry):
     assert _org_count(LeadSource, org_id) == min(2, len(pack["lead_sources"])) <= limits["lead_sources"]
     assert _org_count(ContactAttributeDefinition, org_id) == len(pack["contact_fields"]) <= limits["contact_fields"]
     assert _count(LeadForm, app_id) == 1 and _count(ChatBot, app_id) == 1
+    assert _org_count(VoiceAgent, org_id) == 1 <= limits["voice_agents"]
+    assert _count(EmailTemplate, app_id) == 3  # the instant reply and the two follow-ups
     # The default pipeline now has the industry's stages, still one Won and one Lost.
     pipes = a.get(f"{a.base}/crm/pipelines").json()
     assert len(pipes) == 1 and pipes[0]["name"] == pack["pipeline"]["name"] and pipes[0]["is_default"]
@@ -125,16 +134,17 @@ def test_reapply_is_idempotent_and_keeps_deals_in_place():
     app_id = a.app["id"]
     before = {m.__name__: _count(m, app_id) for m in (Pipeline, PipelineStage, Workflow, BookingPage, LeadSource,
                                                          ContactAttributeDefinition, LeadForm, ChatBot, Contact,
-                                                         Deal, CrmTask)}
+                                                         Deal, CrmTask, EmailTemplate, VoiceAgent)}
     with SessionLocal() as db:
         stage_of = dict(db.execute(select(Deal.id, Deal.stage_id).where(Deal.application_id == app_id)).all())
     out = _apply(a, "real_estate", sample_data=True)
     # Everything exists; only the third lead source is still over Starter's limit ("partial").
-    assert {r["key"]: r["status"] for r in out["results"] if r["status"] != "exists"} == {"lead_sources": "partial"}
+    assert {r["key"]: r["status"] for r in out["results"] if r["status"] != "exists"} == {
+        "lead_sources": "partial", "email_sequence": "partial"}
     assert all(not r["created"] for r in out["results"])
     after = {m.__name__: _count(m, app_id) for m in (Pipeline, PipelineStage, Workflow, BookingPage, LeadSource,
                                                         ContactAttributeDefinition, LeadForm, ChatBot, Contact,
-                                                        Deal, CrmTask)}
+                                                        Deal, CrmTask, EmailTemplate, VoiceAgent)}
     assert after == before
     with SessionLocal() as db:
         assert dict(db.execute(select(Deal.id, Deal.stage_id).where(Deal.application_id == app_id)).all()) == stage_of
@@ -258,3 +268,62 @@ def test_viewer_cannot_apply(owner):
     assert viewer.get(f"{base}/onboarding").json()["can_apply"] is False
     assert viewer.post(f"{base}/onboarding/apply", json={"industry": "other", "items": ALL}).status_code == 403
     assert viewer.post(f"{base}/onboarding/sample-data").status_code == 403
+
+
+def test_goals_are_saved_on_the_application_and_validated():
+    a = _setup("goals@example.com")
+    d = a.get(f"{a.base}/onboarding").json()
+    assert d["goals"] == [] and [g["key"] for g in d["goal_options"]] == list(GOALS)
+    assert d["item_goals"]["voice_agent"] == ["calls"]
+    # Saved with the pack (in GOALS order, duplicates dropped) and returned with the application.
+    out = _apply(a, "clinic", items=[], goals=["calls", "leads", "calls"])
+    assert out["goals"] == ["leads", "calls"]
+    assert a.get(f"/applications/{a.app['id']}").json()["goals"] == ["leads", "calls"]
+    # Leaving goals out keeps them; the goals endpoint changes or clears them.
+    assert _apply(a, "clinic", items=[])["goals"] == ["leads", "calls"]
+    r = a.put(f"{a.base}/onboarding/goals", json={"goals": ["email"]})
+    assert r.status_code == 200 and r.json() == {"goals": ["email"]}
+    assert a.put(f"{a.base}/onboarding/goals", json={"goals": []}).json() == {"goals": []}
+    assert a.get(f"/applications/{a.app['id']}").json()["goals"] is None
+    assert a.put(f"{a.base}/onboarding/goals", json={"goals": ["rockets"]}).status_code == 422
+
+
+def test_viewer_cannot_change_goals(owner):
+    viewer = invite_and_join(owner, "goalview@example.com", "viewer", [owner.app["id"]])
+    assert viewer.put(f"/apps/{owner.app['id']}/onboarding/goals", json={"goals": ["email"]}).status_code == 403
+
+
+def test_checklist_follows_the_goals(owner):
+    base = f"/apps/{owner.app['id']}"
+    everything = [c["key"] for c in owner.get(f"{base}/dashboard").json()["checklist"]]
+    assert {"verify_sender", "first_email", "add_chatbot"} <= set(everything) and "voice_agent" not in everything
+    owner.put(f"{base}/onboarding/goals", json={"goals": ["calls"]})
+    items = {c["key"]: c for c in owner.get(f"{base}/dashboard").json()["checklist"]}
+    assert not {"verify_sender", "first_email", "create_segment", "add_chatbot"} & set(items)
+    assert {"import_contacts", "lead_form", "first_deal"} <= set(items)
+    assert items["voice_agent"]["done"] is False and items["voice_agent"]["href"].endswith("/voice/agents")
+    owner.put(f"{base}/onboarding/goals", json={"goals": ["follow_up"]})
+    keys = {c["key"] for c in owner.get(f"{base}/dashboard").json()["checklist"]}
+    assert "verify_sender" in keys and not {"first_email", "voice_agent"} & keys
+
+
+def test_email_sequence_and_calling_agent_drafts():
+    a = _setup("kit@example.com")
+    out = _apply(a, "real_estate", items=["email_sequence", "voice_agent"])
+    res = {r["key"]: r for r in out["results"]}
+    assert res["email_sequence"]["status"] == "created", res
+    assert res["voice_agent"]["status"] == "created" and res["voice_agent"]["created"] == ["Site visit caller"]
+    app_id = a.app["id"]
+    with SessionLocal() as db:
+        flow = db.scalar(select(Workflow).where(Workflow.application_id == app_id))
+        assert flow.status == "draft" and flow.stop_on_reply is True
+        nodes = {n["id"]: n for n in flow.graph["nodes"]}
+        assert nodes["trigger"]["data"]["kind"] == "form_submitted"
+        tpl_ids = {nodes["email1"]["data"]["template_id"], nodes["email2"]["data"]["template_id"]}
+        assert set(db.scalars(select(EmailTemplate.id).where(EmailTemplate.application_id == app_id))) == tpl_ids
+        agent = db.scalar(select(VoiceAgent).where(VoiceAgent.application_id == app_id))
+        assert agent.status == "draft" and "site visit" in agent.instructions and agent.outcome_fields
+    # Applying again creates nothing new.
+    again = {r["key"]: r["status"] for r in _apply(a, "real_estate", items=["email_sequence", "voice_agent"])["results"]}
+    assert again == {"email_sequence": "exists", "voice_agent": "exists"}
+    assert _count(Workflow, app_id) == 1 and _count(EmailTemplate, app_id) == 2 and _count(VoiceAgent, app_id) == 1

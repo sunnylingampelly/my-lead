@@ -82,7 +82,7 @@ def test_recent_activity_links_to_records(owner):
 def test_providers_status(owner):
     s = owner.get(f"/apps/{owner.app['id']}/providers/status").json()
     assert s["communication_mode"] == "simulation" and s["simulation"] is True
-    assert set(s["providers"]["voice"]) == {"simulation", "telnyx"}
+    assert set(s["providers"]["voice"]) == {"simulation", "telnyx", "exotel"}
     assert all(isinstance(v, bool) for ch in s["providers"].values() for v in ch.values())
     r = owner.patch(f"/applications/{owner.app['id']}/settings", json={"default_voice_provider": "telnyx"})
     assert r.status_code == 200 and r.json()["default_voice_provider"] == "telnyx"

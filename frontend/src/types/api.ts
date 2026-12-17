@@ -145,6 +145,8 @@ export interface Application {
   lead_ads_enabled?: boolean
   /** Messenger & Instagram DMs are switched on (otherwise shown as coming soon). */
   social_dms_enabled?: boolean
+  /** What the business wants Lead Orbit for, chosen at setup; null/absent = show every module. */
+  goals?: GoalKey[] | null
 }
 
 export interface ApplicationSettings {
@@ -284,7 +286,19 @@ export interface DashboardData {
   sample_data?: boolean
 }
 
-export type OnboardingItemKey = 'pipeline' | 'contact_fields' | 'form' | 'chatbot' | 'booking_page' | 'workflows' | 'lead_sources'
+export type OnboardingItemKey =
+  | 'pipeline'
+  | 'contact_fields'
+  | 'form'
+  | 'chatbot'
+  | 'booking_page'
+  | 'workflows'
+  | 'lead_sources'
+  | 'email_sequence'
+  | 'voice_agent'
+
+/** What a business wants Lead Orbit for (backend services/onboarding/packs.GOALS). */
+export type GoalKey = 'leads' | 'follow_up' | 'email' | 'calls' | 'bookings' | 'chat'
 
 export interface OnboardingPackItem {
   key: OnboardingItemKey
@@ -305,13 +319,17 @@ export interface OnboardingOverview {
   industry: string | null
   suggested_industry: string
   industries: { key: string; label: string }[]
+  goals: GoalKey[]
+  goal_options: { key: GoalKey; label: string; hint: string }[]
+  /** Pack items preselected for each goal; items not listed suit every business. */
+  item_goals: Partial<Record<OnboardingItemKey, GoalKey[]>>
   packs: Record<string, OnboardingPackItem[]>
   applied_items: OnboardingItemKey[]
   applied_at: string | null
   website: string | null
   plan: string
   /** Room left on the plan; null = unlimited. */
-  room: Record<'lead_sources' | 'contact_fields' | 'workflows' | 'booking_pages' | 'chatbots' | 'lead_forms', number | null>
+  room: Record<'lead_sources' | 'contact_fields' | 'workflows' | 'booking_pages' | 'chatbots' | 'lead_forms' | 'voice_agents', number | null>
   sample: SampleDataCounts
   can_apply: boolean
 }
@@ -327,6 +345,7 @@ export interface OnboardingResult {
 
 export interface OnboardingApplyResponse {
   industry: string
+  goals: GoalKey[]
   results: OnboardingResult[]
   sample: SampleDataCounts
 }
