@@ -46,6 +46,8 @@ export const MarketingLayout = named(() => import('@/modules/marketing/Marketing
 export const HomePage = named(() => import('@/modules/marketing/HomePage'), 'HomePage')
 export const ProductPage = named(() => import('@/modules/marketing/ProductPage'), 'ProductPage')
 export const PricingPage = named(() => import('@/modules/marketing/PricingPage'), 'PricingPage')
+export const BlogPage = named(() => import('@/modules/marketing/blog/BlogPage'), 'BlogPage')
+export const BlogPostPage = named(() => import('@/modules/marketing/blog/BlogPostPage'), 'BlogPostPage')
 const legal = () => import('@/modules/marketing/legal/LegalPages')
 export const ContactPage = named(legal, 'ContactPage')
 export const TermsPage = named(legal, 'TermsPage')

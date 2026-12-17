@@ -11,6 +11,7 @@ import { Bento } from './home/Bento'
 import { Hero } from './home/Hero'
 import { Highlights } from './home/Highlights'
 import { LeadFlow } from './home/LeadFlow'
+import { BlogSlider } from './home/BlogSlider'
 import { AiSection, Compliance, PricingTeaser } from './home/Sections'
 import { usePageMeta } from './usePageMeta'
 
@@ -67,6 +68,7 @@ export function HomePage() {
       <AiSection />
       <Compliance />
       <PricingTeaser />
+      <BlogSlider />
       <Section id="faq" labelledBy="faq-title">
         <div className="mx-auto max-w-3xl">
           <SectionHeading

@@ -98,7 +98,7 @@ export function Footer() {
           <Column title="More products" links={PRODUCTS.slice(6).map((p) => ({ to: `/products/${p.slug}`, label: p.name }))} />
           <Column
             title="Lead Orbit"
-            links={[{ to: '/pricing', label: 'Pricing' }, { to: `${home}#flow`, label: 'How a lead flows' }, { to: `${home}#faq`, label: 'FAQ' }, ...account]}
+            links={[{ to: '/pricing', label: 'Pricing' }, { to: '/blog', label: 'Blog' }, { to: `${home}#flow`, label: 'How a lead flows' }, { to: `${home}#faq`, label: 'FAQ' }, ...account]}
           />
         </div>
         <nav aria-label="Policies" className="mt-12 flex flex-wrap gap-x-6 gap-y-2 text-sm">

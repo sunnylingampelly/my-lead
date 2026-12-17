@@ -231,6 +231,9 @@ function MobileSheet({ onClose, signedIn }: { onClose: () => void; signedIn: boo
         <Link to="/pricing" onClick={onClose} className="block rounded-2xl px-2 py-3 text-lg font-medium text-white hover:bg-white/[0.06]">
           Pricing
         </Link>
+        <Link to="/blog" onClick={onClose} className="block rounded-2xl px-2 py-3 text-lg font-medium text-white hover:bg-white/[0.06]">
+          Blog
+        </Link>
         {!signedIn && (
           <Link to="/login" onClick={onClose} className="block rounded-2xl px-2 py-3 text-lg font-medium text-white hover:bg-white/[0.06]">
             Sign in
@@ -287,6 +290,9 @@ export function Header() {
           <ProductsMenu />
           <Link to="/pricing" className={cn('rounded-full px-3.5 py-2 text-sm font-medium transition', pathname === '/pricing' ? 'text-white' : 'text-white/70 hover:text-white')}>
             Pricing
+          </Link>
+          <Link to="/blog" className={cn('rounded-full px-3.5 py-2 text-sm font-medium transition', pathname.startsWith('/blog') ? 'text-white' : 'text-white/70 hover:text-white')}>
+            Blog
           </Link>
         </div>
         <div className="ml-auto flex items-center gap-2">
