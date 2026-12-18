@@ -27,6 +27,17 @@ class PlanChange(BaseModel):
     plan: Literal["starter", "pro"]
 
 
+class CustomItems(BaseModel):
+    limits: dict[str, int] = Field(default_factory=dict, max_length=40)
+    features: list[str] = Field(default_factory=list, max_length=40)
+
+
+class CustomPlan(BaseModel):
+    items: CustomItems
+    # The "charged now" amount the person reviewed; a higher amount at confirm time is refused (PRICE_CHANGED).
+    expected_charge: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+
+
 @router.get("/organizations/{organization_id}/billing")
 def org_summary(ctx: OrgCtx, db: DB, application_id: str | None = Query(None, max_length=36)):
     # Usage figures narrowed to one application; balance, holds and plan stay organization-wide.
@@ -120,6 +131,20 @@ def org_plan(ctx: OrgCtx, db: DB):
 @router.post("/organizations/{organization_id}/billing/plan")
 def change_plan(body: PlanChange, ctx: OrgCtx, db: DB):
     out = subscriptions.change_plan(db, ctx, body.plan)
+    db.commit()
+    return out
+
+
+@router.post("/organizations/{organization_id}/billing/plan/custom/preview")
+def preview_custom_plan(body: CustomPlan, ctx: OrgCtx, db: DB):
+    out = subscriptions.preview_custom(db, ctx, body.items.model_dump())
+    db.rollback()  # a preview never changes anything
+    return out
+
+
+@router.post("/organizations/{organization_id}/billing/plan/custom")
+def set_custom_plan(body: CustomPlan, ctx: OrgCtx, db: DB):
+    out = subscriptions.set_custom(db, ctx, body.items.model_dump(), body.expected_charge)
     db.commit()
     return out
 

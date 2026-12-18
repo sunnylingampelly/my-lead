@@ -5,6 +5,8 @@ Model
   (email, AI-agent call minutes, AI Team) and the Pro fee is debited from it.
 * Starter costs nothing per month: standard usage rates and modest limits.
 * Pro has a monthly fee, debited from the wallet, with lower usage rates and higher limits.
+* Custom is Starter plus the extra packs (team members, contacts, workflows...) and Pro features a customer picks,
+  priced per item and debited monthly from the wallet like Pro. Standard usage rates.
 * Calls come from Lead Orbit-managed numbers: customers never rent or pay for phone numbers.
   Voice is charged per minute only.
 
@@ -15,7 +17,7 @@ from anywhere else:
     check_limit(db, org_id, key, used) -> None # raises ValidationFailed(code="PLAN_LIMIT")
     require_feature(db, org_id, key) -> None   # Pro-only capability; raises ValidationFailed(code="PLAN_FEATURE")
     usage_multiplier(db, org_id) -> Decimal    # applied to usage charges (Pro discount)
-    plan_price(plan_key, currency) -> Decimal
+    plan_price(plan_key, currency) -> Decimal  # Starter / Pro; a Custom plan's price is custom_price(items, ...)
     register_usage_counter(key, fn) / count_usage(db, org_id, key) / usage(db, org_id)
 
 Subscriptions (upgrade, scheduled downgrade, monthly renewal, past due and grace) and the generic
@@ -130,6 +132,161 @@ LIMIT_LABELS = {"applications": "applications", "members": "team members", "voic
 # Grace period after a failed Pro renewal before the organization moves to Starter.
 GRACE_DAYS = 7
 
+# ------------------------------------------------------------------ Custom plan
+# Starter plus the extra packs and Pro features a customer picks; charged monthly from the wallet like Pro.
+# Items are stored as {"limits": {key: packs}, "features": [key, ...]}: a pack adds `step` to the Starter limit.
+# Every limit stays at or below Pro's, so a Custom plan never costs as much as Pro (Pro would then be the
+# better deal and is offered instead; see check_custom).
+CUSTOM = "custom"
+
+
+def _aed(usd: int) -> Decimal:
+    return Decimal(max(1, round(usd * 3.67)))
+
+
+def _price(inr: int, usd: int) -> dict[str, Decimal]:
+    return {"INR": Decimal(inr), "USD": Decimal(usd), "AED": _aed(usd)}
+
+
+# key: (step, max packs, INR, USD) per pack per month. Order is the order shown in the app.
+_CUSTOM_LIMITS: dict[str, tuple[int, int, int, int]] = {
+    "members": (1, 22, 299, 4),
+    "contacts": (10_000, 49, 299, 4),
+    "applications": (1, 8, 199, 3),
+    "lead_forms": (1, 47, 99, 2),
+    "lead_sources": (1, 18, 149, 2),
+    "pipelines": (1, 19, 149, 2),
+    "workflows": (1, 48, 99, 2),
+    "contact_fields": (5, 19, 49, 1),
+    "booking_pages": (1, 19, 99, 2),
+    "quotes_per_month": (25, 19, 99, 2),
+    "chatbots": (1, 9, 299, 4),
+    "chat_seats": (1, 23, 149, 2),
+    "knowledge_sources": (5, 19, 99, 2),
+    "voice_agents": (1, 19, 199, 3),
+    "ai_assistant_messages_per_day": (200, 9, 149, 2),
+    "ai_agent_runs_per_day": (500, 9, 199, 3),
+    "outreach_mailboxes": (1, 9, 299, 4),
+    "outreach_sequences": (1, 19, 99, 2),
+    "outreach_emails_per_day": (100, 19, 199, 3),
+    "prospects_per_month": (500, 19, 299, 4),
+}
+CUSTOM_LIMITS: dict[str, dict] = {
+    k: {"step": step, "max_packs": mx, "price": _price(inr, usd)}
+    for k, (step, mx, inr, usd) in _CUSTOM_LIMITS.items()
+}
+# Pro features sold one by one, per month. The included receptionist number stays a Pro benefit.
+CUSTOM_FEATURES: dict[str, dict[str, Decimal]] = {
+    "lead_scoring": _price(499, 6),
+    "assignment_rules": _price(499, 6),
+    "form_logic": _price(399, 5),
+    "remove_branding": _price(799, 8),
+    "ai_agents": _price(999, 10),
+    "bot_improve": _price(299, 4),
+    "whatsapp_campaigns": _price(799, 8),
+    "ab_testing": _price(399, 5),
+    "booking_round_robin": _price(399, 5),
+    "paid_booking": _price(399, 5),
+    "meet_ai_notes": _price(799, 8),
+    "sheets_sync": _price(299, 4),
+    "slack": _price(299, 4),
+    "custom_roles": _price(499, 6),
+    "audit_log": _price(299, 4),
+    "analytics_export": _price(299, 4),
+    "api_access": _price(999, 10),
+}
+
+
+def _money(prices: dict[str, Decimal], currency: str) -> Decimal:
+    return prices.get(currency, prices["USD"])
+
+
+def clean_custom(items: dict | None) -> dict:
+    """Validated, canonical Custom items: packs within range (zero packs dropped), known features only."""
+    items = items or {}
+    raw_limits, raw_features = items.get("limits") or {}, items.get("features") or []
+    if not isinstance(raw_limits, dict) or not isinstance(raw_features, list):
+        raise ValidationFailed("Choose quantities and features for the Custom plan", code="INVALID_CUSTOM_PLAN")
+    limits: dict[str, int] = {}
+    for key, packs in raw_limits.items():
+        spec = CUSTOM_LIMITS.get(key)
+        if spec is None:
+            raise ValidationFailed(f"{key} can't be added to a Custom plan", code="INVALID_CUSTOM_PLAN",
+                                   details={"field": key})
+        if isinstance(packs, bool) or not isinstance(packs, int) or not 0 <= packs <= spec["max_packs"]:
+            raise ValidationFailed(f"Choose between 0 and {spec['max_packs']} extra packs of "
+                                   f"{LIMIT_LABELS.get(key, key)}", code="INVALID_CUSTOM_PLAN", details={"field": key})
+        if packs:
+            limits[key] = packs
+    features = []
+    for key in raw_features:
+        if key not in CUSTOM_FEATURES:
+            raise ValidationFailed(f"{FEATURES.get(key, key)} can't be added to a Custom plan",
+                                   code="INVALID_CUSTOM_PLAN", details={"field": key})
+        if key not in features:
+            features.append(key)
+    return {"limits": {k: limits[k] for k in CUSTOM_LIMITS if k in limits},
+            "features": [k for k in CUSTOM_FEATURES if k in features]}
+
+
+def custom_price(items: dict | None, currency: str) -> Decimal:
+    """Monthly price of Custom items in `currency`."""
+    items = items or {}
+    total = sum((_money(CUSTOM_LIMITS[k]["price"], currency) * n
+                 for k, n in (items.get("limits") or {}).items() if k in CUSTOM_LIMITS), Decimal(0))
+    total += sum((_money(CUSTOM_FEATURES[k], currency) for k in items.get("features") or () if k in CUSTOM_FEATURES),
+                 Decimal(0))
+    return total
+
+
+def check_custom(items: dict, currency: str) -> Decimal:
+    """Raises unless the items make a sensible Custom plan; returns its monthly price."""
+    price = custom_price(items, currency)
+    if price <= 0:
+        raise ValidationFailed("Add at least one item to build a Custom plan", code="INVALID_CUSTOM_PLAN")
+    pro = plan_price(PRO, currency)
+    if price >= pro:
+        raise ValidationFailed(f"This Custom plan would cost {currency} {price:,.2f} a month. Pro costs {currency} "
+                               f"{pro:,.2f}, includes all of it and takes 20% off usage, so choose Pro instead.",
+                               code="CUSTOM_PRO_CHEAPER", details={"price": float(price), "pro_price": float(pro)})
+    return price
+
+
+def custom_plan(items: dict | None) -> dict:
+    """A plan dict (same shape as PLANS entries) for Custom items: Starter plus the chosen packs and features."""
+    items = items or {}
+    base = PLANS[STARTER]
+    limits = dict(base["limits"])
+    for key, packs in (items.get("limits") or {}).items():
+        if key in CUSTOM_LIMITS and limits.get(key) is not None:
+            limits[key] = limits[key] + CUSTOM_LIMITS[key]["step"] * packs
+    features = [k for k in items.get("features") or () if k in CUSTOM_FEATURES]
+    return {
+        "key": CUSTOM,
+        "name": "Custom",
+        "tagline": "Starter plus exactly the extras you need.",
+        "price": {c: custom_price(items, c) for c in ("INR", "AED", "USD")},
+        "usage_discount": Decimal("0"),
+        "limits": limits,
+        "includes": frozenset(base["includes"]) | frozenset(features),
+        "features": [f"{FEATURES[k]}" for k in features],
+        "form_branding": "remove_branding" not in features,
+        "items": {"limits": dict(items.get("limits") or {}), "features": features},
+    }
+
+
+def custom_catalogue(currency: str) -> dict:
+    """What can go into a Custom plan, with prices in `currency`, for the plan builder."""
+    starter = PLANS[STARTER]["limits"]
+    return {
+        "limits": [{"key": k, "label": LIMIT_LABELS.get(k, k), "base": starter[k], "step": s["step"],
+                    "max_packs": s["max_packs"], "pro": PLANS[PRO]["limits"].get(k),
+                    "price": float(_money(s["price"], currency))} for k, s in CUSTOM_LIMITS.items()],
+        "features": [{"key": k, "label": FEATURES[k], "price": float(_money(p, currency))}
+                     for k, p in CUSTOM_FEATURES.items()],
+        "pro_price": float(plan_price(PRO, currency)),
+    }
+
 
 def is_platform(db: Session, organization_id: str) -> bool:
     """Lead Orbit's own internal workspace (services/platform_assistant): Pro with no fee, no wallet charges."""
@@ -147,7 +304,10 @@ def current_plan(db: Session, organization_id: str) -> dict:
         return {**PLANS[PRO], "price": {k: Decimal(0) for k in PLANS[PRO]["price"]}, "status": "active"}
 
     sub = subscriptions.get(db, organization_id)
-    plan = dict(PLANS.get(sub.plan if sub else STARTER, PLANS[STARTER]))
+    if sub is not None and sub.plan == CUSTOM:
+        plan = custom_plan(sub.custom_items)
+    else:
+        plan = dict(PLANS.get(sub.plan if sub else STARTER, PLANS[STARTER]))
     plan["status"] = sub.status if sub else "active"
     return plan
 
@@ -162,7 +322,8 @@ def check_limit(db: Session, organization_id: str, key: str, used: int) -> None:
     cap = plan["limits"].get(key)
     if cap is not None and used >= cap:
         what = LIMIT_LABELS.get(key, key)
-        hint = " Upgrade to Pro for more." if plan["key"] == STARTER else ""
+        hint = {STARTER: " Upgrade to Pro, or build a Custom plan, for more.",
+                CUSTOM: " Add more to your Custom plan, or upgrade to Pro."}.get(plan["key"], "")
         raise ValidationFailed(f"Your {plan['name']} plan allows {cap} {what}.{hint}", code="PLAN_LIMIT",
                                details={"limit": key, "label": what, "cap": cap, "plan": plan["key"]})
 
@@ -176,7 +337,8 @@ def require_feature(db: Session, organization_id: str, key: str) -> None:
     upgrade prompt."""
     if not has_feature(db, organization_id, key):
         label = FEATURES.get(key, key)
-        raise ValidationFailed(f"{label} is part of Pro. Upgrade to Pro to use it.", code="PLAN_FEATURE",
+        extra = " or add it to a Custom plan" if key in CUSTOM_FEATURES else ""
+        raise ValidationFailed(f"{label} is part of Pro. Upgrade to Pro{extra} to use it.", code="PLAN_FEATURE",
                                details={"feature": key, "label": label, "plan_required": PRO})
 
 
