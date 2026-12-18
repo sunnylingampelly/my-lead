@@ -8,11 +8,19 @@
 * renew_due() runs periodically: at period end it charges the next month. If the wallet cannot cover
   it the subscription becomes past_due (owners and admins are notified) and the charge is retried on
   every run. After plans.GRACE_DAYS past due the organization moves to Starter.
+* Custom plans (plans.CUSTOM: Starter plus chosen packs and features) are bought with set_custom():
+  - from Starter (or past due) the full month is charged now and a new period starts;
+  - a bigger Custom plan applies now and the price difference is charged for the rest of the period (prorated);
+  - a smaller one is scheduled for the period end (scheduled_plan="custom", scheduled_items), so nothing paid
+    for is lost; a mix that adds something but costs no more applies now at no charge;
+  - from Pro it is a downgrade, scheduled for the end of the paid Pro period.
+  Moving from Custom to Pro starts a Pro month now and credits the unused part of the Custom month.
 * charge_recurring() is a generic monthly-fee helper (ledger type "recurring", idempotent on its key,
   returns False instead of raising when the balance is short). Nothing uses it today: phone numbers are
   managed by Lead Orbit and never rented to customers.
 """
 import calendar
+import uuid
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -61,28 +69,65 @@ def add_month(dt: datetime) -> datetime:
     return dt.replace(year=y, month=m, day=min(dt.day, calendar.monthrange(y, m)[1]))
 
 
-def _key(organization_id: str, period_start: datetime) -> str:
-    return f"sub:{organization_id}:{period_start.replace(microsecond=0).isoformat()}"
+PAID = (plans.PRO, plans.CUSTOM)
+CENT = Decimal("0.01")
 
 
-def _charge_period(db: Session, sub: Subscription, period_start: datetime, actor_id: str | None = None
-                   ) -> bool:
-    """Debit one Pro month starting at period_start. False if the available balance is too low."""
+def _key(organization_id: str, period_start: datetime, plan: str = plans.PRO) -> str:
+    key = f"sub:{organization_id}:{period_start.replace(microsecond=0).isoformat()}"
+    return key if plan == plans.PRO else f"{key}:{plan}"
+
+
+def plan_price(plan: str, items: dict | None, currency: str) -> Decimal:
+    """Monthly price of a plan: Starter, Pro, or Custom with these items."""
+    if plan == plans.CUSTOM:
+        return wl.dec(plans.custom_price(items, currency))
+    return wl.dec(plans.plan_price(plan, currency))
+
+
+def renewal(sub: Subscription | None) -> tuple[str, dict | None] | None:
+    """The plan and items the next renewal charges for, or None when nothing renews."""
+    if sub is None or sub.plan not in PAID or sub.current_period_end is None:
+        return None
+    if sub.scheduled_plan == plans.STARTER or sub.cancel_at_period_end:
+        return None
+    if sub.scheduled_plan == plans.CUSTOM:
+        return plans.CUSTOM, sub.scheduled_items
+    return sub.plan, sub.custom_items if sub.plan == plans.CUSTOM else None
+
+
+def renewal_price(sub: Subscription | None, currency: str) -> Decimal | None:
+    nxt = renewal(sub)
+    return plan_price(nxt[0], nxt[1], currency) if nxt else None
+
+
+def _plan_name(plan: str) -> str:
+    return plans.CUSTOM.title() if plan == plans.CUSTOM else plans.PLANS[plan]["name"]
+
+
+def _charge_period(db: Session, sub: Subscription, period_start: datetime, plan: str = plans.PRO,
+                   items: dict | None = None, actor_id: str | None = None) -> bool:
+    """Debit one month of `plan` starting at period_start and make it the subscription's plan.
+    False if the available balance is too low (nothing changes)."""
     w = wl.get_wallet(db, sub.organization_id, lock=True)
-    price = wl.dec(plans.plan_price(plans.PRO, w.currency))
-    key = _key(sub.organization_id, period_start)
+    price = plan_price(plan, items, w.currency)
+    key = _key(sub.organization_id, period_start, plan)
     already = db.scalar(select(WalletTransaction.id).where(WalletTransaction.wallet_id == w.id,
                                                            WalletTransaction.idempotency_key == key))
     if not already:
         if wl.available(db, w) < price:
             return False
         end = add_month(period_start)
+        meta = {"plan": plan, "period_start": period_start.isoformat(), "period_end": end.isoformat()}
+        if plan == plans.CUSTOM:
+            meta["items"] = items
         wl.post(db, w, "subscription", -price, idempotency_key=key, actor_id=actor_id,
-                description=f"Pro plan, {period_start:%d %b %Y} to {end:%d %b %Y}",
-                reference_type="subscription", reference_id=sub.id,
-                meta={"plan": plans.PRO, "period_start": period_start.isoformat(), "period_end": end.isoformat()})
-    sub.plan, sub.status, sub.past_due_since = plans.PRO, "active", None
+                description=f"{_plan_name(plan)} plan, {period_start:%d %b %Y} to {end:%d %b %Y}",
+                reference_type="subscription", reference_id=sub.id, meta=meta)
+    sub.plan, sub.status, sub.past_due_since = plan, "active", None
+    sub.custom_items = items if plan == plans.CUSTOM else None
     sub.current_period_start, sub.current_period_end = period_start, add_month(period_start)
+    sub.scheduled_plan, sub.scheduled_items, sub.cancel_at_period_end = None, None, False
     return True
 
 
@@ -90,6 +135,23 @@ def _to_starter(sub: Subscription) -> None:
     sub.plan, sub.status = plans.STARTER, "active"
     sub.current_period_start = sub.current_period_end = None
     sub.scheduled_plan, sub.cancel_at_period_end, sub.past_due_since = None, False, None
+    sub.custom_items = sub.scheduled_items = None
+
+
+def _left(sub: Subscription, now: datetime) -> Decimal:
+    """Share of the current paid period still to come (0..1)."""
+    start, end = sub.current_period_start, sub.current_period_end
+    if not start or not end or end <= start:
+        return Decimal(0)
+    share = Decimal((end - now).total_seconds()) / Decimal((end - start).total_seconds())
+    return min(Decimal(1), max(Decimal(0), share))
+
+
+def _insufficient(db: Session, organization_id: str, what: str, amount: Decimal) -> ValidationFailed:
+    w = wl.get_wallet(db, organization_id)
+    return ValidationFailed(f"{what} costs {w.currency} {amount:,.2f}, charged from your wallet now. "
+                            f"{w.currency} {wl.available(db, w):,.2f} is available. Add credit first.",
+                            code="INSUFFICIENT_BALANCE", details={"amount": float(amount)})
 
 
 def _notify_admins(db: Session, organization_id: str, *, type_: str, level: str, title: str, body: str) -> None:
@@ -117,28 +179,37 @@ def change_plan(db: Session, ctx, plan: str) -> dict:
     if plan == plans.PRO:
         if sub.plan == plans.PRO and sub.status == "active":
             if sub.scheduled_plan or sub.cancel_at_period_end:  # "stay on Pro" undoes a scheduled downgrade
-                sub.scheduled_plan, sub.cancel_at_period_end = None, False
+                sub.scheduled_plan, sub.cancel_at_period_end, sub.scheduled_items = None, False, None
                 action = "billing.plan_change_cancelled"
         else:
-            # Starter -> Pro starts a new month now; a past-due Pro pays the overdue month.
-            start = sub.current_period_end if sub.plan == plans.PRO and sub.current_period_end else utcnow()
+            # Starter or Custom -> Pro starts a new month now; a past-due Pro pays the overdue month.
+            now = utcnow().replace(microsecond=0)
+            start = sub.current_period_end if sub.plan == plans.PRO and sub.current_period_end else now
             start = start.replace(microsecond=0)
-            if not _charge_period(db, sub, start, actor_id=ctx.user.id):
-                w = wl.get_wallet(db, org_id)
-                price = plans.plan_price(plans.PRO, w.currency)
-                raise ValidationFailed(
-                    f"Pro costs {w.currency} {price:,.2f} a month, charged from your wallet now. "
-                    f"{w.currency} {wl.available(db, w):,.2f} is available. Add credit to upgrade.",
-                    code="INSUFFICIENT_BALANCE")
-            sub.scheduled_plan, sub.cancel_at_period_end = None, False
+            w = wl.get_wallet(db, org_id, lock=True)
+            price = plan_price(plans.PRO, None, w.currency)
+            credit = Decimal(0)
+            if sub.plan == plans.CUSTOM and sub.status == "active":  # the unused part of the Custom month
+                credit = (plan_price(plans.CUSTOM, sub.custom_items, w.currency) * _left(sub, now)).quantize(CENT)
+            if wl.available(db, w) + credit < price:
+                raise _insufficient(db, org_id, "Pro" if not credit else
+                                    f"Pro, less {w.currency} {credit:,.2f} unused Custom plan time,", price - credit)
+            if credit > 0:
+                wl.post(db, w, "subscription", credit, actor_id=ctx.user.id,
+                        idempotency_key=f"subcredit:{org_id}:{sub.current_period_start:%Y%m%dT%H%M%S}",
+                        description="Unused Custom plan time, credited on moving to Pro",
+                        reference_type="subscription", reference_id=sub.id,
+                        meta={"plan": plans.CUSTOM, "credit_for": "unused_period"})
+            if not _charge_period(db, sub, start, plans.PRO, actor_id=ctx.user.id):
+                raise _insufficient(db, org_id, "Pro", price)
             action = "billing.plan_upgraded"
     else:  # Starter
-        if sub.plan == plans.PRO:
+        if sub.plan in PAID:
             if sub.status == "past_due":  # nothing paid for this period: switch now
                 _to_starter(sub)
                 action = "billing.plan_downgraded"
             elif sub.scheduled_plan != plans.STARTER:
-                sub.scheduled_plan, sub.cancel_at_period_end = plans.STARTER, True
+                sub.scheduled_plan, sub.cancel_at_period_end, sub.scheduled_items = plans.STARTER, True, None
                 action = "billing.plan_downgrade_scheduled"
     if action:
         audit_service.record(db, action, actor_user_id=ctx.user.id, organization_id=org_id,
@@ -156,7 +227,7 @@ def cancel_change(db: Session, ctx) -> dict:
     sub = get(db, ctx.organization_id, lock=True)
     if sub is not None and (sub.scheduled_plan or sub.cancel_at_period_end):
         scheduled = sub.scheduled_plan
-        sub.scheduled_plan, sub.cancel_at_period_end = None, False
+        sub.scheduled_plan, sub.cancel_at_period_end, sub.scheduled_items = None, False, None
         audit_service.record(db, "billing.plan_change_cancelled", actor_user_id=ctx.user.id,
                              organization_id=ctx.organization_id, target_type="subscription", target_id=sub.id,
                              summary="Cancelled the scheduled plan change", meta={"scheduled_plan": scheduled})
@@ -164,18 +235,122 @@ def cancel_change(db: Session, ctx) -> dict:
     return overview(db, ctx)
 
 
+# ------------------------------------------------------------------ Custom plan
+
+
+def _over_limits(db: Session, organization_id: str, limits: dict) -> list[dict]:
+    """Things already in use beyond a Custom plan's limits (nothing is removed; creating more is blocked)."""
+    used = plans.usage(db, organization_id)
+    out = []
+    for key, cap in limits.items():
+        if cap is None or key not in used or key.endswith(("_per_day", "_per_month")):
+            continue
+        if used[key] > cap:
+            out.append({"key": key, "label": plans.LIMIT_LABELS.get(key, key), "used": used[key], "limit": cap})
+    return out
+
+
+def _custom_change(db: Session, sub: Subscription | None, items: dict, currency: str, now: datetime) -> dict:
+    """What activating these Custom items would do now. No side effects."""
+    price = wl.dec(plans.check_custom(items, currency))
+    out = {"price": price, "charge_now": Decimal(0), "effective_at": now, "action": "start"}
+    if sub is None or sub.plan == plans.STARTER or sub.status == "past_due":
+        out["charge_now"] = price
+        if sub is not None and sub.status == "past_due" and sub.current_period_end:
+            out["effective_at"] = sub.current_period_end  # pays the overdue month, like a Pro renewal
+        return out
+    if sub.plan == plans.PRO:
+        return {**out, "action": "schedule", "effective_at": sub.current_period_end}
+    current = plans.clean_custom(sub.custom_items)
+    if items == current:
+        return {**out, "action": "keep" if sub.scheduled_plan else "none"}
+    old = plan_price(plans.CUSTOM, current, currency)
+    smaller = (all(items["limits"].get(k, 0) <= n for k, n in current["limits"].items())
+               and set(items["limits"]) <= set(current["limits"]) and set(items["features"]) <= set(current["features"]))
+    if price > old:
+        return {**out, "action": "upgrade", "charge_now": ((price - old) * _left(sub, now)).quantize(CENT)}
+    if smaller:
+        return {**out, "action": "schedule", "effective_at": sub.current_period_end}
+    return {**out, "action": "apply"}  # adds something but costs no more than what is already paid for
+
+
+def _custom_out(db: Session, organization_id: str, items: dict, change: dict, currency: str) -> dict:
+    w = wl.get_wallet(db, organization_id)
+    plan = plans.custom_plan(items)
+    return {"action": change["action"], "price": float(change["price"]), "charge_now": float(change["charge_now"]),
+            "effective_at": change["effective_at"].isoformat() if change["effective_at"] else None,
+            "currency": currency, "available": float(wl.available(db, w)),
+            "enough": wl.available(db, w) >= change["charge_now"], "limits": plan["limits"],
+            "over_limits": _over_limits(db, organization_id, plan["limits"]),
+            "pro_price": float(plan_price(plans.PRO, None, currency))}
+
+
+def preview_custom(db: Session, ctx, items: dict) -> dict:
+    """Price, what is charged now and when it takes effect, for the plan builder's review step."""
+    ctx.require(Perm.BILLING_READ)
+    items = plans.clean_custom(items)
+    w = wl.get_wallet(db, ctx.organization_id)
+    change = _custom_change(db, get(db, ctx.organization_id), items, w.currency, utcnow().replace(microsecond=0))
+    return _custom_out(db, ctx.organization_id, items, change, w.currency)
+
+
+def set_custom(db: Session, ctx, items: dict, expected_charge: Decimal | None = None) -> dict:
+    """Activate or change the organization's Custom plan (see the module notes)."""
+    ctx.require(Perm.BILLING_MANAGE)
+    org_id = ctx.organization_id
+    items = plans.clean_custom(items)
+    sub = _get_or_create(db, org_id)
+    w = wl.get_wallet(db, org_id, lock=True)
+    now = utcnow().replace(microsecond=0)
+    change = _custom_change(db, sub, items, w.currency, now)
+    if expected_charge is not None and wl.dec(expected_charge) < change["charge_now"]:
+        raise ValidationFailed("The price changed since you reviewed it. Review the Custom plan again.",
+                               code="PRICE_CHANGED", details={"charge_now": float(change["charge_now"])})
+    before = {"plan": sub.plan, "status": sub.status, "custom_items": sub.custom_items,
+              "scheduled_plan": sub.scheduled_plan, "scheduled_items": sub.scheduled_items}
+    action = change["action"]
+    if action == "start":
+        if not _charge_period(db, sub, change["effective_at"], plans.CUSTOM, items, actor_id=ctx.user.id):
+            raise _insufficient(db, org_id, "This Custom plan", change["price"])
+    elif action == "upgrade":
+        if wl.available(db, w) < change["charge_now"]:
+            raise _insufficient(db, org_id, "The upgrade for the rest of this period", change["charge_now"])
+        if change["charge_now"] > 0:
+            wl.post(db, w, "subscription", -change["charge_now"], actor_id=ctx.user.id,
+                    idempotency_key=f"subchg:{org_id}:{uuid.uuid4().hex}",
+                    description=f"Custom plan upgrade, {now:%d %b %Y} to {sub.current_period_end:%d %b %Y}",
+                    reference_type="subscription", reference_id=sub.id,
+                    meta={"plan": plans.CUSTOM, "items": items, "prorated": True,
+                          "period_end": sub.current_period_end.isoformat()})
+        sub.custom_items = items
+        sub.scheduled_plan, sub.scheduled_items, sub.cancel_at_period_end = None, None, False
+    elif action in ("apply", "keep"):
+        sub.custom_items = items
+        sub.scheduled_plan, sub.scheduled_items, sub.cancel_at_period_end = None, None, False
+    elif action == "schedule":
+        sub.scheduled_plan, sub.scheduled_items, sub.cancel_at_period_end = plans.CUSTOM, items, False
+    if action != "none":
+        audit_service.record(db, f"billing.custom_plan_{action}", actor_user_id=ctx.user.id, organization_id=org_id,
+                             target_type="subscription", target_id=sub.id,
+                             summary=f"Custom plan ({w.currency} {change['price']:,.2f} a month): {action}",
+                             meta={"before": before, "items": items, "charged": float(change["charge_now"])})
+    db.flush()
+    return overview(db, ctx)
+
+
 # ------------------------------------------------------------------ periodic job
 
 
 def renew_due(db: Session, now: datetime | None = None) -> dict:
-    """Renew, downgrade or expire every Pro subscription whose period has ended. Safe to re-run."""
+    """Renew, downgrade or expire every paid (Pro or Custom) subscription whose period has ended.
+    Safe to re-run."""
     now = now or utcnow()
     out = {"renewed": 0, "downgraded": 0, "past_due": 0, "expired": 0}
-    ids = list(db.scalars(select(Subscription.id).where(Subscription.plan == plans.PRO,
+    ids = list(db.scalars(select(Subscription.id).where(Subscription.plan.in_(PAID),
                                                         Subscription.current_period_end <= now)))
     for sid in ids:
         sub = db.scalar(select(Subscription).where(Subscription.id == sid).with_for_update())
-        if sub is None or sub.plan != plans.PRO or sub.current_period_end is None or sub.current_period_end > now:
+        if sub is None or sub.plan not in PAID or sub.current_period_end is None or sub.current_period_end > now:
             continue
         org_id = sub.organization_id
         if sub.scheduled_plan == plans.STARTER or sub.cancel_at_period_end:
@@ -185,24 +360,26 @@ def renew_due(db: Session, now: datetime | None = None) -> dict:
                                  target_type="subscription", target_id=sub.id,
                                  summary="Scheduled switch to Starter took effect")
             continue
-        if _charge_period(db, sub, sub.current_period_end):
+        plan, items = renewal(sub) or (sub.plan, sub.custom_items)
+        if _charge_period(db, sub, sub.current_period_end, plan, items):
             out["renewed"] += 1
             continue
         w = wl.get_wallet(db, org_id)
-        price = plans.plan_price(plans.PRO, w.currency)
+        price = plan_price(plan, items, w.currency)
+        name = _plan_name(plan)
         if sub.status != "past_due":
             sub.status, sub.past_due_since = "past_due", now
             out["past_due"] += 1
-            _notify_admins(db, org_id, type_="plan_past_due", level="warning", title="Pro renewal failed",
-                           body=f"Your wallet could not cover the {w.currency} {price:,.2f} Pro renewal. Add credit "
-                                f"within {plans.GRACE_DAYS} days to stay on Pro.")
+            _notify_admins(db, org_id, type_="plan_past_due", level="warning", title=f"{name} plan renewal failed",
+                           body=f"Your wallet could not cover the {w.currency} {price:,.2f} {name} plan renewal. Add "
+                                f"credit within {plans.GRACE_DAYS} days to keep your plan.")
             audit_service.record(db, "billing.plan_past_due", organization_id=org_id,
-                                 target_type="subscription", target_id=sub.id, summary="Pro renewal failed")
+                                 target_type="subscription", target_id=sub.id, summary=f"{name} plan renewal failed")
         elif sub.past_due_since and sub.past_due_since + timedelta(days=plans.GRACE_DAYS) <= now:
             _to_starter(sub)
             out["expired"] += 1
             _notify_admins(db, org_id, type_="plan_expired", level="error", title="Moved to the Starter plan",
-                           body=f"The Pro renewal stayed unpaid for {plans.GRACE_DAYS} days, so this organization "
+                           body=f"The {name} plan renewal stayed unpaid for {plans.GRACE_DAYS} days, so this organization "
                                 "is now on Starter. Upgrade again any time.")
             audit_service.record(db, "billing.plan_expired", organization_id=org_id,
                                  target_type="subscription", target_id=sub.id,
@@ -282,8 +459,11 @@ def overview(db: Session, ctx) -> dict:
     p = plans.current_plan(db, org_id)
     sub = get(db, org_id)
     end = sub.current_period_end if sub else None
-    renews = p["key"] == plans.PRO and not (sub and (sub.scheduled_plan or sub.cancel_at_period_end))
-    plan_fee = wl.dec(plans.plan_price(plans.PRO, w.currency)) if renews else Decimal("0")
+    fee = renewal_price(sub, w.currency) if not plans.is_platform(db, org_id) else None
+    renews = fee is not None
+    plan_fee = fee if renews else Decimal("0")
+    custom_items = plans.clean_custom(sub.custom_items) if sub and sub.plan == plans.CUSTOM else None
+    scheduled_items = sub.scheduled_items if sub and sub.scheduled_plan == plans.CUSTOM else None
     grace_ends = (sub.past_due_since + timedelta(days=plans.GRACE_DAYS)
                   if sub and sub.status == "past_due" and sub.past_due_since else None)
     iso = lambda d: d.isoformat() if d else None  # noqa: E731
@@ -307,4 +487,11 @@ def overview(db: Session, ctx) -> dict:
         "recurring": {"plan": float(plan_fee), "total": float(plan_fee)},
         "available": float(wl.available(db, w)),
         "can_manage": ctx.has(Perm.BILLING_MANAGE),
+        "custom": {
+            "catalogue": plans.custom_catalogue(w.currency),
+            "items": custom_items,
+            "price": float(plan_price(plans.CUSTOM, custom_items, w.currency)) if custom_items else None,
+            "scheduled_items": scheduled_items,
+            "scheduled_price": float(plan_price(plans.CUSTOM, scheduled_items, w.currency)) if scheduled_items else None,
+        },
     }

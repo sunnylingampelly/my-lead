@@ -35,7 +35,33 @@ export interface BillingSummary {
   plan?: PlanBrief
 }
 
-export type PlanKey = 'starter' | 'pro'
+export type PlanKey = 'starter' | 'pro' | 'custom'
+
+/** A Custom plan: extra packs per limit (a pack adds `step` to the Starter limit) and Pro features. */
+export interface CustomItems {
+  limits: Record<string, number>
+  features: string[]
+}
+
+export interface CustomCatalogue {
+  limits: { key: string; label: string; base: number; step: number; max_packs: number; pro: number | null; price: number }[]
+  features: { key: string; label: string; price: number }[]
+  pro_price: number
+}
+
+export interface CustomPreview {
+  /** start: charged in full now; upgrade: prorated difference now; apply: now, no charge; schedule: at period end. */
+  action: 'start' | 'upgrade' | 'apply' | 'schedule' | 'keep' | 'none'
+  price: number
+  charge_now: number
+  effective_at: string | null
+  currency: string
+  available: number
+  enough: boolean
+  limits: Record<string, number | null>
+  over_limits: { key: string; label: string; used: number; limit: number }[]
+  pro_price: number
+}
 
 export interface PlanBrief {
   key: PlanKey
@@ -77,6 +103,13 @@ export interface PlanOverview {
   recurring: { plan: number; numbers: number; total: number }
   available: number
   can_manage: boolean
+  custom: {
+    catalogue: CustomCatalogue
+    items: CustomItems | null
+    price: number | null
+    scheduled_items: CustomItems | null
+    scheduled_price: number | null
+  }
 }
 
 export interface WalletTx {
@@ -286,6 +319,9 @@ export const billingApi = {
   plan: (s: BillingScope) => data(http.get<PlanOverview>(`${orgBase(s)}/plan`)),
   changePlan: (s: BillingScope, plan: PlanKey) => data(http.post<PlanOverview>(`${orgBase(s)}/plan`, { plan })),
   cancelPlanChange: (s: BillingScope) => data(http.post<PlanOverview>(`${orgBase(s)}/plan/cancel-change`)),
+  previewCustom: (s: BillingScope, items: CustomItems) => data(http.post<CustomPreview>(`${orgBase(s)}/plan/custom/preview`, { items })),
+  setCustom: (s: BillingScope, items: CustomItems, expected_charge: number) =>
+    data(http.post<PlanOverview>(`${orgBase(s)}/plan/custom`, { items, expected_charge })),
   autopay: (orgId: string) => data(http.get<AutopayOverview>(`/organizations/${orgId}/billing/autopay`)),
   setupAutopay: (orgId: string, body: AutopaySettings & { max_amount: string; phone: string }) =>
     data(http.post<{ mandate: AutopayMandate; checkout_url: string }>(`/organizations/${orgId}/billing/autopay`, body)),

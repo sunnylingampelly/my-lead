@@ -10,6 +10,7 @@ import { cn, formatDate } from '@/lib/utils'
 export function WalletMenu({ orgId, data }: { orgId: string; data: BillingSummary }) {
   const plan = data.plan
   const pro = plan?.key === 'pro'
+  const paid = pro || plan?.key === 'custom'
   const pastDue = plan?.status === 'past_due'
   const money = (v: number) => formatMoney(v, data.currency)
   const billing = `/orgs/${orgId}/billing`
@@ -97,8 +98,8 @@ export function WalletMenu({ orgId, data }: { orgId: string; data: BillingSummar
               </div>
               <div className="truncate text-muted-foreground">
                 {plan.scheduled_plan && plan.scheduled_plan !== plan.key
-                  ? `Switches to ${plan.scheduled_plan === 'pro' ? 'Pro' : 'Starter'}${plan.current_period_end ? ` on ${formatDate(plan.current_period_end)}` : ''}`
-                  : pro && plan.current_period_end
+                  ? `Switches to ${plan.scheduled_plan === 'pro' ? 'Pro' : plan.scheduled_plan === 'custom' ? 'Custom' : 'Starter'}${plan.current_period_end ? ` on ${formatDate(plan.current_period_end)}` : ''}`
+                  : paid && plan.current_period_end
                     ? `Renews ${formatDate(plan.current_period_end)}`
                     : pro
                       ? '20% off usage (calls excluded)'

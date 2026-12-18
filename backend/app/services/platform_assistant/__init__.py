@@ -169,9 +169,10 @@ def pricing_text() -> str:
     from app.services.billing import plans
 
     lines = ["Plans and prices (always current: generated from Lead Orbit's billing)", ""]
-    lines.append("Lead Orbit has two plans. Usage (emails, AI calls, AI chatbot replies, AI Team) is paid as you go "
+    lines.append("Lead Orbit has two plans, Starter and Pro, and a Custom plan a customer builds themselves. "
+                 "Usage (emails, AI calls, AI chatbot replies, AI Team) is paid as you go "
                  "from a prepaid wallet in the customer's currency (INR in India, AED in the UAE, USD elsewhere). "
-                 "There is no card on file and no long-term contract; the Pro fee is taken from the wallet monthly.")
+                 "There is no card on file and no long-term contract; the Pro or Custom fee is taken from the wallet monthly.")
     lines.append("")
     for cur in ("INR", "USD", "AED"):
         p = public_pricing(Response(), cur)
@@ -200,7 +201,14 @@ def pricing_text() -> str:
         lines.extend(f"- {f}" for f in plan["features"])
         lines.append("")
     pro_only = [v for k, v in plans.FEATURES.items() if k not in plans.PLANS[plans.STARTER]["includes"]]
-    lines.append("Only on Pro: " + "; ".join(pro_only) + ".")
+    lines.append("Only on Pro (or added to a Custom plan): " + "; ".join(pro_only) + ".")
+    cat = plans.custom_catalogue("INR")
+    lines.append("Custom plan: Starter plus only the extras the customer picks on the Billing page (Plan > Custom > "
+                 "Build your plan), charged monthly from the wallet at standard usage rates. Bigger changes apply "
+                 "at once and the difference for the rest of the month is charged; smaller ones start at renewal. "
+                 "If the extras would cost as much as Pro, Pro is offered instead. Prices in INR per month: "
+                 + "; ".join(f"+{x['step']:,} {x['label']} {_money(x['price'], 'INR')}" for x in cat["limits"]) + "; "
+                 + "; ".join(f"{x['label']} {_money(x['price'], 'INR')}" for x in cat["features"]) + ".")
     lines.append("Starter limits: " + "; ".join(
         f"{v} {plans.LIMIT_LABELS.get(k, k)}" for k, v in plans.PLANS[plans.STARTER]["limits"].items()
         if v is not None) + ".")

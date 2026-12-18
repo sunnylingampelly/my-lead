@@ -381,15 +381,13 @@ def sync_charge(db: Session, p: Payment) -> str:
 
 
 def _renewal_need(db: Session, m: PaymentMandate, now) -> tuple[Decimal, str] | None:
+    from app.services.billing import subscriptions
+
     sub = db.scalar(select(Subscription).where(Subscription.organization_id == m.organization_id))
-    if sub is None or sub.plan != plans.PRO or sub.current_period_end is None:
-        return None
-    if sub.scheduled_plan == plans.STARTER or sub.cancel_at_period_end:
-        return None
-    if sub.current_period_end > now + timedelta(days=settings.AUTOPAY_RENEW_DAYS_BEFORE):
+    price = subscriptions.renewal_price(sub, "INR")  # Pro or Custom; None when nothing renews
+    if price is None or sub.current_period_end > now + timedelta(days=settings.AUTOPAY_RENEW_DAYS_BEFORE):
         return None
     w = wl.get_wallet(db, m.organization_id)
-    price = wl.dec(plans.plan_price(plans.PRO, "INR"))
     short = price - wl.available(db, w)
     if short <= 0:
         return None

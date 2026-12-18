@@ -90,6 +90,10 @@ class Subscription(TimestampMixin, Base):
     scheduled_plan: Mapped[str | None] = mapped_column(String(20), nullable=True)
     cancel_at_period_end: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
     past_due_since: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # Custom plan: {"limits": {key: packs}, "features": [key]} (services/billing/plans.py). scheduled_items is a
+    # smaller Custom plan (or the Custom plan a Pro subscription moves to) that takes effect at current_period_end.
+    custom_items: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    scheduled_items: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class UsageSettlement(Base):
