@@ -399,9 +399,24 @@ verified. Without that check anyone could point names at the server and make it 
 4. Check: `curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:8090/api/v1/public/domains/allowed?domain=example.com'`
    must print `404`.
 
+**Apache instead of Caddy** (a server where Apache already serves other sites on 80/443): Apache can't get
+certificates on demand, so add each agency's address once Lead Orbit shows it **Active** under Brand & domain:
+
+```bash
+cd /var/www/my-lead
+sudo bash infrastructure/scripts/agency-domain.sh add crm.agency.com     # site + certificate (certbot) + reload
+sudo bash infrastructure/scripts/agency-domain.sh list
+sudo bash infrastructure/scripts/agency-domain.sh remove crm.agency.com
+```
+
+The script refuses a domain Lead Orbit hasn't verified, writes `agency-<domain>.conf` (the same proxy to
+127.0.0.1:8090 as leadorbit.si's site), runs `certbot --apache` and leaves every other site alone. Step 1 above
+(the `domains` A record) and step 3 still apply; step 2 (Caddy) doesn't.
+
 Sign-up on an agency's address is by invitation only, and Lead Orbit's name, website pages and install prompt
-are hidden there. Sign in with Google is hidden there for now, until the sign-in handover to leadorbit.si is
-built (AGENCY_MODEL.md 6.4).
+are hidden there. Sign in with Google and connecting a mailbox, calendar or Google Sheets work there too: Google,
+Microsoft and Zoom return to Lead Orbit's address, which hands the browser back to the agency's (AGENCY_MODEL.md 6.4),
+so nothing changes in their developer consoles.
 
 ---
 
