@@ -150,6 +150,8 @@ export interface Application {
   lead_ads_enabled?: boolean
   /** Messenger & Instagram DMs are switched on (otherwise shown as coming soon). */
   social_dms_enabled?: boolean
+  /** AI calls (VOICE_ENABLED). Off: shown as "coming soon". */
+  voice_enabled?: boolean
   /** What the business wants Lead Orbit for, chosen at setup; null/absent = show every module. */
   goals?: GoalKey[] | null
 }

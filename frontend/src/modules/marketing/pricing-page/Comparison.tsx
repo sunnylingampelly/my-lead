@@ -16,7 +16,7 @@ const LIMITS: { key: LimitKey; label: string }[] = [
   { key: 'chatbots', label: 'Website chatbots' },
   { key: 'knowledge_sources', label: 'Chatbot knowledge sources' },
   { key: 'chat_seats', label: 'Live-chat agents' },
-  { key: 'voice_agents', label: 'AI calling agents (live for US numbers)' },
+  { key: 'voice_agents', label: 'AI calling agents (coming soon)' },
 ]
 
 /** AI Team features: pay per use on both plans, with a daily fair-use limit. */

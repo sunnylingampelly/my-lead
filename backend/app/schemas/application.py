@@ -81,6 +81,12 @@ def _whatsapp_enabled() -> bool:
     return bool(settings.WHATSAPP_ENABLED)
 
 
+def _voice_enabled() -> bool:
+    from app.core.config import settings
+
+    return bool(settings.VOICE_ENABLED)
+
+
 def _lead_ads_enabled() -> bool:
     from app.core.config import settings
 
@@ -104,6 +110,7 @@ class MyApplicationOut(ApplicationOut):
     whatsapp_enabled: bool = Field(default_factory=_whatsapp_enabled)
     lead_ads_enabled: bool = Field(default_factory=_lead_ads_enabled)
     social_dms_enabled: bool = Field(default_factory=_social_dms_enabled)
+    voice_enabled: bool = Field(default_factory=_voice_enabled)
 
 
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")

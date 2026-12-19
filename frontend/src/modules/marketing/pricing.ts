@@ -67,6 +67,8 @@ export interface PublicPricing {
   market?: 'IN' | 'AE' | 'US'
   /** Channels open in this market: AI calls are live to US numbers; India and the UAE are "coming soon". */
   channels?: Partial<Record<'voice', boolean>>
+  /** False: AI calls are coming soon everywhere (VOICE_ENABLED off), not only in this market. */
+  voice_enabled?: boolean
   plans: PublicPlan[]
   /** Pro-only capabilities, in display order: what Starter shows with an upgrade prompt. */
   pro_features?: { key: string; label: string }[]
@@ -147,6 +149,12 @@ export function guessCurrency(): Currency {
 /** True when calls are not open yet in this currency's market (India and the UAE at launch). */
 export function channelSoon(p: PublicPricing | undefined, ch: 'voice') {
   return !!p?.channels && p.channels[ch] === false
+}
+
+/** " in India" when calls are coming soon only in this market, "" when they are coming soon everywhere.
+ * @example `coming soon${soonIn(d)}` */
+export function soonIn(p: PublicPricing | undefined) {
+  return p?.voice_enabled === false ? '' : ` in ${soonWhere(p)}`
 }
 
 /** Where calls are coming soon, for copy like "coming soon in India". @example soonWhere({ market: 'AE' }) // "the UAE" */

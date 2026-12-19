@@ -72,8 +72,8 @@ function ProductHero({ p }: { p: Product }) {
                   <CtaLink to="/products/email" variant="white" arrow>
                     See what's live: email
                   </CtaLink>
-                  <CtaLink to="/products/voice" variant="ghost-dark">
-                    AI voice calls
+                  <CtaLink to="/products/forms" variant="ghost-dark">
+                    Lead forms
                   </CtaLink>
                 </>
               ) : (
@@ -314,7 +314,7 @@ function ProductContent({ p }: { p: Product }) {
               {p.name} is <Accent tone="dark">coming soon.</Accent>
             </>
           }
-          lead="Until it opens, capture leads with forms and the AI chatbot, and follow up by email and AI voice calls. All of them are available today."
+          lead="Until it opens, capture leads with forms and the AI chatbot, and follow up by email. All of them are available today."
         />
       ) : (
         <CTA />

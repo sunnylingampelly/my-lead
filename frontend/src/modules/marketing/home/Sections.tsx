@@ -41,12 +41,12 @@ const SOURCES = [
 ]
 const OUTPUTS = [
   { icon: MessagesSquare, label: 'Website chat', sub: 'Answers and captures leads' },
-  { icon: PhoneCall, label: 'AI calls', sub: 'Qualifies and books callbacks' },
+  { icon: PhoneCall, label: 'AI calls', sub: 'Coming soon' },
   { icon: ListChecks, label: 'CRM notes', sub: 'Summary, mood, next step' },
 ]
 const AI_POINTS = [
   { icon: MessagesSquare, title: 'Website chatbot', text: 'Answers around the clock, captures leads, hands over to live chat.' },
-  { icon: PhoneCall, title: 'AI calling agents', text: 'Qualifies leads, books callbacks and records the outcome.' },
+  { icon: PhoneCall, title: 'AI calling agents (coming soon)', text: 'Will qualify leads, book callbacks and record the outcome.' },
   { icon: Zap, title: 'Correct in one click', text: 'Fix any answer and it becomes part of the training.' },
   { icon: Users, title: 'Your team stays in control', text: 'Shared inbox; take over any conversation instantly.' },
 ]
@@ -126,7 +126,7 @@ export function AiSection() {
               Teach it once, in plain words. <Accent tone="dark" wrap>It chats, calls and follows up.</Accent>
             </>
           }
-          lead="Give your AI chatbot and calling agents your instructions, FAQs, web pages and documents. They answer only from what you taught them, capture the details you ask for, and hand over to your team when a person is needed."
+          lead="Give your AI chatbot your instructions, FAQs, web pages and documents. They answer only from what you taught them, capture the details you ask for, and hand over to your team when a person is needed."
         />
         <Reveal className="mt-16">
           <KnowledgeVisual />

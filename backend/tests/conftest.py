@@ -84,6 +84,13 @@ def _sms_enabled(monkeypatch):
     monkeypatch.setattr(settings, "SMS_ENABLED", True)
 
 
+@pytest.fixture(autouse=True)
+def _voice_enabled(monkeypatch):
+    """AI calls are "coming soon" in production (VOICE_ENABLED=False); the suite tests them switched on by default.
+    Tests of the switch set it back to False."""
+    monkeypatch.setattr(settings, "VOICE_ENABLED", True)
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "real_plans: keep Starter's production limits and Pro-only features")
 

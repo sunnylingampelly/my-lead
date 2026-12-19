@@ -194,8 +194,8 @@ function LeadPresets({ disabled, onPreset, onPicked }: { disabled: boolean; onPr
 
 function Palette({ disabled, onAdd, onPreset, onPicked }: { disabled: boolean; onAdd: (t: NodeType) => void; onPreset: (p: LeadPreset) => void; onPicked?: () => void }) {
   const { app } = useWorkspace()
-  // WhatsApp steps are offered only when WhatsApp is switched on.
-  const offered = PALETTE.filter((t) => t !== 'send_whatsapp' || !!app?.whatsapp_enabled)
+  // WhatsApp and AI call steps are offered only when they are switched on (AI calls are "coming soon" while off).
+  const offered = PALETTE.filter((t) => (t !== 'send_whatsapp' || !!app?.whatsapp_enabled) && (t !== 'voice_call' || !!app?.voice_enabled))
   return (
     <>
       {(['Messages', 'Chatbot & forms', 'Flow', 'Contact', 'CRM', 'AI'] as const).map((group) =>

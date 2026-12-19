@@ -154,7 +154,7 @@ export function appNav(app: Application | null): NavItem[] {
           },
         ]
       : []),
-    ...(can('voice.read')
+    ...(app.voice_enabled && can('voice.read')
       ? [
           {
             label: 'AI calls',
@@ -215,6 +215,9 @@ export function appNav(app: Application | null): NavItem[] {
     // Not available yet: shown in the sidebar's "Coming soon" group (items without a link).
     ...(!app.whatsapp_enabled && can('whatsapp.read')
       ? [{ label: 'WhatsApp', icon: WhatsAppIcon, soon: 'WhatsApp inbox, broadcasts and journeys are coming soon' }]
+      : []),
+    ...(!app.voice_enabled && can('voice.read')
+      ? [{ label: 'AI calls', icon: PhoneCall, soon: 'AI calling agents and the AI receptionist are coming soon' }]
       : []),
     ...(!app.lead_ads_enabled && can('lead_sources.read')
       ? [{ label: 'Facebook lead ads', icon: FacebookIcon, soon: 'Leads from your Facebook and Instagram lead ads are coming soon' }]
@@ -306,8 +309,9 @@ export function orgNav(org: Organization | null): NavItem[] {
   if (!org) return []
   const can = (p: string) => org.permissions.includes(p)
   return [
-    ...(org.is_agency && can('agency.read') ? [{ label: 'Clients', icon: Briefcase, to: `/orgs/${org.id}/clients` }] : []),
-    ...(org.is_agency && can('agency.read') ? [{ label: 'Brand & domain', icon: Palette, to: `/orgs/${org.id}/white-label` }] : []),
+    // Shown on every plan: without the Agency plan the pages explain it and link to Billing.
+    ...(can('agency.read') ? [{ label: 'Clients', icon: Briefcase, to: `/orgs/${org.id}/clients` }] : []),
+    ...(can('agency.read') ? [{ label: 'Brand & domain', icon: Palette, to: `/orgs/${org.id}/white-label` }] : []),
     { label: 'Applications', icon: LayoutGrid, to: `/orgs/${org.id}/applications` },
     ...(can('members.read') ? [{ label: 'Team', icon: Users, to: `/orgs/${org.id}/team`, shortcut: 'G T' }] : []),
     { label: 'Organization', icon: Building2, to: `/orgs/${org.id}/settings` },

@@ -19,6 +19,7 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.errors import AppError, ValidationFailed
 from app.core.permissions import Perm
 from app.models import (
@@ -105,7 +106,7 @@ def _workflow_names(pack: dict) -> list[str]:
 def preview(pack: dict) -> list[dict]:
     """What each item of a pack sets up, for the onboarding screen."""
     form, bot, page = pack["form"], pack["chatbot"], pack["booking_page"]
-    return [
+    items = [
         {"key": "pipeline", "label": ITEMS["pipeline"], "title": pack["pipeline"]["name"],
          "details": [s[0] for s in pack["pipeline"]["stages"]],
          "note": "Renames your deal pipeline and its stages."},
@@ -136,6 +137,8 @@ def preview(pack: dict) -> list[dict]:
                      "Notes what they need in the CRM"],
          "note": "Saved as a draft: listen to a test call to your own phone before it calls anyone."},
     ]
+    # AI calls are "coming soon" while VOICE_ENABLED is off: no calling agent to set up.
+    return [i for i in items if i["key"] != "voice_agent" or settings.VOICE_ENABLED]
 
 
 def _sequence_name(pack: dict) -> str:
@@ -167,7 +170,7 @@ def overview(db: Session, ctx) -> dict:
         "suggested_industry": industry_for(db, ctx.application_id, ctx.organization) or "other",
         "industries": [{"key": k, "label": v} for k, v in INDUSTRIES.items()],
         "goals": ctx.application.goals or [],
-        "goal_options": [{"key": k, **v} for k, v in GOALS.items()],
+        "goal_options": [{"key": k, **v} for k, v in GOALS.items() if k != "calls" or settings.VOICE_ENABLED],
         "item_goals": {k: list(v) for k, v in ITEM_GOALS.items()},
         "packs": {k: preview(p) for k, p in PACKS.items()},
         "applied_items": sorted((row.applied or {}).keys()) if row else [],
@@ -599,7 +602,7 @@ def apply(db: Session, ctx, industry: str, items: list[str], *, website: str | N
     applied = {k: dict(v) for k, v in (row.applied or {}).items()}
     results = []
     for key in ITEMS:  # fixed order: the pipeline first
-        if key not in items:
+        if key not in items or (key == "voice_agent" and not settings.VOICE_ENABLED):
             continue
         rec = applied.setdefault(key, {})
         res = _Result(key)

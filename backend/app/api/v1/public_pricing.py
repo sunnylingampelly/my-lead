@@ -17,6 +17,8 @@ MARKET_FOR_CURRENCY = {"INR": "IN", "AED": "AE", "USD": "US"}
 
 
 def _voice_open(market: str) -> bool:
+    if not settings.VOICE_ENABLED:  # AI calls are "coming soon" everywhere while switched off
+        return False
     if market == "AE":
         return bool(settings.VOICE_UAE_ENABLED)
     return market in {c.upper() for c in settings.VOICE_LIVE_COUNTRIES}
@@ -43,6 +45,8 @@ def public_pricing(response: Response, currency: Literal["INR", "AED", "USD"] = 
         # Channels open in this market: live AI calls only go to VOICE_LIVE_COUNTRIES (US at launch); UAE calls are
         # also behind VOICE_UAE_ENABLED. Anything else shows "coming soon". SMS is not offered.
         "channels": {"voice": _voice_open(home)},
+        # False: AI calls are coming soon in every market (the site says "coming soon", not "coming soon in India").
+        "voice_enabled": bool(settings.VOICE_ENABLED),
         "plans": [_plan_card(p, currency) for p in plans.PLANS.values()],
         # Pro-only capabilities (plans.FEATURES), so the comparison table lists exactly what the plans gate.
         "pro_features": [{"key": k, "label": v} for k, v in plans.FEATURES.items()

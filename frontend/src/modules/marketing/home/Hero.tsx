@@ -14,7 +14,7 @@ const EASE = [0.22, 1, 0.36, 1] as const
 const STORY = [
   { key: 'capture', icon: ClipboardList, title: 'Capture', text: 'A form fills in and a lead lands with its source.', demo: FormDemo },
   { key: 'converse', icon: Bot, title: 'Converse', text: 'The AI assistant answers and books a call.', demo: ChatDemo },
-  { key: 'call', icon: PhoneCall, title: 'Call', text: 'An AI agent qualifies the lead by phone.', demo: VoiceDemo },
+  { key: 'call', icon: PhoneCall, title: 'Call', text: 'Coming soon: an AI agent qualifies the lead by phone.', demo: VoiceDemo },
   { key: 'close', icon: Handshake, title: 'Close', text: 'The deal moves to Won in your pipeline.', demo: CrmDemo },
 ] as const
 
