@@ -16,6 +16,7 @@ import {
   ReceiptIndianRupee,
   ScrollText,
   ShieldCheck,
+  SlidersHorizontal,
   UserRoundCheck,
   Users,
   Wallet,
@@ -28,7 +29,7 @@ import { Accent } from '../components/GradientText'
 import { PlanCard, PlanCardSkeleton } from '../components/PlanCard'
 import { Reveal, Stagger, StaggerItem } from '../components/Reveal'
 import { Section, SectionHeading } from '../components/Section'
-import { guessCurrency, usePublicPricing, type Currency } from '../pricing'
+import { customFrom, guessCurrency, money, usePublicPricing, type Currency } from '../pricing'
 
 // ------------------------------------------------------------------ AI
 
@@ -249,7 +250,7 @@ export function PricingTeaser() {
                 Pay for what you send. <Accent>Nothing else.</Accent>
               </>
             }
-            lead="Top up a prepaid wallet and every channel draws from it. No contracts, no per-contact pricing. Starter has no monthly fee; Pro lowers every rate."
+            lead="Top up a prepaid wallet and every channel draws from it. No contracts, no per-contact pricing. Starter has no monthly fee, Pro lowers every rate, and a Custom plan adds only the extras you need."
           />
           <div className="mt-6 flex items-center gap-3 text-sm text-muted-foreground">
             <Wallet className="size-4 text-primary" aria-hidden /> One wallet for email, calls and AI replies
@@ -263,6 +264,25 @@ export function PricingTeaser() {
         </Reveal>
         <div className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2">
           {d ? d.plans.map((p) => <PlanCard key={p.key} plan={p} currency={currency} gst={!!d.gst_rate} compact />) : [0, 1].map((i) => <PlanCardSkeleton key={i} />)}
+          {d?.custom && (
+            <Link
+              to="/pricing#custom"
+              className="group flex flex-col gap-3 rounded-[1.75rem] border border-dashed border-primary/40 bg-card p-6 shadow-card transition hover:border-primary sm:col-span-2 sm:flex-row sm:items-center sm:justify-between"
+              data-testid="home-custom-plan"
+            >
+              <span className="min-w-0">
+                <span className="flex items-center gap-2 font-semibold">
+                  <SlidersHorizontal className="size-4 text-primary" aria-hidden /> Need a little more than Starter?
+                </span>
+                <span className="mt-1 block text-sm text-muted-foreground">
+                  Build a Custom plan with only the extras you use, from {money(customFrom(d.custom) ?? 0, currency)} per item a month.
+                </span>
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-primary">
+                Build your plan <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+              </span>
+            </Link>
+          )}
         </div>
       </div>
       {q.isError && <p className="mt-6 text-center text-sm text-muted-foreground">Prices couldn’t load right now. Sign up to see them in your workspace.</p>}

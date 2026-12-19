@@ -99,6 +99,9 @@ def test_public_pricing_lists_pro_features_and_live_call_markets(monkeypatch):
     assert by_key["starter"]["includes"] == ["prospects", "sales_rep_role"]
     assert by_key["starter"]["limits"]["booking_pages"] == 1 and by_key["pro"]["limits"]["booking_pages"] is None
     assert inr["channels"] == {"voice": False}
+    custom = inr["custom"]
+    assert custom["pro_price"] == 4999 and {"key": "lead_scoring", "label": "Lead scoring", "price": 499.0} in custom["features"]
+    assert next(x for x in custom["limits"] if x["key"] == "members")["price"] == 299
     assert Api().client.get("/api/v1/public/pricing?currency=USD").json()["channels"] == {"voice": True}
     monkeypatch.setattr(settings, "VOICE_LIVE_COUNTRIES", ["US", "IN"])
     assert Api().client.get("/api/v1/public/pricing?currency=INR").json()["channels"] == {"voice": True}

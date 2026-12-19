@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
 import { Check, Minus } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { findPlan, formatLimit, money, percent, type Currency, type LimitKey, type PublicPricing } from '../pricing'
+import { customFrom, findPlan, formatLimit, money, percent, type Currency, type LimitKey, type PublicPricing } from '../pricing'
 
 const LIMITS: { key: LimitKey; label: string }[] = [
   { key: 'applications', label: 'Applications (brands)' },
@@ -55,15 +55,36 @@ const no = (
   </>
 )
 
-/** Starter vs Pro, every number and Pro feature from the API. Column headers stick below the site header. */
+/** Starter, Pro and Custom, every number and Pro feature from the API. Column headers stick below the site header. */
 export function Comparison({ data, currency }: { data: PublicPricing | undefined; currency: Currency }) {
   const starter = findPlan(data, 'starter')
   const pro = findPlan(data, 'pro')
   const branded = (p: typeof pro) => !p?.features.some((f) => /no lead orbit branding/i.test(f))
   const gst = currency === 'INR' && data?.gst_rate ? ' + GST' : ''
   const wait = <span className="inline-block h-4 w-16 animate-pulse rounded bg-muted" />
+  const cat = data?.custom
+  const from = customFrom(cat)
+  /** A Custom cell: what Starter gives, plus what one more pack costs. */
+  const addOn = (main: ReactNode, key: string) => {
+    const l = cat?.limits.find((x) => x.key === key)
+    if (!starter) return wait
+    if (!l) return main
+    return (
+      <span className="flex flex-col">
+        <span>{main}</span>
+        <span className="text-xs font-normal text-primary">
+          +{l.step.toLocaleString('en-IN')} for {money(l.price, currency)}
+        </span>
+      </span>
+    )
+  }
+  const featurePrice = (key: string) => {
+    const f = cat?.features.find((x) => x.key === key)
+    if (!data) return wait
+    return f ? <span className="text-xs font-medium text-primary sm:text-sm">{money(f.price, currency)}/mo</span> : no
+  }
 
-  const groups: { title: string; rows: { label: string; s: ReactNode; p: ReactNode }[] }[] = [
+  const groups: { title: string; rows: { label: string; s: ReactNode; p: ReactNode; c: ReactNode }[] }[] = [
     {
       title: 'Price',
       rows: [
@@ -71,11 +92,13 @@ export function Comparison({ data, currency }: { data: PublicPricing | undefined
           label: 'Monthly fee',
           s: starter ? `${money(starter.price, currency)}` : wait,
           p: pro ? `${money(pro.price, currency)}${pro.price > 0 ? gst : ''}` : wait,
+          c: from !== undefined ? `From ${money(from, currency)}/item` : wait,
         },
         {
           label: 'Discount on usage (calls excluded)',
           s: starter ? (starter.usage_discount > 0 ? percent(starter.usage_discount) : <Minus className="size-4 text-muted-foreground" aria-label="None" />) : wait,
           p: pro ? percent(pro.usage_discount) : wait,
+          c: data ? <Minus className="size-4 text-muted-foreground" aria-label="None" /> : wait,
         },
       ],
     },
@@ -85,6 +108,7 @@ export function Comparison({ data, currency }: { data: PublicPricing | undefined
         label: l.label,
         s: starter ? formatLimit(starter.limits[l.key]) : wait,
         p: pro ? formatLimit(pro.limits[l.key]) : wait,
+        c: addOn(starter ? formatLimit(starter.limits[l.key]) : '', l.key),
       })),
     },
     {
@@ -99,7 +123,7 @@ export function Comparison({ data, currency }: { data: PublicPricing | undefined
           ) : (
             wait
           )
-        return { label: l.label, s: cell(starter), p: cell(pro) }
+        return { label: l.label, s: cell(starter), p: cell(pro), c: addOn(cell(starter), l.key) }
       }),
     },
     {
@@ -109,6 +133,14 @@ export function Comparison({ data, currency }: { data: PublicPricing | undefined
           label: 'Lead Orbit branding on forms',
           s: starter ? (branded(starter) ? 'Shown' : 'Removed') : wait,
           p: pro ? (branded(pro) ? 'Shown' : 'Removed') : wait,
+          c: starter ? (
+            <span className="flex flex-col">
+              <span>Shown</span>
+              {cat?.features.some((f) => f.key === 'remove_branding') && <span className="text-xs font-normal text-primary">Remove for {money(cat.features.find((f) => f.key === 'remove_branding')!.price, currency)}/mo</span>}
+            </span>
+          ) : (
+            wait
+          ),
         },
       ],
     },
@@ -118,20 +150,21 @@ export function Comparison({ data, currency }: { data: PublicPricing | undefined
             title: 'Pro features',
             rows: data.pro_features.map((f) => {
               const cell = (p: typeof pro) => (!p ? wait : p.includes?.includes(f.key) ? yes : no)
-              return { label: f.label, s: cell(starter), p: cell(pro) }
+              return { label: f.label, s: cell(starter), p: cell(pro), c: starter?.includes?.includes(f.key) ? yes : featurePrice(f.key) }
             }),
           },
         ]
       : []),
-    { title: 'Included on both plans', rows: BOTH.map((label) => ({ label, s: yes, p: yes })) },
+    { title: 'Included on every plan', rows: BOTH.map((label) => ({ label, s: yes, p: yes, c: yes })) },
   ]
 
   return (
     <div className="rounded-[1.75rem] border bg-card shadow-card" data-testid="comparison-table">
       <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
-        <caption className="sr-only">Starter and Pro compared</caption>
+        <caption className="sr-only">Starter, Pro and Custom compared</caption>
         <colgroup>
-          <col className="w-[46%] sm:w-1/2" />
+          <col className="w-[37%] sm:w-[40%]" />
+          <col />
           <col />
           <col />
         </colgroup>
@@ -141,37 +174,40 @@ export function Comparison({ data, currency }: { data: PublicPricing | undefined
               Compare plans
             </th>
             {[starter, pro].map((p, i) => (
-              <th
-                key={i}
-                scope="col"
-                className={cn('sticky top-16 z-10 border-b bg-card/95 px-3 py-5 text-left backdrop-blur sm:px-6', i === 1 && 'rounded-tr-[1.75rem]')}
-              >
+              <th key={i} scope="col" className="sticky top-16 z-10 border-b bg-card/95 px-2 py-5 text-left backdrop-blur sm:px-6">
                 <span className={cn('block text-base font-semibold', i === 1 && 'text-primary')}>{p?.name ?? (i ? 'Pro' : 'Starter')}</span>
                 <span className="block text-xs font-normal tabular-nums text-muted-foreground">
                   {p ? `${money(p.price, currency)}/mo${p.price > 0 ? gst : ''}` : '…'}
                 </span>
               </th>
             ))}
+            <th scope="col" className="sticky top-16 z-10 rounded-tr-[1.75rem] border-b bg-card/95 px-2 py-5 text-left backdrop-blur sm:px-6">
+              <span className="block text-base font-semibold">Custom</span>
+              <span className="block text-xs font-normal tabular-nums text-muted-foreground">{from !== undefined ? `From ${money(from, currency)}/item` : '…'}</span>
+            </th>
           </tr>
         </thead>
         <tbody>
           {groups.map((g) => (
             <Fragment key={g.title}>
               <tr>
-                <th colSpan={3} scope="colgroup" className="bg-muted/50 px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:px-8">
+                <th colSpan={4} scope="colgroup" className="bg-muted/50 px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:px-8">
                   {g.title}
                 </th>
               </tr>
               {g.rows.map((r) => (
                 <tr key={r.label} className="transition-colors hover:bg-muted/30">
-                  <th scope="row" className="border-b px-4 py-3.5 text-left font-normal text-foreground sm:px-8">
+                  <th scope="row" className="break-words border-b px-4 py-3.5 text-left font-normal text-foreground sm:px-8">
                     {r.label}
                   </th>
-                  <td className="border-b px-3 py-3.5 tabular-nums sm:px-6">
+                  <td className="border-b px-2 py-3.5 tabular-nums sm:px-6">
                     <span className="flex items-center">{r.s}</span>
                   </td>
-                  <td className="border-b bg-primary/[0.03] px-3 py-3.5 font-medium tabular-nums sm:px-6">
+                  <td className="border-b bg-primary/[0.03] px-2 py-3.5 font-medium tabular-nums sm:px-6">
                     <span className="flex items-center">{r.p}</span>
+                  </td>
+                  <td className="border-b px-2 py-3.5 tabular-nums sm:px-6">
+                    <span className="flex items-center">{r.c}</span>
                   </td>
                 </tr>
               ))}
