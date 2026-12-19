@@ -32,6 +32,7 @@ from app.core.errors import ValidationFailed
 from app.core.logging import get_logger
 from app.models import User, UserSession
 from app.models.outreach import OutreachMailbox, OutreachOAuthState
+from app.services.agency import oauth_hop
 from app.services.outreach import oauth_api
 from app.services.outreach.oauth_api import OAuthError
 from app.utils.time import utcnow
@@ -74,7 +75,8 @@ def _claims(id_token: str | None) -> dict:
 # ------------------------------------------------------------------ start
 
 
-def start(db: Session, ctx, provider: str, session_id: str | None, mailbox_id: str | None = None) -> tuple[str, str]:
+def start(db: Session, ctx, provider: str, session_id: str | None, mailbox_id: str | None = None,
+          agency_host: str | None = None) -> tuple[str, str]:
     """(the provider's consent URL, the browser-binding secret for the cookie). The caller checked permissions."""
     if provider not in PROVIDERS:
         raise ValidationFailed("Unknown provider", code="UNKNOWN_PROVIDER")
@@ -103,7 +105,8 @@ def start(db: Session, ctx, provider: str, session_id: str | None, mailbox_id: s
     db.add(row)
     db.flush()
     state = jwt.encode({"typ": STATE_TYPE, "uid": user.id, "app": ctx.application_id, "p": provider,
-                        "fam": sess.family_id, "n": row.id, "exp": int(time.time()) + STATE_TTL},
+                        "fam": sess.family_id, "n": row.id, **oauth_hop.state_claims(agency_host),
+                        "exp": int(time.time()) + STATE_TTL},
                        settings.SECRET_KEY, algorithm="HS256")
     return oauth_api.authorize_url(provider, state, verifier, login_hint=hint), browser
 
@@ -112,7 +115,7 @@ def start(db: Session, ctx, provider: str, session_id: str | None, mailbox_id: s
 
 
 def _back(app_id: str | None, provider: str, result: str, email: str | None = None) -> str:
-    base = settings.FRONTEND_URL.rstrip("/")
+    base = oauth_hop.frontend_base()
     q = {"tab": "mailboxes", "mailbox_oauth": result, "provider": provider}
     if email:
         q["account"] = email

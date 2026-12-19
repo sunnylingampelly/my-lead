@@ -28,6 +28,7 @@ from app.models import Application, User, UserSession
 from app.models.calendar import CalendarOAuthState
 from app.models.forms import LeadForm
 from app.models.sheets import SHEET_EVENTS, SheetFeed, SheetsConnection
+from app.services.agency import oauth_hop
 from app.services.calendar import google
 from app.services.calendar.google import GoogleAuthError, GoogleError
 from app.utils.time import utcnow
@@ -100,7 +101,7 @@ def _hash(v: str) -> str:
     return hashlib.sha256(v.encode()).hexdigest()
 
 
-def start(db: Session, ctx, session_id: str | None) -> tuple[str, str]:
+def start(db: Session, ctx, session_id: str | None, agency_host: str | None = None) -> tuple[str, str]:
     ctx.require(Perm.SETTINGS_WRITE)
     from app.services.billing import plans
 
@@ -119,7 +120,8 @@ def start(db: Session, ctx, session_id: str | None) -> tuple[str, str]:
     db.add(row)
     db.flush()
     state = jwt.encode({"typ": STATE_TYPE, "uid": ctx.user.id, "fam": sess.family_id, "n": row.id,
-                        "app": ctx.application_id, "exp": int(time.time()) + STATE_TTL}, settings.SECRET_KEY,
+                        "app": ctx.application_id, **oauth_hop.state_claims(agency_host),
+                        "exp": int(time.time()) + STATE_TTL}, settings.SECRET_KEY,
                        algorithm="HS256")
     url = google.AUTHORIZE_URL + "?" + urlencode({
         "client_id": settings.GOOGLE_OAUTH_CLIENT_ID, "redirect_uri": redirect_uri(), "response_type": "code",
@@ -129,7 +131,7 @@ def start(db: Session, ctx, session_id: str | None) -> tuple[str, str]:
 
 
 def _back(app_id: str | None, result: str) -> str:
-    base = settings.FRONTEND_URL.rstrip("/")
+    base = oauth_hop.frontend_base()
     return f"{base}/apps/{app_id}/integrations?sheets={result}" if app_id else f"{base}/?sheets={result}"
 
 

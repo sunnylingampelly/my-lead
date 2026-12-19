@@ -31,6 +31,7 @@ from app.core.errors import NotFound, ValidationFailed
 from app.core.logging import get_logger
 from app.models import User, UserSession
 from app.models.calendar import CalendarBusyCache, CalendarConnection, CalendarOAuthState
+from app.services.agency import oauth_hop
 from app.services.calendar import google, microsoft, zoom
 from app.services.calendar.google import GoogleAuthError, GoogleError
 from app.utils.time import utcnow
@@ -148,7 +149,8 @@ def _hash(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def start(db: Session, user: User, session_id: str | None, provider: str = PROVIDER) -> tuple[str, str]:
+def start(db: Session, user: User, session_id: str | None, provider: str = PROVIDER,
+          agency_host: str | None = None) -> tuple[str, str]:
     """(The provider's consent URL, browser-binding secret for the cookie)."""
     if provider not in ALL or not api(provider).configured():
         raise ValidationFailed(f"{LABELS.get(provider, 'This calendar')} isn't set up on this server.",
@@ -171,12 +173,13 @@ def start(db: Session, user: User, session_id: str | None, provider: str = PROVI
     db.add(row)
     db.flush()
     state = jwt.encode({"typ": STATE_TYPE, "uid": user.id, "fam": sess.family_id, "n": row.id, "p": provider,
+                        **oauth_hop.state_claims(agency_host),
                         "exp": int(time.time()) + STATE_TTL}, settings.SECRET_KEY, algorithm="HS256")
     return api(provider).authorize_url(state, verifier), browser
 
 
 def _back(result: str) -> str:
-    return f"{settings.FRONTEND_URL.rstrip('/')}/account?calendar={result}#calendar"
+    return f"{oauth_hop.frontend_base()}/account?calendar={result}#calendar"
 
 
 def _claims_from_id_token(id_token: str | None) -> dict:

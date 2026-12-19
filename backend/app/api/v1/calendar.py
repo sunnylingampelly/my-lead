@@ -8,6 +8,7 @@ from app.api.deps import DB, CurrentUser
 from app.core.config import settings
 from app.core.rate_limit import hit_key
 from app.services import audit_service
+from app.services.agency import oauth_hop
 from app.services.calendar import connections
 
 router = APIRouter(prefix="/users/me/calendar", tags=["Calendar sync"])
@@ -28,7 +29,8 @@ def calendar_status(user: CurrentUser, db: DB):
 
 def _connect(provider: str, request: Request, response: Response, user, db) -> dict:
     hit_key(f"calendar_connect:{user.id}", 20, 600)
-    url, browser = connections.start(db, user, getattr(request.state, "session_id", None), provider)
+    url, browser = connections.start(db, user, getattr(request.state, "session_id", None), provider,
+                                     oauth_hop.agency_host(request))
     db.commit()
     response.set_cookie(connections.BROWSER_COOKIE, browser, max_age=connections.STATE_TTL,
                         path=connections.cookie_path(provider), secure=settings.COOKIE_SECURE, httponly=True,
@@ -97,6 +99,9 @@ def oauth_callback(request: Request, db: DB, code: str | None = Query(None, max_
 
 
 def _callback(provider: str, request: Request, db, code, state, error):
+    # A flow started on an agency's address is forwarded there to finish (services/agency/oauth_hop.py).
+    if hop := oauth_hop.forward(request, state, code=code, error=error):
+        return oauth_hop.forward_response(hop)
     url = connections.callback(db, code=code, state=state, error=error,
                                browser_secret=request.cookies.get(connections.BROWSER_COOKIE), provider=provider)
     resp = RedirectResponse(url, status_code=302)
@@ -118,3 +123,30 @@ def oauth_callback_zoom(request: Request, db: DB, code: str | None = Query(None,
                         state: str | None = Query(None, max_length=2000),
                         error: str | None = Query(None, max_length=100)):
     return _callback("zoom", request, db, code, state, error)
+
+
+# ------------------------------------------------------------------ finishing on an agency's address
+
+
+def _finish(provider: str, request: Request, db, t: str):
+    """Finish a calendar connection started on an agency's own address (services/agency/oauth_hop.py)."""
+    return oauth_hop.finish_response(request, t, cookie=connections.BROWSER_COOKIE,
+                                     cookie_path=connections.cookie_path(provider),
+                                     run=lambda h, browser: connections.callback(
+                                         db, code=h["code"], state=h["state"], error=h["error"],
+                                         browser_secret=browser, provider=provider))
+
+
+@public.get("/oauth/finish", include_in_schema=False)
+def oauth_finish(request: Request, db: DB, t: str = Query(..., max_length=6000)):
+    return _finish("google", request, db, t)
+
+
+@public_microsoft.get("/oauth/finish", include_in_schema=False)
+def oauth_finish_microsoft(request: Request, db: DB, t: str = Query(..., max_length=6000)):
+    return _finish("microsoft", request, db, t)
+
+
+@public_zoom.get("/oauth/finish", include_in_schema=False)
+def oauth_finish_zoom(request: Request, db: DB, t: str = Query(..., max_length=6000)):
+    return _finish("zoom", request, db, t)
