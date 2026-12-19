@@ -1,13 +1,16 @@
+import { useEffect } from 'react'
 import { createBrowserRouter, Link, Navigate, Outlet, useLocation, useParams, type RouteObject } from 'react-router-dom'
 import { useOrganizations } from '@/api/queries'
 import { FullPageSpinner } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/useAuth'
+import { onApp, onSite, wrongHost } from '@/lib/hosts'
+import { whiteLabel } from '@/lib/brand'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { AdminGuard, CrmCrumbs } from './layoutRoutes'
 import { RouteError } from '@/components/RouteError'
 import {
-  AcceptInvitePage, AccountPage, MyDayPage, SupportPage, SupportTicketPage, SiteAssistantEntry, SiteAssistantPage, AnalyticsPage, AppLayout, HomePage, MarketingLayout, PricingPage, BlogPage, BlogPostPage, ProductPage, ContactPage, TermsPage, RefundPolicyPage, PrivacyPolicyPage, LoginPage, ApplicationsPage, AppSettingsPage, AudienceOverviewPage, AuditLogPage, AutomationPage, BillingPage,
+  AcceptInvitePage, AccountPage, MyDayPage, SupportPage, SupportTicketPage, SiteAssistantEntry, SiteAssistantPage, AnalyticsPage, AppLayout, HomePage, MarketingLayout, PricingPage, BlogPage, BlogPostPage, ProductPage, ContactPage, TermsPage, RefundPolicyPage, PrivacyPolicyPage, LoginPage, ApplicationsPage, AppSettingsPage, AudienceOverviewPage, AuditLogPage, AutomationPage, BillingPage, ClientsPage, PublicReportPage, TransferPage, AgenciesPage, WhiteLabelPage,
   CampaignEditorPage, CampaignReportPage, CampaignsPage, ChatAnalyticsPage, ChatBotEditorPage, ChatBotsPage, ChatInboxPage, ChatSocialSetupPage, CompaniesPage,
   CompanyDetailPage, ContactProfilePage, ContactsPage, CreateApplicationPage, CreateOrganizationPage, CrmSettingsPage, DashboardPage, DealDetailPage,
   DealsPage, DevCallLogPage, DevelopersPage, AppIntegrationsPage, ReceptionistPage, PublicMeetPage, HostRoomPage, MeetingsPage, MeetingDetailPage, DevMailboxPage, EmailOverviewPage, FieldsPage, ForgotPasswordPage, FormDetailPage, FormsPage, ProspectsPage, SequenceDetailPage,
@@ -68,11 +71,38 @@ function HomeRedirect() {
 function HomeGate() {
   const { status } = useAuth()
   const { pathname } = useLocation()
-  if (pathname === '/') {
+  // An agency's own address (white label) has no Lead Orbit website: home is the workspace or the sign-in page.
+  if (whiteLabel()) {
+    if (status === 'loading') return <FullPageSpinner />
+    if (pathname === '/' && status === 'authenticated') return <HomeRedirect />
+    return <Navigate to="/login" replace />
+  }
+  // With the website and the app on separate hosts, "/" on the website is always the home page (the header
+  // offers "Open workspace"), and "/" on the app host is the workspace or the sign-in page.
+  if (pathname === '/' && !onSite()) {
     if (status === 'loading') return <FullPageSpinner />
     if (status === 'authenticated') return <HomeRedirect />
+    if (onApp()) return <Navigate to="/login" replace />
   }
   return <MarketingLayout />
+}
+
+/**
+ * Keeps each page on its own host when the website and the app are split (lib/hosts.ts): a workspace page
+ * opened on the website moves to the app host, and a website page opened on the app host moves to the
+ * website, with the same path, query and hash. Before leaving the website it waits for the session check,
+ * which moves an older sign-in cookie to the shared one, so the person arrives signed in.
+ */
+function HostGate() {
+  const { status } = useAuth()
+  const { pathname, search, hash } = useLocation()
+  const target = wrongHost(pathname, search, hash)
+  const ready = !target || status !== 'loading'
+  useEffect(() => {
+    if (target && ready) window.location.replace(target)
+  }, [target, ready])
+  if (target) return <FullPageSpinner />
+  return <SuspenseOutlet />
 }
 
 /** App-scoped pages need a resolved application. */
@@ -118,6 +148,8 @@ const routes: RouteObject[] = [
   { path: '/verify-email', element: <VerifyEmailPage /> },
   { path: '/invite', element: <AcceptInvitePage /> },
   { path: '/m/:token', element: <PublicMeetPage /> },
+  // A client report's share link (agencies), no login.
+  { path: '/r/:token', element: <PublicReportPage /> },
   { path: '/dev/mailbox', element: <DevMailboxPage /> },
   { path: '/dev/calls', element: <DevCallLogPage /> },
   { path: '/dev/slack', element: <DevSlackLogPage /> },
@@ -131,6 +163,7 @@ const routes: RouteObject[] = [
       // The home page, even when signed in (preview, sharing).
       { path: '/welcome', element: <HomePage /> },
       { path: '/pricing', element: <PricingPage /> },
+      { path: '/agencies', element: <AgenciesPage /> },
       { path: '/blog', element: <BlogPage /> },
       { path: '/blog/:slug', element: <BlogPostPage /> },
       { path: '/products/:slug', element: <ProductPage /> },
@@ -147,6 +180,7 @@ const routes: RouteObject[] = [
       { path: '/verify-email-sent', element: <VerifyEmailSentPage /> },
       { path: '/onboarding/organization', element: <CreateOrganizationPage /> },
       { path: '/onboarding/application', element: <CreateApplicationPage /> },
+      { path: '/transfer/:token', element: <TransferPage /> },
       {
         element: <AppLayout />,
         // Pages load lazily inside the layout, so the sidebar and header stay while a page's chunk loads.
@@ -249,6 +283,8 @@ const routes: RouteObject[] = [
           { path: '/orgs/:orgId/settings', element: <OrgSettingsPage /> },
           { path: '/orgs/:orgId/audit-log', element: <AuditLogPage /> },
           { path: '/orgs/:orgId/billing', element: <BillingPage /> },
+          { path: '/orgs/:orgId/clients', element: <ClientsPage /> },
+          { path: '/orgs/:orgId/white-label', element: <WhiteLabelPage /> },
           { path: '/account', element: <AccountPage /> },
           { path: '/support', element: <SupportPage /> },
           { path: '/support/:ticketId', element: <SupportTicketPage /> },
@@ -264,4 +300,4 @@ const routes: RouteObject[] = [
 
 // The outer Suspense covers pages outside the app layout (sign-in, onboarding, public pages). A chunk that
 // fails to load throws to RouteError like any other route error.
-export const router = createBrowserRouter([{ errorElement: <RouteError />, element: <SuspenseOutlet />, children: routes }])
+export const router = createBrowserRouter([{ errorElement: <RouteError />, element: <HostGate />, children: routes }])

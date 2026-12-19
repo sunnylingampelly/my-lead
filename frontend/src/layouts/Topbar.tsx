@@ -26,6 +26,7 @@ import { APP_COLORS, cn } from '@/lib/utils'
 import { InstallAppMenuItem } from './InstallAppMenuItem'
 import { NotificationsBell } from './NotificationsBell'
 import { WalletMenu } from './WalletMenu'
+import { productName } from '@/lib/brand'
 
 function Switcher({ label, mobileLabel, value, children, testId, swatch, className }: { label: string; mobileLabel?: string; value: string; children: React.ReactNode; testId: string; swatch?: React.ReactNode; className?: string }) {
   return (
@@ -90,7 +91,7 @@ export function Topbar({ onMenu, onSearch, onShortcuts }: { onMenu: () => void; 
             <ShieldCheck className="size-4" />
           </span>
           <div className="min-w-0 leading-tight">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Lead Orbit</div>
+            <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{productName()}</div>
             <div className="truncate text-sm font-semibold">Platform admin</div>
           </div>
           <span className="ml-1 hidden rounded-full border border-primary/30 bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground sm:inline">

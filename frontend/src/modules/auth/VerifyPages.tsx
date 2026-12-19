@@ -8,6 +8,7 @@ import { authApi, userApi } from '@/api/services'
 import { errorMessage } from '@/api/client'
 import { useAuth } from '@/hooks/useAuth'
 import { DevMailboxHint } from '@/modules/dev/DevMailboxHint'
+import { productName } from '@/lib/brand'
 
 const RESEND_WAIT = 60
 
@@ -87,7 +88,7 @@ export function VerifyEmailSentPage() {
     try {
       const u = await authApi.verifyEmailCode(value)
       setUser(u)
-      toast.success('Email verified. Welcome to Lead Orbit!')
+      toast.success(`Email verified. Welcome to ${productName()}!`)
       navigate('/', { replace: true })
     } catch (e) {
       setError(errorMessage(e))

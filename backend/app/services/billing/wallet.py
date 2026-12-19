@@ -210,8 +210,17 @@ def held(db: Session, w: Wallet) -> Decimal:
         WalletHold.wallet_id == w.id, WalletHold.status == "open")))
 
 
-def available(db: Session, w: Wallet) -> Decimal:
-    return dec(w.balance) - held(db, w)
+def available(db: Session, w: Wallet, application_id: str | None = None) -> Decimal:
+    """Balance less holds for running campaigns. For a workspace with a "stop" budget (services/agency/budgets.py),
+    no more than what is left of its budget this month."""
+    avail = dec(w.balance) - held(db, w)
+    if application_id:
+        from app.services.agency import budgets
+
+        left = budgets.cap(db, w.organization_id, application_id)
+        if left is not None:
+            avail = min(avail, left)
+    return avail
 
 
 def post(db: Session, w: Wallet, type_: str, amount, *, description: str, idempotency_key: str,
@@ -248,6 +257,10 @@ def post(db: Session, w: Wallet, type_: str, amount, *, description: str, idempo
             _low_balance(db, w, avail)
     elif amt > 0 and new_balance >= threshold:
         w.low_balance_notified_at = w.empty_notified_at = w.runway_notified_at = None
+    if application_id and amt < 0 and type_ in ("usage", "recurring"):
+        from app.services.agency import budgets
+
+        budgets.after_charge(db, w.organization_id, application_id, w.currency)
     return tx
 
 
@@ -347,6 +360,9 @@ def place_hold(db: Session, organization_id: str, application_id: str, reference
     if existing is not None:
         return existing
     need = dec(convert(amount, currency, w.currency) * _multiplier(db, organization_id, reference_type.split("_")[0]))
+    from app.services.agency import budgets
+
+    budgets.require(db, organization_id, application_id, need)
     if available(db, w) < need:
         raise ValidationFailed(
             f"Not enough credit: this needs about {w.currency} {need:,.2f} and {w.currency} "
@@ -365,16 +381,17 @@ def release_hold(db: Session, reference_type: str, reference_id: str) -> None:
         h.status, h.released_at = "released", utcnow()
 
 
-def can_spend(db: Session, organization_id: str) -> bool:
+def can_spend(db: Session, organization_id: str, application_id: str | None = None) -> bool:
     w = get_wallet(db, organization_id)
-    return available(db, w) > 0
+    return available(db, w, application_id) > 0
 
 
-def coverage(db: Session, organization_id: str, amount, currency: str | None, channel: str | None = None) -> dict:
-    """For readiness checks: does the available balance cover an estimate?"""
+def coverage(db: Session, organization_id: str, amount, currency: str | None, channel: str | None = None,
+             application_id: str | None = None) -> dict:
+    """For readiness checks: does the available balance (and the workspace's budget) cover an estimate?"""
     w = get_wallet(db, organization_id)
     need = dec(convert(amount, currency, w.currency) * _multiplier(db, organization_id, channel))
-    avail = available(db, w)
+    avail = available(db, w, application_id)
     return {"ok": avail >= need, "need": float(need), "available": float(avail), "currency": w.currency}
 
 
@@ -493,13 +510,16 @@ def run_settlement() -> dict:
     return {"entries": entries, "released": released}
 
 
-def wallet_check(db: Session, organization_id: str, amount, currency: str | None):
-    """Readiness item: does the available credit cover this estimate?"""
+def wallet_check(db: Session, organization_id: str, amount, currency: str | None, application_id: str | None = None):
+    """Readiness item: does the available credit (within the workspace's "stop" budget) cover this estimate?"""
     from app.schemas.email import ReadinessCheck
 
-    cov = coverage(db, organization_id, amount, currency)
+    cov = coverage(db, organization_id, amount, currency, application_id=application_id)
     detail = None if cov["ok"] else (f"Needs about {cov['currency']} {cov['need']:,.2f}; {cov['currency']} "
-                                     f"{cov['available']:,.2f} is available. Add credit in Billing.")
+                                     f"{cov['available']:,.2f} is available"
+                                     + (" within this workspace's monthly budget. An owner or admin can raise it on "
+                                        "the Clients page." if coverage(db, organization_id, amount, currency)["ok"]
+                                        else ". Add credit in Billing."))
     return ReadinessCheck(key="wallet", label="Enough credit", ok=cov["ok"], detail=detail)
 
 

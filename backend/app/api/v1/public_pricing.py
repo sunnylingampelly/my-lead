@@ -49,6 +49,8 @@ def public_pricing(response: Response, currency: Literal["INR", "AED", "USD"] = 
                          if k not in plans.PLANS[plans.STARTER]["includes"]],
         # Custom plan builder: Starter plus extra packs and single Pro features, priced per item per month.
         "custom": plans.custom_catalogue(currency),
+        # Agency plan (client workspaces, white label): shown on /pricing and /agencies once agencies are open.
+        "agency": plans.agency_catalogue(currency) if settings.AGENCY_ENABLED else None,
         "rates": rates,
         "topup_min": float(settings.TOPUP_MIN[currency]),
     }

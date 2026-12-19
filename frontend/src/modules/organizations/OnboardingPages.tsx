@@ -14,6 +14,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { ApplicationForm } from '@/modules/applications/ApplicationForm'
 import { FullPageSpinner } from '@/components/page'
 import { browserCountry, OTHER_COUNTRIES, PRIMARY_COUNTRIES } from '@/lib/regions'
+import { agencySignup } from '@/lib/signupIntent'
 
 /** The industries the "What do you sell?" setup packs cover (stored as the label; the server maps it to a pack). */
 const INDUSTRIES = [
@@ -176,6 +177,12 @@ export function CreateApplicationPage() {
             if (user) setUser({ ...user, last_organization_id: org.id, last_application_id: app.id })
             toast.success(`${app.name} is ready`)
             // The first application continues to "What do you sell?" (the industry setup pack); later ones open directly.
+            // Someone who signed up as an agency picks the Agency plan next (their own workspace is this one).
+            if (first && agencySignup.get()) {
+              agencySignup.set(false)
+              navigate(`/orgs/${org.id}/billing?agency=1#plan`, { replace: true })
+              return
+            }
             navigate(first ? `/apps/${app.id}/onboarding` : `/apps/${app.id}`, { replace: true })
           }}
         />

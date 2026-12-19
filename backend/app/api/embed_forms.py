@@ -58,7 +58,7 @@ def _page(db, public_id: str, request: Request, hosted: bool) -> HTMLResponse:
                             site_font=q.get("font"), iid=(q.get("iid") or "")[:20], mode=mode,
                             privacy=public_notice(db, f.application_id))
     return HTMLResponse(html, headers={
-        "Content-Security-Policy": render.csp(f.published["settings"].get("allowed_domains")),
+        "Content-Security-Policy": render.csp(f.published["settings"].get("allowed_domains"), f.organization_id),
         "Cache-Control": "no-store", "Referrer-Policy": "strict-origin-when-cross-origin"})
 
 

@@ -11,7 +11,7 @@ import { CTA } from './components/CTA'
 import { CurrencyToggle } from './components/CurrencyToggle'
 import { FAQ } from './components/FAQ'
 import { Accent } from './components/GradientText'
-import { CustomPlanCard, PlanCard, PlanCardSkeleton } from './components/PlanCard'
+import { AgencyPlanCard, CustomPlanCard, PlanCard, PlanCardSkeleton } from './components/PlanCard'
 import { Reveal } from './components/Reveal'
 import { Section, SectionHeading } from './components/Section'
 import { Calculator } from './pricing-page/Calculator'
@@ -20,6 +20,7 @@ import { CustomBuilder } from './pricing-page/CustomBuilder'
 import { RateCard } from './pricing-page/RateCard'
 import { MARKET_LABEL, channelSoon, soonWhere, customFrom, findPlan, guessCurrency, money, percent, usePublicPricing, type Currency } from './pricing'
 import { usePageMeta } from './usePageMeta'
+import { appHref } from '@/lib/hosts'
 
 // TODO(sales-email): replace the placeholder with the real sales inbox before launch.
 const SALES_EMAIL = 'support@leadorbit.si'
@@ -145,6 +146,7 @@ export function PricingPage() {
               [0, 1, 2].map((i) => <PlanCardSkeleton key={i} />)
             )}
           </motion.div>
+          {d?.agency && <AgencyPlanCard agency={d.agency} currency={currency} gst={gst} />}
           {currency === 'AED' && (
             <div className="mx-auto mt-8 max-w-4xl rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-sm text-white/65" data-testid="uae-pricing-note">
               <span className="font-semibold text-white">For the UAE:</span> prices exclude UAE VAT. We sell to VAT-registered businesses (your TRN is required) and invoice under the reverse charge, so you account for the VAT.
@@ -219,7 +221,7 @@ export function PricingPage() {
             <CtaLink to={`mailto:${SALES_EMAIL}?subject=Lead Orbit%20pricing`} variant="outline" className="gap-2">
               <Mail className="size-4" aria-hidden /> Talk to us
             </CtaLink>
-            <CtaLink to="/register" arrow>
+            <CtaLink to={appHref('/register')} arrow>
               Create account
             </CtaLink>
           </div>

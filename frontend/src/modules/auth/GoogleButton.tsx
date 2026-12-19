@@ -5,7 +5,8 @@ import { authApi } from '@/api/services'
 import { errorMessage } from '@/api/client'
 import { Button } from '@/components/ui/button'
 
-/** "Continue with Google" for Lead Orbit accounts (new and existing alike). Hidden when the server has it off. */
+/** "Continue with Google" (new and existing accounts alike). Hidden when the server has it off. On an agency's own
+ * address the server sends the browser through Lead Orbit's address to Google and back with a one-use ticket. */
 export function GoogleButton({ next, label = 'Continue with Google' }: { next?: string | null; label?: string }) {
   const providers = useQuery({ queryKey: ['auth-providers'], queryFn: authApi.providers, staleTime: 10 * 60_000, retry: false })
   const [busy, setBusy] = useState(false)
@@ -56,6 +57,7 @@ const GOOGLE_ERRORS: Record<string, string> = {
   other_google: 'This email is already linked to a different Google account. Sign in with that Google account or your password.',
   unavailable: 'This account is no longer available. Contact support if you think this is a mistake.',
   disabled: "Sign in with Google isn't available right now. Use your email and password.",
+  wrong_address: 'This Google account has no access here. Ask your team to invite you, or sign in where you usually do.',
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

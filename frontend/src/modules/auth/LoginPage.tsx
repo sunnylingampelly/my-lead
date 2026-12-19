@@ -13,6 +13,7 @@ import { ApiError, errorMessage } from '@/api/client'
 import type { AuthResponse } from '@/types/api'
 import { useAuth } from '@/hooks/useAuth'
 import { emailSchema } from '@/lib/forms'
+import { whiteLabel } from '@/lib/brand'
 import { GoogleButton, googleErrorMessage, takeGoogleTicket } from './GoogleButton'
 
 const schema = z.object({ email: emailSchema, password: z.string().min(1, 'Password is required') })
@@ -108,12 +109,14 @@ export function LoginPage() {
           Sign in
         </Button>
       </form>
-      <p className="mt-6 text-center text-sm text-muted-foreground">
-        New here?{' '}
-        <Link to="/register" className="font-medium text-primary hover:underline">
-          Create an account
-        </Link>
-      </p>
+      {!whiteLabel() && (
+        <p className="mt-6 text-center text-sm text-muted-foreground">
+          New here?{' '}
+          <Link to="/register" className="font-medium text-primary hover:underline">
+            Create an account
+          </Link>
+        </p>
+      )}
     </AuthLayout>
   )
 }

@@ -81,14 +81,24 @@ def validate_domains(domains: list[str] | None, *, limit: int = 20) -> list[str]
     return out
 
 
-def origin_allowed(origin: str | None, allowed_domains: list[str] | None, *, empty_means_any: bool = True) -> bool:
+def _agency_host(host: str | None, organization_id: str | None) -> bool:
+    """The organization's own white-label address (an agency's app domain) counts as ours for its own embeds."""
+    if not host or not organization_id:
+        return False
+    from app.core import host_org
+
+    return host_org.lookup(host) == organization_id
+
+
+def origin_allowed(origin: str | None, allowed_domains: list[str] | None, *, empty_means_any: bool = True,
+                   organization_id: str | None = None) -> bool:
     """'example.com' also covers 'www.example.com'; '*.example.com' covers every subdomain. Our own app origins
     are always allowed (previews, hosted pages). An empty allow-list means any website unless
     `empty_means_any=False` (chatbots: each AI reply costs money, so they only run where the owner said)."""
     domains = normalise_domains(allowed_domains)
     host = host_of(origin)
     own = {host_of(settings.FRONTEND_URL), host_of(settings.BACKEND_PUBLIC_URL)}
-    if host and host in own:
+    if host and (host in own or _agency_host(host, organization_id)):
         return True
     if not domains:
         return empty_means_any
@@ -104,10 +114,15 @@ def origin_allowed(origin: str | None, allowed_domains: list[str] | None, *, emp
     return False
 
 
-def frame_ancestors(allowed_domains: list[str] | None, *, empty_means_any: bool = True) -> str:
+def frame_ancestors(allowed_domains: list[str] | None, *, empty_means_any: bool = True,
+                    organization_id: str | None = None) -> str:
     """CSP value letting the customer's pages (and our app, for previews) frame an embed page."""
+    from app.core import host_org
+
     domains = normalise_domains(allowed_domains)
-    own = " ".join(o for o in {settings.FRONTEND_URL.rstrip("/"), settings.BACKEND_PUBLIC_URL.rstrip("/")} if o)
+    agency = host_org.org_domain(organization_id) if organization_id else None
+    own = " ".join(o for o in sorted({settings.FRONTEND_URL.rstrip("/"), settings.BACKEND_PUBLIC_URL.rstrip("/"),
+                                      f"https://{agency}" if agency else ""}) if o)
     if not domains:
         return "frame-ancestors *" if empty_means_any else f"frame-ancestors 'self' {own}"
     srcs = []

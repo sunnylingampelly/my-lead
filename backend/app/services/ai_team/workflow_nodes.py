@@ -155,7 +155,7 @@ def run_ai_step(db: Session, organization_id: str, application_id: str, d: dict,
     a = _attr(db, application_id, d.get("output_field"))
     if a is None:
         return "failed", "The custom field for the result no longer exists"
-    if not metering.can_afford(db, organization_id):
+    if not metering.can_afford(db, organization_id, application_id):
         return "skipped", "Skipped: add credit to the wallet to use AI steps"
     if not usage.try_consume(db, organization_id, usage.AGENT_RUNS):
         return "skipped", "Skipped: today's AI limit for the plan is used up"

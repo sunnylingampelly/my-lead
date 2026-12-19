@@ -39,6 +39,28 @@ def purge_old_support_tickets() -> dict:
     return {"tickets": n}
 
 
+@celery_app.task(name="app.tasks.maintenance.send_client_reports")
+def send_client_reports() -> dict:
+    """Agencies: email every client report that is due (services/agency/reports.py)."""
+    from app.services.agency import reports
+
+    with session_scope() as db:
+        n = reports.send_due(db)
+    if n:
+        log.info("client_reports_sent", reports=n)
+    return {"reports": n}
+
+
+@celery_app.task(name="app.tasks.maintenance.recheck_agency_domains")
+def recheck_agency_domains() -> dict:
+    """White label: check the DNS of agencies' custom domains (services/agency/domains.py)."""
+    from app.services.agency import domains
+
+    with session_scope() as db:
+        n = domains.recheck_due(db)
+    return {"checked": n}
+
+
 @celery_app.task(name="app.tasks.maintenance.sync_site_assistant_knowledge")
 def sync_site_assistant_knowledge() -> dict | None:
     """Keep the leadorbit.si assistant's built-in knowledge (products, live plans and prices) current."""

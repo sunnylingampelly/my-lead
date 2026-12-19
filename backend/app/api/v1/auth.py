@@ -2,8 +2,9 @@ from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 
 from app.api.deps import DB, CurrentUser, ip_of
+from app.core import host_org
 from app.core.config import settings
-from app.core.errors import NotFound, Unauthorized
+from app.core.errors import Forbidden, NotFound, Unauthorized
 from app.core.rate_limit import rate_limit
 from app.schemas.auth import (
     AuthResponse,
@@ -61,6 +62,13 @@ def register(body: RegisterRequest, request: Request, response: Response, db: DB
     """Create an account and sign in. A verification email is sent unless the user registered
     through an invitation link addressed to the same email, which proves inbox ownership."""
     ip = ip_of(request)
+    if not body.invitation_token:
+        from app.services.agency import domains
+
+        if domains.org_for_host(db, request.headers.get("host")):
+            # An agency's own address (white label): only people the agency invites can make an account there.
+            raise Forbidden("Sign-up is by invitation only here. Ask whoever runs this workspace to invite you.",
+                            code="SIGNUP_CLOSED")
     user = auth_service.register(db, email=body.email, password=body.password, full_name=body.full_name, ip=ip)
     token = None
     if body.invitation_token:
@@ -83,6 +91,8 @@ def login(body: LoginRequest, request: Request, response: Response, db: DB):
     "code": "MFA_REQUIRED", "mfa_token": ...}` instead of tokens; finish with POST /auth/login/mfa."""
     issued = auth_service.login(db, email=body.email, password=body.password,
                                 user_agent=request.headers.get("user-agent"), ip=ip_of(request))
+    if not host_org.allows_user(db, issued.user):  # before the session is saved
+        raise host_org.wrong_address_error()
     db.commit()
     if isinstance(issued, auth_service.MfaChallenge):
         return MfaChallengeOut(mfa_token=issued.token, expires_in=mfa_service.CHALLENGE_TTL_SECONDS)
@@ -95,6 +105,8 @@ def login_mfa(body: MfaLoginRequest, request: Request, response: Response, db: D
     one-time recovery code. Five wrong codes in a row lock the second step for 15 minutes."""
     issued = auth_service.complete_mfa_login(db, token=body.mfa_token, code=body.code,
                                              user_agent=request.headers.get("user-agent"), ip=ip_of(request))
+    if not host_org.allows_user(db, issued.user):
+        raise host_org.wrong_address_error()
     db.commit()
     return _auth_response(response, issued, db)
 
@@ -187,16 +199,34 @@ def providers() -> dict:
 
 
 @router.post("/google/start", dependencies=[Depends(rate_limit("google_start", 20))])
-def google_start(body: GoogleStartRequest, response: Response) -> dict:
+def google_start(body: GoogleStartRequest, request: Request, response: Response) -> dict:
     """Begin "Continue with Google": returns Google's URL for the browser to open. Works for new and existing
     accounts alike."""
     if not google_login.enabled():
         raise NotFound("Sign in with Google isn't available", code="GOOGLE_SIGNIN_DISABLED")
-    url, browser = google_login.start(body.next)
+    from app.core import host_org
+
+    agency = request.headers.get("host") if host_org.current.get() else None
+    url, browser = google_login.start(body.next, google_login._agency_host(agency))
     # Lax, not Strict: Google's redirect back to /callback is a cross-site top-level navigation.
     response.set_cookie(google_login.COOKIE, browser, max_age=google_login.STATE_TTL, path=google_login.cookie_path(),
                         httponly=True, secure=settings.COOKIE_SECURE, samesite="lax")
     return {"url": url}
+
+
+@router.get("/google/go", include_in_schema=False, dependencies=[Depends(rate_limit("google_start", 20))])
+def google_go(s: str = Query(..., max_length=4000)):
+    """The hop for a sign-in started on an agency's own address: sets Lead Orbit's cookie and goes to Google."""
+    try:
+        url, browser = google_login.go(s)
+    except google_login.SignInError as exc:
+        return RedirectResponse(google_login._back_error(exc.code), status_code=302)
+    resp = RedirectResponse(url, status_code=302)
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.set_cookie(google_login.COOKIE, browser, max_age=google_login.STATE_TTL, path=google_login.cookie_path(),
+                    httponly=True, secure=settings.COOKIE_SECURE, samesite="lax")
+    return resp
 
 
 @router.get("/google/callback", include_in_schema=False)

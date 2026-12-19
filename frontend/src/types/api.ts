@@ -6,6 +6,7 @@ export type RoleKey =
   | 'sales_rep'
   | 'analyst'
   | 'viewer'
+  | 'client'
   | 'platform_support'
 
 export interface User {
@@ -123,11 +124,15 @@ export interface Organization {
   mfa_setup_required?: boolean
   /** Set when platform staff see this organization through a read-only support session. */
   support_access_expires_at?: string | null
+  /** The organization is on the Agency plan (Clients dashboard, client logins, budgets). */
+  is_agency?: boolean
 }
 
 export interface Application {
   id: string
   organization_id: string
+  /** Agencies: 'client' is a client's workspace, 'own' the organization's own. */
+  kind?: 'client' | 'own'
   name: string
   slug: string
   description: string | null

@@ -90,6 +90,32 @@ def organizations(_: Admin, db: DB, paging: Paging, search: str | None = Query(N
     return admin.list_organizations(db, paging, search, status)
 
 
+@router.get("/agencies")
+def agencies(_: Admin, db: DB):
+    """Every organization on the Agency plan: clients, client logins, spend this month, wallet and domains."""
+    from app.services.agency import admin_view
+
+    return admin_view.list_agencies(db)
+
+
+@router.post("/agency-domains/{domain_id}/suspend")
+def suspend_agency_domain(domain_id: str, body: Reason, me: Super, db: DB):
+    from app.services.agency import admin_view
+
+    out = admin_view.set_domain_status(db, me, domain_id, True, body.reason)
+    db.commit()
+    return out
+
+
+@router.post("/agency-domains/{domain_id}/restore")
+def restore_agency_domain(domain_id: str, body: Reason, me: Super, db: DB):
+    from app.services.agency import admin_view
+
+    out = admin_view.set_domain_status(db, me, domain_id, False, body.reason)
+    db.commit()
+    return out
+
+
 @router.get("/organizations/{org_id}")
 def organization(org_id: str, _: Admin, db: DB):
     return admin.organization_detail(db, org_id)

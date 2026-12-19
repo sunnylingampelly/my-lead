@@ -75,6 +75,18 @@ export interface PublicPricing {
   topup_min?: number
   /** Custom plan: Starter plus extra packs and single Pro features, priced per item per month. */
   custom?: CustomCatalogue
+  /** Agency plan (client workspaces, client logins, budgets, reports, white label); null until agencies are open. */
+  agency?: AgencyCatalogue | null
+}
+
+export interface AgencyCatalogue {
+  base_price: number
+  included_clients: number
+  extra_client_price: number
+  max_clients: number
+  per_client: { key: string; label: string; amount: number }[]
+  pro_price: number
+  features: string[]
 }
 
 export interface CustomLimit {

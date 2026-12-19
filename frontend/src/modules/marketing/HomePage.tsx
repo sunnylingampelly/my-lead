@@ -1,18 +1,20 @@
 /**
  * The public home page. Everything shown exists in the product; prices are read live from
- * /public/pricing. No stock photos, customer logos or invented numbers.
+ * /public/pricing. No stock photos, customer logos or invented numbers; the awards row shows badges Lead Orbit earned.
  */
 import { CTA } from './components/CTA'
 import { FAQ } from './components/FAQ'
 import { Accent } from './components/GradientText'
 import { Reveal } from './components/Reveal'
 import { Section, SectionHeading } from './components/Section'
+import { Awards } from './home/Awards'
 import { Bento } from './home/Bento'
 import { Hero } from './home/Hero'
 import { Highlights } from './home/Highlights'
 import { LeadFlow } from './home/LeadFlow'
 import { BlogSlider } from './home/BlogSlider'
 import { AiSection, Compliance, PricingTeaser } from './home/Sections'
+import { Testimonials } from './home/Testimonials'
 import { usePageMeta } from './usePageMeta'
 
 const FAQ_ITEMS = [
@@ -62,11 +64,13 @@ export function HomePage() {
   return (
     <>
       <Hero />
+      <Awards />
       <Bento />
       <Highlights />
       <LeadFlow />
       <AiSection />
       <Compliance />
+      <Testimonials />
       <PricingTeaser />
       <BlogSlider />
       <Section id="faq" labelledBy="faq-title">

@@ -38,8 +38,9 @@ def json_for_script(data) -> str:
         .replace(">", "\\u003e").replace("&", "\\u0026").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
 
-def csp(domains: list[str] | None) -> str:
-    return (f"{frame_ancestors(domains)}; default-src 'none'; script-src 'self' https://challenges.cloudflare.com; "
+def csp(domains: list[str] | None, organization_id: str | None = None) -> str:
+    return (f"{frame_ancestors(domains, organization_id=organization_id)}; default-src 'none'; "
+            "script-src 'self' https://challenges.cloudflare.com; "
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; "
             "img-src 'self' data:; connect-src 'self'; frame-src https://challenges.cloudflare.com; "
             "form-action 'self'; base-uri 'none'")
@@ -267,7 +268,7 @@ def form_html(form, *, hosted: bool, branding: bool, countries: list[dict], defa
         layout = "card"
     trust = (f'<p class="sc-trust" dir="auto">{LOCK_SVG}<span>{e(des.get("trust_text"))}</span></p>'
              if des.get("trust_text") else "")
-    brand = (f'<p class="sc-brand"><a href="{e(settings.FRONTEND_URL)}" target="_blank" rel="noopener">'
+    brand = (f'<p class="sc-brand"><a href="{e(settings.website_url)}" target="_blank" rel="noopener">'
              f'Powered by {e(settings.APP_NAME)}</a></p>' if branding else "")
     nav = ('<button type="button" class="sc-btn sc-btn-secondary sc-back" hidden>Back</button>'
            '<button type="button" class="sc-btn sc-next">Next</button>' if multi else "")

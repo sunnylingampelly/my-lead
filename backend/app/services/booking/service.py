@@ -23,6 +23,7 @@ from app.schemas.booking import (
     clean_ranges,
 )
 from app.services import audit_service, visibility
+from app.services.agency import brand as brand_links
 from app.services.billing import plans
 from app.services.crm.common import team
 from app.utils.time import utcnow
@@ -32,6 +33,16 @@ DEFAULT_QUESTIONS = {"email": "required", "phone": "optional", "custom": []}
 LOCATION_LABELS = {"phone": "Phone call", "video": "Video call", "in_person": "In person",
                    "google_meet": "Google Meet", "teams": "Microsoft Teams", "zoom": "Zoom",
                    "orbit_meet": "Video call (Lead Orbit Meet)"}
+
+
+def location_label(page: BookingPage) -> str:
+    """How a page's location reads to the person booking; an agency's (white label) pages don't name Lead Orbit."""
+    if page.location_type == "orbit_meet":
+        from app.core import host_org
+
+        if host_org.org_brand(page.organization_id):
+            return "Video call"
+    return LOCATION_LABELS.get(page.location_type, "Meeting")
 
 
 def _count_pages(db: Session, organization_id: str) -> int:
@@ -49,7 +60,8 @@ def backend_url() -> str:
 
 
 def hosted_url(page: BookingPage) -> str:
-    return f"{backend_url()}/embed/book/{page.slug}"
+    """The booking page's own link (shared with customers): on the agency's address on white label."""
+    return f"{brand_links.backend_base(page.organization_id)}/embed/book/{page.slug}"
 
 
 def embed_info(page: BookingPage) -> EmbedInfo:
@@ -457,7 +469,6 @@ def location_text(page: BookingPage, b: Booking | None = None) -> str:
     if page.location_type == "phone":
         return "Phone call (we'll call the number you gave)"
     if page.location_type in ("google_meet", "teams", "zoom", "orbit_meet"):
-        url, label = meeting_url(b), LOCATION_LABELS[page.location_type]
+        url, label = meeting_url(b), location_label(page)
         return f"{label}: {url}" if url else f"{label} (we'll email you the link)"
-    return f"{LOCATION_LABELS.get(page.location_type, 'Meeting')}: {page.location_value}" if page.location_value \
-        else LOCATION_LABELS.get(page.location_type, "Meeting")
+    return f"{location_label(page)}: {page.location_value}" if page.location_value else location_label(page)

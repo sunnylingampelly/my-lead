@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronDown, Menu, Receipt, Route, X } from 'lucide-react'
 import { Logo } from '@/components/logo'
 import { useAuth } from '@/hooks/useAuth'
+import { appHref } from '@/lib/hosts'
 import { cn } from '@/lib/utils'
 import { PRODUCTS } from '../products'
 import { useHomePath } from '../useHomePath'
@@ -231,17 +232,20 @@ function MobileSheet({ onClose, signedIn }: { onClose: () => void; signedIn: boo
         <Link to="/pricing" onClick={onClose} className="block rounded-2xl px-2 py-3 text-lg font-medium text-white hover:bg-white/[0.06]">
           Pricing
         </Link>
+        <Link to="/agencies" onClick={onClose} className="block rounded-2xl px-2 py-3 text-lg font-medium text-white hover:bg-white/[0.06]">
+          Agencies
+        </Link>
         <Link to="/blog" onClick={onClose} className="block rounded-2xl px-2 py-3 text-lg font-medium text-white hover:bg-white/[0.06]">
           Blog
         </Link>
         {!signedIn && (
-          <Link to="/login" onClick={onClose} className="block rounded-2xl px-2 py-3 text-lg font-medium text-white hover:bg-white/[0.06]">
+          <Link to={appHref('/login')} onClick={onClose} className="block rounded-2xl px-2 py-3 text-lg font-medium text-white hover:bg-white/[0.06]">
             Sign in
           </Link>
         )}
       </motion.nav>
       <div className="sticky bottom-0 border-t border-white/10 bg-[#0b0b14]/90 p-4 backdrop-blur">
-        <CtaLink to={signedIn ? '/' : '/register'} arrow className="w-full">
+        <CtaLink to={appHref(signedIn ? '/' : '/register')} arrow className="w-full">
           {signedIn ? 'Open workspace' : 'Start free'}
         </CtaLink>
       </div>
@@ -291,21 +295,24 @@ export function Header() {
           <Link to="/pricing" className={cn('rounded-full px-3.5 py-2 text-sm font-medium transition', pathname === '/pricing' ? 'text-white' : 'text-white/70 hover:text-white')}>
             Pricing
           </Link>
+          <Link to="/agencies" className={cn('rounded-full px-3.5 py-2 text-sm font-medium transition', pathname === '/agencies' ? 'text-white' : 'text-white/70 hover:text-white')}>
+            Agencies
+          </Link>
           <Link to="/blog" className={cn('rounded-full px-3.5 py-2 text-sm font-medium transition', pathname.startsWith('/blog') ? 'text-white' : 'text-white/70 hover:text-white')}>
             Blog
           </Link>
         </div>
         <div className="ml-auto flex items-center gap-2">
           {signedIn ? (
-            <CtaLink to="/" size="md" variant="white" arrow className="hidden sm:inline-flex">
+            <CtaLink to={appHref('/')} size="md" variant="white" arrow className="hidden sm:inline-flex">
               Open workspace
             </CtaLink>
           ) : (
             <>
-              <Link to="/login" className="hidden rounded-full px-3.5 py-2 text-sm font-medium text-white/80 transition hover:text-white sm:block">
+              <Link to={appHref('/login')} className="hidden rounded-full px-3.5 py-2 text-sm font-medium text-white/80 transition hover:text-white sm:block">
                 Sign in
               </Link>
-              <CtaLink to="/register" size="md" variant="white" arrow>
+              <CtaLink to={appHref('/register')} size="md" variant="white" arrow>
                 Start free
               </CtaLink>
             </>

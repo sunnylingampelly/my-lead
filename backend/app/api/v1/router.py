@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     admin,
+    agency,
     ai_team,
     ai_writing,
     analytics,
@@ -106,6 +107,9 @@ api_router.include_router(social.public)
 api_router.include_router(voice.router)
 api_router.include_router(automation.router)
 api_router.include_router(billing.router)
+api_router.include_router(agency.router)
+api_router.include_router(agency.public)
+api_router.include_router(agency.white_label)
 api_router.include_router(analytics.router)
 api_router.include_router(admin.router)
 api_router.include_router(admin.public)

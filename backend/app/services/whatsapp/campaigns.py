@@ -148,7 +148,7 @@ def readiness(db: Session, ctx, c: WaCampaign) -> dict:
         {"key": "audience", "label": "People who opted in to WhatsApp", "ok": est["eligible"] > 0,
          "detail": None if est["eligible"] else "Nobody in this audience has opted in to WhatsApp messages."},
     ]
-    w = wl.wallet_check(db, ctx.organization_id, money["total"], money["currency"])
+    w = wl.wallet_check(db, ctx.organization_id, money["total"], money["currency"], ctx.application_id)
     checks.append({"key": "wallet", "label": w.label, "ok": w.ok, "detail": w.detail})
     return {"checks": checks, "ready": all(x["ok"] for x in checks), "estimate": est, "cost": money}
 

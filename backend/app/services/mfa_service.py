@@ -147,7 +147,11 @@ def start_setup(db: Session, user: User) -> dict:
     user.mfa_pending_secret = encrypt_str(secret)
     user.mfa_pending_at = utcnow()
     audit_service.record(db, "user.mfa_setup_started", actor_user_id=user.id, target_type="user", target_id=user.id)
-    uri = totp.provisioning_uri(secret, user.email, settings.APP_NAME)
+    from app.core import host_org
+    from app.services.agency import brand as brand_links
+
+    agency = host_org.org_brand(brand_links.user_org(user.id))  # the agency's name in the authenticator app
+    uri = totp.provisioning_uri(secret, user.email, agency["name"] if agency else settings.APP_NAME)
     return {"secret": secret, "otpauth_uri": uri, "qr_data_uri": totp.qr_data_uri(uri)}
 
 

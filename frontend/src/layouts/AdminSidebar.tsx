@@ -1,7 +1,7 @@
 /** The platform admin console's sidebar: same look as the workspace sidebar, admin sections instead of app pages. */
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Bot, Building2, Newspaper, ChevronsLeft, ChevronsRight, Inbox, LayoutDashboard, LifeBuoy, PhoneCall, Receipt, Settings, ShieldCheck, Users, Webhook, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Bot, Briefcase, Building2, Newspaper, ChevronsLeft, ChevronsRight, Inbox, LayoutDashboard, LifeBuoy, PhoneCall, Receipt, Settings, ShieldCheck, Users, Webhook, type LucideIcon } from 'lucide-react'
 import { useAdminOverview } from '@/api/admin'
 import { adminSupportApi } from '@/api/support'
 import { Logo } from '@/components/logo'
@@ -9,7 +9,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { useUser } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
 
-export type AdminTab = 'overview' | 'organizations' | 'users' | 'transactions' | 'tickets' | 'assistant' | 'blog' | 'support' | 'staff' | 'numbers' | 'webhooks' | 'settings'
+export type AdminTab = 'overview' | 'organizations' | 'agencies' | 'users' | 'transactions' | 'tickets' | 'assistant' | 'blog' | 'support' | 'staff' | 'numbers' | 'webhooks' | 'settings'
 
 export const ADMIN_SECTIONS: { title: string; items: { tab: AdminTab; label: string; icon: LucideIcon; superOnly?: boolean }[] }[] = [
   {
@@ -17,6 +17,7 @@ export const ADMIN_SECTIONS: { title: string; items: { tab: AdminTab; label: str
     items: [
       { tab: 'overview', label: 'Overview', icon: LayoutDashboard },
       { tab: 'organizations', label: 'Organizations', icon: Building2 },
+      { tab: 'agencies', label: 'Agencies', icon: Briefcase },
       { tab: 'users', label: 'Users', icon: Users },
       { tab: 'transactions', label: 'Transactions', icon: Receipt, superOnly: true },
       { tab: 'tickets', label: 'Support tickets', icon: Inbox },
@@ -111,10 +112,7 @@ export function AdminSidebar({ collapsed = false, onToggle, onNavigate }: { coll
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground" data-testid="admin-sidebar">
       <div className={cn('flex h-14 shrink-0 items-center border-b border-sidebar-border', collapsed ? 'justify-center' : 'px-4')}>
         {collapsed ? (
-          <svg viewBox="0 0 32 32" className="size-7" aria-label="Lead Orbit">
-            <rect width="32" height="32" rx="8" fill="#4f46e5" />
-            <path d="M8 19c3-6 6-6 8 0s5 6 8 0" stroke="#fff" strokeWidth="2.6" fill="none" strokeLinecap="round" />
-          </svg>
+          <img src="/icons/logo-mark.png" alt="Lead Orbit" width={28} height={28} className="size-7" />
         ) : (
           <Logo inverted />
         )}

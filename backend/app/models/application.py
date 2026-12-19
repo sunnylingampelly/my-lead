@@ -1,4 +1,4 @@
-from sqlalchemy import JSON, ForeignKey, Index, String, Text, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, Index, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, SoftDeleteMixin, TimestampMixin, uuid_pk
@@ -25,6 +25,22 @@ class Application(TimestampMixin, SoftDeleteMixin, Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
     # What the business wants Lead Orbit for (services/onboarding/packs.GOALS); None until chosen = show everything.
     goals: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Agencies (docs/AGENCY_MODEL.md): "client" for a client business the agency runs, "own" otherwise.
+    kind: Mapped[str] = mapped_column(String(10), nullable=False, default="own", server_default="own")
+    client_company: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    client_contact_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    # Monthly spending budget for this workspace, in the wallet currency (None: no budget). "warn" alerts at 80% and
+    # 100%; "stop" also refuses new spending once it is reached (services/agency/budgets.py).
+    budget_monthly: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
+    budget_mode: Mapped[str] = mapped_column(String(10), nullable=False, default="warn", server_default="warn")
+    # Month ("YYYY-MM") of the last 80% and 100% budget alerts, so each is sent once a month.
+    budget_alert_month: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    budget_reached_month: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    # Agency client lifecycle (services/agency/clients.py): active | paused (no campaigns, sequences or AI calls;
+    # forms and chat still collect leads). Rebilling: the agency's markup on usage and its monthly retainer.
+    client_status: Mapped[str] = mapped_column(String(10), nullable=False, default="active", server_default="active")
+    markup_pct: Mapped[float | None] = mapped_column(Numeric(6, 2), nullable=True)
+    retainer_amount: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     settings: Mapped["ApplicationSettings"] = relationship(

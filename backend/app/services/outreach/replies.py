@@ -35,6 +35,7 @@ from app.models.outreach import (
     OutreachReply,
     OutreachSequence,
 )
+from app.services.agency import brand as brand_links
 from app.services.inbox.inbound import SUBJECT_PREFIX
 from app.services.inbox.parsing import Parsed, classify, from_mime, strip_quoted
 from app.services.notification_service import notify
@@ -380,26 +381,27 @@ def forward_copy(db: Session, mb: OutreachMailbox, r: OutreachReply, p: Parsed) 
     the platform's email (mail to our own customer), Reply-To the prospect: replying in Gmail answers them."""
     from html import escape
 
-    from app.services.mail_templates import RenderedEmail, _layout
+    from app.services.mail_templates import RenderedEmail, _layout, branded, product_name
     from app.services.notifications import enqueue_system_email
 
     if mb.auth_type != "google" or not mb.forward_replies:
         return False
-    name = p.from_name or p.from_email or "a prospect"
-    who = f"{p.from_name} <{p.from_email}>" if p.from_name and p.from_email else name
-    subject = f"Reply from {name}: {p.subject or '(no subject)'}"[:250]
-    link = f"{settings.FRONTEND_URL.rstrip('/')}/apps/{mb.application_id}/chat/inbox" + (
-        f"?e={r.thread_id}" if r.thread_id else "")
-    text_body = (p.text or r.body or "").strip()[:20_000]
-    intro = (f"{who} replied to your outreach email. Reply to this email to answer them from your Gmail, or answer "
-             "from Lead Orbit's inbox (then their next replies are tracked too).")
-    html = _layout(f"Reply from {name}"[:120],
-                   f'<p>{escape(intro)}</p><p style="white-space:pre-wrap">{escape(text_body)}</p>',
-                   "Open in Lead Orbit", link)
-    text = f"{intro}\n\n{text_body}\n\nOpen in Lead Orbit: {link}"
-    return enqueue_system_email("outreach_reply_forward", mb.email, mb.from_name,
-                                RenderedEmail(subject=subject, html=html, text=text),
-                                idempotency_key=f"outreach-forward:{r.id}", reply_to=p.from_email or None)
+    with branded(mb.organization_id):
+        name = p.from_name or p.from_email or "a prospect"
+        who = f"{p.from_name} <{p.from_email}>" if p.from_name and p.from_email else name
+        subject = f"Reply from {name}: {p.subject or '(no subject)'}"[:250]
+        link = f"{brand_links.frontend_base(mb.organization_id)}/apps/{mb.application_id}/chat/inbox" + (
+            f"?e={r.thread_id}" if r.thread_id else "")
+        text_body = (p.text or r.body or "").strip()[:20_000]
+        intro = (f"{who} replied to your outreach email. Reply to this email to answer them from your Gmail, or answer "
+                 f"from {product_name()}'s inbox (then their next replies are tracked too).")
+        html = _layout(f"Reply from {name}"[:120],
+                       f'<p>{escape(intro)}</p><p style="white-space:pre-wrap">{escape(text_body)}</p>',
+                       f"Open in {product_name()}", link)
+        text = f"{intro}\n\n{text_body}\n\nOpen in {product_name()}: {link}"
+        return enqueue_system_email("outreach_reply_forward", mb.email, mb.from_name,
+                                    RenderedEmail(subject=subject, html=html, text=text),
+                                    idempotency_key=f"outreach-forward:{r.id}", reply_to=p.from_email or None)
 
 
 def _notify(db: Session, e: OutreachEnrollment, t: EmailThread, body: str, label: str) -> None:

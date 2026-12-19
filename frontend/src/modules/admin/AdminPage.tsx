@@ -24,6 +24,7 @@ import { Transactions } from './Transactions'
 import { ADMIN_TAB_LABEL, useAdminTab } from '@/layouts/AdminSidebar'
 import { SupportTickets } from './SupportTickets'
 import { BlogAdmin } from './BlogAdmin'
+import { Agencies } from './Agencies'
 
 const ROLE_LABEL = { super_admin: 'Super admin', support: 'Support (answers tickets)' } as const
 const useIsSuper = () => useUser().platform_role === 'super_admin'
@@ -924,6 +925,7 @@ function OpsCard({ o }: { o: OpsStatus }) {
 const TAB_DESCRIPTION: Record<string, string> = {
   organizations: 'Every customer organization: plans, wallets, suspension and support access.',
   users: 'Everyone with an account on Lead Orbit.',
+  agencies: 'Organizations on the Agency plan: their clients, spend this month and custom domains. Suspend a domain used for abuse.',
   transactions: 'Every wallet top-up paid through Razorpay: money collected, GST, invoices and payment details.',
   blog: 'Posts on leadorbit.si/blog. Starred posts also appear in the home page slider.',
   tickets: 'Requests customers send from Help > Contact support. Each one is also emailed to the support inbox.',
@@ -958,6 +960,7 @@ export function AdminPage() {
       )}
       {tab === 'overview' && <Overview />}
       {tab === 'organizations' && <Organizations />}
+      {tab === 'agencies' && <Agencies />}
       {tab === 'users' && <UsersTab />}
       {tab === 'transactions' && (user.platform_role === 'super_admin' ? <Transactions /> : <EmptyState icon={ShieldAlert} title='Super admins only' description='Transactions show money, so only super admins can see them.' />)}
       {tab === 'tickets' && <SupportTickets />}

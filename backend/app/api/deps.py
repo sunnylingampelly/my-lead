@@ -6,6 +6,7 @@ from fastapi import Depends, Path, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.core import host_org
 from app.core.database import get_db
 from app.core.errors import Forbidden, Unauthorized
 from app.core.rate_limit import client_ip
@@ -46,6 +47,8 @@ def get_current_user(
         raise Unauthorized("Account not found", code="INVALID_TOKEN")
     if not user.is_active:
         raise Forbidden("This account has been suspended", code="ACCOUNT_SUSPENDED")
+    if not host_org.allows_user(db, user):  # an agency's own address: its team, clients and invitees only
+        raise host_org.wrong_address_error()
     request.state.user_id = user.id
     request.state.session_id = session.id
     return user

@@ -156,6 +156,29 @@ def cancel_plan_change(ctx: OrgCtx, db: DB):
     return out
 
 
+class AgencyItems(BaseModel):
+    clients: int = Field(ge=1, le=1000)
+
+
+class AgencyPlan(BaseModel):
+    items: AgencyItems
+    expected_charge: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+
+
+@router.post("/organizations/{organization_id}/billing/plan/agency/preview")
+def preview_agency_plan(body: AgencyPlan, ctx: OrgCtx, db: DB):
+    out = subscriptions.preview_agency(db, ctx, body.items.model_dump())
+    db.rollback()  # a preview never changes anything
+    return out
+
+
+@router.post("/organizations/{organization_id}/billing/plan/agency")
+def set_agency_plan(body: AgencyPlan, ctx: OrgCtx, db: DB):
+    out = subscriptions.set_agency(db, ctx, body.items.model_dump(), body.expected_charge)
+    db.commit()
+    return out
+
+
 # ------------------------------------------------------------------ GST: billing details, quotes, invoices, statements
 
 class ProfileBody(BaseModel):

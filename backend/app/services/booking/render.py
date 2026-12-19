@@ -9,7 +9,7 @@ from pathlib import Path
 
 from app.core.config import settings
 from app.models.booking import Booking, BookingPage
-from app.services.booking.service import LOCATION_LABELS, meeting_url
+from app.services.booking.service import location_label, meeting_url
 from app.services.forms.render import asset as form_asset
 from app.services.forms.render import e, json_for_script
 
@@ -42,7 +42,7 @@ def _head(title: str, color: str, *, hosted: bool, description: str = "", url: s
 
 
 def _brand(branding: bool) -> str:
-    return (f'<p class="sc-brand"><a href="{e(settings.FRONTEND_URL)}" target="_blank" rel="noopener">'
+    return (f'<p class="sc-brand"><a href="{e(settings.website_url)}" target="_blank" rel="noopener">'
             f'Powered by {e(settings.APP_NAME)}</a></p>' if branding else "")
 
 
@@ -53,7 +53,7 @@ def _script(config: dict) -> str:
 
 
 def _details(page: BookingPage, business: str, host_names: list[str]) -> str:
-    where = LOCATION_LABELS.get(page.location_type, "Meeting")
+    where = location_label(page)
     if page.location_type == "in_person" and page.location_value:
         where = f"{where}: {page.location_value}"
     hosts = f'<li class="bk-meta-host">{e(", ".join(host_names))}</li>' if host_names else ""
@@ -161,7 +161,7 @@ def manage_html(page: BookingPage, b: Booking, *, business: str, branding: bool,
     extra = ""
     if open_ and meeting_url(b):
         extra += (f'<p class="bk-meet">Video call: <a href="{e(meeting_url(b))}" target="_blank" '
-                  f'rel="noopener noreferrer">Join with {e(LOCATION_LABELS.get(page.location_type, "the call"))}'
+                  f'rel="noopener noreferrer">Join with {e(location_label(page))}'
                   '</a></p>')
     if open_ and payment:
         amount = f"₹{payment['amount']:,.2f}"

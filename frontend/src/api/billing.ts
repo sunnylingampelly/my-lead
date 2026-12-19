@@ -35,7 +35,37 @@ export interface BillingSummary {
   plan?: PlanBrief
 }
 
-export type PlanKey = 'starter' | 'pro' | 'custom'
+export type PlanKey = 'starter' | 'pro' | 'custom' | 'agency'
+
+/** Agency plan (agencies running their clients' businesses): priced by client workspaces. */
+export interface AgencyItems {
+  clients: number
+}
+
+export interface AgencyCatalogue {
+  base_price: number
+  included_clients: number
+  extra_client_price: number
+  max_clients: number
+  per_client: { key: string; label: string; amount: number }[]
+  pro_price: number
+  features: string[]
+}
+
+export interface AgencyPreview {
+  /** start: full month now; switch: from Pro/Custom, now, less unused time; upgrade: prorated now; schedule: at period end. */
+  action: 'start' | 'switch' | 'upgrade' | 'schedule' | 'keep' | 'none'
+  price: number
+  charge_now: number
+  credit: number
+  effective_at: string | null
+  currency: string
+  available: number
+  enough: boolean
+  clients: number
+  limits: Record<string, number | null>
+  over_limits: { key: string; label: string; used: number; limit: number }[]
+}
 
 /** A Custom plan: extra packs per limit (a pack adds `step` to the Starter limit) and Pro features. */
 export interface CustomItems {
@@ -108,6 +138,15 @@ export interface PlanOverview {
     items: CustomItems | null
     price: number | null
     scheduled_items: CustomItems | null
+    scheduled_price: number | null
+  }
+  agency: {
+    /** The plan can be bought (platform switch AGENCY_ENABLED). */
+    enabled: boolean
+    catalogue: AgencyCatalogue
+    items: AgencyItems | null
+    price: number | null
+    scheduled_items: AgencyItems | null
     scheduled_price: number | null
   }
 }
@@ -322,6 +361,9 @@ export const billingApi = {
   previewCustom: (s: BillingScope, items: CustomItems) => data(http.post<CustomPreview>(`${orgBase(s)}/plan/custom/preview`, { items })),
   setCustom: (s: BillingScope, items: CustomItems, expected_charge: number) =>
     data(http.post<PlanOverview>(`${orgBase(s)}/plan/custom`, { items, expected_charge })),
+  previewAgency: (s: BillingScope, items: AgencyItems) => data(http.post<AgencyPreview>(`${orgBase(s)}/plan/agency/preview`, { items })),
+  setAgency: (s: BillingScope, items: AgencyItems, expected_charge: number) =>
+    data(http.post<PlanOverview>(`${orgBase(s)}/plan/agency`, { items, expected_charge })),
   autopay: (orgId: string) => data(http.get<AutopayOverview>(`/organizations/${orgId}/billing/autopay`)),
   setupAutopay: (orgId: string, body: AutopaySettings & { max_amount: string; phone: string }) =>
     data(http.post<{ mandate: AutopayMandate; checkout_url: string }>(`/organizations/${orgId}/billing/autopay`, body)),

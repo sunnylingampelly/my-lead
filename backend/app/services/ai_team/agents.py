@@ -9,8 +9,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound, ValidationFailed
-from app.core.permissions import Perm
-from app.models import OrganizationMember
+from app.core.permissions import Perm, Role
+from app.models import ApplicationMember, OrganizationMember
 from app.models.ai_team import AgentRun, AgentSlackDestination, AiAgent
 from app.services import audit_service
 from app.services.ai_team import llm, lookup
@@ -125,8 +125,12 @@ def clean_destinations(db: Session, ctx, raw: dict | None) -> tuple[dict, list[d
     raw = raw or {}
     emails = list(dict.fromkeys(raw.get("email_user_ids") or []))[:10]
     if emails:
-        members = set(db.scalars(select(OrganizationMember.user_id).where(
-            OrganizationMember.organization_id == ctx.organization_id, OrganizationMember.user_id.in_(emails))))
+        roles = dict(db.execute(select(OrganizationMember.user_id, OrganizationMember.role_key).where(
+            OrganizationMember.organization_id == ctx.organization_id, OrganizationMember.user_id.in_(emails))).all())
+        # An agency's client login only gets reports about their own workspace, never another client's.
+        in_app = set(db.scalars(select(ApplicationMember.user_id).where(
+            ApplicationMember.application_id == ctx.application_id, ApplicationMember.user_id.in_(emails))))
+        members = {u for u, r in roles.items() if r != Role.CLIENT.value or u in in_app}
         if set(emails) - members:
             raise ValidationFailed("Email reports can only go to members of this organization", code="INVALID_DESTINATION")
     channels = []
@@ -210,7 +214,7 @@ def draft_from_prompt(db: Session, ctx, prompt: str) -> dict:
     catalog = "\n".join(f"- {t}: {REGISTRY[t].description}" for t in tools_)
     from app.services.ai_team import metering
 
-    metering.ensure_can_afford(db, ctx.organization_id)
+    metering.ensure_can_afford(db, ctx.organization_id, getattr(ctx, "application_id", None))
     data, turn = llm.structured(
         "You configure AI agents for Lead Orbit, a marketing and sales platform. From the person's description, "
         "choose a short name, clear step-by-step instructions, what starts the agent (an event or a schedule in "

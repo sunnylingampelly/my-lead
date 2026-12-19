@@ -23,10 +23,10 @@ log = get_logger(__name__)
 )
 def send_system_email(self, *, kind: str, to_email: str, to_name: str | None, subject: str, html: str, text: str,
                       idempotency_key: str | None = None, invitation_id: str | None = None,
-                      reply_to: str | None = None) -> dict:
+                      reply_to: str | None = None, from_name: str | None = None) -> dict:
     provider = get_system_email_provider()
     try:
-        result = _send(provider, kind, to_email, to_name, subject, html, text, idempotency_key, reply_to)
+        result = _send(provider, kind, to_email, to_name, subject, html, text, idempotency_key, reply_to, from_name)
     except TransientProviderError as exc:
         if invitation_id and self.request.retries >= self.max_retries:
             _record_invitation(invitation_id, "failed", str(exc)[:120])
@@ -62,7 +62,7 @@ def _record_invitation(invitation_id: str, status: str, error: str | None) -> No
         log.exception("invitation_email_status_failed")
 
 
-def _send(provider, kind, to_email, to_name, subject, html, text, idempotency_key, reply_to=None):
+def _send(provider, kind, to_email, to_name, subject, html, text, idempotency_key, reply_to=None, from_name=None):
     return provider.send(
         OutboundEmail(
             to_email=to_email,
@@ -71,7 +71,7 @@ def _send(provider, kind, to_email, to_name, subject, html, text, idempotency_ke
             html=html,
             text=text,
             from_email=settings.SYSTEM_EMAIL_FROM_ADDRESS,
-            from_name=settings.SYSTEM_EMAIL_FROM_NAME,
+            from_name=(from_name or settings.SYSTEM_EMAIL_FROM_NAME)[:80],
             reply_to=reply_to or settings.SYSTEM_EMAIL_REPLY_TO,
             tags=(f"system:{kind}",),
             idempotency_key=idempotency_key,

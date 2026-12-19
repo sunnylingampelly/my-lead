@@ -15,8 +15,9 @@ from app.core.config import settings
 from app.core.logging import get_logger
 from app.models import Organization, User
 from app.models.booking import Booking, BookingPage
+from app.services.agency import brand as brand_links
 from app.services.booking.public import when_text
-from app.services.booking.service import backend_url, location_text, meeting_url
+from app.services.booking.service import location_text, meeting_url
 from app.services.mail_templates import RenderedEmail, _layout
 from app.utils.time import utcnow
 
@@ -29,7 +30,7 @@ LATE_MINUTES = (5, 10, 15, 20, 30)
 
 
 def manage_url(b: Booking) -> str:
-    return f"{backend_url()}/embed/booking/manage/{b.manage_token}"
+    return f"{brand_links.backend_base(b.organization_id)}/embed/booking/manage/{b.manage_token}"
 
 
 def _stamp(dt: datetime) -> str:

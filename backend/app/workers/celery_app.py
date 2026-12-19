@@ -209,6 +209,16 @@ celery_app.conf.update(
             "task": "app.tasks.maintenance.purge_expired_auth_records",
             "schedule": crontab(minute=17, hour="*/6"),
         },
+        # Agencies: weekly and monthly client reports, due at 09:00 in each workspace's time zone.
+        "send-client-reports": {
+            "task": "app.tasks.maintenance.send_client_reports",
+            "schedule": crontab(minute=3),
+        },
+        # White label: verify new custom domains (hourly) and notice ones that stop pointing here (daily).
+        "recheck-agency-domains": {
+            "task": "app.tasks.maintenance.recheck_agency_domains",
+            "schedule": crontab(minute=41),
+        },
     },
 )
 

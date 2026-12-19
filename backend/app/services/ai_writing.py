@@ -264,7 +264,7 @@ def write(db: Session, ctx, body: WriteRequest) -> dict:
     _rate_limit(ctx)
     if not llm.configured():
         return {**_result(body, _simulated(body)), "simulated": True, "charge": None}
-    metering.ensure_can_afford(db, ctx.organization_id)
+    metering.ensure_can_afford(db, ctx.organization_id, getattr(ctx, "application_id", None))
     task, name, schema = _prompt(body)
     try:
         data, turn = llm.structured(SYSTEM.replace("{business}", _business(db, ctx)), task, name, schema, fast=True,

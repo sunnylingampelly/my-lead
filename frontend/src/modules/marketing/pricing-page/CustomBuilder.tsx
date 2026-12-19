@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { AnimatedNumber } from '../components/AnimatedNumber'
 import { CtaLink } from '../components/Buttons'
 import { customTotal, money, moneyTotal, type Currency, type CustomLimit, type CustomPick, type PublicPricing } from '../pricing'
+import { appHref } from '@/lib/hosts'
 
 const GROUPS: { title: string; keys: string[] }[] = [
   { title: 'Team and CRM', keys: ['members', 'contacts', 'applications', 'pipelines', 'contact_fields', 'quotes_per_month'] },
@@ -233,7 +234,7 @@ export function CustomBuilder({ data, currency }: { data: PublicPricing | undefi
               </p>
             )}
 
-            <CtaLink to="/register" variant="white" className="mt-7 w-full" arrow>
+            <CtaLink to={appHref('/register')} variant="white" className="mt-7 w-full" arrow>
               Start free, then activate it
             </CtaLink>
             <p className="mt-3 text-center text-xs text-white/50">Activate from Billing in your workspace. Charged monthly from your wallet; change it any time.</p>

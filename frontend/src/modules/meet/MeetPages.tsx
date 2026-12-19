@@ -22,6 +22,7 @@ import { formatDateTime } from '@/lib/utils'
 import { CopyButton } from '@/modules/forms/ui'
 import { OneOffEmailDialog } from '@/modules/crm/OneOffEmailDialog'
 import { MeetingRoom } from './MeetingRoom'
+import { productName } from '@/lib/brand'
 
 const when = (iso: string | null) =>
   iso ? new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date(iso)) : ''
@@ -135,7 +136,7 @@ export function MeetingsPage() {
       <PageHeader
         breadcrumbs={[{ label: org?.name ?? '' }, { label: app!.name, to: `/apps/${appId}` }, { label: 'Meetings' }]}
         title="Meetings"
-        description="Free video calls in the browser. Booking pages set to Lead Orbit Meet get a room for every booking; you can also start one now and share the link."
+        description={`Free video calls in the browser. Booking pages set to ${productName()} Meet get a room for every booking; you can also start one now and share the link.`}
         actions={
           <>
             <Button variant="outline" onClick={() => setSettingsOpen(true)} data-testid="meet-settings">
@@ -173,7 +174,7 @@ function MeetingsTable({ appId, when: w }: { appId: string; when: 'upcoming' | '
   if (q.isLoading) return <LoadingRows rows={4} />
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!q.data?.length)
-    return <EmptyState icon={Video} title={w === 'upcoming' ? 'No upcoming meetings' : 'No past meetings yet'} description="Set a booking page's location to Lead Orbit Meet, or start a meeting now." />
+    return <EmptyState icon={Video} title={w === 'upcoming' ? 'No upcoming meetings' : 'No past meetings yet'} description={`Set a booking page's location to ${productName()} Meet, or start a meeting now.`} />
   return (
     <Card>
       <Table>
@@ -336,7 +337,7 @@ function MeetSettingsForm({
                 )}
               </>
             ) : s.recording_locked
-              ? 'Turned off for US clinics: recordings of patient calls are health information, which needs a HIPAA agreement Lead Orbit can’t offer yet.'
+              ? 'Turned off for US clinics: recordings of patient calls are health information, which needs a HIPAA agreement we can’t offer yet.'
               : 'The host can record the audio of a call once everyone in it agrees. After the call, AI writes the notes, charged from your wallet.'}
           </span>
         </span>

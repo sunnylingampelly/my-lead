@@ -284,7 +284,7 @@ def can_answer(db: Session, r: VoiceReceptionist) -> str | None:
     if r.status != "active" or not r.campaign_id or not r.agent_id:
         return "paused"
     w = wl.get_wallet(db, r.organization_id)
-    if wl.available(db, w) <= 0:
+    if wl.available(db, w, r.application_id) <= 0:  # also when the workspace's "stop" budget is used up
         return "wallet_empty"
     return None
 

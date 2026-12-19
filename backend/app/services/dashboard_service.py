@@ -168,11 +168,14 @@ def _topped_up(db: Session, organization_id: str) -> bool:
 
 def _facts(db: Session, ctx: AppContext) -> dict:
     org_id, app_id = ctx.organization_id, ctx.application_id
+    client = ctx.role == Role.CLIENT  # an agency's client: no counts of the agency's team
     country = ctx.application.default_country or getattr(ctx.organization, "country", None)
     return {
-        "org_members": _count(db, OrganizationMember, OrganizationMember.organization_id == org_id),
-        "pending_invites": _count(db, Invitation, Invitation.organization_id == org_id,
-                                  Invitation.status == "pending", Invitation.expires_at > utcnow()),
+        "org_members": 0 if client else _count(db, OrganizationMember,
+                                               OrganizationMember.organization_id == org_id),
+        "pending_invites": 0 if client else _count(db, Invitation, Invitation.organization_id == org_id,
+                                                   Invitation.status == "pending",
+                                                   Invitation.expires_at > utcnow()),
         "contacts": _count(db, Contact, Contact.application_id == app_id, *_mine(ctx, Contact)),
         "segments": _count(db, Segment, Segment.application_id == app_id),
         "verified_senders": _count(db, EmailSender, EmailSender.application_id == app_id,

@@ -235,7 +235,8 @@ def _send_batch(db: Session, c: EmailCampaign, batch: list[EmailMessage], provid
             r = render.render(subject=subject, preheader=preheader, html=c.html, text=c.text,
                               values=render.contact_values(contact), message_id=m.id, links=c.links,
                               business_name=business_name, business_address=business_address,
-                              track_opens=c.track_opens, track_clicks=c.track_clicks)
+                              track_opens=c.track_opens, track_clicks=c.track_clicks,
+                              organization_id=c.organization_id)
             outcome = simulated_outcome(m.to_email) if pname == "simulation" else None
             if outcome == "reject":
                 m.status, m.error_code, m.error_message = "failed", "rejected", "Rejected by provider (simulated)"

@@ -3,12 +3,13 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis } from 'recharts'
-import { CalendarClock, Check, CheckCircle2, CreditCard, Download, FlaskConical, Gift, Loader2, Lock, Plus, SlidersHorizontal, Sparkles, TrendingDown, TriangleAlert, Undo2, Wallet } from 'lucide-react'
+import { Building2, CalendarClock, Check, CheckCircle2, CreditCard, Download, FlaskConical, Gift, Loader2, Lock, Plus, SlidersHorizontal, Sparkles, TrendingDown, TriangleAlert, Undo2, Wallet } from 'lucide-react'
 import { billingApi, type BillingScope, bqk, type PlanKey, useBilling, useBillingProfile, usePlan, useTransactions } from '@/api/billing'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BillingDetailsCard, GstBreakdown, InvoicesCard, StatementsCard } from './TaxDocuments'
 import { AutopayCard } from './AutopayCard'
 import { CustomPlanBuilder, describeCustom } from './CustomPlanBuilder'
+import { AgencyPlanDialog } from './AgencyPlanDialog'
 import { errorMessage } from '@/api/client'
 import { EmptyState, ErrorState, LoadingRows, PageHeader } from '@/components/page'
 import { Button } from '@/components/ui/button'
@@ -53,6 +54,7 @@ const LIMIT_LABEL: Record<string, string> = {
   contact_fields: 'Custom contact fields',
   quotes_per_month: 'Quotes this month',
   pipelines: 'Deal pipelines',
+  client_logins: 'Client logins',
 }
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -117,9 +119,12 @@ function PlanSection({ orgId, onAddCredit, gst = true }: { orgId: string; onAddC
   const q = usePlan(orgId)
   const [confirm, setConfirm] = useState<PlanKey | null>(null)
   const [building, setBuilding] = useState(false)
+  const [agencyOpen, setAgencyOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (q.data && window.location.hash === '#plan') document.getElementById('plan')?.scrollIntoView({ block: 'start' })
+    // From the agency sign-up path: open the Agency plan picker once.
+    if (q.data?.agency.enabled && q.data.plan !== 'agency' && new URLSearchParams(window.location.search).get('agency') === '1') setAgencyOpen(true)
   }, [q.data])
   const p = q.data
   if (q.isLoading) return <Skeleton className="h-72 w-full" />
@@ -127,10 +132,20 @@ function PlanSection({ orgId, onAddCredit, gst = true }: { orgId: string; onAddC
   const cur = p.currency
   const pro = p.catalogue.find((c) => c.key === 'pro')!
   const periodEnd = p.current_period_end ? formatDate(p.current_period_end) : null
-  const paid = p.plan === 'pro' || p.plan === 'custom'
+  const paid = p.plan === 'pro' || p.plan === 'custom' || p.plan === 'agency'
+  const showAgency = p.agency.enabled || p.plan === 'agency'
   const cheapest = Math.min(...p.custom.catalogue.limits.map((l) => l.price), ...p.custom.catalogue.features.map((f) => f.price))
   const customItems = p.custom.items ? describeCustom(p.custom.catalogue, p.custom.items) : []
-  const scheduledName = p.scheduled_plan === 'custom' ? (p.plan === 'custom' ? 'a smaller Custom plan' : 'Custom') : 'Starter'
+  const scheduledName =
+    p.scheduled_plan === 'custom'
+      ? p.plan === 'custom'
+        ? 'a smaller Custom plan'
+        : 'Custom'
+      : p.scheduled_plan === 'agency'
+        ? `the Agency plan with ${p.agency.scheduled_items?.clients ?? ''} clients`
+        : p.scheduled_plan === 'pro'
+          ? 'Pro'
+          : 'Starter'
   const run = async (fn: () => Promise<unknown>, done: string) => {
     setBusy(true)
     try {
@@ -168,7 +183,8 @@ function PlanSection({ orgId, onAddCredit, gst = true }: { orgId: string; onAddC
           <CalendarClock className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
           <div className="min-w-0 flex-1">
             You switch to <strong>{scheduledName}</strong>
-            {p.scheduled_plan === 'custom' && p.custom.scheduled_price !== null ? ` (${formatMoney(p.custom.scheduled_price, cur)}/month)` : ''} on{' '}
+            {p.scheduled_plan === 'custom' && p.custom.scheduled_price !== null ? ` (${formatMoney(p.custom.scheduled_price, cur)}/month)` : ''}
+            {p.scheduled_plan === 'agency' && p.agency.scheduled_price !== null ? ` (${formatMoney(p.agency.scheduled_price, cur)}/month)` : ''} on{' '}
             {p.scheduled_change_at ? formatDate(p.scheduled_change_at) : 'the end of this period'}. Your {p.name} plan stays active until then.
           </div>
           {p.can_manage && (
@@ -185,7 +201,8 @@ function PlanSection({ orgId, onAddCredit, gst = true }: { orgId: string; onAddC
               Plan
               <Badge variant={paid ? 'default' : 'secondary'} data-testid="current-plan">
                 {p.plan === 'pro' && <Sparkles className="size-3" />}
-                {p.plan === 'custom' && <SlidersHorizontal className="size-3" />} {p.name}
+                {p.plan === 'custom' && <SlidersHorizontal className="size-3" />}
+                {p.plan === 'agency' && <Building2 className="size-3" />} {p.name}
               </Badge>
               <Badge variant={p.status === 'past_due' ? 'warning' : 'success'}>{p.status === 'past_due' ? 'Past due' : 'Active'}</Badge>
             </CardTitle>
@@ -208,7 +225,7 @@ function PlanSection({ orgId, onAddCredit, gst = true }: { orgId: string; onAddC
           </div>
         </CardHeader>
         <CardContent className="space-y-6">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="plan-compare">
+          <div className={cn('grid grid-cols-1 gap-4 md:grid-cols-2', showAgency ? '2xl:grid-cols-4' : 'xl:grid-cols-3')} data-testid="plan-compare">
             {p.catalogue.map((c) => {
               const current = c.key === p.plan
               let action: ReactNode = null
@@ -320,6 +337,40 @@ function PlanSection({ orgId, onAddCredit, gst = true }: { orgId: string; onAddC
                   : ['Everything in Starter', 'Add team members, contacts, workflows, chatbots and more', 'Pick only the Pro features you use', 'Change it any time: bigger plans apply now, smaller ones at renewal']
               }
             />
+            {showAgency && (
+              <PlanTile
+                testId="agency"
+                name="Agency"
+                tagline="For agencies: run every client's leads from one account."
+                current={p.plan === 'agency'}
+                price={
+                  <>
+                    <div className="text-2xl font-semibold tabular-nums" data-testid="plan-price-agency">
+                      {p.plan === 'agency' && p.agency.price !== null ? null : <span className="text-sm font-normal text-muted-foreground">from </span>}
+                      {formatMoney(p.plan === 'agency' && p.agency.price !== null ? p.agency.price : p.agency.catalogue.base_price, cur)}
+                      <span className="text-sm font-normal text-muted-foreground">/month{cur === 'INR' && gst ? ' + GST' : ''}</span>
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {p.plan === 'agency' && p.agency.items
+                        ? `${p.agency.items.clients} client workspaces`
+                        : `${p.agency.catalogue.included_clients} clients, then ${formatMoney(p.agency.catalogue.extra_client_price, cur)} each`}
+                    </div>
+                  </>
+                }
+                action={
+                  p.can_manage && p.agency.enabled ? (
+                    <Button variant={p.plan === 'agency' ? 'outline' : 'secondary'} className="w-full" onClick={() => setAgencyOpen(true)} data-testid="open-agency">
+                      <Building2 /> {p.plan === 'agency' ? (p.status === 'past_due' ? 'Pay and keep Agency' : 'Change client workspaces') : 'Start Agency plan'}
+                    </Button>
+                  ) : p.plan === 'agency' ? (
+                    <Button variant="outline" className="w-full" disabled>
+                      <Check /> Current plan
+                    </Button>
+                  ) : null
+                }
+                features={p.agency.catalogue.features}
+              />
+            )}
           </div>
           <div>
             <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Usage and limits</div>
@@ -339,7 +390,7 @@ function PlanSection({ orgId, onAddCredit, gst = true }: { orgId: string; onAddC
         title={p.plan === 'pro' && p.status === 'past_due' ? 'Pay the Pro renewal' : 'Upgrade to Pro'}
         description={
           <>
-            {p.plan === 'custom' && p.status === 'active' && 'The unused part of your Custom plan this month is credited back to your wallet first. Then '}
+            {(p.plan === 'custom' || p.plan === 'agency') && p.status === 'active' && `The unused part of your ${p.name} plan this month is credited back to your wallet first. Then `}
             <strong>{formatMoney(pro.price, cur)}</strong> will be charged from your wallet now
             {p.plan === 'pro' && p.status === 'past_due' ? ' for the overdue month' : ` for ${formatDate(proStarts.toISOString())} – ${formatDate(proEnds.toISOString())}`}. Pro then renews monthly from the wallet; you can switch back to
             Starter any time. Available now: {formatMoney(p.available, cur)}.
@@ -349,7 +400,7 @@ function PlanSection({ orgId, onAddCredit, gst = true }: { orgId: string; onAddC
         loading={busy}
         onConfirm={() => run(() => billingApi.changePlan(scope, 'pro'), 'You are on Pro')}
       >
-        {p.available < pro.price && p.plan !== 'custom' && (
+        {p.available < pro.price && p.plan !== 'custom' && p.plan !== 'agency' && (
           <p className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning-strong">
             Your available balance is too low. Add credit first.
           </p>
@@ -369,6 +420,7 @@ function PlanSection({ orgId, onAddCredit, gst = true }: { orgId: string; onAddC
         onConfirm={() => run(() => billingApi.changePlan(scope, 'starter'), p.status === 'past_due' ? 'You are on Starter' : 'Switch to Starter scheduled')}
       />
       {building && <CustomPlanBuilder orgId={orgId} plan={p} open={building} onOpenChange={setBuilding} onAddCredit={onAddCredit} gst={gst} />}
+      {agencyOpen && <AgencyPlanDialog orgId={orgId} plan={p} open={agencyOpen} onOpenChange={setAgencyOpen} onAddCredit={onAddCredit} gst={gst} />}
     </section>
   )
 }

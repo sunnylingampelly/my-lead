@@ -7,6 +7,7 @@ import { CtaLink } from '../components/Buttons'
 import { Accent } from '../components/GradientText'
 import { Marquee } from '../components/Marquee'
 import { ChatDemo, CrmDemo, FormDemo, VoiceDemo } from '../demos'
+import { appHref } from '@/lib/hosts'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
@@ -155,7 +156,7 @@ export function Hero() {
           transition={{ duration: 0.8, delay: 0.6, ease: EASE }}
           className="mx-auto mt-10 flex w-full max-w-sm flex-col items-stretch justify-center gap-3 sm:max-w-none sm:flex-row sm:items-center"
         >
-          <CtaLink to="/register" variant="white" arrow>
+          <CtaLink to={appHref('/register')} variant="white" arrow>
             Start free
           </CtaLink>
           <CtaLink to="/pricing" variant="ghost-dark">

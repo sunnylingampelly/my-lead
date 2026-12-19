@@ -6,6 +6,8 @@ import {
   ClipboardList,
   CreditCard,
   Handshake,
+  Briefcase,
+  Palette,
   LayoutDashboard,
   LayoutGrid,
   type LucideIcon,
@@ -304,6 +306,8 @@ export function orgNav(org: Organization | null): NavItem[] {
   if (!org) return []
   const can = (p: string) => org.permissions.includes(p)
   return [
+    ...(org.is_agency && can('agency.read') ? [{ label: 'Clients', icon: Briefcase, to: `/orgs/${org.id}/clients` }] : []),
+    ...(org.is_agency && can('agency.read') ? [{ label: 'Brand & domain', icon: Palette, to: `/orgs/${org.id}/white-label` }] : []),
     { label: 'Applications', icon: LayoutGrid, to: `/orgs/${org.id}/applications` },
     ...(can('members.read') ? [{ label: 'Team', icon: Users, to: `/orgs/${org.id}/team`, shortcut: 'G T' }] : []),
     { label: 'Organization', icon: Building2, to: `/orgs/${org.id}/settings` },

@@ -12,6 +12,7 @@ import { PasswordInput } from '@/components/ui/password-input'
 import { Badge } from '@/components/ui/misc'
 import { useAuth, useUser } from '@/hooks/useAuth'
 import type { MfaSetup } from '@/types/api'
+import { productName } from '@/lib/brand'
 
 const mfaKey = ['me', 'mfa'] as const
 
@@ -182,7 +183,7 @@ function SetupSteps({ setup, onEnabled, onCancel }: { setup: MfaSetup; onEnabled
 function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const text = codes.join('\n')
   const download = () => {
-    const href = URL.createObjectURL(new Blob([`Lead Orbit recovery codes\nEach code works once.\n\n${text}\n`], { type: 'text/plain' }))
+    const href = URL.createObjectURL(new Blob([`${productName()} recovery codes\nEach code works once.\n\n${text}\n`], { type: 'text/plain' }))
     const a = document.createElement('a')
     a.href = href
     a.download = 'leadorbit-recovery-codes.txt'

@@ -16,6 +16,7 @@ import { TimePicker } from '@/components/ui/date-picker'
 import { Avatar, Badge } from '@/components/ui/misc'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { AgencyInviteCard } from '@/modules/agency/TransferDialogs'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { ApplicationForm } from './ApplicationForm'
 import { ComplianceTab } from './ComplianceTab'
@@ -360,6 +361,8 @@ function DangerTab() {
   const navigate = useNavigate()
 
   return (
+    <div className="space-y-6">
+    {org?.role === 'owner' && app!.kind !== 'client' && <AgencyInviteCard orgId={org.id} appId={app!.id} appName={app!.name} />}
     <Card className="max-w-2xl border-danger-border">
       <CardHeader>
         <CardTitle className="text-destructive">Delete application</CardTitle>
@@ -402,5 +405,6 @@ function DangerTab() {
         <Input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={app!.name} aria-label="Application name" />
       </ConfirmDialog>
     </Card>
+    </div>
   )
 }

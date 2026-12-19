@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     ENVIRONMENT: Literal["development", "test", "staging", "production"] = "development"
     API_V1_PREFIX: str = "/api/v1"
     FRONTEND_URL: str = "http://localhost:5173"
+    # The public website, when it is on a different host from the app (FRONTEND_URL), e.g. https://leadorbit.si
+    # with the app on https://app.leadorbit.si. Used for "Powered by Lead Orbit" links. Empty: FRONTEND_URL.
+    WEBSITE_URL: str = ""
     BACKEND_PUBLIC_URL: str = "http://localhost:8000"
 
     DATABASE_URL: str = "mysql+pymysql://signalcraft:signalcraft@localhost:3306/signalcraft?charset=utf8mb4"
@@ -64,6 +67,9 @@ class Settings(BaseSettings):
     INVITATION_TTL_DAYS: int = 7
     REFRESH_COOKIE_NAME: str = "sc_refresh"
     COOKIE_SECURE: bool = False
+    # The website and the app on separate hosts (leadorbit.si and app.leadorbit.si): set to "leadorbit.si" so
+    # sign-in and OAuth cookies are shared by both (app/core/cookie_domain.py). Empty: cookies stay host-only.
+    COOKIE_DOMAIN: str = ""
 
     CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["http://localhost:5173"])
 
@@ -195,6 +201,16 @@ class Settings(BaseSettings):
     # WhatsApp Business (Meta Cloud API, Lead Orbit as a Meta Tech Provider; services/whatsapp). Off until Meta has
     # approved the app: while False the WhatsApp pages are hidden and every WhatsApp write is refused.
     WHATSAPP_ENABLED: bool = False
+    # Agencies (docs/AGENCY_MODEL.md): the Agency plan, client workspaces, client logins and budgets. Off: the plan
+    # can't be bought and the Clients pages are hidden; organizations already on it keep working.
+    AGENCY_ENABLED: bool = False
+    # White label custom domains (services/agency/domains.py): agencies point a CNAME at AGENCY_DOMAIN_TARGET (a name
+    # with an A record for this server). A records are accepted too when they match AGENCY_DOMAIN_IPS (comma
+    # separated; empty: the target's own A records). Caddy asks /api/v1/public/domains/allowed before issuing a
+    # certificate (docs/SERVER_SETUP.md).
+    AGENCY_DOMAIN_TARGET: str = "domains.leadorbit.si"
+    AGENCY_DOMAIN_IPS: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    AGENCY_MAX_DOMAINS: int = 2
     # "" follows COMMUNICATION_MODE. live = real messages through Meta (needs the META_* keys below).
     WHATSAPP_MODE: Literal["", "simulation", "live"] = ""
     # Meta app (developers.facebook.com): app id and secret, the Embedded Signup configuration id (Facebook Login
@@ -546,7 +562,7 @@ class Settings(BaseSettings):
             return [o.strip() for o in v.split(",") if o.strip()]
         return v
 
-    @field_validator("EMAIL_DKIM_SELECTORS", mode="before")
+    @field_validator("EMAIL_DKIM_SELECTORS", "AGENCY_DOMAIN_IPS", mode="before")
     @classmethod
     def _split_selectors(cls, v):
         if isinstance(v, str):
@@ -565,6 +581,10 @@ class Settings(BaseSettings):
             if not self.COOKIE_SECURE:
                 raise ValueError("COOKIE_SECURE must be true in production")
         return self
+
+    @property
+    def website_url(self) -> str:
+        return (self.WEBSITE_URL or self.FRONTEND_URL).rstrip("/")
 
     @property
     def system_email_live(self) -> bool:

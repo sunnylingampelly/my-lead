@@ -7,6 +7,8 @@ Model
 * Pro has a monthly fee, debited from the wallet, with lower usage rates and higher limits.
 * Custom is Starter plus the extra packs (team members, contacts, workflows...) and Pro features a customer picks,
   priced per item and debited monthly from the wallet like Pro. Standard usage rates.
+* Agency (docs/AGENCY_MODEL.md) is Pro for agencies that run their clients' businesses: priced by client workspaces,
+  with limits that grow with the number of clients, client logins and the Clients dashboard. Pro usage rates.
 * Calls come from Lead Orbit-managed numbers: customers never rent or pay for phone numbers.
   Voice is charged per minute only.
 
@@ -127,7 +129,7 @@ LIMIT_LABELS = {"applications": "applications", "members": "team members", "voic
                 "ai_agent_runs_per_day": "AI agent runs a day", "outreach_mailboxes": "cold email mailboxes",
                 "outreach_sequences": "active cold email sequences",
                 "outreach_emails_per_day": "cold emails a day", "prospects_per_month": "new prospects a month",
-                "quotes_per_month": "quotes a month"}
+                "quotes_per_month": "quotes a month", "client_logins": "client logins"}
 
 # Grace period after a failed Pro renewal before the organization moves to Starter.
 GRACE_DAYS = 7
@@ -288,6 +290,80 @@ def custom_catalogue(currency: str) -> dict:
     }
 
 
+# ------------------------------------------------------------------ Agency plan
+# Pro for agencies, priced by client workspaces: AGENCY_INCLUDED_CLIENTS in the base price, more at
+# AGENCY_EXTRA_CLIENT each. Items are stored as {"clients": n} in subscriptions.custom_items. Limits that matter per
+# client grow with n (AGENCY_PER_CLIENT), and never fall below Pro's. Client logins (the "client" role) don't take
+# team seats; they have their own limit, AGENCY_PER_CLIENT["client_logins"] per client.
+AGENCY = "agency"
+AGENCY_INCLUDED_CLIENTS = 10
+AGENCY_MAX_CLIENTS = 200
+AGENCY_BASE = _price(9999, 99)
+AGENCY_EXTRA_CLIENT = _price(699, 8)
+AGENCY_PER_CLIENT: dict[str, int] = {"chatbots": 3, "voice_agents": 3, "pipelines": 3, "chat_seats": 5,
+                                     "ai_assistant_messages_per_day": 500, "ai_agent_runs_per_day": 1000,
+                                     "client_logins": 5}
+# Agency staff: Pro's team seats plus one per client workspace.
+AGENCY_MEMBERS_PER_CLIENT = 1
+# Capabilities only the Agency plan has (on top of every Pro feature).
+AGENCY_FEATURES: dict[str, str] = {
+    "agency": "Agency tools (client workspaces and logins, budgets, templates, client reports and white label)"}
+
+
+def clean_agency(items: dict | None) -> dict:
+    """Validated Agency items: {"clients": n}, n from AGENCY_INCLUDED_CLIENTS to AGENCY_MAX_CLIENTS."""
+    n = (items or {}).get("clients", AGENCY_INCLUDED_CLIENTS)
+    if isinstance(n, bool) or not isinstance(n, int) or not AGENCY_INCLUDED_CLIENTS <= n <= AGENCY_MAX_CLIENTS:
+        raise ValidationFailed(f"Choose between {AGENCY_INCLUDED_CLIENTS} and {AGENCY_MAX_CLIENTS} client workspaces",
+                               code="INVALID_AGENCY_PLAN", details={"field": "clients"})
+    return {"clients": n}
+
+
+def agency_price(items: dict | None, currency: str) -> Decimal:
+    n = (items or {}).get("clients", AGENCY_INCLUDED_CLIENTS)
+    return _money(AGENCY_BASE, currency) + _money(AGENCY_EXTRA_CLIENT, currency) * max(0, n - AGENCY_INCLUDED_CLIENTS)
+
+
+def agency_plan(items: dict | None) -> dict:
+    """A plan dict (same shape as PLANS entries) for an Agency plan with this many client workspaces."""
+    n = (items or {}).get("clients", AGENCY_INCLUDED_CLIENTS)
+    pro = PLANS[PRO]
+    limits = dict(pro["limits"])
+    for key, per in AGENCY_PER_CLIENT.items():
+        limits[key] = max(per * n, pro["limits"].get(key) or 0)
+    limits["applications"] = n + 1  # every client, plus the agency's own workspace
+    limits["members"] = pro["limits"]["members"] + AGENCY_MEMBERS_PER_CLIENT * n
+    return {
+        "key": AGENCY,
+        "name": "Agency",
+        "tagline": "Run every client's leads from one account.",
+        "price": {c: agency_price(items, c) for c in ("INR", "AED", "USD")},
+        "usage_discount": pro["usage_discount"],
+        "limits": limits,
+        "includes": frozenset(pro["includes"]) | frozenset(AGENCY_FEATURES),
+        "features": [f"{n} client workspaces, plus your agency's own", "Everything in Pro, for every client",
+                     "Clients dashboard: leads, replies, bookings, calls and spend for every client",
+                     f"Up to {AGENCY_PER_CLIENT['client_logins']} client logins per client, which don't use team seats",
+                     "A monthly budget per client from your wallet, with alerts or a hard stop",
+                     "Client logins see only their own business", "20% off usage incl. AI (calls excluded)"],
+        "form_branding": False,
+        "items": {"clients": n},
+    }
+
+
+def agency_catalogue(currency: str) -> dict:
+    """What an Agency plan costs and includes, in `currency`, for the plan picker."""
+    return {
+        "base_price": float(_money(AGENCY_BASE, currency)),
+        "included_clients": AGENCY_INCLUDED_CLIENTS,
+        "extra_client_price": float(_money(AGENCY_EXTRA_CLIENT, currency)),
+        "max_clients": AGENCY_MAX_CLIENTS,
+        "per_client": [{"key": k, "label": LIMIT_LABELS.get(k, k), "amount": v} for k, v in AGENCY_PER_CLIENT.items()],
+        "pro_price": float(plan_price(PRO, currency)),
+        "features": agency_plan(None)["features"],
+    }
+
+
 def is_platform(db: Session, organization_id: str) -> bool:
     """Lead Orbit's own internal workspace (services/platform_assistant): Pro with no fee, no wallet charges."""
     from app.models import Organization
@@ -306,6 +382,8 @@ def current_plan(db: Session, organization_id: str) -> dict:
     sub = subscriptions.get(db, organization_id)
     if sub is not None and sub.plan == CUSTOM:
         plan = custom_plan(sub.custom_items)
+    elif sub is not None and sub.plan == AGENCY:
+        plan = agency_plan(sub.custom_items)
     else:
         plan = dict(PLANS.get(sub.plan if sub else STARTER, PLANS[STARTER]))
     plan["status"] = sub.status if sub else "active"
@@ -323,7 +401,8 @@ def check_limit(db: Session, organization_id: str, key: str, used: int) -> None:
     if cap is not None and used >= cap:
         what = LIMIT_LABELS.get(key, key)
         hint = {STARTER: " Upgrade to Pro, or build a Custom plan, for more.",
-                CUSTOM: " Add more to your Custom plan, or upgrade to Pro."}.get(plan["key"], "")
+                CUSTOM: " Add more to your Custom plan, or upgrade to Pro.",
+                AGENCY: " Add client workspaces to your Agency plan for more."}.get(plan["key"], "")
         raise ValidationFailed(f"Your {plan['name']} plan allows {cap} {what}.{hint}", code="PLAN_LIMIT",
                                details={"limit": key, "label": what, "cap": cap, "plan": plan["key"]})
 
@@ -336,6 +415,9 @@ def require_feature(db: Session, organization_id: str, key: str) -> None:
     """Call before using a Pro-only capability (see FEATURES). Raises PLAN_FEATURE, which the app shows as an
     upgrade prompt."""
     if not has_feature(db, organization_id, key):
+        if key in AGENCY_FEATURES:
+            raise ValidationFailed(f"{AGENCY_FEATURES[key]} are part of the Agency plan.", code="PLAN_FEATURE",
+                                   details={"feature": key, "label": AGENCY_FEATURES[key], "plan_required": AGENCY})
         label = FEATURES.get(key, key)
         extra = " or add it to a Custom plan" if key in CUSTOM_FEATURES else ""
         raise ValidationFailed(f"{label} is part of Pro. Upgrade to Pro{extra} to use it.", code="PLAN_FEATURE",
@@ -380,17 +462,38 @@ def _count_applications(db: Session, organization_id: str) -> int:
                                                               Application.deleted_at.is_(None))) or 0
 
 
-def _count_members(db: Session, organization_id: str) -> int:
-    """Members plus pending (unexpired) invitations: an invitation reserves a seat."""
+def _count_members(db: Session, organization_id: str, *, clients: bool = False) -> int:
+    """Members plus pending (unexpired) invitations: an invitation reserves a seat. Client logins (agencies) are
+    counted apart from team seats: `clients` counts only them, otherwise they are left out."""
     from app.models import Invitation, OrganizationMember
     from app.utils.time import utcnow
 
+    role = OrganizationMember.role_key == "client" if clients else OrganizationMember.role_key != "client"
+    inv_role = Invitation.role_key == "client" if clients else Invitation.role_key != "client"
     members = db.scalar(select(func.count(OrganizationMember.id)).where(
-        OrganizationMember.organization_id == organization_id)) or 0
+        OrganizationMember.organization_id == organization_id, role)) or 0
     pending = db.scalar(select(func.count(Invitation.id)).where(
         Invitation.organization_id == organization_id, Invitation.status == "pending",
-        Invitation.expires_at > utcnow())) or 0
+        Invitation.expires_at > utcnow(), inv_role)) or 0
     return members + pending
+
+
+def _count_client_logins(db: Session, organization_id: str) -> int:
+    return _count_members(db, organization_id, clients=True)
+
+
+def seat_key(role: str) -> str:
+    """The limit a member with this role counts toward: client logins (agencies) or team seats."""
+    return "client_logins" if str(role) == "client" else "members"
+
+
+def check_seat(db: Session, organization_id: str, role: str, already: int = 0) -> None:
+    """Before adding a member (or a pending invitation) with `role`: the Client role needs the Agency plan, and the
+    seat must fit the plan. `already` is a seat this person holds already (a replaced invitation)."""
+    if str(role) == "client":
+        require_feature(db, organization_id, "agency")
+    key = seat_key(role)
+    check_limit(db, organization_id, key, count_usage(db, organization_id, key) - already)
 
 
 def _count_contacts(db: Session, organization_id: str) -> int:
@@ -402,6 +505,7 @@ def _count_contacts(db: Session, organization_id: str) -> int:
 register_usage_counter("applications", _count_applications)
 register_usage_counter("members", _count_members)
 register_usage_counter("contacts", _count_contacts)
+register_usage_counter("client_logins", _count_client_logins)
 
 
 def _count_rows(model_name: str) -> UsageCounter:

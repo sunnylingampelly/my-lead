@@ -43,3 +43,6 @@ Skip a consumer only on purpose. For example, internal bookkeeping events don't 
 In `backend/tests/`, test that the action writes exactly one event with the expected `data`, and that each
 consumer you connected accepts the kind (for example `assert "meeting_held" in CRM_TRIGGERS`). Then run the
 `test-runner` agent.
+
+
+

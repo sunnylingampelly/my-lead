@@ -323,6 +323,86 @@ Open **https://app.yourdomain.com** in your browser. You should see the Lead Orb
 padlock. (If the certificate fails, step 1's DNS is not pointing at the server yet, or ports 80/443
 are closed.)
 
+### Website and app on separate addresses (optional, like brevo.com and app.brevo.com)
+
+leadorbit.si runs this way: the website is `https://leadorbit.si` (it stays the website even when you are
+signed in, with an **Open workspace** button) and the workspace is `https://app.leadorbit.si`. A workspace
+link opened on the website moves to the app address, and a website page opened on the app address moves back.
+Sign-in is shared through a cookie on the parent domain, so nobody is signed out by the move.
+
+1. DNS: an **A** record for `app` pointing at the server's IP (like step 1).
+2. Caddy: add a second block next to the website's, then `sudo systemctl reload caddy`:
+   ```caddy
+   app.leadorbit.si {
+       encode gzip zstd
+       reverse_proxy 127.0.0.1:8090 {
+           header_up X-Forwarded-Proto https
+           flush_interval -1
+       }
+   }
+   ```
+3. `.env.production`:
+   ```
+   FRONTEND_URL=https://app.leadorbit.si       # links in emails open the workspace
+   WEBSITE_URL=https://leadorbit.si            # "Powered by Lead Orbit" links on forms, bookings and chat
+   BACKEND_PUBLIC_URL=https://leadorbit.si     # unchanged: OAuth redirect URIs stay as registered
+   COOKIE_DOMAIN=leadorbit.si                  # sign-in shared by both addresses
+   VITE_APP_HOST=app.leadorbit.si              # built into the web app (needs a rebuild)
+   CORS_ORIGINS=https://leadorbit.si,https://app.leadorbit.si
+   ```
+4. Rebuild and restart (step 14's update commands: `build`, `run --rm migrate`, `up -d`).
+
+Leave `VITE_APP_HOST` and `COOKIE_DOMAIN` empty to keep one address for both (as before). Any other domain
+that still points at the server (an older one) keeps serving everything on its own address.
+
+**Keep every subdomain of `COOKIE_DOMAIN` under your control.** With `COOKIE_DOMAIN=leadorbit.si` the browser
+sends the sign-in cookie to any `*.leadorbit.si` address that asks for `/api/v1/auth`. Never point a subdomain of it
+at a third-party service (help desk, status page, email tracking CNAME, a customer's site), and delete DNS records
+for services you stop using, so nobody can take one over. Agency white-label domains (docs/AGENCY_MODEL.md) are
+the agencies' own domains, never subdomains of leadorbit.si.
+
+### Agencies' own addresses (white label, optional)
+
+Agencies on the Agency plan can serve the app at their own address, like `crm.agency.com`
+(docs/AGENCY_MODEL.md 6.4). They add the domain under **Brand & domain**, then create a CNAME to
+`domains.leadorbit.si` and a TXT record proving they own it. Lead Orbit checks the records hourly, and Caddy gets the
+certificate the first time someone opens the address, but only after asking Lead Orbit whether the domain is
+verified. Without that check anyone could point names at the server and make it request certificates for them.
+
+1. DNS: an **A** record for `domains` (that is, `domains.leadorbit.si`) pointing at the server's IP.
+2. Caddy: add the `on_demand_tls` option at the very top of the Caddyfile and a catch-all HTTPS block at the end,
+   then `sudo systemctl reload caddy`:
+   ```caddy
+   {
+       on_demand_tls {
+           ask http://127.0.0.1:8090/api/v1/public/domains/allowed
+       }
+   }
+
+   # ... your existing leadorbit.si and app.leadorbit.si blocks stay as they are ...
+
+   https:// {
+       tls {
+           on_demand
+       }
+       encode gzip zstd
+       reverse_proxy 127.0.0.1:8090 {
+           header_up X-Forwarded-Proto https
+           flush_interval -1
+       }
+   }
+   ```
+   Caddy adds `?domain=<name>` to the ask URL itself. The named blocks above it keep their own certificates.
+3. `.env.production` (optional): `AGENCY_DOMAIN_TARGET=domains.leadorbit.si` (the default) and
+   `AGENCY_DOMAIN_IPS=<server IP>`. If the IP is unset, the server's address is read from the target's A record.
+   `AGENCY_MAX_DOMAINS=2` is the limit per agency.
+4. Check: `curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:8090/api/v1/public/domains/allowed?domain=example.com'`
+   must print `404`.
+
+Sign-up on an agency's address is by invitation only, and Lead Orbit's name, website pages and install prompt
+are hidden there. Sign in with Google is hidden there for now, until the sign-in handover to leadorbit.si is
+built (AGENCY_MODEL.md 6.4).
+
 ---
 
 ## Step 10. Create your administrator account
@@ -372,6 +452,7 @@ Change values in `.env.production`, then restart (step 14, "Change a setting").
 | Razorpay (INR; AED/USD as international payments) | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay dashboard → Account & Settings → API keys. Webhooks → `https://app.yourdomain.com/api/v1/webhooks/payments/razorpay`, events `payment_link.paid`, `payment_link.expired`, `payment_link.cancelled`, with a secret you choose (put it in `RAZORPAY_WEBHOOK_SECRET`). |
 | Cashfree (INR) — the provider customers see now | `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET`, `CASHFREE_ENV` | Cashfree dashboard → Developers → API keys (App ID → `CASHFREE_CLIENT_ID`, Secret key → `CASHFREE_CLIENT_SECRET`). Test keys need `CASHFREE_ENV=sandbox`, live keys `CASHFREE_ENV=production`. `BACKEND_PUBLIC_URL` must be your https address (each payment then tells Cashfree where to send its webhook). Developers → Webhooks → add `https://app.yourdomain.com/api/v1/webhooks/payments/cashfree` with the **Payment** events (and **Payment Links** events if you use `CASHFREE_CHECKOUT=links`) (signed with the secret key; nothing else to copy). Developers → Whitelisting → add your domain, so the hosted page can send customers back. Webhooks are a speed-up: payments are also confirmed by asking Cashfree when the customer returns and every 5 minutes. |
 | Stripe | not used yet | Shown as "Coming soon" in the app. |
+| Agency plan (client workspaces, client logins, budgets) | `AGENCY_ENABLED=true` | Shows the Agency plan in Billing and lets organizations buy it. Off by default; organizations already on the plan keep working when it is off. See docs/AGENCY_MODEL.md. |
 | Slack for AI Team | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | See docs/DEPLOYMENT.md, "AI Team: Slack". |
 | Customer campaign email (Amazon SES) | see docs/DEPLOYMENT.md section 3 | Platform emails keep using Gmail. |
 | Prospect finder (free open data, live companies) | `PROSPECTS_LIVE=true`, `PROSPECT_BOT_CONTACT_EMAIL`, optional `PROSPECT_GEONAMES_USERNAME` | See "Prospects" below. |

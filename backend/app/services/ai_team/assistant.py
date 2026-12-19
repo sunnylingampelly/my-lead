@@ -244,7 +244,7 @@ def start(db: Session, ctx, conv_id: str | None, text: str, page: dict | None) -
     """Check the wallet (metered AI must be payable) and the daily fair-use cap, then store the user's message
     (committed before streaming starts)."""
     ctx.require(Perm.AI_USE)
-    metering.ensure_can_afford(db, ctx.organization_id)
+    metering.ensure_can_afford(db, ctx.organization_id, getattr(ctx, "application_id", None))
     usage.consume_or_raise(db, ctx.organization_id, usage.ASSISTANT)
     conv = get_conversation(db, ctx, conv_id) if conv_id else new_conversation(db, ctx)
     if conv.message_count == 0 or conv.title == "New chat":

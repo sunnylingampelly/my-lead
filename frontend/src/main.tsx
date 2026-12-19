@@ -10,6 +10,7 @@ import { ThemeProvider, useTheme } from '@/hooks/useTheme'
 import { router } from '@/routes/router'
 import { initErrorTracking } from '@/lib/errorTracking'
 import { initPwa } from '@/lib/pwa'
+import { loadBrand } from '@/lib/brand'
 import './index.css'
 
 initErrorTracking()
@@ -31,7 +32,8 @@ function ThemedToaster() {
   return <Toaster position="bottom-right" richColors closeButton theme={resolved} toastOptions={{ duration: 3500 }} />
 }
 
-createRoot(document.getElementById('root')!).render(
+// On an agency's own address, its brand is loaded first so Lead Orbit never shows (lib/brand.ts).
+void loadBrand().then(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
@@ -44,4 +46,4 @@ createRoot(document.getElementById('root')!).render(
       </QueryClientProvider>
     </ThemeProvider>
   </StrictMode>,
-)
+))
