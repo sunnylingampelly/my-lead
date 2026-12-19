@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import host_org
 from app.core.errors import Forbidden, NotFound
 from app.core.permissions import (
     MFA_GATED_PERMS,
@@ -111,6 +112,7 @@ def _check_org_active(org: Organization) -> None:
 
 
 def resolve_org_context(db: Session, user: User, organization_id: str) -> OrgContext:
+    host_org.require_same(organization_id)  # an agency's own address serves only that agency
     row = db.execute(
         select(Organization, OrganizationMember)
         .join(OrganizationMember, OrganizationMember.organization_id == Organization.id)
@@ -162,12 +164,14 @@ def resolve_app_context(db: Session, user: User, application_id: str) -> AppCont
     ).first()
     if row is None:
         app = db.scalar(select(Application).where(Application.id == application_id, Application.deleted_at.is_(None)))
+        host_org.require_same(app.organization_id if app is not None else None)
         support = _support_context(db, user, app.organization_id) if app is not None else None
         if support is not None:
             return AppContext(user=support.user, organization=support.organization, membership=None, role=support.role,
                               permissions=support.permissions, support=True, application=app)
         raise NotFound("Application not found")
     app, org, membership = row
+    host_org.require_same(org.id)
     _check_org_active(org)
     org_role = Role(membership.role_key)
     app_member = None

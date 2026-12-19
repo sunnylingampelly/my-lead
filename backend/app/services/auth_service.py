@@ -23,6 +23,7 @@ from app.core.security import (
 from app.models import EmailVerification, PasswordReset, User, UserSession
 from app.models.base import new_uuid
 from app.services import audit_service, mail_templates
+from app.services.agency import brand as brand_links
 from app.services.notifications import enqueue_system_email
 from app.utils.time import utcnow
 
@@ -78,9 +79,10 @@ def create_email_verification(db: Session, user: User) -> tuple[str, str]:
 
 
 def send_verification_email(user: User, token: str, code: str | None = None) -> None:
-    url = f"{settings.FRONTEND_URL}/verify-email?token={quote(token)}"
-    enqueue_system_email("email_verification", user.email, user.full_name,
-                         mail_templates.verification_email(user.full_name, url, code))
+    with mail_templates.branded(brand_links.user_org(user.id)):
+        url = f"{brand_links.user_frontend(user.id)}/verify-email?token={quote(token)}"
+        enqueue_system_email("email_verification", user.email, user.full_name,
+                             mail_templates.verification_email(user.full_name, url, code))
 
 
 def _mark_verified(db: Session, user: User) -> bool:
@@ -138,21 +140,25 @@ def verify_email_code(db: Session, user: User, code: str) -> bool:
 
 
 def send_welcome_email(user: User) -> None:
-    enqueue_system_email("welcome", user.email, user.full_name,
-                         mail_templates.welcome_email(user.full_name, f"{settings.FRONTEND_URL}/"),
-                         idempotency_key=f"welcome:{user.id}")
+    with mail_templates.branded(brand_links.user_org(user.id)):
+        enqueue_system_email("welcome", user.email, user.full_name,
+                             mail_templates.welcome_email(user.full_name, f"{brand_links.user_frontend(user.id)}/"),
+                             idempotency_key=f"welcome:{user.id}")
 
 
 def send_password_changed_email(user: User, *, via_reset: bool, ip: str | None) -> None:
-    enqueue_system_email("password_changed", user.email, user.full_name,
-                         mail_templates.password_changed_email(user.full_name, f"{settings.FRONTEND_URL}/forgot-password",
-                                                               via_reset=via_reset, ip=ip))
+    with mail_templates.branded(brand_links.user_org(user.id)):
+        base = brand_links.user_frontend(user.id)
+        enqueue_system_email("password_changed", user.email, user.full_name,
+                             mail_templates.password_changed_email(user.full_name, f"{base}/forgot-password",
+                                                                   via_reset=via_reset, ip=ip))
 
 
 def send_mfa_changed_email(user: User, *, enabled: bool, ip: str | None) -> None:
-    enqueue_system_email("mfa_changed", user.email, user.full_name,
-                         mail_templates.mfa_changed_email(user.full_name, enabled, f"{settings.FRONTEND_URL}/account",
-                                                          ip=ip))
+    with mail_templates.branded(brand_links.user_org(user.id)):
+        base = brand_links.user_frontend(user.id)
+        enqueue_system_email("mfa_changed", user.email, user.full_name,
+                             mail_templates.mfa_changed_email(user.full_name, enabled, f"{base}/account", ip=ip))
 
 
 # ---------------------------------------------------------------- sessions
@@ -335,9 +341,10 @@ def request_password_reset(db: Session, *, email: str, ip: str | None) -> None:
     audit_service.record(db, "user.password_reset_requested", actor_user_id=user.id, target_type="user",
                          target_id=user.id, ip_address=ip)
     db.commit()
-    url = f"{settings.FRONTEND_URL}/reset-password?token={quote(token)}"
-    enqueue_system_email("password_reset", user.email, user.full_name,
-                         mail_templates.password_reset_email(user.full_name, url, ip=ip, at=now))
+    url = f"{brand_links.user_frontend(user.id)}/reset-password?token={quote(token)}"
+    with mail_templates.branded(brand_links.user_org(user.id)):
+        enqueue_system_email("password_reset", user.email, user.full_name,
+                             mail_templates.password_reset_email(user.full_name, url, ip=ip, at=now))
 
 
 def reset_password(db: Session, *, token: str, new_password: str, ip: str | None) -> User:

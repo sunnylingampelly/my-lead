@@ -14,7 +14,6 @@ from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.embed import origin_allowed
 from app.core.errors import Forbidden, NotFound, RateLimited, ValidationFailed
 from app.core.logging import get_logger
@@ -22,6 +21,7 @@ from app.core.permissions import Perm
 from app.models import Application, ApplicationSettings, Contact, ContactList, Tag
 from app.models.forms import LeadForm, LeadFormDailyStat, LeadFormSubmission
 from app.services import consent_ledger as ledger
+from app.services.agency import brand as brand_links
 from app.services.audience import consent as consent_svc
 from app.services.audience.contacts import (
     _find_conflict,
@@ -357,9 +357,9 @@ def submit(db: Session, form: LeadForm, body, *, ip: str, origin: str | None, us
         raise RateLimited("Too many submissions. Please wait a few minutes and try again.")
     page_url, referrer = _clean_url(body.page_url), _clean_url(body.referrer)
     domains = st.get("allowed_domains") or []
-    if origin and not origin_allowed(origin, domains):
+    if origin and not origin_allowed(origin, domains, organization_id=form.organization_id):
         raise Forbidden("This form can't be used on this website", code="ORIGIN_NOT_ALLOWED")
-    if domains and page_url and not origin_allowed(page_url, domains):
+    if domains and page_url and not origin_allowed(page_url, domains, organization_id=form.organization_id):
         raise Forbidden("This form can't be used on this website", code="ORIGIN_NOT_ALLOWED")
 
     existing = db.scalar(select(LeadFormSubmission).where(LeadFormSubmission.form_id == form.id,
@@ -675,7 +675,11 @@ def _notify_team(db: Session, form: LeadForm, defn: dict, sub: LeadFormSubmissio
             notify(db, uid, type_="form_submission", title=title[:160], link=link, level="success",
                    organization_id=form.organization_id, application_id=form.application_id)
         if st.get("notify_email", True) and u.email:
-            out.emails.append(("form_submission", u.email, u.full_name, submission_email(form, labels, sub, link)))
+            from app.services.mail_templates import branded
+
+            with branded(form.organization_id):
+                email = submission_email(form, labels, sub, link)
+            out.emails.append(("form_submission", u.email, u.full_name, email))
 
 
 def submission_email(form: LeadForm, labels: dict, sub: LeadFormSubmission, link: str) -> RenderedEmail:
@@ -684,7 +688,7 @@ def submission_email(form: LeadForm, labels: dict, sub: LeadFormSubmission, link
     rows = "".join(f'<tr><td style="padding:4px 12px 4px 0;color:#64748b;vertical-align:top">{escape(labels.get(k, k))}'
                    f'</td><td style="padding:4px 0">{escape(_value_text(v))[:2000]}</td></tr>'
                    for k, v in (sub.values or {}).items())
-    url = f"{settings.FRONTEND_URL.rstrip('/')}{link}"
+    url = f"{brand_links.frontend_base(form.organization_id)}{link}"
     page = f"<p style='font-size:13px;color:#64748b'>Page: {escape(sub.page_url)}</p>" if sub.page_url else ""
     text = "\n".join(f"{labels.get(k, k)}: {_value_text(v)}" for k, v in (sub.values or {}).items())
     return RenderedEmail(
@@ -709,7 +713,7 @@ def send_confirmation(db: Session, submission_id: str) -> bool:
     if sender is None:
         log.warning("form_confirm_no_sender", form_id=form.id)
         return False
-    url = f"{settings.BACKEND_PUBLIC_URL.rstrip('/')}/embed/forms/confirm?token={security.confirm_token(sub.id)}"
+    url = f"{brand_links.backend_base(form.organization_id)}/embed/forms/confirm?token={security.confirm_token(sub.id)}"
     from app.services.mail_templates import _layout
 
     name = contact.first_name or "there"

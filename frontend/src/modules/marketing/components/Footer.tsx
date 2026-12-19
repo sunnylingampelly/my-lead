@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { FileCheck2, KeyRound, Mail, Moon, PhoneCall, ReceiptIndianRupee, ShieldCheck, Sun, UserRoundCheck } from 'lucide-react'
 import { Logo } from '@/components/logo'
 import { useAuth } from '@/hooks/useAuth'
+import { appHref } from '@/lib/hosts'
 import { useTheme } from '@/hooks/useTheme'
 import { PRODUCTS } from '../products'
 import { useHomePath } from '../useHomePath'
@@ -52,10 +53,10 @@ export function Footer() {
   const home = useHomePath()
   const account =
     status === 'authenticated'
-      ? [{ to: '/', label: 'Open workspace' }]
+      ? [{ to: appHref('/'), label: 'Open workspace' }]
       : [
-          { to: '/login', label: 'Sign in' },
-          { to: '/register', label: 'Create account' },
+          { to: appHref('/login'), label: 'Sign in' },
+          { to: appHref('/register'), label: 'Create account' },
         ]
   return (
     <footer className="mk-ink relative overflow-hidden px-4 pb-10 pt-20 sm:px-6">
@@ -98,7 +99,7 @@ export function Footer() {
           <Column title="More products" links={PRODUCTS.slice(6).map((p) => ({ to: `/products/${p.slug}`, label: p.name }))} />
           <Column
             title="Lead Orbit"
-            links={[{ to: '/pricing', label: 'Pricing' }, { to: '/blog', label: 'Blog' }, { to: `${home}#flow`, label: 'How a lead flows' }, { to: `${home}#faq`, label: 'FAQ' }, ...account]}
+            links={[{ to: '/pricing', label: 'Pricing' }, { to: '/agencies', label: 'For agencies' }, { to: '/blog', label: 'Blog' }, { to: `${home}#flow`, label: 'How a lead flows' }, { to: `${home}#faq`, label: 'FAQ' }, ...account]}
           />
         </div>
         <nav aria-label="Policies" className="mt-12 flex flex-wrap gap-x-6 gap-y-2 text-sm">

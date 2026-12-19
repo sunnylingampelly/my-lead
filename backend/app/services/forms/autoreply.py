@@ -208,8 +208,10 @@ def send(db: Session, submission_id: str) -> str:
         reason = "Address is on the suppression list"
     elif contact is not None and contact.email == to and contact.status in ("bounced", "blocked"):
         reason = f"Contact is {contact.status}"
-    elif not wallet.can_spend(db, form.organization_id):
-        reason = "Not enough wallet credit"
+    elif not wallet.can_spend(db, form.organization_id, form.application_id):
+        # Name the real cause: the wallet as a whole, or only this workspace's "stop" budget.
+        reason = ("This workspace's monthly budget is used up" if wallet.can_spend(db, form.organization_id)
+                  else "Not enough wallet credit")
     if reason:
         m.status, m.error_code, m.error_message = "skipped", "ineligible", reason
         db.commit()

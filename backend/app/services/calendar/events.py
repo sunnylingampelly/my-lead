@@ -24,10 +24,10 @@ link when its event (or Zoom meeting) is moved."""
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.logging import get_logger
 from app.models.booking import Booking, BookingPage
 from app.models.calendar import CalendarConnection
+from app.services.agency import brand as brand_links
 from app.services.calendar import connections
 from app.services.calendar.connections import CalendarRevoked
 from app.services.calendar.google import GoogleError, GoogleUnavailable
@@ -161,7 +161,7 @@ def meet_url(event: dict | None) -> str | None:
 
 
 def _body(db: Session, b: Booking, *, new_meet: bool = False) -> dict:
-    from app.services.booking.service import LOCATION_LABELS
+    from app.services.booking.service import location_label
 
     page = db.get(BookingPage, b.page_id)
     name = page.name if page else "Booking"
@@ -172,14 +172,14 @@ def _body(db: Session, b: Booking, *, new_meet: bool = False) -> dict:
         rows.append(f"Phone: {b.phone}")
     for a in (b.answers or {}).values():
         rows.append(f"{a.get('label')}: {a.get('value')}")
-    link = f"{settings.FRONTEND_URL.rstrip('/')}/apps/{b.application_id}/bookings?booking={b.id}"
+    link = f"{brand_links.frontend_base(b.organization_id)}/apps/{b.application_id}/bookings?booking={b.id}"
     rows += ["", f"Open in Lead Orbit: {link}"]
     if page is None or page.location_type == "phone":
         location = f"Phone call: {b.phone}" if b.phone else "Phone call"
     elif page.location_type in (*MEETING_PROVIDERS, "zoom", "orbit_meet"):
-        location = (meeting_of(b) or {}).get("url") or LOCATION_LABELS[page.location_type]
+        location = (meeting_of(b) or {}).get("url") or location_label(page)
     else:
-        location = page.location_value or LOCATION_LABELS.get(page.location_type, "")
+        location = page.location_value or location_label(page)
     body = {
         "summary": f"{name} with {b.name}"[:250],
         "description": "\n".join(rows)[:8000],

@@ -18,6 +18,7 @@ import { downloadFile } from '@/lib/download'
 import { formatDate, formatDateTime } from '@/lib/utils'
 import type { ContactRef } from '@/types/crm'
 import { OneOffEmailDialog } from './OneOffEmailDialog'
+import { productName } from '@/lib/brand'
 
 const QSTATUS: Record<QuoteStatus, { label: string; variant: 'secondary' | 'default' | 'success' | 'destructive' | 'warning' }> = {
   draft: { label: 'Draft', variant: 'secondary' },
@@ -185,7 +186,7 @@ export function QuotesCard({ appId, dealId, contact, writable, manage }: { appId
               <p className="text-xs text-muted-foreground">
                 Add your UPI ID and business details in{' '}
                 {manage ? <Link className="text-primary underline" to={`/apps/${appId}/crm/settings?tab=quotes`}>CRM settings › Quotes</Link> : 'CRM settings › Quotes (ask an admin)'}{' '}
-                to take payments. Buyers pay you directly by UPI; Lead Orbit never holds the money.
+                to take payments. Buyers pay you directly by UPI; {productName()} never holds the money.
               </p>
             )}
           </>

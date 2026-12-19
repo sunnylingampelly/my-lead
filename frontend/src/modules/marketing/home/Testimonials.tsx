@@ -1,0 +1,94 @@
+import { Star } from 'lucide-react'
+import { Reveal } from '../components/Reveal'
+import { HEADLINE, QUOTES, RATINGS, STATS, type Quote } from './testimonialData'
+
+/** Customers in their own words: a headline, optional stats, two rows of review cards drifting in opposite
+ * directions (paused on hover, still for reduced motion) and the review-site ratings. Data: home/testimonialData.ts. */
+export function Testimonials() {
+  if (QUOTES.length === 0) return null
+  const half = Math.ceil(QUOTES.length / 2)
+  const rows = QUOTES.length >= 6 ? [QUOTES.slice(0, half), QUOTES.slice(half)] : [QUOTES]
+  return (
+    <section aria-labelledby="testimonials-title" className="px-4 py-16 sm:px-6 sm:py-20">
+      <div className="mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-gradient-to-b from-indigo-600 to-violet-600 py-14 text-white shadow-xl sm:py-16">
+        <Reveal>
+          <h2 id="testimonials-title" className="px-6 text-center text-3xl font-light tracking-tight sm:text-5xl">
+            {HEADLINE.lead} <strong className="font-extrabold">{HEADLINE.strong}</strong>
+            <br className="hidden sm:block" /> <span className="font-semibold">{HEADLINE.rest}</span>
+          </h2>
+        </Reveal>
+        {STATS.length > 0 && (
+          <Reveal>
+            <dl className="mx-auto mt-10 grid max-w-3xl divide-y divide-white/15 rounded-2xl border border-white/15 bg-white/10 px-4 backdrop-blur sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              {STATS.map((s) => (
+                <div key={s.label} className="px-4 py-6 text-center">
+                  <dt className="sr-only">{s.label}</dt>
+                  <dd className="text-4xl font-extrabold tracking-tight sm:text-5xl">{s.value}</dd>
+                  <dd className="mt-2 text-sm font-semibold">{s.label}</dd>
+                  {s.hint && <dd className="text-xs text-white/70">{s.hint}</dd>}
+                </div>
+              ))}
+            </dl>
+          </Reveal>
+        )}
+        <div className="mt-12 space-y-5 [mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)]">
+          {rows.map((row, i) => (
+            <div key={i} className="group flex overflow-hidden">
+              {/* The row twice, so the loop is seamless; the copy is hidden from screen readers. */}
+              {[0, 1].map((copy) => (
+                <ul
+                  key={copy}
+                  aria-hidden={copy === 1 || undefined}
+                  className={`flex shrink-0 gap-5 pr-5 motion-safe:animate-[mk-marquee_60s_linear_infinite] group-hover:[animation-play-state:paused] ${i % 2 ? 'motion-safe:[animation-direction:reverse]' : ''}`}
+                >
+                  {row.map((q) => <Card key={q.name + q.text.slice(0, 20)} q={q} />)}
+                </ul>
+              ))}
+            </div>
+          ))}
+        </div>
+        {RATINGS.length > 0 && (
+          <div className="mt-12 flex flex-col items-center gap-3 px-6">
+            <ul className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 rounded-full bg-white px-6 py-3 text-sm text-slate-800 shadow-lg">
+              {RATINGS.map((r) => (
+                <li key={r.site} className="flex items-center gap-1.5">
+                  <Star className="size-4 fill-amber-400 text-amber-400" aria-hidden />
+                  {r.url ? <a href={r.url} target="_blank" rel="noopener noreferrer" className="hover:underline">{r.site}</a> : r.site}
+                  <strong>{r.score}/5</strong>
+                  <span className="text-slate-500">({r.count.toLocaleString('en-IN')})</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-white/75">
+              {RATINGS.reduce((n, r) => n + r.count, 0).toLocaleString('en-IN')} verified reviews across platforms
+            </p>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function Card({ q }: { q: Quote }) {
+  return (
+    <li className="w-[19rem] shrink-0 rounded-2xl bg-white p-5 text-left text-slate-700 shadow-md sm:w-[22rem]">
+      <div className="flex gap-0.5" aria-label={`${q.stars} out of 5 stars`}>
+        {Array.from({ length: q.stars }, (_, k) => <Star key={k} className="size-3.5 fill-amber-400 text-amber-400" aria-hidden />)}
+      </div>
+      <blockquote className="mt-3 line-clamp-3 text-sm leading-6">“{q.text}”</blockquote>
+      <figcaption className="mt-4 flex items-center gap-3">
+        {q.avatar ? (
+          <img src={q.avatar} alt="" width={32} height={32} loading="lazy" className="size-8 rounded-full object-cover" />
+        ) : (
+          <span className="grid size-8 place-items-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700" aria-hidden>
+            {q.name.slice(0, 1)}
+          </span>
+        )}
+        <span>
+          <span className="block text-sm font-semibold text-slate-900">{q.name}</span>
+          <span className="block text-xs text-slate-500">{q.role}</span>
+        </span>
+      </figcaption>
+    </li>
+  )
+}

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.core.config import settings
+from app.services.agency import brand as brand_links
 from app.services.email import tokens
 
 VAR_RE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:\|\s*default\s*:\s*(\"[^\"]*\"|'[^']*'))?\s*\}\}")
@@ -97,14 +98,17 @@ def extract_links(html: str | None) -> list[str]:
     return seen[:200]
 
 
-def public_url(path: str) -> str:
-    return f"{settings.BACKEND_PUBLIC_URL.rstrip('/')}{settings.API_V1_PREFIX}{path}"
+def public_url(path: str, organization_id: str | None = None) -> str:
+    """An API link. With an organization: on the agency's own address when it has one (white label)."""
+    base = brand_links.backend_base(organization_id) if organization_id else settings.BACKEND_PUBLIC_URL.rstrip("/")
+    return f"{base}{settings.API_V1_PREFIX}{path}"
 
 
-def unsubscribe_url(message_id: str | None) -> str:
+def unsubscribe_url(message_id: str | None, organization_id: str | None = None) -> str:
+    base = brand_links.frontend_base(organization_id)
     if not message_id:
-        return f"{settings.FRONTEND_URL}/unsubscribe?t=preview"
-    return f"{settings.FRONTEND_URL}/unsubscribe?t={tokens.make('u', message_id)}"
+        return f"{base}/unsubscribe?t=preview"
+    return f"{base}/unsubscribe?t={tokens.make('u', message_id)}"
 
 
 def footer_html(business_name: str | None, address: str | None, unsub: str) -> str:
@@ -152,8 +156,8 @@ class Rendered:
 def render(*, subject: str | None, preheader: str | None, html: str | None, text: str | None,
            values: dict[str, str], message_id: str | None, links: list[str] | None,
            business_name: str | None, business_address: str | None,
-           track_opens: bool = True, track_clicks: bool = True) -> Rendered:
-    unsub = unsubscribe_url(message_id)
+           track_opens: bool = True, track_clicks: bool = True, organization_id: str | None = None) -> Rendered:
+    unsub = unsubscribe_url(message_id, organization_id)
     vals = {**values, "unsubscribe_url": unsub}
     out_subject = substitute(subject, vals, escape=False).replace("\r", " ").replace("\n", " ").strip()
     body = substitute(html, vals, escape=True) if html else ""
@@ -174,18 +178,18 @@ def render(*, subject: str | None, preheader: str | None, html: str | None, text
                 url = html_lib.unescape(m.group(3))
                 if url not in index or url == unsub:
                     return m.group(0)
-                return f'{m.group(1)}{m.group(2)}{public_url(f"/t/c/{ctoken}/{index[url]}")}{m.group(2)}'
+                return f'{m.group(1)}{m.group(2)}{public_url(f"/t/c/{ctoken}/{index[url]}", organization_id)}{m.group(2)}'
 
             body = HREF_RE.sub(rewrite, body)
         body = _inject_before_body_end(body, footer_html(business_name, business_address, unsub))
         if message_id and track_opens:
-            pixel = public_url(f"/t/o/{tokens.make('o', message_id)}.gif")
+            pixel = public_url(f"/t/o/{tokens.make('o', message_id)}.gif", organization_id)
             img = f'<img src="{pixel}" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px">'
             body = _inject_before_body_end(body, img)
     plain = (plain + "\n\n" if plain else "") + footer_text(business_name, business_address, unsub)
 
     headers = {}
     if message_id:
-        one_click = public_url(f"/u/{tokens.make('u', message_id)}")
+        one_click = public_url(f"/u/{tokens.make('u', message_id)}", organization_id)
         headers = {"List-Unsubscribe": f"<{one_click}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
     return Rendered(subject=out_subject, html=body, text=plain, headers=headers)

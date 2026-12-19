@@ -54,9 +54,17 @@ def _hit(key: str, limit: int, window: int = 60) -> None:
         raise RateLimited("Too many requests. Please wait a moment and try again.")
 
 
-def _own(host: str | None) -> bool:
+def _own(host: str | None, organization_id: str | None = None) -> bool:
+    """Our own app's address; with `organization_id`, also that organization's own white-label address."""
     h = host_of(host)
-    return bool(h) and h in {host_of(settings.FRONTEND_URL), host_of(settings.BACKEND_PUBLIC_URL)}
+    if not h:
+        return False
+    if h in {host_of(settings.FRONTEND_URL), host_of(settings.BACKEND_PUBLIC_URL)}:
+        return True
+    from app.core import host_org
+
+    found = host_org.lookup(h)
+    return found is not None and (organization_id is None or found == organization_id)
 
 
 def _site(request: Request, reported: str | None) -> str | None:
@@ -72,14 +80,15 @@ def load_bot(db, request: Request, public_key: str, host: str | None = None) -> 
         raise NotFound("Chat not found")
     bot = db.scalar(select(ChatBot).where(ChatBot.public_key == public_key))
     site = _site(request, host)
-    if bot is None or (bot.status != "live" and not _own(site)):
+    if bot is None or (bot.status != "live" and not _own(site, bot.organization_id)):
         raise NotFound("This chat isn't available")
     # Browsers always send Origin on cross-site calls; our own iframe's same-origin GETs may omit it, and then
     # the embedding page's origin it reports is checked instead (the iframe itself is protected by CSP
     # frame-ancestors). Non-browser clients can forge either, so this is an abuse guard, not authentication.
     origin = request.headers.get("origin")
     for candidate in (origin, site):
-        if candidate and not origin_allowed(candidate, bot.allowed_domains, empty_means_any=False):
+        if candidate and not origin_allowed(candidate, bot.allowed_domains, empty_means_any=False,
+                                            organization_id=bot.organization_id):
             raise Forbidden("This website isn't allowed to use this chat", code="ORIGIN_NOT_ALLOWED")
     _hit(f"bot:{bot.id}", 3000)
     return bot
@@ -118,7 +127,7 @@ def public_config(db, bot: ChatBot) -> dict:
                              "privacy": _privacy_notice(db, bot.application_id)},
             "agents_online": conversations.agents_available(db, bot),
             "hours_open": inbox_svc.hours_open(bot), "api": f"{settings.API_V1_PREFIX}/public/chat/{bot.public_key}",
-            "brand_url": settings.FRONTEND_URL}
+            "brand_url": settings.website_url}
 
 
 # ------------------------------------------------------------------ endpoints

@@ -274,9 +274,10 @@ def _send(db: Session, w: Workflow, node: dict, contact: Contact) -> actions.Sen
         return actions.SendResult("failed", "This step's content is missing; publish the workflow again")
     from app.services.billing import wallet as wl
 
-    if not wl.can_spend(db, w.organization_id):
-        # Hold the person on this step until credit is added, rather than skipping the message.
-        return actions.SendResult("waiting", "Waiting for wallet credit", utcnow() + timedelta(hours=1))
+    if not wl.can_spend(db, w.organization_id, w.application_id):
+        # Hold the person on this step until credit is added (or the workspace's budget allows it again), rather
+        # than skipping the message.
+        return actions.SendResult("waiting", "Waiting for wallet credit or budget", utcnow() + timedelta(hours=1))
     fn = {"send_email": actions.send_email, "send_sms": actions.send_sms, "voice_call": actions.voice_call}[node["type"]]
     return fn(db, campaign, contact)
 

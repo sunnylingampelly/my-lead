@@ -486,6 +486,9 @@ def test_call(db: Session, ctx: AppContext, campaign_id: str, data: TestCall) ->
             raise ValidationFailed(problem, code="CALLING_UNAVAILABLE")
         unit, cur = rules.price_per_minute(country, ai=True)
         worst = wl.convert(unit * max_minutes, cur, w.currency)
+        from app.services.agency import budgets
+
+        budgets.require(db, ctx.organization_id, ctx.application_id, worst)
         if wl.available(db, w) < worst:
             raise ValidationFailed("Your wallet doesn't have enough credit for a test call. Add credit and try "
                                    "again.", code="INSUFFICIENT_BALANCE")

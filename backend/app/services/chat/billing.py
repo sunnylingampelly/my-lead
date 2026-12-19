@@ -52,7 +52,7 @@ def can_afford(db: Session, bot: ChatBot) -> bool:
         return True  # Lead Orbit's own website assistant: paid by the platform, not a wallet
     w = wl.get_wallet(db, bot.organization_id)
     amount, _, _ = reply_price(db, bot, w)
-    return wl.available(db, w) >= amount
+    return wl.available(db, w, bot.application_id) >= amount
 
 
 def charge_reply(db: Session, bot: ChatBot, conversation_id: str, message_id: str, usage: dict | None = None):

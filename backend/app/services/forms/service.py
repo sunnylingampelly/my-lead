@@ -421,7 +421,7 @@ def developer_email(f: LeadForm, sender_name: str, note: str):
     """The embed codes and platform notes, for whoever maintains the website."""
     from html import escape
 
-    from app.services.mail_templates import RenderedEmail, _layout
+    from app.services.mail_templates import RenderedEmail, _layout, product_name
 
     em = embed_info(f.public_id)
     snippets = [("Inline (shows the form where you paste it)", em.inline),
@@ -440,6 +440,6 @@ def developer_email(f: LeadForm, sender_name: str, note: str):
         html=_layout(f"Add “{f.name}” to the website",
                      f"<p>{escape(sender_name)} asked you to add this form to the website. Paste one of these "
                      f"snippets into the page's HTML.</p>{note_html}{blocks}{platforms}",
-                     "Preview the form", em.hosted_url, f"Sent from {settings.APP_NAME}."),
+                     "Preview the form", em.hosted_url, f"Sent from {product_name()}."),
         text=f"{sender_name} asked you to add the form “{f.name}” to the website.\n\n{note}\n\n{text}\n\n"
              f"Preview: {em.hosted_url}")

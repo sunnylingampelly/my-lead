@@ -35,6 +35,7 @@ from app.models import Application, Organization, OrganizationMember, User
 from app.models.notification import EmailAlertSend, Notification
 from app.services import mail_templates as mt
 from app.services import web_push
+from app.services.agency import brand as brand_links
 from app.services.notifications import enqueue_system_email
 from app.utils.time import local_text, utcnow
 
@@ -109,6 +110,8 @@ ALERT_TYPES: dict[str, tuple[str, str]] = {
     "prospects_wallet_empty": ("billing", "Add credit"),
     "plan_past_due": ("billing", "Add credit"),
     "plan_expired": ("billing", "Review billing"),
+    "client_budget_alert": ("billing", "Review budget"),
+    "client_budget_reached": ("billing", "Review budget"),
 }
 
 _PENDING = "email_alerts_pending"
@@ -246,19 +249,23 @@ def deliver(bind, alerts: list[_Alert]) -> int:
                                                               type_=a.type))
             if not want_email:
                 continue
-            email = alert_email(u.full_name, a.title, a.body, category, cta_label, a.link,
-                                org_name=org.name if org else None, app_name=app.name if app else None,
-                                tz_name=(app.timezone if app else None) or "Asia/Kolkata")
-            if enqueue_system_email(f"alert_{a.type}", u.email, u.full_name, email, idempotency_key=f"alert:{a.id}"):
+            with mt.branded(org.id if org else None):
+                email = alert_email(u.full_name, a.title, a.body, category, cta_label, a.link,
+                                    org_name=org.name if org else None, app_name=app.name if app else None,
+                                    tz_name=(app.timezone if app else None) or "Asia/Kolkata",
+                                    organization_id=org.id if org else None)
+                queued = enqueue_system_email(f"alert_{a.type}", u.email, u.full_name, email,
+                                              idempotency_key=f"alert:{a.id}")
+            if queued:
                 sent += 1
     return sent
 
 
 def alert_email(full_name: str | None, title: str, body: str | None, category: str, cta_label: str,
                 link: str | None, *, org_name: str | None = None, app_name: str | None = None,
-                tz_name: str | None = None) -> mt.RenderedEmail:
-    app = settings.APP_NAME
-    base = settings.FRONTEND_URL.rstrip("/")
+                tz_name: str | None = None, organization_id: str | None = None) -> mt.RenderedEmail:
+    app = mt.product_name()
+    base = brand_links.frontend_base(organization_id)
     url = f"{base}{link}" if link and link.startswith("/") else base
     manage = f"{base}/account#email-alerts"
     label = CATEGORIES[category][0]

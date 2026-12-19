@@ -17,6 +17,9 @@ class Role(StrEnum):
     VIEWER = "viewer"
     # Works only the leads, deals, tasks and chats they own or are assigned (record-level visibility).
     SALES_REP = "sales_rep"
+    # Agencies (Agency plan): the business owner of a client workspace. Works their own business's leads, inbox,
+    # bookings and reports; never settings, campaigns, members or billing, and never another client.
+    CLIENT = "client"
     # Internal: platform staff with a time-limited, read-only support session. Never assignable to members.
     PLATFORM_SUPPORT = "platform_support"
 
@@ -29,6 +32,7 @@ ROLE_LABELS = {
     Role.ANALYST: "Analyst",
     Role.VIEWER: "Viewer",
     Role.SALES_REP: "Sales rep",
+    Role.CLIENT: "Client",
     Role.PLATFORM_SUPPORT: "Platform support (read-only)",
 }
 
@@ -42,6 +46,9 @@ ROLE_DESCRIPTIONS = {
     Role.VIEWER: "Read-only access to assigned applications.",
     Role.SALES_REP: "Works only the contacts, deals, tasks, quotes and conversations (chat, WhatsApp, Messenger, "
                     "Instagram) they own or are assigned. No exports, imports, campaigns or settings.",
+    Role.CLIENT: "For agencies: the business owner of a client workspace. Sees and works their own leads, contacts, "
+                 "deals, inbox, bookings and reports, and can download their own form and report CSVs. No contact "
+                 "exports, settings, campaigns, automation, members or billing.",
     Role.PLATFORM_SUPPORT: "Temporary read-only access for platform support staff.",
 }
 
@@ -49,6 +56,7 @@ ROLE_DESCRIPTIONS = {
 ROLE_RANK = {
     Role.PLATFORM_SUPPORT: 0,
     Role.VIEWER: 10,
+    Role.CLIENT: 15,
     Role.ANALYST: 20,
     Role.SALES_REP: 25,
     Role.CAMPAIGN_MANAGER: 30,
@@ -124,6 +132,9 @@ class Perm(StrEnum):
     OUTREACH_READ = "outreach.read"
     OUTREACH_WRITE = "outreach.write"
     OUTREACH_LAUNCH = "outreach.launch"
+    # Agencies (Agency plan).
+    AGENCY_READ = "agency.read"
+    AGENCY_MANAGE = "agency.manage"
 
 
 PERMISSION_DESCRIPTIONS = {
@@ -185,6 +196,8 @@ PERMISSION_DESCRIPTIONS = {
     Perm.OUTREACH_READ: "View cold outreach sequences and their results",
     Perm.OUTREACH_WRITE: "Create and edit cold outreach sequences",
     Perm.OUTREACH_LAUNCH: "Start, pause and stop cold outreach sequences",
+    Perm.AGENCY_READ: "View the agency's Clients dashboard (only the clients the person can open)",
+    Perm.AGENCY_MANAGE: "Add clients and set client budgets",
 }
 
 # Organization-administration permissions that are withheld from owners and admins who have not set up
@@ -210,7 +223,8 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Perm]] = {
     Role.APPLICATION_MANAGER: frozenset(
         _APP_WORK
         | {Perm.ORG_READ, Perm.MEMBERS_READ, Perm.APPS_CREATE, Perm.APP_UPDATE, Perm.APP_MEMBERS_MANAGE,
-           Perm.SETTINGS_WRITE, Perm.BILLING_READ, Perm.AUDIT_READ, Perm.AUDIENCE_EXPORT, Perm.CRM_MANAGE}
+           Perm.SETTINGS_WRITE, Perm.BILLING_READ, Perm.AUDIT_READ, Perm.AUDIENCE_EXPORT, Perm.CRM_MANAGE,
+           Perm.AGENCY_READ}
     ),
     Role.CAMPAIGN_MANAGER: frozenset(_APP_WORK | {Perm.ORG_READ, Perm.MEMBERS_READ, Perm.AUDIENCE_EXPORT}),
     Role.ANALYST: frozenset(
@@ -230,6 +244,13 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Perm]] = {
     Role.SALES_REP: frozenset(
         {Perm.ORG_READ, Perm.APP_READ, Perm.AUDIENCE_READ, Perm.AUDIENCE_WRITE, Perm.CRM_READ, Perm.CRM_WRITE,
          Perm.CHAT_READ, Perm.CHAT_REPLY, Perm.AI_USE}
+    ),
+    # Client logins (agencies) work their own business: contacts, deals, tasks, notes, quotes, the inboxes, bookings
+    # and reports. Not the AI Assistant (it is metered from the agency's wallet; an agency can grant it with a custom
+    # role), and nothing that changes the setup the agency built.
+    Role.CLIENT: frozenset(
+        {Perm.ORG_READ, Perm.APP_READ, Perm.AUDIENCE_READ, Perm.AUDIENCE_WRITE, Perm.CRM_READ, Perm.CRM_WRITE,
+         Perm.CHAT_READ, Perm.CHAT_REPLY, Perm.FORMS_READ, Perm.ANALYTICS_READ}
     ),
     Role.PLATFORM_SUPPORT: frozenset(
         {Perm.ORG_READ, Perm.MEMBERS_READ, Perm.APP_READ, Perm.AUDIENCE_READ, Perm.CAMPAIGNS_READ,
@@ -261,6 +282,9 @@ def with_module_perms(perms) -> frozenset[Perm]:
 
 
 ROLE_PERMISSIONS = {r: with_module_perms(p) for r, p in ROLE_PERMISSIONS.items()}
+# Clients get quotes from CRM write, but not cold outbound (prospecting and outreach run on the agency's wallet).
+ROLE_PERMISSIONS[Role.CLIENT] = ROLE_PERMISSIONS[Role.CLIENT] - {
+    Perm.PROSPECTS_READ, Perm.PROSPECTS_WRITE, Perm.OUTREACH_READ, Perm.OUTREACH_WRITE}
 
 # What a custom role may grant: the application work and settings permissions. Never organization administration
 # (members, billing, deleting things) and never data-subject requests: those stay with the built-in roles.

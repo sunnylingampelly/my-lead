@@ -115,6 +115,9 @@ def send(db: Session, ctx, contact_id: str, *, sender_id: str, subject: str, bod
         raise ValidationFailed("Choose a verified sender", code="SENDER_NOT_VERIFIED", details={"field": "sender_id"})
     if not subject.strip() or not body.strip():
         raise ValidationFailed("Add a subject and a message", code="EMPTY_EMAIL")
+    from app.services.agency import budgets
+
+    budgets.require(db, ctx.organization_id, ctx.application_id)
     if not wallet.can_spend(db, ctx.organization_id):
         raise ValidationFailed("Your wallet is empty. Add credit to send email.", code="INSUFFICIENT_BALANCE")
     cid = campaign_id(ctx.application_id)
@@ -139,7 +142,7 @@ def send(db: Session, ctx, contact_id: str, *, sender_id: str, subject: str, bod
     r = render.render(subject=subject.strip()[:255], preheader=None, html=body_html(body), text=body.strip(),
                       values=render.contact_values(contact), message_id=m.id, links=[],
                       business_name=business_name, business_address=app_settings.business_address if app_settings
-                      else None, track_opens=False, track_clicks=False)
+                      else None, track_opens=False, track_clicks=False, organization_id=ctx.organization_id)
     headers = dict(r.headers)
     if in_reply_to:
         headers["In-Reply-To"] = f"<{in_reply_to.strip('<>')}>"

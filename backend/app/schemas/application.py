@@ -96,6 +96,8 @@ def _social_dms_enabled() -> bool:
 class MyApplicationOut(ApplicationOut):
     role: str
     permissions: list[str]
+    # Agencies: "client" for a client business's workspace, "own" otherwise.
+    kind: str = "own"
     # Chosen at setup (services/onboarding/packs.GOALS): the sidebar and checklist focus on these. None = everything.
     goals: list[str] | None = None
     # Platform switches for modules that are "coming soon" while off (the app shows them as coming soon).

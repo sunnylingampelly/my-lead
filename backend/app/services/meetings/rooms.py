@@ -15,6 +15,7 @@ from app.core.permissions import Perm
 from app.models import Contact, CrmTask, Organization, User
 from app.models.booking import Booking, BookingPage
 from app.models.meetings import Meeting, MeetingParticipant, MeetingRecording
+from app.services.agency import brand as brand_links
 from app.services.email import tokens
 from app.utils.time import utcnow
 
@@ -27,7 +28,7 @@ TOKEN_PURPOSE = "mt"
 
 
 def join_url(m: Meeting) -> str:
-    return f"{settings.FRONTEND_URL.rstrip('/')}/m/{m.token}"
+    return f"{brand_links.frontend_base(m.organization_id)}/m/{m.token}"
 
 
 def ws_token(p: MeetingParticipant) -> str:

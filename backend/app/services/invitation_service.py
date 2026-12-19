@@ -12,6 +12,7 @@ from app.core.security import generate_token, hash_token
 from app.models import Invitation, Organization, OrganizationMember, User
 from app.schemas.organization import InvitationCreate, InvitationOut, InvitationPreview
 from app.services import audit_service, mail_templates
+from app.services.agency import brand as brand_links
 from app.services.billing import plans
 from app.services.notification_service import notify
 from app.services.notifications import enqueue_system_email
@@ -32,16 +33,19 @@ def _out(inv: Invitation, inviter_name: str | None = None) -> InvitationOut:
                          link_shared=inv.link_shared_at is not None)
 
 
-def _url(token: str) -> str:
-    return f"{settings.FRONTEND_URL}/invite?token={quote(token)}"
+def _url(token: str, organization_id: str | None = None) -> str:
+    return f"{brand_links.frontend_base(organization_id)}/invite?token={quote(token)}"
 
 
 def _send(db: Session, inv: Invitation, org: Organization, inviter: User, token: str) -> None:
     """Queues the email; the task records sent/failed on the invitation for the Team page."""
-    email = mail_templates.invitation_email(org.name, inviter.full_name, ROLE_LABELS[Role(inv.role_key)], _url(token))
-    inv.email_status, inv.email_error = "queued", None
-    db.commit()
-    if not enqueue_system_email("invitation", inv.email, None, email, invitation_id=inv.id):
+    with mail_templates.branded(inv.organization_id):  # the agency's brand on white label
+        email = mail_templates.invitation_email(org.name, inviter.full_name, ROLE_LABELS[Role(inv.role_key)],
+                                               _url(token, inv.organization_id))
+        inv.email_status, inv.email_error = "queued", None
+        db.commit()
+        queued = enqueue_system_email("invitation", inv.email, None, email, invitation_id=inv.id)
+    if not queued:
         inv.email_status, inv.email_error = "failed", "The email queue is unavailable"
         db.commit()
     db.refresh(inv)
@@ -53,6 +57,8 @@ def create_invitation(db: Session, ctx: OrgContext, data: InvitationCreate) -> I
         raise Forbidden("You cannot invite someone with a role higher than your own", code="ROLE_HIERARCHY")
     if data.role == Role.SALES_REP:
         plans.require_feature(db, ctx.organization_id, "sales_rep_role")
+    if data.role == Role.CLIENT:
+        plans.require_feature(db, ctx.organization_id, "agency")
     existing_member = db.scalar(
         select(OrganizationMember.id).join(User, User.id == OrganizationMember.user_id).where(
             OrganizationMember.organization_id == ctx.organization_id, User.email == data.email))
@@ -66,9 +72,9 @@ def create_invitation(db: Session, ctx: OrgContext, data: InvitationCreate) -> I
     # replaces its pending invitation rather than taking another seat.
     resent = db.scalar(select(func.count(Invitation.id)).where(
         Invitation.organization_id == ctx.organization_id, Invitation.email == data.email,
-        Invitation.status == "pending", Invitation.expires_at > utcnow())) or 0
-    plans.check_limit(db, ctx.organization_id, "members",
-                      plans.count_usage(db, ctx.organization_id, "members") - resent)
+        Invitation.status == "pending", Invitation.expires_at > utcnow(),
+        (Invitation.role_key == "client") if data.role == Role.CLIENT else (Invitation.role_key != "client"))) or 0
+    plans.check_seat(db, ctx.organization_id, data.role.value, resent)
     # Supersede any older pending invite to the same address.
     for old in db.scalars(select(Invitation).where(Invitation.organization_id == ctx.organization_id,
                                                    Invitation.email == data.email, Invitation.status == "pending")):
@@ -120,7 +126,7 @@ def resend_invitation(db: Session, ctx: OrgContext, invitation_id: str) -> Invit
     if inv.status != "pending":
         raise Conflict("Only pending invitations can be resent")
     if inv.expires_at < utcnow():  # an expired invitation no longer holds a seat
-        plans.check_limit(db, ctx.organization_id, "members", plans.count_usage(db, ctx.organization_id, "members"))
+        plans.check_seat(db, ctx.organization_id, inv.role_key)
     token = generate_token()
     inv.token_hash = hash_token(token)  # old link stops working
     inv.expires_at = utcnow() + timedelta(days=settings.INVITATION_TTL_DAYS)
@@ -139,7 +145,7 @@ def share_link(db: Session, ctx: OrgContext, invitation_id: str) -> dict:
     if inv.status != "pending":
         raise Conflict("Only pending invitations have a link")
     if inv.expires_at < utcnow():
-        plans.check_limit(db, ctx.organization_id, "members", plans.count_usage(db, ctx.organization_id, "members"))
+        plans.check_seat(db, ctx.organization_id, inv.role_key)
         inv.expires_at = utcnow() + timedelta(days=settings.INVITATION_TTL_DAYS)
     token = generate_token()
     inv.token_hash = hash_token(token)
@@ -147,7 +153,7 @@ def share_link(db: Session, ctx: OrgContext, invitation_id: str) -> dict:
     audit_service.record(db, "invitation.link_copied", actor_user_id=ctx.user.id, organization_id=ctx.organization_id,
                          target_type="invitation", target_id=inv.id)
     db.commit()
-    return {"url": _url(token), "expires_at": inv.expires_at}
+    return {"url": _url(token, inv.organization_id), "expires_at": inv.expires_at}
 
 
 def _by_token(db: Session, token: str, lock: bool = False) -> Invitation:

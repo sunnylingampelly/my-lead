@@ -25,6 +25,7 @@ function serviceWorker(): Plugin {
         '/manifest.webmanifest',
         '/favicon.svg',
         '/icons/icon-192.png',
+        '/icons/logo-mark.png',
         '/icons/badge-96.png',
       ]
       const version = createHash('sha256')

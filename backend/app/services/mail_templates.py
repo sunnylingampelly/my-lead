@@ -11,6 +11,8 @@ Rules every template follows
 
 `_layout(title, body_html, cta_label, cta_url, footer)` is the shared building block other modules use (invoices,
 form notifications, AI Team reports...); `render()` is the full version with codes, details and notes."""
+import contextvars
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from html import escape
@@ -41,6 +43,49 @@ class RenderedEmail:
     text: str
 
 
+# ------------------------------------------------------------------ white label (agencies)
+
+# The agency brand for emails being rendered and queued now: {"name", "color", "support_email"}; {} forces Lead Orbit.
+# Unset: the brand of the agency whose own address the current request came in on (core/host_org.py), if any.
+_mail_brand: contextvars.ContextVar[dict | None] = contextvars.ContextVar("mail_brand", default=None)
+
+
+def current_brand() -> dict | None:
+    explicit = _mail_brand.get()
+    if explicit is not None:
+        return explicit or None
+    from app.core import host_org
+
+    return host_org.org_brand(host_org.current.get())
+
+
+@contextmanager
+def branded(organization_id: str | None):
+    """Emails rendered and queued inside carry the organization's brand when it has white label (an agency on the
+    Agency plan with a brand profile): its name, colour and support email instead of Lead Orbit's."""
+    from app.core import host_org
+
+    token = _mail_brand.set(host_org.org_brand(organization_id) or {})
+    try:
+        yield
+    finally:
+        _mail_brand.reset(token)
+
+
+def product_name() -> str:
+    """What the product is called in an email: the agency's name on white label, else Lead Orbit."""
+    agency = current_brand()
+    return agency["name"] if agency is not None else settings.APP_NAME
+
+
+def _rebrand(html: str, b: dict) -> str:
+    """Lead Orbit's indigo and violet become the agency's colour."""
+    color = b.get("color") or BRAND
+    for c in (BRAND, BRAND_DARK, "#6d28d9", VIOLET):
+        html = html.replace(c, color)
+    return html
+
+
 # ------------------------------------------------------------------ building blocks
 
 
@@ -53,14 +98,24 @@ def _when(at: datetime | None = None) -> str:
 
 
 def _mark(brand: str, *, on_dark: bool = True) -> str:
-    """The logo: a rounded tile with the brand's initials, then the name. Pure HTML, so it shows with images off.
-    On the gradient header the tile is white with indigo letters; elsewhere it is indigo with white letters."""
+    """The logo, then the name. Lead Orbit's own emails show its logo mark (frontend/public/icons/logo-mark.png);
+    a business's or agency's show a rounded tile with its initials: on the gradient header white with indigo letters,
+    elsewhere indigo with white letters. Pure HTML, so it shows with images off."""
     initials = "".join(w[0] for w in brand.split()[:2]).upper() or "L"
     tile_bg, tile_fg, name_fg = ("#ffffff", BRAND, "#ffffff") if on_dark else (BRAND, "#ffffff", INK)
-    return (f'<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>'
-            f'<td width="34" height="34" align="center" valign="middle" bgcolor="{tile_bg}" '
-            f'style="width:34px;height:34px;border-radius:10px;background:{tile_bg};color:{tile_fg};font-family:{FONT};'
-            f'font-size:13px;font-weight:800;letter-spacing:.3px;line-height:34px">{escape(initials)}</td>'
+    if brand == settings.APP_NAME:
+        # Lead Orbit's own logo mark (the alt text and the violet cell stand in when images are off).
+        src = f"{settings.website_url.rstrip('/')}/icons/logo-mark.png"
+        tile = (f'<td width="34" height="34" align="center" valign="middle" bgcolor="#593af0" '
+                f'style="width:34px;height:34px;border-radius:10px;background:#593af0;color:#ffffff;font-family:{FONT};'
+                f'font-size:13px;font-weight:800;line-height:34px"><img src="{escape(src, quote=True)}" width="34" '
+                f'height="34" alt="LO" style="display:block;width:34px;height:34px;border:0;border-radius:10px"></td>')
+    else:
+        tile = (f'<td width="34" height="34" align="center" valign="middle" bgcolor="{tile_bg}" '
+                f'style="width:34px;height:34px;border-radius:10px;background:{tile_bg};color:{tile_fg};'
+                f'font-family:{FONT};font-size:13px;font-weight:800;letter-spacing:.3px;line-height:34px">'
+                f'{escape(initials)}</td>')
+    return (f'<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>{tile}'
             f'<td style="padding-left:10px;font-family:{FONT};font-size:16px;font-weight:700;color:{name_fg};'
             f'letter-spacing:-.2px">{escape(brand)}</td></tr></table>')
 
@@ -173,6 +228,20 @@ def p(html: str) -> str:
 def render(*, title: str, body_html: str, preheader: str = "", cta: tuple[str, str] | None = None,
            after_html: str = "", footer: str = "", brand: str | None = None, show_link: bool = True) -> str:
     """The full email document: a gradient header with the logo and title, a white body, and a quiet footer."""
+    agency = current_brand()
+    if agency is not None:
+        # A client business's own email (chat transcript...) keeps its name; everything else carries the agency's.
+        name = brand if brand and brand != settings.APP_NAME else agency["name"]
+        return _rebrand(_render(title=title, body_html=body_html, preheader=preheader, cta=cta,
+                                after_html=after_html, footer=footer, brand=name, show_link=show_link,
+                                support=agency.get("support_email"), white_label=True), agency)
+    return _render(title=title, body_html=body_html, preheader=preheader, cta=cta, after_html=after_html,
+                   footer=footer, brand=brand, show_link=show_link)
+
+
+def _render(*, title: str, body_html: str, preheader: str, cta: tuple[str, str] | None, after_html: str,
+            footer: str, brand: str | None, show_link: bool, support: str | None = None,
+            white_label: bool = False) -> str:
     brand = brand or settings.APP_NAME
     link = ""
     if cta and show_link:
@@ -184,7 +253,11 @@ def render(*, title: str, body_html: str, preheader: str = "", cta: tuple[str, s
     help_line = (f'Questions? Write to <a href="mailto:{escape(_support(), quote=True)}" style="color:{BRAND};'
                  f'text-decoration:none;font-weight:600">{escape(_support())}</a><br>' if platform else "")
     sent_by = (f"&copy; {utcnow().year} {escape(settings.APP_NAME)}. All rights reserved." if platform
+               else f"Sent by {escape(brand)}." if white_label
                else f"Sent by {escape(brand)} using {escape(settings.APP_NAME)}.")
+    if white_label and support:
+        help_line = (f'Questions? Write to <a href="mailto:{escape(support, quote=True)}" style="color:{BRAND};'
+                     f'text-decoration:none;font-weight:600">{escape(support)}</a><br>')
     tagline = ("" if not platform else
                f'<div style="font-family:{FONT};font-size:14px;font-weight:600;color:{INK};margin:0 0 12px;'
                f'letter-spacing:-.2px">Capture every lead. Follow up <span style="font-family:{SERIF};font-style:italic;'
@@ -244,7 +317,11 @@ def _layout(title: str, body_html: str, cta_label: str | None = None, cta_url: s
 
 
 def _text(*parts: str) -> str:
-    sig = f"\n\n— The {settings.APP_NAME} team\nHelp: {_support()}"
+    agency = current_brand()
+    if agency is not None:
+        sig = f"\n\n— {agency['name']}" + (f"\nHelp: {agency['support_email']}" if agency.get("support_email") else "")
+    else:
+        sig = f"\n\n— The {settings.APP_NAME} team\nHelp: {_support()}"
     return "\n\n".join(x.strip() for x in parts if x and x.strip()) + sig
 
 
@@ -259,7 +336,7 @@ def verification_email(full_name: str, url: str, code: str | None = None) -> Ren
     hours = settings.EMAIL_VERIFICATION_TTL_HOURS
     mins = settings.EMAIL_CODE_TTL_MINUTES
     name = _first(full_name)
-    app = settings.APP_NAME
+    app = product_name()
     body = p(f"Hi {escape(name)},") + p(f"Welcome to {escape(app)}! Confirm your email address to finish setting "
                                          "up your account. Enter this code on the sign-up screen:")
     if code:
@@ -287,7 +364,7 @@ def verification_email(full_name: str, url: str, code: str | None = None) -> Ren
 
 def welcome_email(full_name: str, url: str) -> RenderedEmail:
     name = _first(full_name)
-    app = settings.APP_NAME
+    app = product_name()
     steps = [("Create your organization", "Your company's home for teams, billing and apps."),
              ("Bring in your contacts", "Import a CSV, or capture leads with a form or website chatbot."),
              ("Launch your first campaign", "Email or AI calls, with simulation mode to try everything safely."),
@@ -309,7 +386,7 @@ def welcome_email(full_name: str, url: str) -> RenderedEmail:
 def password_reset_email(full_name: str, url: str, ip: str | None = None, at: datetime | None = None) -> RenderedEmail:
     mins = settings.PASSWORD_RESET_TTL_MINUTES
     name = _first(full_name)
-    app = settings.APP_NAME
+    app = product_name()
     rows = [("Requested", _when(at))] + ([("From IP address", ip)] if ip else [])
     body = (p(f"Hi {escape(name)},")
             + p(f"We received a request to reset the password for your {escape(app)} account. Choose a new one "
@@ -329,7 +406,7 @@ def password_reset_email(full_name: str, url: str, ip: str | None = None, at: da
 def password_changed_email(full_name: str, reset_url: str, *, via_reset: bool, ip: str | None = None,
                            at: datetime | None = None) -> RenderedEmail:
     name = _first(full_name)
-    app = settings.APP_NAME
+    app = product_name()
     how = "reset with an email link" if via_reset else "changed from your account settings"
     rows = [("When", _when(at)), ("How", how[0].upper() + how[1:])] + ([("IP address", ip)] if ip else [])
     signed_out = "All devices were signed out." if via_reset else "Your other devices were signed out."
@@ -350,7 +427,7 @@ def password_changed_email(full_name: str, reset_url: str, *, via_reset: bool, i
 def mfa_changed_email(full_name: str, enabled: bool, settings_url: str, ip: str | None = None,
                       at: datetime | None = None) -> RenderedEmail:
     name = _first(full_name)
-    app = settings.APP_NAME
+    app = product_name()
     state = "turned on" if enabled else "turned off"
     rows = [("When", _when(at))] + ([("IP address", ip)] if ip else [])
     lead = ("Two-step verification is now on: signing in needs your password and a code from your authenticator "
@@ -372,7 +449,7 @@ def mfa_changed_email(full_name: str, enabled: bool, settings_url: str, ip: str 
 def google_linked_email(full_name: str, settings_url: str, ip: str | None = None,
                         at: datetime | None = None) -> RenderedEmail:
     name = _first(full_name)
-    app = settings.APP_NAME
+    app = product_name()
     rows = [("When", _when(at))] + ([("IP address", ip)] if ip else [])
     lead = (f"You can now sign in to {app} with Google, using this email address. Your password (if you set one) "
             "still works too.")
@@ -389,7 +466,7 @@ def google_linked_email(full_name: str, settings_url: str, ip: str | None = None
 
 
 def invitation_email(org_name: str, inviter_name: str, role_label: str, url: str) -> RenderedEmail:
-    app = settings.APP_NAME
+    app = product_name()
     days = settings.INVITATION_TTL_DAYS
     body = (p(f"<strong style=\"color:{INK}\">{escape(inviter_name)}</strong> invited you to join "
               f"<strong style=\"color:{INK}\">{escape(org_name)}</strong> on {escape(app)}.")
@@ -409,7 +486,7 @@ def invitation_email(org_name: str, inviter_name: str, role_label: str, url: str
 
 def test_email(to_email: str) -> RenderedEmail:
     """Sent by `python -m app.scripts.send_test_email` to check the mail settings."""
-    app = settings.APP_NAME
+    app = product_name()
     body = (p(f"This is a test from {escape(app)}. If you can read it, platform emails are set up correctly.")
             + details_table([("Sent", _when()), ("Provider", settings.SYSTEM_EMAIL_PROVIDER),
                              ("From", settings.SYSTEM_EMAIL_FROM_ADDRESS), ("To", to_email)]))

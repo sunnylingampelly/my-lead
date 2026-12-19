@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -11,6 +12,8 @@ import { authApi, invitationApi } from '@/api/services'
 import { useAuth } from '@/hooks/useAuth'
 import { applyServerErrors, emailSchema, passwordSchema } from '@/lib/forms'
 import { ApiError } from '@/api/client'
+import { whiteLabel } from '@/lib/brand'
+import { agencySignup } from '@/lib/signupIntent'
 import { GoogleButton } from './GoogleButton'
 
 const schema = z.object({
@@ -24,6 +27,7 @@ export function RegisterPage() {
   const { acceptAuth } = useAuth()
   const navigate = useNavigate()
   const [params] = useSearchParams()
+  const [agency, setAgency] = useState(params.get('agency') === '1')
   const inviteToken = params.get('invite') ?? undefined
   const invite = useQuery({
     queryKey: ['invite-preview', inviteToken],
@@ -40,6 +44,7 @@ export function RegisterPage() {
 
   const onSubmit = handleSubmit(async (values) => {
     try {
+      if (!inviteToken) agencySignup.set(agency)
       const res = await authApi.register({ ...values, invitation_token: inviteToken })
       acceptAuth(res)
       navigate(res.user.email_verified ? '/' : '/verify-email-sent', { replace: true })
@@ -51,6 +56,17 @@ export function RegisterPage() {
       applyServerErrors(e, setError, ['full_name', 'email', 'password'])
     }
   })
+
+  if (whiteLabel() && !inviteToken) {
+    // An agency's own address: accounts are made from an invitation only (the server refuses others too).
+    return (
+      <AuthLayout title="Sign-up is by invitation" subtitle="Ask whoever runs your workspace to send you an invitation.">
+        <Button asChild className="w-full">
+          <Link to="/login">Sign in</Link>
+        </Button>
+      </AuthLayout>
+    )
+  }
 
   return (
     <AuthLayout
@@ -88,6 +104,15 @@ export function RegisterPage() {
           <PasswordInput id="password" autoComplete="new-password" {...register('password')} aria-invalid={!!formState.errors.password} />
           <PasswordStrength value={watch('password') ?? ''} />
         </Field>
+        {!inviteToken && (
+          <label className="flex items-start gap-2.5 rounded-lg border p-3 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4 accent-[hsl(var(--primary))]" checked={agency} onChange={(e) => { setAgency(e.target.checked); agencySignup.set(e.target.checked) }} />
+            <span>
+              <span className="font-medium">I run an agency</span>
+              <span className="block text-muted-foreground">Manage leads for your clients, each in their own workspace, with client logins, budgets and reports.</span>
+            </span>
+          </label>
+        )}
         <Button type="submit" className="w-full" loading={formState.isSubmitting}>
           Create account
         </Button>

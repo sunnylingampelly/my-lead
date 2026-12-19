@@ -9,12 +9,12 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.config import settings as app_settings
 from app.core.permissions import Perm
 from app.models.forms import LeadForm
 from app.models.privacy import PrivacyRequest, PrivacySettings
 from app.services import audit_service
 from app.services import consent_ledger as ledger
+from app.services.agency import brand as brand_links
 from app.utils.time import utcnow
 
 # DPDP Rules 2025, rule 14(3): grievances answered "within a reasonable period not exceeding ninety days". The Rules
@@ -52,7 +52,7 @@ def by_public_key(db: Session, key: str) -> PrivacySettings | None:
 
 
 def manage_url(s: PrivacySettings) -> str:
-    return f"{app_settings.FRONTEND_URL.rstrip('/')}/privacy/{s.public_key}"
+    return f"{brand_links.frontend_base(s.organization_id)}/privacy/{s.public_key}"
 
 
 def public_notice(db: Session, application_id: str) -> dict | None:

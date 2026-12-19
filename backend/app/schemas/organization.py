@@ -56,6 +56,8 @@ class MyOrganizationOut(OrganizationOut):
     mfa_setup_required: bool = False
     # Set when platform staff see this organization through a read-only support session.
     support_access_expires_at: datetime | None = None
+    # On the Agency plan (Clients dashboard, client logins).
+    is_agency: bool = False
 
 
 class MemberUser(ORMModel):

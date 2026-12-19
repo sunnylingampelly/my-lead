@@ -19,6 +19,7 @@ import { Section, SectionHeading } from './components/Section'
 import { DEMOS } from './demos'
 import { findProduct, PRODUCT_BY_SLUG, PRODUCTS, type Product } from './products'
 import { usePageMeta } from './usePageMeta'
+import { appHref } from '@/lib/hosts'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
@@ -77,7 +78,7 @@ function ProductHero({ p }: { p: Product }) {
                 </>
               ) : (
                 <>
-                  <CtaLink to="/register" variant="white" arrow>
+                  <CtaLink to={appHref('/register')} variant="white" arrow>
                     Start free
                   </CtaLink>
                   <CtaLink to="/pricing" variant="ghost-dark">

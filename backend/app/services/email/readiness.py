@@ -53,14 +53,21 @@ def wallet_check(db: Session, ctx, amount, currency: str | None, channel: str | 
     """Enough credit for the estimate; carries balance and estimate so the UI can show both."""
     from app.services.billing import wallet as wl
 
-    cov = wl.coverage(db, ctx.organization_id, amount, currency, channel)
+    cov = wl.coverage(db, ctx.organization_id, amount, currency, channel, getattr(ctx, "application_id", None))
     has = getattr(ctx, "has", None)
     can_top_up = bool(has and has(Perm.BILLING_MANAGE))
     detail = None
     if not cov["ok"]:
-        detail = (f"Needs about {cov['currency']} {cov['need']:,.2f}; {cov['currency']} {cov['available']:,.2f} "
-                  "is available. " + ("Add credit to the wallet to continue." if can_top_up else
-                                      "Add credit: ask an organization owner or admin to top up."))
+        if getattr(ctx, "application_id", None) and wl.coverage(db, ctx.organization_id, amount, currency,
+                                                                 channel)["ok"]:
+            # The wallet would cover it: the workspace's monthly budget is what stops it.
+            detail = (f"Needs about {cov['currency']} {cov['need']:,.2f}; this workspace has {cov['currency']} "
+                      f"{cov['available']:,.2f} left of its monthly budget. An owner or admin can raise the budget on "
+                      "the Clients page.")
+        else:
+            detail = (f"Needs about {cov['currency']} {cov['need']:,.2f}; {cov['currency']} {cov['available']:,.2f} "
+                      "is available. " + ("Add credit to the wallet to continue." if can_top_up else
+                                          "Add credit: ask an organization owner or admin to top up."))
     url = f"/orgs/{ctx.organization_id}/billing" if can_top_up else app_url(ctx, "/billing")
     return check("wallet", "Enough credit", cov["ok"], detail, action_url=url,
                  action_label="Top up" if can_top_up else "View billing",

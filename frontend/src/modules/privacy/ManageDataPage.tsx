@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
 import { formatDate } from '@/lib/utils'
+import { whiteLabel } from '@/lib/brand'
 
 const STORE = 'lo-privacy-session'
 
@@ -233,7 +234,7 @@ function Footer({ info }: { info: PortalInfo }) {
     <p className="mt-8 border-t pt-4 text-xs text-muted-foreground">
       {info.contact_email && <>Questions about your data: {info.contact_name ? `${info.contact_name}, ` : ''}<a className="text-primary underline" href={`mailto:${info.contact_email}`}>{info.contact_email}</a>. </>}
       Requests are answered within {info.request_due_days} days. If you're not satisfied, you can complain to the Data Protection Board of India.
-      {' '}Powered by Lead Orbit.
+      {!whiteLabel() && <>{' '}Powered by Lead Orbit.</>}
     </p>
   )
 }

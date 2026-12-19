@@ -190,6 +190,9 @@ def send_to_developer(form_id: str, body: DeveloperEmail, ctx: AppCtx, db: DB):
         raise ValidationFailed("Enter a valid email address", code="INVALID_EMAIL") from exc
     service._audit(db, ctx, "lead_form.sent_to_developer", f, f"Sent embed code of {f.name} to a developer")
     db.commit()
-    enqueue_system_email("form_embed_code", to, None,
-                         service.developer_email(f, ctx.user.full_name or ctx.user.email, body.note))
+    from app.services.mail_templates import branded
+
+    with branded(ctx.organization_id):
+        enqueue_system_email("form_embed_code", to, None,
+                             service.developer_email(f, ctx.user.full_name or ctx.user.email, body.note))
     return {"sent": True}

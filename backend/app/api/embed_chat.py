@@ -82,7 +82,7 @@ def asset(name: str, v: str | None = Query(None, max_length=40)):
 def _csp(bot: ChatBot) -> str:
     return ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; "
             "connect-src 'self'; font-src 'self'; media-src 'self' data:; base-uri 'none'; form-action 'none'; "
-            + frame_ancestors(bot.allowed_domains, empty_means_any=False))
+            + frame_ancestors(bot.allowed_domains, empty_means_any=False, organization_id=bot.organization_id))
 
 
 @router.get("/chat/{public_key}", response_class=HTMLResponse)
@@ -92,7 +92,7 @@ def frame(public_key: str, db: DB, h: str | None = Query(None, max_length=300)):
         return _not_found_page()
     from app.api.v1.public_chat import _own, public_config
 
-    if bot.status != "live" and not (_own(h) or h is None):
+    if bot.status != "live" and not (_own(h, bot.organization_id) or h is None):
         return _not_found_page()
     cfg = public_config(db, bot)
     cfg["base"] = settings.API_V1_PREFIX

@@ -349,7 +349,7 @@ def _notes_with_crm(a, monkeypatch, crm_update, seen=None, m=None):
     monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "k")
     monkeypatch.setattr(notes, "transport", httpx.MockTransport(lambda r: httpx.Response(200, json={"text": "hi"})))
     monkeypatch.setattr(llm, "structured", fake_structured)
-    monkeypatch.setattr(metering, "can_afford", lambda db, org: True)
+    monkeypatch.setattr(metering, "can_afford", lambda db, org, app=None: True)
     monkeypatch.setattr(metering, "charge", lambda *a, **k: None)
     with SessionLocal() as db:
         db.get(Meeting, m.id).notes_status = "queued"
@@ -425,7 +425,7 @@ def test_notes_wait_for_credit_and_simulate_without_a_key(mt, monkeypatch):
     a = mt
     m, _ = _recorded_meeting(a)
     monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "k")
-    monkeypatch.setattr(metering, "can_afford", lambda db, org: False)
+    monkeypatch.setattr(metering, "can_afford", lambda db, org, app=None: False)
     with SessionLocal() as db:
         mm = db.get(Meeting, m.id)
         mm.notes_status = "queued"

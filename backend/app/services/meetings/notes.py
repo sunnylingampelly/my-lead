@@ -121,7 +121,7 @@ def request(db: Session, ctx, meeting_id: str) -> Meeting:
     from app.services.billing import plans
 
     plans.require_feature(db, ctx.organization_id, "meet_ai_notes")
-    metering.ensure_can_afford(db, ctx.organization_id)
+    metering.ensure_can_afford(db, ctx.organization_id, m.application_id)
     queue(db, m)
     return m
 
@@ -151,7 +151,7 @@ def process(db: Session, meeting_id: str) -> str:
     if m is None or m.notes_status not in ("queued", "failed", "no_credit"):
         return m.notes_status if m else "missing"
     simulated = not llm.configured()
-    if not simulated and not metering.can_afford(db, m.organization_id):
+    if not simulated and not metering.can_afford(db, m.organization_id, m.application_id):
         m.notes_status = "no_credit"
         db.commit()
         return m.notes_status

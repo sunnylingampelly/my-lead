@@ -1,4 +1,5 @@
 """Import every model so Alembic and metadata.create_all see them."""
+from app.models.agency import AgencyBrand, AgencyDomain, AppTemplate, ClientReport, ClientTransfer
 from app.models.ai_team import (
     AgentRun,
     AgentRunStep,
@@ -202,6 +203,11 @@ __all__ = [
     "ScoringRule",
     "SupportGrant",
     "SavedView",
+    "AgencyBrand",
+    "AgencyDomain",
+    "AppTemplate",
+    "ClientReport",
+    "ClientTransfer",
     "SupportAttachment",
     "SupportMessage",
     "SupportSavedReply",

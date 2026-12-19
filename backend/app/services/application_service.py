@@ -119,6 +119,7 @@ def delete_application(db: Session, ctx: AppContext, confirm_name: str) -> None:
     app.deleted_at = utcnow()
     app.status = "deleted"
     app.slug = f"{app.slug[:60]}-deleted-{unique_suffix(4)}"  # free the slug for reuse
+    app.client_contact_email = None  # an agency client's contact (personal data) goes now, not after retention
     db.execute(delete(ApplicationMember).where(ApplicationMember.application_id == app.id))
     for u in db.scalars(select(User).where(User.last_application_id == app.id)):
         u.last_application_id = None
@@ -186,6 +187,10 @@ def add_app_member(db: Session, ctx: AppContext, data: AppMemberAdd) -> None:
         raise NotFound("That user is not a member of this organization")
     if Role(om.role_key) in ORG_WIDE_ROLES:
         raise Conflict("Owners and admins already have access to every application")
+    if om.role_key == Role.CLIENT.value and not ctx.has(Perm.AGENCY_MANAGE):
+        # A client login opening another workspace could see another client's data: owners and admins decide that.
+        raise Forbidden("Only owners and admins can give a client login access to a workspace",
+                        code="CLIENT_ACCESS_OWNER_ONLY")
     role_key = None
     if data.role:
         try:
@@ -197,6 +202,13 @@ def add_app_member(db: Session, ctx: AppContext, data: AppMemberAdd) -> None:
         if ROLE_RANK[role] > ROLE_RANK[ctx.role]:
             raise Forbidden("You cannot grant a role above your own", code="ROLE_HIERARCHY")
         role_key = role.value
+    if role_key == Role.CLIENT.value:
+        if not ctx.has(Perm.AGENCY_MANAGE):
+            raise Forbidden("Only owners and admins can give a client login access to a workspace",
+                            code="CLIENT_ACCESS_OWNER_ONLY")
+        from app.services.billing import plans
+
+        plans.require_feature(db, ctx.organization_id, "agency")
     if role_key == Role.SALES_REP.value:
         current = db.scalar(select(ApplicationMember.role_key).where(
             ApplicationMember.application_id == ctx.application_id, ApplicationMember.user_id == data.user_id))

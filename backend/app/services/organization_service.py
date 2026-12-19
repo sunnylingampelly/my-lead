@@ -14,6 +14,7 @@ from app.core.permissions import (
     permissions_for,
 )
 from app.models import Application, ApplicationMember, AuditLog, Organization, OrganizationMember, User
+from app.models.billing import Subscription
 from app.schemas.common import Page, PageParams
 from app.schemas.organization import (
     AuditLogOut,
@@ -99,9 +100,19 @@ def list_my_organizations(db: Session, user: User) -> list[MyOrganizationOut]:
 
 def _my_org(org: Organization, role_key: str, app_count: int = 0, user: User | None = None,
             custom: frozenset | None = None) -> MyOrganizationOut:
+    from sqlalchemy.orm import object_session
+
+    from app.services.billing import plans
     from app.services.tenancy import effective_permissions, mfa_gate
 
     role = Role(role_key)
+    db = object_session(org)
+    if role == Role.CLIENT and db is not None and user is not None:
+        # An agency's client sees only their own workspaces: don't tell them how many clients the agency has.
+        app_count = db.scalar(select(func.count(ApplicationMember.id)).join(
+            Application, Application.id == ApplicationMember.application_id).where(
+            ApplicationMember.organization_id == org.id, ApplicationMember.user_id == user.id,
+            Application.deleted_at.is_(None))) or 0
     perms = (effective_permissions(org, role, user, custom) if user is not None else
              (custom if custom is not None else permissions_for(role)))
     return MyOrganizationOut(
@@ -110,6 +121,9 @@ def _my_org(org: Organization, role_key: str, app_count: int = 0, user: User | N
         permissions=sorted(p.value for p in perms), application_count=app_count,
         require_mfa_admins=bool(org.require_mfa_admins),
         mfa_setup_required=user is not None and mfa_gate(org, role, user),
+        # Only the Agency plan includes the "agency" feature; reading the plan column is enough on this hot path.
+        is_agency=db is not None and db.scalar(select(Subscription.plan).where(
+            Subscription.organization_id == org.id)) == plans.AGENCY,
     )
 
 
@@ -267,6 +281,10 @@ def update_member(db: Session, ctx: OrgContext, member_id: str, data: MemberUpda
         cr = custom_roles.get(db, ctx, data.custom_role_id)
         if member.role_key == Role.OWNER.value and _owner_count(db, ctx.organization_id) <= 1:
             raise Conflict("An organization must keep at least one owner", code="LAST_OWNER")
+        if member.role_key == Role.CLIENT.value:  # a client login becomes a team member: it needs a team seat
+            from app.services.billing import plans
+
+            plans.check_seat(db, ctx.organization_id, custom_roles.base_role(cr).value)
         meta["custom_role"] = {"from": member.custom_role_id, "to": cr.id, "base": custom_roles.base_role(cr).value}
         member.role_key, member.custom_role_id = custom_roles.base_role(cr).value, cr.id
         notify(db, member.user_id, type_="role_changed", title=f"Your role in {ctx.organization.name} changed",
@@ -282,6 +300,11 @@ def update_member(db: Session, ctx: OrgContext, member_id: str, data: MemberUpda
             from app.services.billing import plans
 
             plans.require_feature(db, ctx.organization_id, "sales_rep_role")
+        if (data.role == Role.CLIENT) != (member.role_key == Role.CLIENT.value):
+            # Moving between a client login and a team seat: the new kind of seat must fit the plan.
+            from app.services.billing import plans
+
+            plans.check_seat(db, ctx.organization_id, data.role.value)
         if member.role_key == Role.OWNER.value and _owner_count(db, ctx.organization_id) <= 1:
             raise Conflict("An organization must keep at least one owner", code="LAST_OWNER")
         meta["role"] = {"from": member.role_key, "to": data.role.value}

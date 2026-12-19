@@ -193,7 +193,36 @@ export type PaymentFilters = { status?: string; currency?: string; search?: stri
 const data = <T>(p: Promise<{ data: T }>) => p.then((r) => r.data)
 const params = (p: object) => ({ params: Object.fromEntries(Object.entries(p).filter(([, v]) => v)) })
 
+export interface AdminAgencyDomain {
+  id: string
+  domain: string
+  status: 'pending' | 'active' | 'failed' | 'suspended'
+  error: string | null
+  verified_at: string | null
+  last_checked_at: string | null
+}
+
+export interface AdminAgency {
+  id: string
+  name: string
+  status: string
+  owner_email: string | null
+  subscription_status: string
+  client_slots: number | null
+  current_period_end: string | null
+  clients: number
+  client_logins: number
+  spend_month: number
+  currency: string | null
+  balance: number | null
+  brand_name: string | null
+  domains: AdminAgencyDomain[]
+}
+
 export const adminApi = {
+  agencies: () => data(http.get<{ agencies: AdminAgency[]; totals: { agencies: number; clients: number; domains_active: number } }>('/admin/agencies')),
+  setAgencyDomain: (id: string, action: 'suspend' | 'restore', reason: string) =>
+    data(http.post<AdminAgencyDomain>(`/admin/agency-domains/${id}/${action}`, { reason })),
   overview: () => data(http.get<AdminOverview>('/admin/overview')),
   settings: () => data(http.get<Record<string, unknown> & { providers: Record<string, Record<string, boolean>>; pricing: Record<string, unknown>; backups?: BackupStatus; ops?: OpsStatus }>('/admin/settings')),
   backupNow: () => data(http.post<{ requested: boolean }>('/admin/ops/backup-now')),
@@ -251,6 +280,7 @@ export const staffApi = {
 
 export const useStaff = () => useQuery({ queryKey: ['admin', 'staff'], queryFn: staffApi.list })
 export const useSupportSessions = (mine = false) => useQuery({ queryKey: ['admin', 'sessions', mine], queryFn: () => staffApi.sessions(mine), refetchInterval: 30_000 })
+export const useAdminAgencies = () => useQuery({ queryKey: ['admin', 'agencies'], queryFn: adminApi.agencies })
 export const useAdminOverview = () => useQuery({ queryKey: ['admin', 'overview'], queryFn: adminApi.overview })
 export const useAdminSettings = () => useQuery({ queryKey: ['admin', 'settings'], queryFn: adminApi.settings })
 export const useAdminOrgs = (p: { page: number; page_size: number; search?: string; status?: string }) =>

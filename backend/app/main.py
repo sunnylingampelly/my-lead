@@ -10,8 +10,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.public_api import PUBLIC_API_PREFIX
 from app.api.v1.router import api_router
 from app.core.config import settings
+from app.core.cookie_domain import SharedCookieDomain
 from app.core.embed import cors_headers, is_embed_path
 from app.core.errors import register_error_handlers
+from app.core.host_org import HostOrg
 from app.core.logging import configure_logging, get_logger
 
 log = get_logger("http")
@@ -102,6 +104,10 @@ def create_app() -> FastAPI:
         redoc_url="/redoc",
     )
 
+    # Cookies shared by the website and the app host when COOKIE_DOMAIN is set.
+    app.add_middleware(SharedCookieDomain)
+    # On an agency's own address, only that agency's organization (core/host_org.py).
+    app.add_middleware(HostOrg)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.CORS_ORIGINS,

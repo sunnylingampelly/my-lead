@@ -64,8 +64,11 @@ def submit_form(public_id: str, body: SubmitIn, request: Request, db: DB):
                      user_agent=request.headers.get("user-agent"),
                      country=request.headers.get("cf-ipcountry"))
     db.commit()
-    for kind, to, name, email in out.emails:
-        enqueue_system_email(kind, to, name, email)
+    from app.services.mail_templates import branded
+
+    with branded(f.organization_id):  # the agency's name as the sender on white label
+        for kind, to, name, email in out.emails:
+            enqueue_system_email(kind, to, name, email)
     if out.confirm:
         svc.send_confirmation(db, out.confirm[0])
     if out.autoreply:

@@ -4,6 +4,7 @@ import { Aurora } from './Aurora'
 import { CtaLink } from './Buttons'
 import { Accent } from './GradientText'
 import { Reveal } from './Reveal'
+import { appHref } from '@/lib/hosts'
 
 /** The closing call to action: a dark aurora panel with the sign-up button. */
 export function CTA({
@@ -27,7 +28,7 @@ export function CTA({
           </h2>
           <p className="mx-auto mt-6 max-w-xl text-pretty text-lg text-white/65">{lead}</p>
           <div className="mx-auto mt-10 flex max-w-sm flex-col items-stretch justify-center gap-3 sm:max-w-none sm:flex-row sm:items-center">
-            <CtaLink to="/register" variant="white" arrow>
+            <CtaLink to={appHref('/register')} variant="white" arrow>
               Create your free account
             </CtaLink>
             <CtaLink to="/pricing" variant="ghost-dark">

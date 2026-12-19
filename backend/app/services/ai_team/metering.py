@@ -87,20 +87,25 @@ def amount_for(db: Session, organization_id: str, cost_usd: Decimal, currency: s
     return wl.dec(max(min_charge(currency), raw) * plans.usage_multiplier(db, organization_id))
 
 
-def ensure_can_afford(db: Session, organization_id: str) -> None:
-    """Refuse before calling the model when the wallet can't cover the minimum charge."""
+def ensure_can_afford(db: Session, organization_id: str, application_id: str | None = None) -> None:
+    """Refuse before calling the model when the wallet (or the workspace's "stop" budget) can't cover the
+    minimum charge."""
     if not settings.OPENROUTER_API_KEY:
         return  # simulation mode is free
     w = wl.get_wallet(db, organization_id)
     need = wl.dec(min_charge(w.currency) * plans.usage_multiplier(db, organization_id))
-    if wl.available(db, w) < need:
+    if wl.available(db, w, application_id) < need:
+        if application_id:
+            from app.services.agency import budgets
+
+            budgets.require(db, organization_id, application_id, need)  # explains a used-up budget
         raise ValidationFailed(NO_CREDIT, code="INSUFFICIENT_BALANCE",
                                details={"needed": float(need), "currency": w.currency})
 
 
-def can_afford(db: Session, organization_id: str) -> bool:
+def can_afford(db: Session, organization_id: str, application_id: str | None = None) -> bool:
     try:
-        ensure_can_afford(db, organization_id)
+        ensure_can_afford(db, organization_id, application_id)
         return True
     except ValidationFailed:
         return False

@@ -16,11 +16,11 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.errors import Conflict, NotFound, ValidationFailed
 from app.core.permissions import Perm
 from app.models import Company, Contact, Deal, User
 from app.models.quotes import PaymentRequest, Quote, QuoteSettings
+from app.services.agency import brand as brand_links
 from app.services.crm.common import audit, get_in_app, record_event, system_activity
 from app.services.crm.companies import normalize_gstin
 from app.utils.time import utcnow
@@ -151,7 +151,7 @@ def effective_status(q: Quote) -> str:
 
 
 def public_url(q: Quote) -> str:
-    return f"{settings.BACKEND_PUBLIC_URL.rstrip('/')}/api/v1/public/quotes/{q.token}"
+    return f"{brand_links.backend_base(q.organization_id)}/api/v1/public/quotes/{q.token}"
 
 
 def quote_out(db: Session, q: Quote) -> dict:
@@ -446,7 +446,7 @@ def decline(db: Session, q: Quote, reason: str | None) -> None:
 # ------------------------------------------------------------------ payment requests
 
 def payment_url(p: PaymentRequest) -> str:
-    return f"{settings.BACKEND_PUBLIC_URL.rstrip('/')}/api/v1/public/pay-requests/{p.token}"
+    return f"{brand_links.backend_base(p.organization_id)}/api/v1/public/pay-requests/{p.token}"
 
 
 def upi_link(p: PaymentRequest) -> str:

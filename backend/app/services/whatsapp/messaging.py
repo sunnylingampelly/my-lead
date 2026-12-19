@@ -278,6 +278,10 @@ def send_template(db: Session, ctx, *, contact_id: str, template_id: str, variab
     if t.category == "MARKETING" and not contact.whatsapp_consent:
         raise ValidationFailed("Marketing messages need their WhatsApp opt-in first.", code="NO_WHATSAPP_OPT_IN")
     fee, _cur = fee_for(db, a.organization_id, t.category)
+    if fee > 0:
+        from app.services.agency import budgets
+
+        budgets.require(db, a.organization_id, a.application_id, fee)
     if fee > 0 and wl.available(db, wl.get_wallet(db, a.organization_id)) < fee:
         raise ValidationFailed("Your wallet is too low to send this. Top up and try again.", code="INSUFFICIENT_FUNDS")
     c = _ensure_conversation(db, a, contact)

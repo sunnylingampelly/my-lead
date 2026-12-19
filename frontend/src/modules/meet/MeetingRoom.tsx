@@ -8,6 +8,7 @@ import { Circle, Mic, MicOff, MessageSquare, MonitorUp, PhoneOff, Send, Settings
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/form-controls'
 import { cn } from '@/lib/utils'
+import { productName } from '@/lib/brand'
 
 export interface JoinResult {
   participant_id: string
@@ -661,7 +662,7 @@ export function MeetingRoom({
           </Button>
         </div>
         <p className="mt-3 text-xs text-muted-foreground">Works in your browser: nothing to install. Your call goes straight to the other person.</p>
-        <p className="mt-6 text-[11px] text-muted-foreground/70">Video calls by Lead Orbit</p>
+        <p className="mt-6 text-[11px] text-muted-foreground/70">Video calls by {productName()}</p>
       </Centered>
     )
   }

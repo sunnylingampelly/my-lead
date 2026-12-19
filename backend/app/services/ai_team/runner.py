@@ -26,6 +26,7 @@ from app.core.permissions import Perm
 from app.models import Contact, CrmEvent, User
 from app.models.ai_team import AgentRun, AgentRunStep, AiAgent, AiPendingAction
 from app.services import audit_service
+from app.services.agency import brand as brand_links
 from app.services.ai_team import actions, agents, llm, metering, prompts, routing, slack, tools, usage
 from app.services.ai_team.registry import ToolError
 from app.services.ai_team.templates import TEMPLATES, simulated_plan
@@ -73,7 +74,7 @@ def run_now(db: Session, ctx, agent_id: str, dry_run: bool) -> AgentRun:
     ctx.require(Perm.AI_MANAGE)
     agent = agents.get(db, ctx, agent_id)
     if not dry_run:
-        metering.ensure_can_afford(db, ctx.organization_id)
+        metering.ensure_can_afford(db, ctx.organization_id, agent.application_id)
     if not usage.try_consume(db, ctx.organization_id, usage.AGENT_RUNS):
         from app.core.errors import ValidationFailed
 
@@ -372,16 +373,18 @@ def deliver(r: _Run, ctx, agent: AiAgent, text: str) -> None:
 def _email_report(db: Session, agent: AiAgent, run: AgentRun, title: str, text: str, user_ids: list[str]) -> None:
     import html as _html
 
-    from app.services.mail_templates import RenderedEmail, _layout
+    from app.services.mail_templates import RenderedEmail, _layout, branded, product_name
     from app.services.notifications import enqueue_system_email
 
-    url = f"{settings.FRONTEND_URL.rstrip('/')}/apps/{agent.application_id}/ai/agents/{agent.id}?run={run.id}"
+    url = f"{brand_links.frontend_base(agent.organization_id)}/apps/{agent.application_id}/ai/agents/{agent.id}?run={run.id}"
     body = "".join(f"<p style=\"margin:0 0 8px\">{_html.escape(line)}</p>" for line in text.splitlines() if line.strip())
-    email = RenderedEmail(subject=title, html=_layout(title, body, "Open in Lead Orbit", url,
-                                                      "You get this because an AI agent reports to you."),
-                          text=f"{text}\n\n{url}")
-    for u in db.scalars(select(User).where(User.id.in_(user_ids))):
-        enqueue_system_email("ai_agent_report", u.email, u.full_name, email, idempotency_key=f"ai-run:{run.id}:{u.id}")
+    with branded(agent.organization_id):
+        email = RenderedEmail(subject=title, html=_layout(title, body, f"Open in {product_name()}", url,
+                                                          "You get this because an AI agent reports to you."),
+                              text=f"{text}\n\n{url}")
+        for u in db.scalars(select(User).where(User.id.in_(user_ids))):
+            enqueue_system_email("ai_agent_report", u.email, u.full_name, email,
+                                 idempotency_key=f"ai-run:{run.id}:{u.id}")
 
 
 def execute(db: Session, run: AgentRun) -> AgentRun:
@@ -392,7 +395,8 @@ def execute(db: Session, run: AgentRun) -> AgentRun:
                            .order_by(AgentRunStep.position.desc()).limit(1)) or 0
     started = _time.monotonic()
     meter = metering.Meter()
-    if llm.configured() and not run.dry_run and not metering.can_afford(db, agent.organization_id):
+    if llm.configured() and not run.dry_run and not metering.can_afford(db, agent.organization_id,
+                                                                                    agent.application_id):
         return _pause_for_wallet(db, agent, run)
     try:
         ctx = _owner_ctx(db, agent)

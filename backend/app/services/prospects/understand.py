@@ -284,8 +284,8 @@ def understand(db: Session, ctx, text: str) -> dict:
     out = rules(text)
     out.pop("country", None)
     out["method"], out["charged"] = "rules", None
-    if (not out["keywords"] or not out["locations"]) and llm.configured() and metering.can_afford(db,
-                                                                                                    ctx.organization_id):
+    if (not out["keywords"] or not out["locations"]) and llm.configured() and metering.can_afford(
+            db, ctx.organization_id, getattr(ctx, "application_id", None)):
         known = ", ".join(sorted(k for k in OSM_TAGS if " " in k or len(k) > 4)[:120])
         try:
             data, turn = llm.structured(AI_SYSTEM.replace("{known}", known).replace("{titles}", ", ".join(TITLES)),

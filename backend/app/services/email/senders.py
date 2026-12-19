@@ -4,13 +4,13 @@ from urllib.parse import quote
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.errors import Conflict, NotFound, ValidationFailed
 from app.core.permissions import Perm
 from app.core.security import generate_token, hash_token
 from app.models.email import EmailCampaign, EmailSender
 from app.schemas.email import SenderCreate, SenderOut, SenderUpdate
 from app.services import audit_service
+from app.services.agency import brand as brand_links
 from app.services.mail_templates import RenderedEmail, _layout
 from app.services.notifications import enqueue_system_email
 from app.services.tenancy import AppContext
@@ -46,16 +46,19 @@ def _send_verification(db: Session, ctx: AppContext, s: EmailSender) -> None:
     s.verification_token_hash = hash_token(token)
     s.verification_sent_at = utcnow()
     db.commit()
-    url = f"{settings.FRONTEND_URL}/verify-sender?token={quote(token)}"
-    email = RenderedEmail(
-        subject=f"Confirm {s.from_email} as a sender for {ctx.application.name}",
-        html=_layout("Confirm this sender address",
-                     f"<p>{ctx.user.full_name} wants to send campaigns from <strong>{s.from_email}</strong> "
-                     f"in {ctx.application.name}.</p>", "Confirm sender", url,
-                     "If you did not expect this, ignore this email and the address will not be used."),
-        text=f"Confirm {s.from_email} as a sender for {ctx.application.name}: {url}",
-    )
-    enqueue_system_email("sender_verification", s.from_email, s.from_name, email)
+    url = f"{brand_links.frontend_base(ctx.organization_id)}/verify-sender?token={quote(token)}"
+    from app.services.mail_templates import branded
+
+    with branded(ctx.organization_id):
+        email = RenderedEmail(
+            subject=f"Confirm {s.from_email} as a sender for {ctx.application.name}",
+            html=_layout("Confirm this sender address",
+                         f"<p>{ctx.user.full_name} wants to send campaigns from <strong>{s.from_email}</strong> "
+                         f"in {ctx.application.name}.</p>", "Confirm sender", url,
+                         "If you did not expect this, ignore this email and the address will not be used."),
+            text=f"Confirm {s.from_email} as a sender for {ctx.application.name}: {url}",
+        )
+        enqueue_system_email("sender_verification", s.from_email, s.from_name, email)
 
 
 def create_sender(db: Session, ctx: AppContext, data: SenderCreate) -> SenderOut:

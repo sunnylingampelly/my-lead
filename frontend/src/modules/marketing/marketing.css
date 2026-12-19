@@ -139,3 +139,9 @@
     animation: none !important;
   }
 }
+
+/* Testimonial rows (home/Testimonials.tsx): two copies of a row slide left by one copy's width. */
+@keyframes mk-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-100%); }
+}

@@ -70,7 +70,7 @@ def _charge(db: Session, org_id: str, app_id: str, kind: str, key: str, ref_type
     amount = price(db, org_id, kind, w)
     if amount <= 0:
         return True
-    if wl.available(db, w) < amount:
+    if wl.available(db, w, app_id) < amount:
         return False
     wl.post(db, w, "usage", -amount, description=description[:255], idempotency_key=key, application_id=app_id,
             channel="prospects", reference_type=ref_type, reference_id=ref_id, meta={"units": 1, "kind": kind})

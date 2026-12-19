@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response, status
 from pydantic import BaseModel, Field
 
 from app.api.deps import DB, CurrentUser, OrgCtx, ip_of
+from app.core import host_org
 from app.schemas.common import Page, PageParams
 from app.schemas.organization import (
     AuditLogOut,
@@ -25,7 +26,9 @@ Paging = Annotated[PageParams, Depends()]
 
 @router.get("", response_model=list[MyOrganizationOut])
 def list_organizations(user: CurrentUser, db: DB):
-    return organization_service.list_my_organizations(db, user)
+    orgs = organization_service.list_my_organizations(db, user)
+    only = host_org.current.get()  # on an agency's own address, only that agency
+    return [o for o in orgs if o.id == only] if only else orgs
 
 
 @router.post("", response_model=MyOrganizationOut, status_code=status.HTTP_201_CREATED)
