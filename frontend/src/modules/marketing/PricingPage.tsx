@@ -11,13 +11,14 @@ import { CTA } from './components/CTA'
 import { CurrencyToggle } from './components/CurrencyToggle'
 import { FAQ } from './components/FAQ'
 import { Accent } from './components/GradientText'
-import { PlanCard, PlanCardSkeleton } from './components/PlanCard'
+import { CustomPlanCard, PlanCard, PlanCardSkeleton } from './components/PlanCard'
 import { Reveal } from './components/Reveal'
 import { Section, SectionHeading } from './components/Section'
 import { Calculator } from './pricing-page/Calculator'
 import { Comparison } from './pricing-page/Comparison'
+import { CustomBuilder } from './pricing-page/CustomBuilder'
 import { RateCard } from './pricing-page/RateCard'
-import { MARKET_LABEL, channelSoon, soonWhere, findPlan, guessCurrency, money, percent, usePublicPricing, type Currency } from './pricing'
+import { MARKET_LABEL, channelSoon, soonWhere, customFrom, findPlan, guessCurrency, money, percent, usePublicPricing, type Currency } from './pricing'
 import { usePageMeta } from './usePageMeta'
 
 // TODO(sales-email): replace the placeholder with the real sales inbox before launch.
@@ -55,8 +56,12 @@ const BILLING_FAQ = [
     a: 'Wallet credit is used for usage and plan fees. If something was charged by mistake, contact us and we will put it right by crediting your wallet.',
   },
   {
+    q: 'What is the Custom plan?',
+    a: 'Starter plus only the extras you need: more team members, contacts, workflows, chatbots or cold email volume, and any single Pro feature such as lead scoring or removing Lead Orbit branding. Each item has a monthly price, and the total is charged from your wallet like Pro. Usage stays at standard rates. If your extras would cost as much as Pro, we suggest Pro instead, since it includes everything and takes 20% off usage.',
+  },
+  {
     q: 'How do plan changes work?',
-    a: 'Upgrading to Pro starts straight away: the monthly fee is charged from your wallet and the lower rates apply at once. Moving back to Starter takes effect at the end of the month you have paid for.',
+    a: 'Upgrading to Pro or starting a Custom plan applies straight away: the monthly fee is charged from your wallet. Adding to a Custom plan applies at once, and you pay only the difference for the rest of the month. Making it smaller, or moving back to Starter, takes effect at the end of the month you have paid for. Moving from Custom to Pro credits the unused part of your Custom month.',
   },
   {
     q: 'Can I try it before paying?',
@@ -67,13 +72,14 @@ const BILLING_FAQ = [
 export function PricingPage() {
   usePageMeta(
     'Pricing · Lead Orbit',
-    'Simple, usage-based pricing: a prepaid wallet with no monthly fee on Starter, or Pro for lower rates on every channel. See every rate and estimate your monthly cost.',
+    'Simple, usage-based pricing: a prepaid wallet with no monthly fee on Starter, Pro for lower rates on every channel, or a Custom plan with only the extras you need. See every rate and estimate your monthly cost.',
   )
   const [currency, setCurrency] = useState<Currency>(guessCurrency)
   const q = usePublicPricing(currency)
   const d = q.data
   const pro = findPlan(d, 'pro')
   const gst = currency === 'INR' && !!d?.gst_rate
+  const from = customFrom(d?.custom)
 
   return (
     <>
@@ -104,7 +110,11 @@ export function PricingPage() {
               <div>
                 <div className="font-semibold text-white">Monthly plan</div>
                 <p className="mt-0.5 text-white/60">
-                  Starter is free. Pro is {pro ? `${money(pro.price, currency)}/month${gst ? ' + GST' : ''}` : '…'} and takes {pro ? percent(pro.usage_discount) : '…'} off every rate except calls.
+                  Starter is free. Pro is {pro ? `${money(pro.price, currency)}/month${gst ? ' + GST' : ''}` : '…'} and takes {pro ? percent(pro.usage_discount) : '…'} off every rate except calls. Or{' '}
+                  <a href="#custom" className="font-medium text-indigo-200 underline decoration-indigo-300/40 underline-offset-2 hover:text-white">
+                    build a Custom plan
+                  </a>{' '}
+                  from {from !== undefined ? money(from, currency) : '…'} per item.
                 </p>
               </div>
             </div>
@@ -121,10 +131,19 @@ export function PricingPage() {
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 1, delay: 0.3, ease: EASE }}
-            className="mx-auto mt-14 grid max-w-4xl grid-cols-1 gap-6 md:grid-cols-2"
+            className="mx-auto mt-14 grid max-w-6xl grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3"
             data-testid="plan-cards"
           >
-            {d ? d.plans.map((p) => <PlanCard key={p.key} plan={p} currency={currency} gst={gst} />) : [0, 1].map((i) => <PlanCardSkeleton key={i} />)}
+            {d ? (
+              <>
+                {d.plans.map((p) => (
+                  <PlanCard key={p.key} plan={p} currency={currency} gst={gst} />
+                ))}
+                {d.custom && <CustomPlanCard from={from} currency={currency} gst={gst} />}
+              </>
+            ) : (
+              [0, 1, 2].map((i) => <PlanCardSkeleton key={i} />)
+            )}
           </motion.div>
           {currency === 'AED' && (
             <div className="mx-auto mt-8 max-w-4xl rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-sm text-white/65" data-testid="uae-pricing-note">
@@ -136,14 +155,26 @@ export function PricingPage() {
         </div>
       </section>
 
-      <Section id="compare" labelledBy="compare-title">
-        <SectionHeading id="compare-title" eyebrow="Compare" title={<>Starter or Pro, <Accent>side by side.</Accent></>} />
-        <Reveal className="mx-auto mt-14 max-w-4xl">
+      <Section id="custom" labelledBy="custom-title">
+        <SectionHeading
+          id="custom-title"
+          eyebrow="Custom plan"
+          title={<>Build the plan <Accent>you actually need.</Accent></>}
+          lead="Start from Starter and add only what you use: more seats, contacts or workflows, or a single Pro feature. The price updates as you choose. Sign up free, then activate it from Billing."
+        />
+        <Reveal className="mt-12">
+          <CustomBuilder data={d} currency={currency} />
+        </Reveal>
+      </Section>
+
+      <Section id="compare" labelledBy="compare-title" className="bg-muted/40">
+        <SectionHeading id="compare-title" eyebrow="Compare" title={<>Starter, Pro or Custom, <Accent>side by side.</Accent></>} />
+        <Reveal className="mx-auto mt-14 max-w-5xl">
           <Comparison data={d} currency={currency} />
         </Reveal>
       </Section>
 
-      <Section id="rates" labelledBy="rates-title" className="bg-muted/40">
+      <Section id="rates" labelledBy="rates-title">
         <SectionHeading
           id="rates-title"
           eyebrow="Rate card"
@@ -157,7 +188,7 @@ export function PricingPage() {
         </Reveal>
       </Section>
 
-      <Section id="calculator" labelledBy="calc-title">
+      <Section id="calculator" labelledBy="calc-title" className="bg-muted/40">
         <SectionHeading
           id="calc-title"
           eyebrow="Cost calculator"
@@ -169,7 +200,7 @@ export function PricingPage() {
         </Reveal>
       </Section>
 
-      <Section id="billing-faq" labelledBy="bfaq-title" className="bg-muted/40">
+      <Section id="billing-faq" labelledBy="bfaq-title">
         <div className="mx-auto max-w-3xl">
           <SectionHeading id="bfaq-title" eyebrow="Billing FAQ" title={<>Billing, <Accent>explained.</Accent></>} />
           <Reveal className="mt-12">

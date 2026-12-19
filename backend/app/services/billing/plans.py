@@ -118,7 +118,7 @@ PLANS: dict[str, dict] = {
     },
 }
 
-LIMIT_LABELS = {"applications": "applications", "members": "team members", "voice_agents": "AI agents",
+LIMIT_LABELS = {"applications": "applications", "members": "team members", "voice_agents": "AI calling agents",
                 "contacts": "contacts", "lead_forms": "lead forms", "chatbots": "chatbots",
                 "chat_seats": "live-chat agents", "workflows": "automation workflows", "pipelines": "deal pipelines",
                 "knowledge_sources": "chatbot knowledge sources", "contact_fields": "custom contact fields",

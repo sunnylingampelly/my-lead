@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Sparkles } from 'lucide-react'
 import type { Product } from '../products'
-import { channelSoon, soonWhere, findPlan, formatLimit, planRate, guessCurrency, money, percent, usePublicPricing, type Currency } from '../pricing'
+import { channelSoon, soonWhere, customFrom, findPlan, formatLimit, planRate, guessCurrency, money, percent, usePublicPricing, type Currency } from '../pricing'
 import { CurrencyToggle } from './CurrencyToggle'
 
 /** The channel's live rates (and plan limits) on a product page. */
@@ -82,6 +82,15 @@ export function ProductPricing({ product }: { product: Product }) {
           {pro ? `Pro is ${money(pro.price, currency)}/month${d?.gst_rate ? ' + GST' : ''}.` : 'Starter has no monthly fee.'}
           {d?.gst_rate ? ` Wallet top-ups add ${d.gst_rate}% GST.` : ''}
           {d?.reverse_charge ? ' No UAE VAT is charged (reverse charge; TRN required).' : ''}
+          {d?.custom && limits.length > 0 ? (
+            <>
+              {' '}Need just a bit more?{' '}
+              <Link to="/pricing#custom" className="font-medium text-primary hover:underline">
+                Add it to a Custom plan
+              </Link>{' '}
+              from {money(customFrom(d.custom) ?? 0, currency)}.
+            </>
+          ) : null}
         </span>
         <Link to="/pricing" className="group inline-flex shrink-0 items-center gap-1 font-semibold text-primary">
           All prices <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />

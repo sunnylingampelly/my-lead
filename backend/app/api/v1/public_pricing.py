@@ -47,6 +47,8 @@ def public_pricing(response: Response, currency: Literal["INR", "AED", "USD"] = 
         # Pro-only capabilities (plans.FEATURES), so the comparison table lists exactly what the plans gate.
         "pro_features": [{"key": k, "label": v} for k, v in plans.FEATURES.items()
                          if k not in plans.PLANS[plans.STARTER]["includes"]],
+        # Custom plan builder: Starter plus extra packs and single Pro features, priced per item per month.
+        "custom": plans.custom_catalogue(currency),
         "rates": rates,
         "topup_min": float(settings.TOPUP_MIN[currency]),
     }

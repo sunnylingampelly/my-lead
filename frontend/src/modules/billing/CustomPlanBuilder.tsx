@@ -18,6 +18,9 @@ const GROUPS: { title: string; keys: string[] }[] = [
   { title: 'Cold outbound', keys: ['outreach_mailboxes', 'outreach_sequences', 'outreach_emails_per_day', 'prospects_per_month'] },
 ]
 
+/** "deal pipelines" -> "deal pipeline" when the count is 1. */
+const unit = (n: number, label: string) => (n !== 1 || / a (day|month)$/.test(label) ? label : label.replace(/boxes$/, 'box').replace(/s$/, ''))
+
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
 export function customPrice(cat: CustomCatalogue, items: CustomItems) {
@@ -30,7 +33,7 @@ export function customPrice(cat: CustomCatalogue, items: CustomItems) {
 export function describeCustom(cat: CustomCatalogue, items: CustomItems) {
   const parts = cat.limits
     .filter((l) => items.limits[l.key])
-    .map((l) => `+${(items.limits[l.key] * l.step).toLocaleString()} ${l.label}`)
+    .map((l) => `+${(items.limits[l.key] * l.step).toLocaleString()} ${unit(items.limits[l.key] * l.step, l.label)}`)
   return [...parts, ...cat.features.filter((f) => items.features.includes(f.key)).map((f) => f.label)]
 }
 
@@ -198,7 +201,7 @@ export function CustomPlanBuilder({
                       <div key={l.key} className={cn('flex items-center gap-3 px-3 py-2.5', n > 0 && 'bg-primary/5')} data-testid={`custom-limit-${l.key}`}>
                         <div className="min-w-0 flex-1">
                           <div className="text-sm font-medium first-letter:uppercase">
-                            {(l.base + n * l.step).toLocaleString()} {l.label}
+                            {(l.base + n * l.step).toLocaleString()} {unit(l.base + n * l.step, l.label)}
                           </div>
                           <div className="text-xs text-muted-foreground">
                             Starter has {l.base.toLocaleString()} · +{l.step.toLocaleString()} for {formatMoney(l.price, cur)}/mo

@@ -73,6 +73,51 @@ export interface PublicPricing {
   rates: Record<RateKey, number> & { ai_markup?: number }
   /** Smallest online top-up in this currency. */
   topup_min?: number
+  /** Custom plan: Starter plus extra packs and single Pro features, priced per item per month. */
+  custom?: CustomCatalogue
+}
+
+export interface CustomLimit {
+  key: LimitKey | string
+  /** e.g. "team members" (lower case, plural) */
+  label: string
+  /** What Starter includes. */
+  base: number
+  /** How much one pack adds. */
+  step: number
+  max_packs: number
+  /** Pro's limit (null = unlimited). */
+  pro: number | null
+  /** Per pack, per month. */
+  price: number
+}
+
+export interface CustomCatalogue {
+  limits: CustomLimit[]
+  features: { key: string; label: string; price: number }[]
+  pro_price: number
+}
+
+/** A Custom plan being built: extra packs per limit and the Pro features picked. */
+export interface CustomPick {
+  limits: Record<string, number>
+  features: string[]
+}
+
+/**
+ * Monthly price of a Custom plan.
+ * @example customTotal(cat, { limits: { members: 2 }, features: ['lead_scoring'] }) // 2 × 299 + 499 = 1097
+ */
+export function customTotal(cat: CustomCatalogue, pick: CustomPick) {
+  const limits = cat.limits.reduce((s, l) => s + (pick.limits[l.key] ?? 0) * l.price, 0)
+  const features = cat.features.reduce((s, f) => s + (pick.features.includes(f.key) ? f.price : 0), 0)
+  return tidy(limits + features)
+}
+
+/** The cheapest single item, for "From ₹49" copy. */
+export function customFrom(cat: CustomCatalogue | undefined) {
+  if (!cat) return undefined
+  return Math.min(...cat.limits.map((l) => l.price), ...cat.features.map((f) => f.price))
 }
 
 export function guessCurrency(): Currency {

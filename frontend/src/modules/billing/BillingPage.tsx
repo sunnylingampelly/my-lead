@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -69,6 +69,43 @@ function UsageMeter({ label, used, limit }: { label: string; used: number; limit
       </div>
       <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
         <div className={cn('h-full rounded-full', full ? 'bg-destructive' : pct >= 80 ? 'bg-warning' : 'bg-primary')} style={{ width: limit === null ? '0%' : `${pct}%` }} />
+      </div>
+    </div>
+  )
+}
+
+/** One plan in the Billing comparison: name, price, then the action (so buttons line up), then what's included. */
+function PlanTile({ testId, name, tagline, current, dashed, price, action, note, features }: {
+  testId: string
+  name: string
+  tagline: string
+  current: boolean
+  dashed?: boolean
+  price: ReactNode
+  action: ReactNode
+  note?: ReactNode
+  features: string[]
+}) {
+  return (
+    <div className={cn('flex min-w-0 flex-col rounded-xl border p-4', dashed && !current && 'border-dashed', current && 'border-primary ring-1 ring-primary/30')} data-testid={`plan-card-${testId}`}>
+      <div className="flex items-center gap-2 font-semibold">
+        {name}
+        {current && <Badge variant="outline">Current</Badge>}
+      </div>
+      <p className="text-sm text-muted-foreground xl:min-h-10">{tagline}</p>
+      <div className="mt-3">{price}</div>
+      <div className="mt-4 min-h-9">{action}</div>
+      {note && <p className="mt-2 text-center text-xs text-muted-foreground">{note}</p>}
+      <div className="mt-4 border-t pt-4">
+        <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Included</div>
+        <ul className="space-y-1.5 text-sm">
+          {features.map((f) => (
+            <li key={f} className="flex gap-2">
+              <Check className="mt-0.5 size-4 shrink-0 text-success-strong" />
+              <span className="min-w-0 first-letter:uppercase">{f}</span>
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   )
@@ -174,91 +211,115 @@ function PlanSection({ orgId, onAddCredit, gst = true }: { orgId: string; onAddC
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="plan-compare">
             {p.catalogue.map((c) => {
               const current = c.key === p.plan
+              let action: ReactNode = null
+              if (c.key === 'pro') {
+                if (p.can_manage && (p.plan !== 'pro' || p.status === 'past_due'))
+                  action = (
+                    <Button className="w-full" onClick={() => setConfirm('pro')} data-testid="upgrade-pro">
+                      <Sparkles /> {p.plan === 'pro' && p.status === 'past_due' ? 'Pay and stay on Pro' : 'Upgrade to Pro'}
+                    </Button>
+                  )
+              } else if (c.key === 'starter') {
+                if (p.can_manage && paid && p.scheduled_plan !== 'starter')
+                  action = (
+                    <Button variant="outline" className="w-full" onClick={() => setConfirm('starter')} data-testid="switch-starter">
+                      Switch to Starter
+                    </Button>
+                  )
+                else if (p.scheduled_plan === 'starter' && p.scheduled_change_at)
+                  action = (
+                    <Button variant="outline" className="w-full" disabled>
+                      <CalendarClock /> Starts {formatDate(p.scheduled_change_at)}
+                    </Button>
+                  )
+              }
+              if (!action && current)
+                action = (
+                  <Button variant="outline" className="w-full" disabled>
+                    <Check /> Current plan
+                  </Button>
+                )
               return (
-                <div key={c.key} className={cn('flex min-w-0 flex-col rounded-xl border p-4', current && 'border-primary ring-1 ring-primary/30')} data-testid={`plan-card-${c.key}`}>
-                  <div className="flex flex-col gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 font-semibold">
-                        {c.name}
-                        {current && <Badge variant="outline">Current</Badge>}
-                      </div>
-                      <p className="text-sm text-muted-foreground">{c.tagline}</p>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xl font-semibold tabular-nums" data-testid={`plan-price-${c.key}`}>
+                <PlanTile
+                  key={c.key}
+                  testId={c.key}
+                  name={c.name}
+                  tagline={c.tagline}
+                  current={current}
+                  price={
+                    <>
+                      <div className="text-2xl font-semibold tabular-nums" data-testid={`plan-price-${c.key}`}>
                         {c.price ? formatMoney(c.price, cur) : 'Free'}
                         {c.price > 0 && <span className="text-sm font-normal text-muted-foreground">/month{cur === 'INR' && gst ? ' + GST' : ''}</span>}
                       </div>
-                      {c.price > 0 && cur === 'INR' && gst && <div className="text-xs text-muted-foreground">GST is charged when you add credit</div>}
-                      {c.price > 0 && cur === 'AED' && <div className="text-xs text-muted-foreground">No UAE VAT charged (reverse charge)</div>}
-                    </div>
-                  </div>
-                  <ul className="mt-3 flex-1 space-y-1.5 text-sm">
-                    {c.features.map((f) => (
-                      <li key={f} className="flex gap-2">
-                        <Check className="mt-0.5 size-4 shrink-0 text-success-strong" />
-                        <span className="min-w-0">{f}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  {p.can_manage && c.key === 'pro' && (p.plan !== 'pro' || p.status === 'past_due') && (
-                    <Button className="mt-4 w-full" onClick={() => setConfirm('pro')} data-testid="upgrade-pro">
-                      <Sparkles /> {p.plan === 'pro' && p.status === 'past_due' ? 'Pay and stay on Pro' : 'Upgrade to Pro'}
-                    </Button>
-                  )}
-                  {p.can_manage && c.key === 'pro' && p.plan === 'pro' && p.scheduled_plan === null && p.status === 'active' && (
-                    <p className="mt-4 text-center text-xs text-muted-foreground">
-                      Need less?{' '}
-                      <button type="button" className="font-medium text-primary hover:underline" onClick={() => setBuilding(true)}>
-                        Build a Custom plan
-                      </button>
-                    </p>
-                  )}
-                  {p.can_manage && c.key === 'starter' && paid && p.scheduled_plan !== 'starter' && (
-                    <Button variant="outline" className="mt-4 w-full" onClick={() => setConfirm('starter')} data-testid="switch-starter">
-                      Switch to Starter
-                    </Button>
-                  )}
-                </div>
+                      <div className="text-xs text-muted-foreground">
+                        {c.price > 0 && cur === 'INR' && gst
+                          ? 'GST is charged when you add credit'
+                          : c.price > 0 && cur === 'AED'
+                            ? 'No UAE VAT charged (reverse charge)'
+                            : c.usage_discount > 0
+                              ? `${Math.round(c.usage_discount * 100)}% off usage`
+                              : 'Usage at standard rates'}
+                      </div>
+                    </>
+                  }
+                  action={action}
+                  note={
+                    p.can_manage && c.key === 'pro' && p.plan === 'pro' && p.scheduled_plan === null && p.status === 'active' ? (
+                      <>
+                        Need less?{' '}
+                        <button type="button" className="font-medium text-primary hover:underline" onClick={() => setBuilding(true)}>
+                          Build a Custom plan
+                        </button>
+                      </>
+                    ) : null
+                  }
+                  features={c.features}
+                />
               )
             })}
-            <div className={cn('flex min-w-0 flex-col rounded-xl border border-dashed p-4', p.plan === 'custom' && 'border-solid border-primary ring-1 ring-primary/30')} data-testid="plan-card-custom">
-              <div className="flex flex-col gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 font-semibold">
-                    Custom
-                    {p.plan === 'custom' && <Badge variant="outline">Current</Badge>}
-                  </div>
-                  <p className="text-sm text-muted-foreground">Starter plus exactly the extras you need.</p>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xl font-semibold tabular-nums" data-testid="plan-price-custom">
-                    {p.plan === 'custom' && p.custom.price !== null ? (
-                      <>
-                        {formatMoney(p.custom.price, cur)}
-                        <span className="text-sm font-normal text-muted-foreground">/month{cur === 'INR' && gst ? ' + GST' : ''}</span>
-                      </>
-                    ) : (
-                      <span className="text-base">From {formatMoney(cheapest, cur)}</span>
-                    )}
-                  </div>
-                  {p.plan !== 'custom' && <div className="text-xs text-muted-foreground">per item, per month</div>}
-                </div>
-              </div>
-              <ul className="mt-3 flex-1 space-y-1.5 text-sm">
-                {(p.plan === 'custom' ? ['Everything in Starter', ...customItems] : ['Everything in Starter', 'Add team members, contacts, workflows, chatbots and more', 'Pick only the Pro features you use', 'Change it any time: bigger plans apply now, smaller ones at renewal']).map((f) => (
-                  <li key={f} className="flex gap-2">
-                    <Check className="mt-0.5 size-4 shrink-0 text-success-strong" />
-                    <span className="min-w-0 first-letter:uppercase">{f}</span>
-                  </li>
-                ))}
-              </ul>
-              {p.can_manage && (
-                <Button variant={p.plan === 'custom' ? 'outline' : 'secondary'} className="mt-4 w-full" onClick={() => setBuilding(true)} data-testid="build-custom">
-                  <SlidersHorizontal /> {p.plan === 'custom' ? (p.status === 'past_due' ? 'Pay and keep Custom' : 'Change Custom plan') : 'Build your plan'}
-                </Button>
-              )}
-            </div>
+            <PlanTile
+              testId="custom"
+              name="Custom"
+              tagline="Starter plus exactly the extras you need."
+              current={p.plan === 'custom'}
+              dashed
+              price={
+                p.plan === 'custom' && p.custom.price !== null ? (
+                  <>
+                    <div className="text-2xl font-semibold tabular-nums" data-testid="plan-price-custom">
+                      {formatMoney(p.custom.price, cur)}
+                      <span className="text-sm font-normal text-muted-foreground">/month{cur === 'INR' && gst ? ' + GST' : ''}</span>
+                    </div>
+                    <div className="text-xs text-muted-foreground">Usage at standard rates</div>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-2xl font-semibold tabular-nums" data-testid="plan-price-custom">
+                      <span className="text-sm font-normal text-muted-foreground">from </span>
+                      {formatMoney(cheapest, cur)}
+                    </div>
+                    <div className="text-xs text-muted-foreground">per item, per month</div>
+                  </>
+                )
+              }
+              action={
+                p.can_manage ? (
+                  <Button variant={p.plan === 'custom' ? 'outline' : 'secondary'} className="w-full" onClick={() => setBuilding(true)} data-testid="build-custom">
+                    <SlidersHorizontal /> {p.plan === 'custom' ? (p.status === 'past_due' ? 'Pay and keep Custom' : 'Change Custom plan') : 'Build your plan'}
+                  </Button>
+                ) : p.plan === 'custom' ? (
+                  <Button variant="outline" className="w-full" disabled>
+                    <Check /> Current plan
+                  </Button>
+                ) : null
+              }
+              features={
+                p.plan === 'custom'
+                  ? ['Everything in Starter', ...customItems]
+                  : ['Everything in Starter', 'Add team members, contacts, workflows, chatbots and more', 'Pick only the Pro features you use', 'Change it any time: bigger plans apply now, smaller ones at renewal']
+              }
+            />
           </div>
           <div>
             <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Usage and limits</div>
