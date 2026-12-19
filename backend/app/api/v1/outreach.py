@@ -25,6 +25,7 @@ from app.schemas.outreach import (
     SequenceCreate,
     SequenceUpdate,
 )
+from app.services.agency import oauth_hop
 from app.services.outreach import oauth, results, service
 from app.utils.contact_normalize import mask_email
 
@@ -91,7 +92,8 @@ def oauth_start(provider: str, body: OAuthStart, request: Request, response: Res
     ctx.require(Perm.SETTINGS_WRITE)
     service._gate(db, ctx)
     hit_key(f"outreach_oauth:{ctx.user.id if ctx.user else 'x'}", 20, 600)
-    url, browser = oauth.start(db, ctx, provider, getattr(request.state, "session_id", None), body.mailbox_id)
+    url, browser = oauth.start(db, ctx, provider, getattr(request.state, "session_id", None), body.mailbox_id,
+                               oauth_hop.agency_host(request))
     db.commit()
     response.set_cookie(oauth.BROWSER_COOKIE, browser, max_age=oauth.STATE_TTL, path=oauth.cookie_path(),
                         secure=settings.COOKIE_SECURE, httponly=True, samesite="lax")
@@ -106,7 +108,9 @@ def oauth_callback(provider: str, request: Request, db: DB, code: str | None = Q
                    tenant: str | None = Query(None, max_length=64)):
     """Microsoft or Google send the browser here after the consent screen. The signed, single-use state names the
     user, the application and their login session; the cookie set by /start proves it is the same browser. Always
-    redirects to our own frontend."""
+    redirects to our own frontend. A flow started on an agency's address is forwarded there to finish."""
+    if hop := oauth_hop.forward(request, state, code=code, error=error, error_description=error_description):
+        return oauth_hop.forward_response(hop)
     url = oauth.callback(db, provider, code=code, state=state, error=error, error_description=error_description,
                          browser_secret=request.cookies.get(oauth.BROWSER_COOKIE), admin_consent=admin_consent,
                          tenant=tenant)
@@ -114,6 +118,15 @@ def oauth_callback(provider: str, request: Request, db: DB, code: str | None = Q
     resp.delete_cookie(oauth.BROWSER_COOKIE, path=oauth.cookie_path(), secure=settings.COOKIE_SECURE, httponly=True,
                        samesite="lax")
     return resp
+
+
+@oauth_public.get("/{provider}/oauth/finish", include_in_schema=False)
+def oauth_finish(provider: str, request: Request, db: DB, t: str = Query(..., max_length=6000)):
+    """Finish a mailbox connection started on an agency's own address (services/agency/oauth_hop.py)."""
+    return oauth_hop.finish_response(request, t, cookie=oauth.BROWSER_COOKIE, cookie_path=oauth.cookie_path(),
+                                     run=lambda h, browser: oauth.callback(
+                                         db, provider, code=h["code"], state=h["state"], error=h["error"],
+                                         error_description=h["error_description"], browser_secret=browser))
 
 
 # ------------------------------------------------------------------ sequences

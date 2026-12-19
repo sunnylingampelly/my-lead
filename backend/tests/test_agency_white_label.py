@@ -8,6 +8,7 @@ from app.core.database import SessionLocal
 from app.services.agency import brand, domains
 from tests.conftest import PASSWORD, Api, make_pro
 from tests.test_agency import add_client, make_agency
+from tests.test_outreach import mail  # noqa: F401 - the fake SMTP/IMAP fixture
 
 pytestmark = pytest.mark.real_plans
 
@@ -364,6 +365,109 @@ def test_google_sign_in_on_the_agency_address(owner, dns, monkeypatch):
     r = Api().client.get("/api/v1/auth/google/go", params={"s": bad}, follow_redirects=False)
     assert r.status_code == 302 and "google_error=invalid_state" in r.headers["location"]
     assert r.headers["location"].startswith(settings.FRONTEND_URL.rstrip("/"))
+
+
+
+def _hop(r, host: str = "crm.growth.example") -> str:
+    """Lead Orbit's callback forwarded the browser to /finish on the agency's address: that path and query."""
+    from urllib.parse import urlparse
+
+    assert r.status_code == 302, r.text
+    loc = r.headers["location"]
+    assert loc.startswith(f"https://{host}/api/v1/integrations/") and "/oauth/finish?t=" in loc, loc
+    assert r.headers["referrer-policy"] == "no-referrer"
+    u = urlparse(loc)
+    return f"{u.path}?{u.query}"
+
+
+def test_calendar_connects_from_the_agency_address(owner, dns, monkeypatch):
+    """Google sends the browser back to Lead Orbit's address, which doesn't hold the cookie set on the agency's:
+    the callback forwards it to /finish there, which checks the cookie and lands the person back on the agency's
+    address."""
+    from urllib.parse import parse_qs, urlparse
+
+    from tests.test_calendar_sync import CALLBACK, FakeGoogle, _conn, google, httpx
+
+    fake = FakeGoogle()
+    monkeypatch.setattr(google, "transport", httpx.MockTransport(fake))
+    monkeypatch.setattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "client-id.apps.googleusercontent.com")
+    monkeypatch.setattr(settings, "GOOGLE_OAUTH_CLIENT_SECRET", "client-secret")
+    make_agency(owner.org["id"])
+    _live_domain(owner, dns)
+    host = {"host": "crm.growth.example"}
+
+    def begin() -> tuple[str, str]:
+        r = owner.post("/users/me/calendar/google/connect", headers=host)
+        assert r.status_code == 200, r.text
+        url = r.json()["url"]
+        code = fake.issue_code(url)
+        state = parse_qs(urlparse(url).query)["state"][0]
+        cb = Api().client.get(CALLBACK, params={"state": state, "code": code}, follow_redirects=False)
+        hop = _hop(cb)
+        assert code not in hop  # the one-time code travels encrypted
+        return hop, code
+
+    # The consent link forwarded to someone else: their browser has no cookie on the agency's address. Refused,
+    # and the attempt is used up.
+    hop, _ = begin()
+    r = Api().client.get(hop, headers=host, follow_redirects=False)
+    assert r.headers["location"] == "https://crm.growth.example/account?calendar=invalid_state#calendar"
+    assert _conn(owner.user["id"]) is None
+
+    # A ticket used anywhere but the agency's address goes nowhere.
+    hop, _ = begin()
+    r = owner.client.get(hop, follow_redirects=False)
+    assert r.status_code == 302 and r.headers["location"] == settings.FRONTEND_URL.rstrip("/") + "/"
+    assert _conn(owner.user["id"]) is None
+
+    # The browser that started: connected, and back on the agency's address.
+    hop, _ = begin()
+    r = owner.client.get(hop, headers=host, follow_redirects=False)
+    assert r.headers["location"] == "https://crm.growth.example/account?calendar=connected#calendar"
+    assert _conn(owner.user["id"]).status == "connected"
+    # A forged ticket is refused.
+    r = owner.client.get(hop.split("?t=")[0] + "?t=forged", headers=host, follow_redirects=False)
+    assert r.headers["location"] == "https://crm.growth.example/"
+
+
+def test_a_flow_started_on_lead_orbit_finishes_there(owner, dns, monkeypatch):
+    """No agency address in the state: Lead Orbit's callback finishes it as before, even for an agency."""
+    from tests.test_calendar_sync import FakeGoogle, _callback, _start, google, httpx
+
+    fake = FakeGoogle()
+    monkeypatch.setattr(google, "transport", httpx.MockTransport(fake))
+    monkeypatch.setattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "client-id.apps.googleusercontent.com")
+    monkeypatch.setattr(settings, "GOOGLE_OAUTH_CLIENT_SECRET", "client-secret")
+    make_agency(owner.org["id"])
+    _live_domain(owner, dns)
+    url = _start(owner)
+    assert _callback(owner.client, url, fake.issue_code(url)) == "connected"
+
+
+def test_gmail_mailbox_connects_from_the_agency_address(owner, dns, mail, monkeypatch):  # noqa: F811
+    from urllib.parse import parse_qs, urlparse
+
+    from tests.test_outreach_oauth import G_CB, FakeProviders, httpx, oauth_api
+
+    f = FakeProviders()
+    monkeypatch.setattr(oauth_api, "transport", httpx.MockTransport(f))
+    monkeypatch.setattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "g-client.apps.googleusercontent.com")
+    monkeypatch.setattr(settings, "GOOGLE_OAUTH_CLIENT_SECRET", "g-secret")
+    make_agency(owner.org["id"])  # includes everything in Pro, cold outreach too
+    _live_domain(owner, dns)
+    host = {"host": "crm.growth.example"}
+    o = f"/apps/{owner.app['id']}/outreach"
+    r = owner.post(f"{o}/mailboxes/oauth/google/start", headers=host, json={})
+    assert r.status_code == 200, r.text
+    url = r.json()["url"]
+    code = f.code("google", url, "sales@acme.example")
+    state = parse_qs(urlparse(url).query)["state"][0]
+    hop = _hop(Api().client.get(G_CB, params={"state": state, "code": code}, follow_redirects=False))
+    r = owner.client.get(hop, headers=host, follow_redirects=False)
+    loc = r.headers["location"]
+    assert loc.startswith(f"https://crm.growth.example/apps/{owner.app['id']}/prospects?"), loc
+    assert parse_qs(urlparse(loc).query)["mailbox_oauth"] == ["connected"]
+    assert any(m["email"] == "sales@acme.example" for m in owner.get(f"{o}/mailboxes").json())
 
 
 def test_super_admin_sees_agencies_and_suspends_a_domain(owner, dns):

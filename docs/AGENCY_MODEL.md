@@ -12,6 +12,9 @@ there (`frontend/src/lib/brand.ts`), an agency's address open only to its own me
 (`core/host_org.py`), links in emails and pages built on the agency's address (`brand.frontend_base`/`backend_base`),
 system emails in the agency's name, colour and support address (`mail_templates.branded`), no "Powered by" for
 agencies, and Google sign-in from the agency's address through a signed hop on Lead Orbit's (`google_login.go`).
+Connecting a mailbox (Gmail, Outlook), a calendar (Google, Outlook, Zoom) or Google Sheets from the agency's address:
+Lead Orbit's OAuth callback forwards the browser to `/oauth/finish` on the agency's address, which checks the
+browser cookie there and lands the person back on it (`services/agency/oauth_hop.py`).
 Page: Brand & domain (`/orgs/:orgId/white-label`). Tests: `tests/test_agency_white_label.py`.
 Phase 4 built 2026-12-19: hand a client over and join an agency (`services/agency/transfers.py`: every table with
 `organization_id` and `application_id` moves unless listed in STAY or DROP; `tests/test_agency_transfers.py` fails if
