@@ -204,6 +204,9 @@ class Settings(BaseSettings):
     # Agencies (docs/AGENCY_MODEL.md): the Agency plan, client workspaces, client logins and budgets. Off: the plan
     # can't be bought and the Clients pages are hidden; organizations already on it keep working.
     AGENCY_ENABLED: bool = False
+    # AI calls (voice campaigns, calling agents, AI receptionist, the workflow call step). Off: the app shows AI calls
+    # as "coming soon" and hides them from menus, workflows and the dashboard.
+    VOICE_ENABLED: bool = False
     # White label custom domains (services/agency/domains.py): agencies point a CNAME at AGENCY_DOMAIN_TARGET (a name
     # with an A record for this server). A records are accepted too when they match AGENCY_DOMAIN_IPS (comma
     # separated; empty: the target's own A records). Caddy asks /api/v1/public/domains/allowed before issuing a

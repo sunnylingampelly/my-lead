@@ -275,7 +275,7 @@ export const PRODUCTS: Product[] = [
     related: [
       { slug: 'crm', text: 'Chats are saved to the contact timeline, with a summary of what was asked.' },
       { slug: 'automation', text: 'Start a workflow when the bot captures a lead or a chat closes.' },
-      { slug: 'voice', text: 'The same knowledge can power an AI agent that calls leads back.' },
+      { slug: 'voice', text: 'Coming soon: the same knowledge will power an AI agent that calls leads back.' },
     ],
     useCases: [
       { ...RE, text: 'Answer questions on price, possession dates and amenities at midnight, and book site visits for the sales team.' },
@@ -387,17 +387,18 @@ export const PRODUCTS: Product[] = [
   {
     slug: 'voice',
     name: 'Voice & AI calls',
+    soon: true,
     line: 'AI calling agents that hold a real conversation.',
     icon: PhoneCall,
     meta: {
       title: 'Voice & AI calling agents · Lead Orbit',
-      description: 'Call leads with a trained AI agent that holds a real conversation and logs the outcome to your CRM, from numbers Lead Orbit manages. Live for US numbers today; India and the UAE are coming soon.',
+      description: 'Call leads with a trained AI agent that holds a real conversation and logs the outcome to your CRM, from numbers Lead Orbit manages. Coming soon.',
     },
     hero: {
       eyebrow: 'Voice & AI calls',
       title: ['AI agents that ', 'call, qualify', ' and book the next step.'],
       subhead:
-        'Every campaign call is handled by an AI agent you train: it holds a real conversation, qualifies the lead and logs the outcome. Calls come from numbers Lead Orbit manages, so there is nothing to rent. Live calls go to US numbers today; calls to India and the UAE are coming soon.',
+        'Every campaign call is handled by an AI agent you train: it holds a real conversation, qualifies the lead and logs the outcome. Calls come from numbers Lead Orbit manages, so there is nothing to rent. AI calls are coming soon.',
     },
     features: [
       {
@@ -452,7 +453,7 @@ export const PRODUCTS: Product[] = [
       note: 'Pay per started minute of connected call time. Numbers, transcripts and summaries are included.',
     },
     faq: [
-      { q: 'Which countries can I call?', a: 'Live AI calls go to US numbers today. Calls to Indian and UAE numbers are coming soon; until then you can build and test agents for them in simulation mode, which places no real calls.' },
+      { q: 'Which countries can I call?', a: 'AI calls are coming soon. We will open them country by country, starting with the US, then India and the UAE, with each country’s calling rules built in.' },
       { q: 'Do I need to buy a phone number?', a: 'No. Lead Orbit places calls from numbers it manages and picks the calling number for you. There is nothing to rent or register.' },
       { q: 'What languages can the AI agent speak?', a: 'On US calls: English and Spanish. Agents can also be set to English (India), Hindi, Tamil, Telugu or Arabic for testing in simulation, ready for when calls to India and the UAE open. Each agent speaks the language you set for it.' },
       { q: 'What happens after a call?', a: 'The recording, transcript, summary, interest level and any callback time are saved to the contact, and a callback becomes a CRM task.' },
@@ -727,7 +728,7 @@ export const PRODUCTS: Product[] = [
     ],
     related: [
       { slug: 'lead-forms', text: 'The most common trigger: a new form submission.' },
-      { slug: 'voice', text: 'Use AI calls as a step, and branch on the outcome.' },
+      { slug: 'voice', text: 'Coming soon: use AI calls as a step, and branch on the outcome.' },
       { slug: 'crm', text: 'Create deals, move stages and assign owners from a journey.' },
     ],
     useCases: [
@@ -747,7 +748,7 @@ export const PRODUCTS: Product[] = [
     },
     faq: [
       { q: 'Do workflows cost extra?', a: 'No. Building and running journeys is included. Emails, calls and AI replies they send are charged at the usual rates from your wallet.' },
-      { q: 'Can a journey call someone with the AI agent?', a: 'Yes. Add a call step that uses one of your AI agents, then branch on whether the call was answered or went to voicemail.' },
+      { q: 'Can a journey call someone with the AI agent?', a: 'AI calls are coming soon. When they open, you will add a call step that uses one of your AI agents, then branch on whether the call was answered or went to voicemail.' },
       { q: 'Will a lead keep getting follow-ups after they reply?', a: 'Not if you switch on “stop on reply”: when a lead answers one of your emails, they leave the workflow and the reply lands in your unified inbox.' },
       { q: 'Can other tools start or receive workflow events?', a: 'Yes. Leads from JustDial, IndiaMART, property portals, Google Ads, Zapier or Make can start a workflow like a form does, and on Pro the REST API and webhooks connect your own systems.' },
       { q: 'Can one journey use several channels?', a: 'Yes. A single journey can send an email, wait and place a call, choosing the next step from what the contact did.' },
@@ -790,7 +791,7 @@ export const PRODUCTS: Product[] = [
     related: [
       { slug: 'email', text: 'Campaign reports with opens, clicks and bounces.' },
       { slug: 'crm', text: 'Pipeline, win rate and revenue reports.' },
-      { slug: 'voice', text: 'Answer rates, outcomes and AI call summaries.' },
+      { slug: 'voice', text: 'Coming soon: answer rates, outcomes and AI call summaries.' },
     ],
     useCases: [
       { ...RE, text: 'See whether 99acres, MagicBricks, Housing.com or your own ads bring in the buyers who actually book.' },

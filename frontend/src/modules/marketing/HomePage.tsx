@@ -24,7 +24,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Do I need my own phone number for calls?',
-    a: 'No. Lead Orbit places calls from numbers it manages and picks the calling number for you, so there is nothing to rent or register. Live AI calls go to US numbers today. Calls to Indian and UAE numbers are coming soon; you can build and test agents for them in simulation mode meanwhile.',
+    a: 'AI calls are coming soon. When they open, Lead Orbit will place calls from numbers it manages and pick the calling number for you, so there will be nothing to rent or register.',
   },
   {
     q: 'Can I get leads from IndiaMART, JustDial and property portals?',
@@ -40,7 +40,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'How does the AI learn about my business?',
-    a: 'You write instructions in plain words, add FAQs, paste website links or upload documents. The chatbot and calling agents answer only from what you gave them, and hand over to a person when they are not sure. You can correct any answer in one click.',
+    a: 'You write instructions in plain words, add FAQs, paste website links or upload documents. The chatbot answers only from what you gave it, and hand over to a person when they are not sure. You can correct any answer in one click.',
   },
   {
     q: 'How does billing work?',

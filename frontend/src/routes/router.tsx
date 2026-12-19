@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/useAuth'
 import { onApp, onSite, wrongHost } from '@/lib/hosts'
 import { whiteLabel } from '@/lib/brand'
+import { VoiceGate } from '@/modules/voice/VoiceGate'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { AdminGuard, CrmCrumbs } from './layoutRoutes'
 import { RouteError } from '@/components/RouteError'
@@ -217,20 +218,20 @@ const routes: RouteObject[] = [
           // SMS is not offered: old SMS links lead to the application overview.
           { path: '/apps/:appId/sms', element: <ToAppOverview /> },
           { path: '/apps/:appId/sms/*', element: <ToAppOverview /> },
-          { path: '/apps/:appId/voice', element: <AppScoped><VoiceOverviewPage /></AppScoped> },
-          { path: '/apps/:appId/voice/campaigns', element: <AppScoped><VoiceCampaignsPage /></AppScoped> },
-          { path: '/apps/:appId/voice/receptionist', element: <AppScoped><ReceptionistPage /></AppScoped> },
-          { path: '/apps/:appId/voice/campaigns/new', element: <AppScoped><NewCampaignRoute channel="voice" /></AppScoped> },
-          { path: '/apps/:appId/voice/campaigns/:campaignId', element: <AppScoped><VoiceReportPage /></AppScoped> },
-          { path: '/apps/:appId/voice/campaigns/:campaignId/edit', element: <AppScoped><VoiceCampaignEditorPage /></AppScoped> },
+          { path: '/apps/:appId/voice', element: <AppScoped><VoiceGate><VoiceOverviewPage /></VoiceGate></AppScoped> },
+          { path: '/apps/:appId/voice/campaigns', element: <AppScoped><VoiceGate><VoiceCampaignsPage /></VoiceGate></AppScoped> },
+          { path: '/apps/:appId/voice/receptionist', element: <AppScoped><VoiceGate><ReceptionistPage /></VoiceGate></AppScoped> },
+          { path: '/apps/:appId/voice/campaigns/new', element: <AppScoped><VoiceGate><NewCampaignRoute channel="voice" /></VoiceGate></AppScoped> },
+          { path: '/apps/:appId/voice/campaigns/:campaignId', element: <AppScoped><VoiceGate><VoiceReportPage /></VoiceGate></AppScoped> },
+          { path: '/apps/:appId/voice/campaigns/:campaignId/edit', element: <AppScoped><VoiceGate><VoiceCampaignEditorPage /></VoiceGate></AppScoped> },
           // Voice campaigns are AI calls only: the old audio library leads to the voice overview.
           { path: '/apps/:appId/voice/audio', element: <Navigate to=".." relative="path" replace /> },
           // Lead Orbit picks caller numbers automatically; the old number pages lead to the voice overview.
           { path: '/apps/:appId/voice/numbers', element: <Navigate to=".." relative="path" replace /> },
           { path: '/apps/:appId/voice/callers', element: <Navigate to=".." relative="path" replace /> },
-          { path: '/apps/:appId/voice/agents', element: <AppScoped><VoiceAgentsPage /></AppScoped> },
-          { path: '/apps/:appId/voice/agents/:agentId', element: <AppScoped><VoiceAgentEditorPage /></AppScoped> },
-          { path: '/apps/:appId/voice/registration', element: <AppScoped><DltRegistrationPage /></AppScoped> },
+          { path: '/apps/:appId/voice/agents', element: <AppScoped><VoiceGate><VoiceAgentsPage /></VoiceGate></AppScoped> },
+          { path: '/apps/:appId/voice/agents/:agentId', element: <AppScoped><VoiceGate><VoiceAgentEditorPage /></VoiceGate></AppScoped> },
+          { path: '/apps/:appId/voice/registration', element: <AppScoped><VoiceGate><DltRegistrationPage /></VoiceGate></AppScoped> },
           { path: '/apps/:appId/prospects', element: <AppScoped><ProspectsPage /></AppScoped> },
           { path: '/apps/:appId/prospects/sequences/:sequenceId', element: <AppScoped><SequenceDetailPage /></AppScoped> },
           { path: '/apps/:appId/forms', element: <AppScoped><FormsPage /></AppScoped> },

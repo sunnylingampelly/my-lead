@@ -81,3 +81,17 @@ def test_messenger_and_instagram_are_refused_and_left_out_of_the_inbox(owner):
 def test_whatsapp_is_refused_while_coming_soon(owner):
     r = owner.post(f"/apps/{owner.app['id']}/whatsapp/connect-test")
     assert r.json()["error"]["code"] == "WHATSAPP_DISABLED"
+
+
+def test_ai_calls_are_coming_soon_while_switched_off(owner, monkeypatch):
+    monkeypatch.setattr(settings, "VOICE_ENABLED", False)
+    assert owner.get(f"/applications/{owner.app['id']}").json()["voice_enabled"] is False
+    d = owner.get(f"/apps/{owner.app['id']}/dashboard").json()
+    assert d["channels"]["voice"]["coming_soon"] is True
+    for currency in ("USD", "INR"):
+        p = owner.client.get("/api/v1/public/pricing", params={"currency": currency}).json()
+        assert p["voice_enabled"] is False and p["channels"]["voice"] is False
+
+    monkeypatch.setattr(settings, "VOICE_ENABLED", True)
+    assert owner.get(f"/applications/{owner.app['id']}").json()["voice_enabled"] is True
+    assert owner.get(f"/apps/{owner.app['id']}/dashboard").json()["channels"]["voice"]["coming_soon"] is False

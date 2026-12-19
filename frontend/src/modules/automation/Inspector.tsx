@@ -299,7 +299,7 @@ function TriggerForm({ d, set, str, appId, base }: FormProps) {
   const audience = Object.keys(TRIGGER_LABEL).filter((k) => !CRM_TRIGGERS.includes(k) && !ENGAGEMENT_TRIGGERS.includes(k) && !LEAD_CAPTURE_TRIGGERS.includes(k) && !UNAVAILABLE_TRIGGERS.includes(k))
   const { app } = useWorkspace()
   // The WhatsApp trigger is offered only when WhatsApp is switched on (or when a workflow already uses it).
-  const crm = CRM_TRIGGERS.filter((k) => !LEAD_CAPTURE_TRIGGERS.includes(k) && (k !== 'whatsapp_received' || app?.whatsapp_enabled || kind === k))
+  const crm = CRM_TRIGGERS.filter((k) => !LEAD_CAPTURE_TRIGGERS.includes(k) && (k !== 'whatsapp_received' || app?.whatsapp_enabled || kind === k) && (k !== 'ai_call_completed' || app?.voice_enabled || kind === k))
   return (
     <>
       <Field label="Start when" htmlFor="t-kind">
@@ -308,7 +308,7 @@ function TriggerForm({ d, set, str, appId, base }: FormProps) {
             [
               ['Audience', audience],
               ['Lead capture', LEAD_CAPTURE_TRIGGERS],
-              ['Engagement', ENGAGEMENT_TRIGGERS],
+              ['Engagement', ENGAGEMENT_TRIGGERS.filter((k) => k !== 'call_answered' || app?.voice_enabled || kind === k)],
               ['CRM', crm],
               // A retired trigger an older workflow still uses: listed only while selected.
               ...(UNAVAILABLE_TRIGGERS.includes(kind) ? ([['Unavailable', [kind]]] as const) : []),

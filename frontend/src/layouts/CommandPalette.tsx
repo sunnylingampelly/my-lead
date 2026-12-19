@@ -134,7 +134,7 @@ export function CommandPalette({ open, onOpenChange, onShortcuts }: { open: bool
     const base = app ? `/apps/${app.id}` : null
     if (base && can('campaigns.write'))
       list.push({ id: 'a-email', group: 'Create', label: 'New email campaign', icon: Mail, run: go(`${base}/email/campaigns/new`), keywords: 'create send newsletter' })
-    if (base && can('voice.write')) {
+    if (base && app?.voice_enabled && can('voice.write')) {
       list.push({ id: 'a-voice', group: 'Create', label: 'New voice campaign', icon: PhoneCall, run: go(`${base}/voice/campaigns/new`), keywords: 'create call ai agent calling' })
     }
     if (base && can('automation.write'))

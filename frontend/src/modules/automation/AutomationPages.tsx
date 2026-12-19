@@ -35,7 +35,7 @@ function NewWorkflowDialog({ open, onOpenChange }: { open: boolean; onOpenChange
           <DialogDescription>Start from a ready-made journey or a blank canvas. You choose senders, templates and lists in the builder.</DialogDescription>
         </DialogHeader>
         <div className="grid max-h-[65vh] gap-3 overflow-y-auto sm:grid-cols-2">
-          {STARTERS.map((s) => (
+          {STARTERS.filter((s) => app?.voice_enabled || !s.graph.nodes.some((n) => n.type === 'voice_call')).map((s) => (
             <button
               key={s.key}
               disabled={!!busy}

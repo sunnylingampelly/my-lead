@@ -257,7 +257,7 @@ def _goal_steps(db: Session, ctx: AppContext, f: dict, items: list[dict], item) 
     if not goals:
         return items
     out = [i for i in items if not (set(STEP_GOALS.get(i["key"], ())) and not goals & set(STEP_GOALS[i["key"]]))]
-    if "calls" in goals:
+    if "calls" in goals and settings.VOICE_ENABLED:  # AI calls are "coming soon" while VOICE_ENABLED is off
         from app.models.voice import VoiceAgent
 
         active = _count(db, VoiceAgent, VoiceAgent.application_id == ctx.application_id, VoiceAgent.status == "active")
@@ -349,7 +349,8 @@ def overview(db: Session, ctx: AppContext) -> dict:
                   "ready": facts["verified_senders"] > 0, "setup_href": f"{a}/email/senders"},
         "voice": {"count_30d": _count(db, VoiceCall, VoiceCall.application_id == app_id,
                                       VoiceCall.created_at >= since, *_to_mine(ctx, VoiceCall.contact_id)),
-                  "ready": facts["voice_ready"], "setup_href": f"{a}/voice"},
+                  "ready": facts["voice_ready"], "setup_href": f"{a}/voice",
+                  "coming_soon": not settings.VOICE_ENABLED},
     }
     if settings.SMS_ENABLED:  # SMS is not offered while SMS_ENABLED is off: no SMS channel card
         channels["sms"] = {"count_30d": _count(db, SmsMessage, SmsMessage.application_id == app_id,

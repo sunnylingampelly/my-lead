@@ -9,7 +9,7 @@ import { appHref } from '@/lib/hosts'
 /** The closing call to action: a dark aurora panel with the sign-up button. */
 export function CTA({
   title,
-  lead = 'Every workspace starts in simulation mode, so you can try forms, chat, campaigns and AI calls before anything is sent for real.',
+  lead = 'Every workspace starts in simulation mode, so you can try forms, chat and campaigns before anything is sent for real.',
 }: {
   title?: ReactNode
   lead?: string
