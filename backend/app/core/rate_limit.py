@@ -23,6 +23,10 @@ class _MemoryBackend:
                 self._data.clear()
             return self._data[key]
 
+    def peek(self, key: str) -> int:
+        with self._lock:
+            return self._data.get(key, 0)
+
     def reset(self):
         with self._lock:
             self._data.clear()
@@ -40,6 +44,9 @@ class _RedisBackend:
         pipe.incr(key)
         pipe.expire(key, window)
         return int(pipe.execute()[0])
+
+    def peek(self, key: str) -> int:
+        return int(self._r.get(key) or 0)
 
     def reset(self):
         pass

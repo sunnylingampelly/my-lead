@@ -1,7 +1,7 @@
 /** The platform admin console's sidebar: same look as the workspace sidebar, admin sections instead of app pages. */
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Bot, Briefcase, Building2, Newspaper, ChevronsLeft, ChevronsRight, Inbox, LayoutDashboard, LifeBuoy, PhoneCall, Receipt, Settings, ShieldCheck, Users, Webhook, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Bot, Briefcase, Building2, Newspaper, ChevronsLeft, ChevronsRight, Inbox, KeyRound, LayoutDashboard, LifeBuoy, PhoneCall, Receipt, Settings, ShieldCheck, Users, Webhook, type LucideIcon } from 'lucide-react'
 import { useAdminOverview } from '@/api/admin'
 import { adminSupportApi } from '@/api/support'
 import { Logo } from '@/components/logo'
@@ -9,7 +9,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { useUser } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
 
-export type AdminTab = 'overview' | 'organizations' | 'agencies' | 'users' | 'transactions' | 'tickets' | 'assistant' | 'blog' | 'support' | 'staff' | 'numbers' | 'webhooks' | 'settings'
+export type AdminTab = 'overview' | 'organizations' | 'agencies' | 'users' | 'transactions' | 'tickets' | 'assistant' | 'blog' | 'support' | 'staff' | 'numbers' | 'webhooks' | 'keys' | 'settings'
 
 export const ADMIN_SECTIONS: { title: string; items: { tab: AdminTab; label: string; icon: LucideIcon; superOnly?: boolean }[] }[] = [
   {
@@ -37,6 +37,7 @@ export const ADMIN_SECTIONS: { title: string; items: { tab: AdminTab; label: str
     items: [
       { tab: 'support', label: 'Support access', icon: LifeBuoy },
       { tab: 'staff', label: 'Platform staff', icon: ShieldCheck },
+      { tab: 'keys', label: 'Keys', icon: KeyRound, superOnly: true },
       { tab: 'settings', label: 'Settings', icon: Settings },
     ],
   },

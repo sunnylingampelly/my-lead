@@ -62,6 +62,9 @@ def init_error_reporting(service: str = "backend") -> bool:
         release=settings.SENTRY_RELEASE or "leadorbit-backend@0.1.0",
         send_default_pii=False,
         max_request_body_size="never",
+        # Stack frames without their local variables: locals can hold keys, passwords or customer data, and the
+        # default scrubber only matches a few variable names.
+        include_local_variables=False,
         traces_sample_rate=traces_sample_rate(),
         before_send=scrub_event,
         before_send_transaction=scrub_event,

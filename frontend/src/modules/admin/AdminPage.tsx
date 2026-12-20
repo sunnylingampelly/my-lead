@@ -25,6 +25,7 @@ import { ADMIN_TAB_LABEL, useAdminTab } from '@/layouts/AdminSidebar'
 import { SupportTickets } from './SupportTickets'
 import { BlogAdmin } from './BlogAdmin'
 import { Agencies } from './Agencies'
+import { PlatformKeys } from './PlatformKeys'
 
 const ROLE_LABEL = { super_admin: 'Super admin', support: 'Support (answers tickets)' } as const
 const useIsSuper = () => useUser().platform_role === 'super_admin'
@@ -956,6 +957,7 @@ const TAB_DESCRIPTION: Record<string, string> = {
   numbers: 'The phone numbers Lead Orbit owns and assigns to customers for calls.',
   webhooks: 'Provider and payment webhooks received by the platform.',
   settings: 'Platform-wide settings.',
+  keys: 'Provider keys Lead Orbit uses (OpenRouter, payments, calls, Meta, sign-in apps), set without editing the server. Values are encrypted and never shown again.',
 }
 
 function greeting() {
@@ -991,6 +993,7 @@ export function AdminPage() {
       {tab === 'staff' && <StaffTab />}
       {tab === 'numbers' && <PhoneNumberPool />}
       {tab === 'webhooks' && <Webhooks />}
+      {tab === 'keys' && (user.platform_role === 'super_admin' ? <PlatformKeys /> : <EmptyState icon={ShieldAlert} title='Super admins only' description='Only super admins can see and change platform keys.' />)}
       {tab === 'settings' && <SettingsTab />}
     </>
   )

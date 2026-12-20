@@ -1,7 +1,7 @@
 """Celery application shared by the worker and beat (scheduler) services."""
 from celery import Celery
 from celery.schedules import crontab
-from celery.signals import beat_init, celeryd_init, task_failure
+from celery.signals import beat_init, celeryd_init, task_failure, task_prerun
 
 from app.core.config import settings
 from app.core.logging import configure_logging
@@ -239,6 +239,14 @@ def _sentry_scheduler(**_kw):
     from app.core.error_reporting import init_error_reporting
 
     init_error_reporting("scheduler")
+
+
+@task_prerun.connect
+def _platform_keys(**_kw):
+    """Keys changed in Admin > Keys reach the worker too: re-read at most every 30 seconds, before a task."""
+    from app.services.ops import platform_keys as secrets
+
+    secrets.maybe_refresh(background=False)
 
 
 @task_failure.connect

@@ -1,16 +1,18 @@
 """Platform administration (/admin) and payment endpoints (checkout and provider webhooks)."""
 import json
+import time
 from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import select
 
 from app.api.deps import DB, CurrentUser, OrgCtx
 from app.core.config import settings
-from app.core.errors import Forbidden, NotFound, Unauthorized, ValidationFailed
+from app.core.errors import AppError, Forbidden, NotFound, Unauthorized, ValidationFailed
+from app.core.rate_limit import client_ip, rate_limit
 from app.models import User
 from app.models.email import WebhookEvent
 from app.schemas.common import PageParams
@@ -84,6 +86,127 @@ def verify_backup(me: Super, db: DB):
                          target_id=None)
     db.commit()
     return {"requested": ok}
+
+
+# ------------------------------------------------------------------ platform keys (Admin > Keys)
+
+
+class KeyAuth(BaseModel):
+    # SecretStr: never shown by repr, so a value can't end up in a log line or an error report.
+    password: SecretStr = Field(min_length=1, max_length=200)
+    code: SecretStr | None = Field(None, max_length=20)
+
+
+class KeySet(KeyAuth):
+    value: SecretStr = Field(min_length=1, max_length=4096)
+
+
+class KeyTest(BaseModel):
+    value: SecretStr | None = Field(None, max_length=4096)
+
+
+_keys_limit = Depends(rate_limit("admin_keys", 10, 60))
+KEY_AUTH_FAILURES = 5  # wrong passwords per user per KEY_AUTH_WINDOW before Admin > Keys locks for that user
+KEY_AUTH_WINDOW = 900
+
+
+def _step_up(db, me: User, body: KeyAuth, request: Request, name: str) -> User:
+    """Changing a platform key needs the super admin's 2FA, their password and a fresh code, every time. Locks
+    the user's row so a code can't be used twice in parallel; the caller commits (which saves the used code)."""
+    from sqlalchemy import select as _select
+
+    from app.core.errors import RateLimited
+    from app.core.rate_limit import _get_backend
+    from app.core.security import verify_password
+    from app.services import audit_service, mfa_service
+
+    ip = client_ip(request)
+    me = db.scalar(_select(User).where(User.id == me.id).with_for_update())
+    if not me.mfa_enabled and settings.ADMIN_KEYS_REQUIRE_MFA:
+        raise Forbidden("Turn on two-factor authentication in your profile before changing platform keys.",
+                        code="MFA_REQUIRED")
+    # Per user, not per IP (which a client can vary): wrong passwords lock this page for a while.
+    fails_key = f"rl:admin_keys_pw:{me.id}:{int(time.time() // KEY_AUTH_WINDOW)}"
+    backend = _get_backend()
+    if settings.RATE_LIMIT_ENABLED and backend.peek(fails_key) >= KEY_AUTH_FAILURES:
+        raise RateLimited("Too many wrong passwords. Try again in 15 minutes.", code="KEY_AUTH_LOCKED")
+    if not me.has_password or not verify_password(body.password.get_secret_value(), me.password_hash):
+        if settings.RATE_LIMIT_ENABLED:
+            backend.hit(fails_key, KEY_AUTH_WINDOW)
+        audit_service.record(db, "platform.key_auth_failed", actor_user_id=me.id, target_type="platform_key",
+                             target_id=name, ip_address=ip)
+        db.commit()
+        raise AppError("Your password is not correct", code="INVALID_PASSWORD")
+    if me.mfa_enabled:
+        code = body.code.get_secret_value().strip() if body.code else ""
+        if not code:
+            raise ValidationFailed("Enter the code from your authenticator app", code="MFA_CODE_REQUIRED")
+        mfa_service.check_code(db, me, code, ip=ip, context="platform_key", allow_recovery=False)
+    return me
+
+
+@router.get("/keys")
+def list_keys(me: Super, db: DB):
+    """Platform keys: where each one comes from (console, server environment or not set) and a hint of its last
+    characters. Values are never returned."""
+    from app.services.ops import platform_keys as secrets
+
+    return {**secrets.listing(db), "mfa_enabled": me.mfa_enabled, "mfa_required": settings.ADMIN_KEYS_REQUIRE_MFA}
+
+
+def _one(db, name: str) -> dict:
+    from app.services.ops import platform_keys as secrets
+
+    return next(i for i in secrets.listing(db)["items"] if i["name"] == name)
+
+
+@router.put("/keys/{name}", dependencies=[_keys_limit])
+def set_key(name: str, body: KeySet, request: Request, me: Super, db: DB):
+    from app.services import audit_service
+    from app.services.ops import platform_keys as secrets
+
+    if name not in secrets.BY_NAME:
+        raise NotFound("This key can't be set from the console")
+    try:
+        value = secrets.clean(name, body.value.get_secret_value())
+    except ValueError as exc:
+        raise ValidationFailed(str(exc), code="INVALID_KEY") from exc
+    me = _step_up(db, me, body, request, name)
+    secrets.set_value(db, name, value, me)
+    audit_service.record(db, "platform.key_set", actor_user_id=me.id, target_type="platform_key", target_id=name,
+                         ip_address=client_ip(request))
+    db.commit()
+    secrets.notify(name, "set", me)
+    return _one(db, name)
+
+
+@router.post("/keys/{name}/remove", dependencies=[_keys_limit])
+def remove_key(name: str, body: KeyAuth, request: Request, me: Super, db: DB):
+    from app.services import audit_service
+    from app.services.ops import platform_keys as secrets
+
+    if name not in secrets.BY_NAME:
+        raise NotFound("This key can't be set from the console")
+    me = _step_up(db, me, body, request, name)
+    removed = secrets.remove(db, name)
+    if removed:
+        audit_service.record(db, "platform.key_removed", actor_user_id=me.id, target_type="platform_key",
+                             target_id=name, ip_address=client_ip(request))
+    db.commit()  # always: also saves the authenticator code as used
+    if removed:
+        secrets.notify(name, "removed", me)
+    return _one(db, name)
+
+
+@router.post("/keys/{name}/test", dependencies=[_keys_limit])
+def test_key(name: str, body: KeyTest, me: Super):
+    """Check a key with its provider: the value typed (before saving it) or the one in use."""
+    from app.services.ops import platform_keys as secrets
+
+    try:
+        return secrets.test(name, body.value.get_secret_value() if body.value else None)
+    except ValueError as exc:
+        raise ValidationFailed(str(exc), code="NO_KEY_TEST") from exc
 
 
 @router.post("/ops/test-alert")

@@ -83,8 +83,12 @@ def _init_error_reporting() -> None:
 
 
 def _watch() -> None:
-    """Every few minutes, check in the background that the worker and scheduler are still alive."""
+    """Every few minutes, check in the background that the worker and scheduler are still alive. Also picks up
+    platform keys changed in Admin > Keys (at most every 30 seconds, off the request path)."""
     from app.services.ops import backups
+    from app.services.ops import platform_keys as secrets
+
+    secrets.maybe_refresh()
 
     if time.time() - backups._last_watch >= backups.WATCH_EVERY:
         threading.Thread(target=backups.watchdog, daemon=True).start()

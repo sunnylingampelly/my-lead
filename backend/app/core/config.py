@@ -330,6 +330,9 @@ class Settings(BaseSettings):
     # The backup service restores the newest backup into a throwaway MySQL server every BACKUP_VERIFY_DAYS (set on
     # the backup service, default 7). A restore test older than this many days raises an alert (0 = never).
     BACKUP_VERIFY_MAX_AGE_DAYS: int = 9
+    # Admin > Keys: changing a platform key needs the super admin to have two-factor authentication on (then their
+    # password and a fresh code each time). Only turn off on a development machine.
+    ADMIN_KEYS_REQUIRE_MFA: bool = True
     # Operations alerts (API crashes, failed background jobs, stalled scheduler, late or failed backups) are
     # emailed to these addresses; empty means every active platform super-admin.
     OPS_ALERTS_ENABLED: bool = True
