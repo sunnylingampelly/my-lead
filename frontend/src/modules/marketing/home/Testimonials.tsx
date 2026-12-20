@@ -44,7 +44,7 @@ function rowsFor<T>(items: T[]): T[][] {
 /** Rows of cards drifting sideways in alternating directions; each row is shown twice so the loop is seamless. */
 function Rows<T>({ items, render }: { items: T[]; render: (item: T, key: string, hidden: boolean) => ReactNode }) {
   return (
-    <div className="relative mt-12 space-y-5">
+    <div className="relative mt-12 space-y-5 [mask-image:linear-gradient(to_right,transparent,black_6%,black_94%,transparent)]">
       {rowsFor(items).map((row, i) => {
         // Repeat a short row so one copy is wider than the screen.
         const times = Math.max(1, Math.ceil(96 / (row.length * CARD_REM)))
@@ -77,24 +77,43 @@ export function Testimonials() {
   const still = quotes.length > 0 && quotes.length < 4
 
   return (
-    <section id="testimonials" aria-labelledby="testimonials-title" className="relative scroll-mt-20 overflow-hidden py-24 sm:py-32">
-      <div
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(hsl(var(--border))_1.2px,transparent_1.2px)] [background-size:18px_18px] [mask-image:linear-gradient(to_bottom,transparent,black_15%,black_85%,transparent)]"
-        aria-hidden
-      />
-      <Reveal className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6 px-4 sm:px-6">
-        <h2 id="testimonials-title" className="text-4xl font-semibold tracking-[-0.03em] text-foreground sm:text-5xl">
-          {quotes.length > 0 ? 'What our customers say' : 'Why teams choose Lead Orbit'}
-        </h2>
+    <section id="testimonials" aria-labelledby="testimonials-title" className="relative scroll-mt-20 px-4 py-24 sm:px-6 sm:py-32">
+      <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2.5rem] bg-[linear-gradient(135deg,#1e1b4b_0%,#3730a3_40%,#6d28d9_75%,#a855f7_100%)] py-16 text-white shadow-[0_40px_100px_-40px_rgb(67_56_202/0.7)] sm:py-20">
+      <div className="pointer-events-none absolute -right-24 -top-32 size-[28rem] rounded-full bg-white/15 blur-3xl" aria-hidden />
+      <div className="pointer-events-none absolute -bottom-40 -left-20 size-[26rem] rounded-full bg-fuchsia-400/25 blur-3xl" aria-hidden />
+      <div className="mk-grid pointer-events-none absolute inset-0 opacity-60" aria-hidden />
+      <Reveal className="relative flex flex-wrap items-end justify-between gap-6 px-6 sm:px-12">
+        <div className="max-w-3xl">
+          <p className="mb-4 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-indigo-200/90">
+            <span className="h-px w-6 bg-indigo-300/60" aria-hidden />
+            {quotes.length > 0 ? 'Customer reviews' : 'Built for your business'}
+          </p>
+          <h2 id="testimonials-title" className="text-balance text-4xl font-medium leading-[1.05] tracking-[-0.035em] sm:text-[3.25rem]">
+            {quotes.length > 0 ? (
+              <>
+                What our <span className="bg-gradient-to-r from-indigo-200 via-violet-200 to-fuchsia-200 bg-clip-text text-transparent">customers say</span>
+              </>
+            ) : (
+              <>
+                Why teams choose <span className="bg-gradient-to-r from-indigo-200 via-violet-200 to-fuchsia-200 bg-clip-text text-transparent">Lead Orbit</span>
+              </>
+            )}
+          </h2>
+          <p className="mt-5 max-w-xl text-pretty text-lg leading-relaxed text-white/70">
+            {quotes.length > 0
+              ? 'Reviews from businesses using Lead Orbit every day.'
+              : 'Real estate, coaching, clinics, agencies and more: here is what Lead Orbit does for each of them.'}
+          </p>
+        </div>
         {G2_REVIEW_URL && <G2Badge />}
       </Reveal>
 
       {quotes.length === 0 && (
         <>
           <Rows items={REASONS} render={(r, key, hidden) => <ReasonCard key={key} r={r} hidden={hidden} />} />
-          <p className="relative mt-10 px-4 text-center text-sm text-muted-foreground">
+          <p className="relative mt-10 px-6 text-center text-sm text-white/65">
             Using Lead Orbit?{' '}
-            <a href={appHref('/account#testimonial')} className="font-medium text-primary hover:underline">
+            <a href={appHref('/account#testimonial')} className="font-medium text-white underline-offset-4 hover:underline">
               Share your review
             </a>{' '}
             and it can appear here.
@@ -103,7 +122,7 @@ export function Testimonials() {
       )}
 
       {still && (
-        <ul className="relative mx-auto mt-12 flex max-w-6xl flex-wrap justify-center gap-5 px-4 sm:px-6">
+        <ul className="relative mx-auto mt-12 flex flex-wrap justify-center gap-5 px-6">
           {quotes.map((q) => (
             <Card key={q.name + q.text.slice(0, 20)} q={q} onOpen={setOpen} />
           ))}
@@ -114,6 +133,7 @@ export function Testimonials() {
         <Rows items={quotes} render={(q, key, hidden) => <Card key={key} q={q} onOpen={setOpen} hidden={hidden} />} />
       )}
 
+      </div>
       {open && <FullReview q={open} onClose={() => setOpen(null)} />}
     </section>
   )
@@ -125,7 +145,7 @@ function Card({ q, onOpen, hidden }: { q: Item; onOpen: (q: Item) => void; hidde
   const shown = long ? q.text.slice(0, CLAMP).replace(/\s+\S*$/, '').replace(/[\s.,;:!?-]+$/, '') : q.text
   return (
     <li className="w-[20rem] shrink-0 sm:w-[26rem]">
-      <figure className="flex h-full flex-col rounded-lg border border-slate-200 bg-white p-6 text-left shadow-[0_1px_2px_rgb(15_23_42/0.04)] dark:border-white/10">
+      <figure className="flex h-full flex-col rounded-3xl bg-white p-6 text-left shadow-[0_20px_50px_-24px_rgb(15_23_42/0.55)]">
         <figcaption className="flex items-start gap-3.5">
           <span className={`grid size-11 shrink-0 place-items-center rounded-full bg-gradient-to-br ${tone(q.name)} text-sm font-semibold text-white`} aria-hidden>
             {initials(q.name)}
@@ -216,7 +236,7 @@ function G2Badge() {
 function ReasonCard({ r, hidden }: { r: Reason; hidden?: boolean }) {
   return (
     <li className="w-[20rem] shrink-0 sm:w-[26rem]">
-      <article className="flex h-full flex-col rounded-lg border border-slate-200 bg-white p-6 text-left shadow-[0_1px_2px_rgb(15_23_42/0.04)] dark:border-white/10">
+      <article className="flex h-full flex-col rounded-3xl bg-white p-6 text-left shadow-[0_20px_50px_-24px_rgb(15_23_42/0.55)]">
         <header className="flex items-start gap-3.5">
           <span className={`grid size-11 shrink-0 place-items-center rounded-full bg-gradient-to-br ${tone(r.who)} text-white`} aria-hidden>
             <r.icon className="size-5" />
