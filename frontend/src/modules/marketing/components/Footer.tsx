@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom'
 import { FileCheck2, KeyRound, Mail, Moon, PhoneCall, ReceiptIndianRupee, ShieldCheck, Sun, UserRoundCheck } from 'lucide-react'
+import { FacebookIcon } from '@/components/icons/FacebookIcon'
+import { InstagramIcon } from '@/components/icons/InstagramIcon'
 import { Logo } from '@/components/logo'
 import { useAuth } from '@/hooks/useAuth'
 import { appHref } from '@/lib/hosts'
@@ -10,6 +12,11 @@ import { useHomePath } from '../useHomePath'
 const CONTACT_EMAILS = [
   { label: 'Support', email: 'support@leadorbit.si' },
   { label: 'Business', email: 'vashynovatechnologies@gmail.com' },
+]
+
+const SOCIAL = [
+  { label: 'Instagram', handle: '@leadorbit.si', href: 'https://www.instagram.com/leadorbit.si/', icon: InstagramIcon },
+  { label: 'Facebook', handle: 'Lead Orbit', href: 'https://www.facebook.com/profile.php?id=61597590461013', icon: FacebookIcon },
 ]
 
 const LEGAL = [
@@ -81,6 +88,25 @@ export function Footer() {
                       <Mail className="size-3.5 shrink-0 text-indigo-300" aria-hidden />
                       <span className="sr-only">{label}: </span>
                       {email}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="mt-5">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-white/40">Follow us</h2>
+              <ul className="mt-3 flex gap-2">
+                {SOCIAL.map(({ label, handle, href, icon: Icon }) => (
+                  <li key={label}>
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Lead Orbit on ${label} (${handle}), opens in a new tab`}
+                      title={`${label}: ${handle}`}
+                      className="grid size-9 place-items-center rounded-full border border-white/10 bg-white/[0.04] transition hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/10"
+                    >
+                      <Icon className="size-4" />
                     </a>
                   </li>
                 ))}
