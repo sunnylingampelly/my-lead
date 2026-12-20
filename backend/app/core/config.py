@@ -327,6 +327,9 @@ class Settings(BaseSettings):
     BACKUP_OFFSITE_KEEP_WEEKLY: int = 12
     # A database backup older than this raises an alert and fails /api/v1/health/deep.
     BACKUP_MAX_AGE_HOURS: int = 26
+    # The backup service restores the newest backup into a throwaway MySQL server every BACKUP_VERIFY_DAYS (set on
+    # the backup service, default 7). A restore test older than this many days raises an alert (0 = never).
+    BACKUP_VERIFY_MAX_AGE_DAYS: int = 9
     # Operations alerts (API crashes, failed background jobs, stalled scheduler, late or failed backups) are
     # emailed to these addresses; empty means every active platform super-admin.
     OPS_ALERTS_ENABLED: bool = True

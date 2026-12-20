@@ -73,6 +73,19 @@ def backup_now(me: Super, db: DB):
     return {"requested": ok}
 
 
+@router.post("/ops/verify-backup")
+def verify_backup(me: Super, db: DB):
+    """Ask the backup service to restore-test the newest backup now (it picks the request up within a minute)."""
+    from app.services import audit_service
+    from app.services.ops import backups
+
+    ok = backups.request_verify_now()
+    audit_service.record(db, "platform.backup_verify_requested", actor_user_id=me.id, target_type="platform",
+                         target_id=None)
+    db.commit()
+    return {"requested": ok}
+
+
 @router.post("/ops/test-alert")
 def test_alert(me: Super):
     """Send a test operations alert to every alert recipient."""

@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Building2, CheckCircle2, Eye, LifeBuoy, Mail, PhoneCall, Plus, RotateCw, Search, ShieldAlert, Trash2, Users, Wallet, Workflow, XCircle } from 'lucide-react'
+import { Building2, CheckCircle2, Eye, LifeBuoy, Mail, PhoneCall, Plus, RotateCw, Search, ShieldAlert, ShieldCheck, Trash2, Users, Wallet, Workflow, XCircle } from 'lucide-react'
 import { adminApi, type AdminOrg, type OrgHealth, type BackupStatus, type OpsStatus, type AdminUser, staffApi, useAdminOrg, useAdminOrgs, useAdminOverview, useAdminSettings, useAdminUsers, useAdminWebhooks, useStaff, useSupportSessions } from '@/api/admin'
 import { errorMessage } from '@/api/client'
 import { qk } from '@/api/queries'
@@ -814,6 +814,20 @@ function BackupCard({ b }: { b: BackupStatus }) {
   const isSuper = useIsSuper()
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
+  const v = b.verify
+  const ask = async (fn: () => Promise<{ requested: boolean }>, done: string) => {
+    setBusy(true)
+    try {
+      const r = await fn()
+      if (r.requested) toast.success(done)
+      else toast.error('The backup folder is not writable here')
+      qc.invalidateQueries({ queryKey: ['admin', 'settings'] })
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <Card data-testid="backup-status">
       <CardHeader>
@@ -841,25 +855,33 @@ function BackupCard({ b }: { b: BackupStatus }) {
               </Status>
             : <Status ok={false}>S3 is set up but no copy has run yet</Status>
           : <Status ok={false}>Off-site copy is off: set BACKUP_S3_BUCKET</Status>}
+        <div data-testid="backup-verify">
+          {v
+            ? v.ok
+              ? <Status ok={!b.verify_stale}>
+                  Restore test passed {v.at ? formatDateTime(v.at) : ''}{v.age_days != null && ` (${v.age_days} days ago)`}
+                  {b.verify_stale && ' — overdue'}
+                </Status>
+              : <Status ok={false}>Restore test failed: {v.error || 'unknown error'}</Status>
+            : <Status ok={false}>No restore test yet: the backup service runs one weekly, after the night's backup</Status>}
+          {v?.ok && (
+            <div className="truncate font-mono text-xs text-muted-foreground">
+              {v.file} · {v.tables} tables · schema {v.schema_version} · {v.organizations} orgs · {v.users} users
+              {v.files_checked ? ' · files archive readable' : ''} · {v.seconds}s
+            </div>
+          )}
+        </div>
         {isSuper && (
-          <Button
-            size="sm" variant="outline" disabled={busy} data-testid="backup-now"
-            onClick={async () => {
-              setBusy(true)
-              try {
-                const r = await adminApi.backupNow()
-                if (r.requested) toast.success('Backup requested: it starts within a minute')
-                else toast.error('The backup folder is not writable here')
-                qc.invalidateQueries({ queryKey: ['admin', 'settings'] })
-              } catch (e) {
-                toast.error(errorMessage(e))
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            <RotateCw className="size-4" /> Back up now
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" disabled={busy} data-testid="backup-now"
+              onClick={() => ask(adminApi.backupNow, 'Backup requested: it starts within a minute')}>
+              <RotateCw className="size-4" /> Back up now
+            </Button>
+            <Button size="sm" variant="outline" disabled={busy || !b.count} data-testid="verify-backup"
+              onClick={() => ask(adminApi.verifyBackup, 'Restore test requested: it starts within a minute')}>
+              <ShieldCheck className="size-4" /> Test restore now
+            </Button>
+          </div>
         )}
       </CardContent>
     </Card>

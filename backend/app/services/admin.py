@@ -318,7 +318,7 @@ def backup_status() -> dict:
             "last_backup_bytes": st["last_backup_bytes"], "age_hours": st["age_hours"], "stale": st["stale"],
             "last_run_ok": st["last_run_ok"], "last_run_error": st["last_run_error"],
             "files_backups": st["files_backups"], "offsite_configured": st["offsite_configured"],
-            "offsite": st["offsite"]}
+            "offsite": st["offsite"], "verify": st["verify"], "verify_stale": st["verify_stale"]}
 
 
 def ops_status() -> dict:

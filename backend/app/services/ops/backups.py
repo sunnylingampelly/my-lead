@@ -4,10 +4,12 @@ The Docker `backup` service (infrastructure/docker/backup/backup.sh, MySQL's own
     signalcraft_YYYYmmdd_HHMM.sql.gz          the database
     signalcraft_files_YYYYmmdd_HHMM.tar.gz    uploaded files (recordings, attachments, form uploads)
     last-run.json                             the outcome of its newest run
+    last-verify.json                          the newest restore test (the backup restored into a throwaway server)
 into the shared `backups` volume (BACKUP_DIR, /app/var/backups in the backend containers). The worker:
 * uploads each finished file to S3 (server-side encrypted) once, then keeps the newest backup of each of the last
   BACKUP_OFFSITE_KEEP_DAILY days and BACKUP_OFFSITE_KEEP_WEEKLY weeks there (the server keeps a week locally);
 * alerts when the newest database backup is older than BACKUP_MAX_AGE_HOURS, a run failed, or uploads fail;
+* alerts when a restore test failed, or the newest one is older than BACKUP_VERIFY_MAX_AGE_DAYS;
 * writes a heartbeat every minute, which the API checks (see `watchdog`) so a stopped worker or scheduler is noticed.
 """
 import json
@@ -71,16 +73,43 @@ def last_run() -> dict | None:
         return {"ok": False, "error": "last-run.json is unreadable"}
 
 
-def request_backup_now() -> bool:
-    """Ask the backup service for a run now (it checks every minute)."""
+def last_verify() -> dict | None:
+    """The newest restore test, with its age in days."""
+    p = folder() / "last-verify.json"
+    try:
+        v = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+    except (OSError, ValueError):
+        return {"ok": False, "error": "last-verify.json is unreadable", "age_days": None}
+    if not isinstance(v, dict):
+        return None
+    try:
+        at = datetime.fromisoformat(str(v.get("at")).replace("Z", "+00:00"))
+        v["age_days"] = round((datetime.now(UTC) - at).total_seconds() / 86400, 1)
+    except ValueError:
+        v["age_days"] = None
+    v["error"] = alerts.scrub(v.get("error") or "", 300) or None
+    return v
+
+
+def _request(flag: str) -> bool:
     d = folder()
     try:
         d.mkdir(parents=True, exist_ok=True)
-        (d / "run-now").write_text(str(int(time.time())), encoding="utf-8")
+        (d / flag).write_text(str(int(time.time())), encoding="utf-8")
         return True
     except OSError:
-        log.exception("backup_run_now_failed")
+        log.exception("backup_request_failed", flag=flag)
         return False
+
+
+def request_backup_now() -> bool:
+    """Ask the backup service for a run now (it checks every minute)."""
+    return _request("run-now")
+
+
+def request_verify_now() -> bool:
+    """Ask the backup service to restore-test the newest backup now (it checks every minute)."""
+    return _request("verify-now")
 
 
 # ------------------------------------------------------------------ off-site (S3)
@@ -196,6 +225,8 @@ def status() -> dict:
     run = last_run()
     off = _get_json(OFFSITE_KEY)
     hb = heartbeat_age_minutes()
+    ver = last_verify()
+    max_days = settings.BACKUP_VERIFY_MAX_AGE_DAYS
     return {
         "last_backup_at": at.isoformat() if at else None, "last_backup_file": newest.name if newest else None,
         "last_backup_bytes": newest.stat().st_size if newest else None, "age_hours": age,
@@ -204,6 +235,8 @@ def status() -> dict:
         "last_run_ok": None if run is None else bool(run.get("ok")),
         "last_run_error": (alerts.scrub(run.get("error") or "", 300) or None) if run else None,
         "offsite_configured": bool(bucket()), "offsite": off,
+        "verify": ver,
+        "verify_stale": bool(max_days and ver and ver.get("age_days") is not None and ver["age_days"] > max_days),
         "heartbeat_age_minutes": hb,
         "jobs_stalled": hb is not None and hb > settings.OPS_HEARTBEAT_STALE_MINUTES,
         "alerts_to": len(alerts.recipients()) if settings.OPS_ALERTS_ENABLED else 0,
@@ -235,6 +268,18 @@ def check_and_sync() -> dict:
                      f"{' hours old' if st['age_hours'] else ''}. Is the backup service running?",
                      rows=[("Last backup", st["last_backup_at"] or "none"),
                            ("Fix", "docker compose ... ps backup; docker compose ... logs backup")])
+    ver = st["verify"]
+    if ver and ver.get("ok") is False:
+        alerts.alert("backup:verify", "A backup could not be restored",
+                     f"The restore test of {ver.get('file') or 'the newest backup'} failed: "
+                     f"{ver.get('error') or 'unknown error'}. Until this is fixed, the backups may not be usable.",
+                     rows=[("Tested at", ver.get("at") or ""),
+                           ("Rerun", "docker compose ... exec backup /backup.sh verify")])
+    elif st["verify_stale"]:
+        alerts.alert("backup:verify-stale", "Backups have not been restore-tested recently",
+                     f"The last restore test was {ver.get('age_days')} days ago. Is the backup service running?",
+                     rows=[("Last test", ver.get("at") or ""),
+                           ("Rerun", "docker compose ... exec backup /backup.sh verify")])
     return result
 
 
