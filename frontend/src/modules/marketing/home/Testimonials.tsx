@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react'
-import { ArrowRight, BadgeCheck, MessageSquareQuote, Star, X } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowRight, BadgeCheck, Star, X } from 'lucide-react'
 import { usePublicTestimonials } from '@/api/testimonials'
 import { appHref } from '@/lib/hosts'
 import { Reveal } from '../components/Reveal'
+import { REASONS, type Reason } from './reasonData'
 import { G2_REVIEW_URL, QUOTES, type Quote } from './testimonialData'
 
 /** "What our customers say": rows of review cards drifting sideways, alternating direction (paused on hover, still
  * for reduced motion). Quotes come from customers in the app, approved in Admin > Testimonials
- * (GET /public/testimonials), plus any in home/testimonialData.ts. While there are none it invites customers to rate
- * Lead Orbit; quotes are never invented. */
+ * (GET /public/testimonials), plus any in home/testimonialData.ts. While there are none it shows "Why teams choose
+ * Lead Orbit" in the same cards (home/reasonData.ts): what the product does for each kind of business, never quotes
+ * attributed to people. */
 type Item = Quote & { verified?: boolean }
 
 const CLAMP = 130 // characters shown on a card before "See Full Review"
@@ -31,11 +34,37 @@ function company(role: string) {
   return parts.length > 1 ? parts[parts.length - 1] : ''
 }
 
-function rowsFor(quotes: Item[]): Item[][] {
-  const n = quotes.length >= 9 ? 3 : quotes.length >= 4 ? 2 : 1
-  const rows: Item[][] = Array.from({ length: n }, () => [])
-  quotes.forEach((q, i) => rows[i % n].push(q))
+function rowsFor<T>(items: T[]): T[][] {
+  const n = items.length >= 9 ? 3 : items.length >= 4 ? 2 : 1
+  const rows: T[][] = Array.from({ length: n }, () => [])
+  items.forEach((q, i) => rows[i % n].push(q))
   return rows
+}
+
+/** Rows of cards drifting sideways in alternating directions; each row is shown twice so the loop is seamless. */
+function Rows<T>({ items, render }: { items: T[]; render: (item: T, key: string, hidden: boolean) => ReactNode }) {
+  return (
+    <div className="relative mt-12 space-y-5">
+      {rowsFor(items).map((row, i) => {
+        // Repeat a short row so one copy is wider than the screen.
+        const times = Math.max(1, Math.ceil(96 / (row.length * CARD_REM)))
+        const all = Array.from({ length: times }, () => row).flat()
+        return (
+          <div key={i} className="group flex overflow-hidden" style={{ paddingLeft: i % 2 ? '0' : `${CARD_REM / 3}rem` }}>
+            {[0, 1].map((copy) => (
+              <ul
+                key={copy}
+                aria-hidden={copy === 1 || undefined}
+                className={`flex shrink-0 gap-5 pr-5 motion-safe:animate-[mk-marquee_70s_linear_infinite] group-hover:[animation-play-state:paused] ${i % 2 ? 'motion-safe:[animation-direction:reverse]' : ''}`}
+              >
+                {all.map((item, k) => render(item, `${copy}-${k}`, copy === 1 || k >= row.length))}
+              </ul>
+            ))}
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 export function Testimonials() {
@@ -55,12 +84,23 @@ export function Testimonials() {
       />
       <Reveal className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6 px-4 sm:px-6">
         <h2 id="testimonials-title" className="text-4xl font-semibold tracking-[-0.03em] text-foreground sm:text-5xl">
-          What our customers say
+          {quotes.length > 0 ? 'What our customers say' : 'Why teams choose Lead Orbit'}
         </h2>
         {G2_REVIEW_URL && <G2Badge />}
       </Reveal>
 
-      {quotes.length === 0 && <Invite />}
+      {quotes.length === 0 && (
+        <>
+          <Rows items={REASONS} render={(r, key, hidden) => <ReasonCard key={key} r={r} hidden={hidden} />} />
+          <p className="relative mt-10 px-4 text-center text-sm text-muted-foreground">
+            Using Lead Orbit?{' '}
+            <a href={appHref('/account#testimonial')} className="font-medium text-primary hover:underline">
+              Share your review
+            </a>{' '}
+            and it can appear here.
+          </p>
+        </>
+      )}
 
       {still && (
         <ul className="relative mx-auto mt-12 flex max-w-6xl flex-wrap justify-center gap-5 px-4 sm:px-6">
@@ -71,28 +111,7 @@ export function Testimonials() {
       )}
 
       {quotes.length >= 4 && (
-        <div className="relative mt-12 space-y-5">
-          {rowsFor(quotes).map((row, i) => {
-            // Repeat a short row so one copy is wider than the screen and the loop is seamless.
-            const times = Math.max(1, Math.ceil(96 / (row.length * CARD_REM)))
-            const items = Array.from({ length: times }, () => row).flat()
-            return (
-              <div key={i} className="group flex overflow-hidden" style={{ paddingLeft: i % 2 ? '0' : `${CARD_REM / 3}rem` }}>
-                {[0, 1].map((copy) => (
-                  <ul
-                    key={copy}
-                    aria-hidden={copy === 1 || undefined}
-                    className={`flex shrink-0 gap-5 pr-5 motion-safe:animate-[mk-marquee_70s_linear_infinite] group-hover:[animation-play-state:paused] ${i % 2 ? 'motion-safe:[animation-direction:reverse]' : ''}`}
-                  >
-                    {items.map((q, k) => (
-                      <Card key={`${k}-${q.name}`} q={q} onOpen={setOpen} hidden={copy === 1 || k >= row.length} />
-                    ))}
-                  </ul>
-                ))}
-              </div>
-            )
-          })}
-        </div>
+        <Rows items={quotes} render={(q, key, hidden) => <Card key={key} q={q} onOpen={setOpen} hidden={hidden} />} />
       )}
 
       {open && <FullReview q={open} onClose={() => setOpen(null)} />}
@@ -194,28 +213,29 @@ function G2Badge() {
   )
 }
 
-/** Shown until the first review is approved. */
-function Invite() {
+function ReasonCard({ r, hidden }: { r: Reason; hidden?: boolean }) {
   return (
-    <Reveal className="relative mx-auto mt-12 max-w-6xl px-4 sm:px-6">
-      <div className="flex flex-col items-start gap-6 rounded-lg border border-slate-200 bg-white p-7 sm:flex-row sm:items-center sm:p-8">
-        <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white">
-          <MessageSquareQuote className="size-6" aria-hidden />
-        </span>
-        <div className="flex-1">
-          <p className="text-lg font-medium text-slate-900">Using Lead Orbit? Tell other businesses how it’s going.</p>
-          <p className="mt-1 text-sm leading-relaxed text-slate-500">
-            Rate us from your account in under a minute. With your permission, your review will appear here with your name and company.
-          </p>
-        </div>
-        <a
-          href={appHref('/account#testimonial')}
-          className="group inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-gradient-to-b from-indigo-500 to-indigo-600 px-5 text-sm font-medium text-white shadow-[0_8px_24px_-8px_rgb(79_70_229/0.7)] transition hover:from-indigo-400"
+    <li className="w-[20rem] shrink-0 sm:w-[26rem]">
+      <article className="flex h-full flex-col rounded-lg border border-slate-200 bg-white p-6 text-left shadow-[0_1px_2px_rgb(15_23_42/0.04)] dark:border-white/10">
+        <header className="flex items-start gap-3.5">
+          <span className={`grid size-11 shrink-0 place-items-center rounded-full bg-gradient-to-br ${tone(r.who)} text-white`} aria-hidden>
+            <r.icon className="size-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15px] font-medium text-slate-800">{r.who}</span>
+            <span className="mt-0.5 block truncate text-xs text-slate-500">{r.what}</span>
+          </span>
+        </header>
+        <p className="mt-5 flex-1 text-sm leading-6 text-slate-600">{r.text}</p>
+        <Link
+          to={r.href}
+          tabIndex={hidden ? -1 : undefined}
+          className="group mt-4 inline-flex items-center gap-1 text-sm font-medium text-indigo-600 hover:underline"
         >
-          Rate Lead Orbit
-          <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
-        </a>
-      </div>
-    </Reveal>
+          See how it works
+          <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
+        </Link>
+      </article>
+    </li>
   )
 }
