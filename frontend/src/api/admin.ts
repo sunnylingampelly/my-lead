@@ -35,6 +35,32 @@ export interface BackupVerify {
   age_days?: number | null
 }
 
+/** A platform key (Admin > Keys). The value itself is never sent to the browser, only a hint of its end. */
+export interface PlatformKey {
+  name: string
+  label: string
+  group: string
+  help: string
+  public: boolean
+  testable: boolean
+  source: 'dashboard' | 'env' | 'unset'
+  hint: string | null
+  env_set: boolean
+  updated_at: string | null
+  updated_by: string | null
+  error: string | null
+}
+
+export interface PlatformKeys {
+  items: PlatformKey[]
+  server_only: string[]
+  refresh_seconds: number
+  mfa_enabled: boolean
+  mfa_required: boolean
+}
+
+export interface KeyAuth { password: string; code?: string }
+
 /** Background jobs and operations alerts. */
 export interface OpsStatus {
   heartbeat_age_minutes: number | null
@@ -244,6 +270,10 @@ export const adminApi = {
   settings: () => data(http.get<Record<string, unknown> & { providers: Record<string, Record<string, boolean>>; pricing: Record<string, unknown>; backups?: BackupStatus; ops?: OpsStatus }>('/admin/settings')),
   backupNow: () => data(http.post<{ requested: boolean }>('/admin/ops/backup-now')),
   verifyBackup: () => data(http.post<{ requested: boolean }>('/admin/ops/verify-backup')),
+  keys: () => data(http.get<PlatformKeys>('/admin/keys')),
+  setKey: (name: string, body: KeyAuth & { value: string }) => data(http.put<PlatformKey>(`/admin/keys/${name}`, body)),
+  removeKey: (name: string, body: KeyAuth) => data(http.post<PlatformKey>(`/admin/keys/${name}/remove`, body)),
+  testKey: (name: string, value?: string) => data(http.post<{ ok: boolean; message: string }>(`/admin/keys/${name}/test`, { value: value || null })),
   testAlert: () => data(http.post<{ recipients: number }>('/admin/ops/test-alert')),
   orgs: (p: { page: number; page_size: number; search?: string; status?: string }) => data(http.get<Page<AdminOrg>>('/admin/organizations', params(p))),
   org: (id: string) => data(http.get<AdminOrgDetail>(`/admin/organizations/${id}`)),
@@ -301,6 +331,7 @@ export const useSupportSessions = (mine = false) => useQuery({ queryKey: ['admin
 export const useAdminAgencies = () => useQuery({ queryKey: ['admin', 'agencies'], queryFn: adminApi.agencies })
 export const useAdminOverview = () => useQuery({ queryKey: ['admin', 'overview'], queryFn: adminApi.overview })
 export const useAdminSettings = () => useQuery({ queryKey: ['admin', 'settings'], queryFn: adminApi.settings })
+export const useAdminKeys = () => useQuery({ queryKey: ['admin', 'keys'], queryFn: adminApi.keys })
 export const useAdminOrgs = (p: { page: number; page_size: number; search?: string; status?: string }) =>
   useQuery({ queryKey: ['admin', 'orgs', p], queryFn: () => adminApi.orgs(p), placeholderData: keepPreviousData })
 export const useAdminOrg = (id: string | null) => useQuery({ queryKey: ['admin', 'org', id], queryFn: () => adminApi.org(id!), enabled: !!id })

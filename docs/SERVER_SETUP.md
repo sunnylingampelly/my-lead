@@ -860,6 +860,33 @@ If you set up the older cron `backup.sh` from a previous version of this guide, 
 
 ---
 
+### Changing provider keys from the admin console
+
+Super admins can set provider keys in **Admin → Keys**: OpenRouter, Cashfree/Razorpay/Stripe, Telnyx/Exotel,
+Meta, Microsoft/Zoom/Slack apps, Cloudflare and Turnstile. There's no need to edit
+`.env.production` or restart anything.
+
+- **Overrides the server's value.** A key set there replaces the value in `.env.production`. **Remove**
+  goes back to the server's value. The API and the worker pick up a change within a minute.
+- **Encrypted and write-only.** Values are encrypted with `ENCRYPTION_KEY` and never shown again; only
+  their last 4 characters are shown, and only for long values. Keep `ENCRYPTION_KEY` unchanged: if it changes, keys set in the
+  console can't be decrypted. The page then says so, and you set them again.
+- **Checked on every change.** Each change needs two-factor authentication on your account, your password
+  and a fresh authenticator code. Five wrong passwords lock the page for that admin for 15 minutes. Each
+  change is written to the audit log (the key's name, never its value) and emailed to the alert recipients
+  (`OPS_ALERT_EMAILS`).
+- **Test before saving.** The OpenRouter key has a **Test** button that checks the key, and its remaining
+  credit, before you save it.
+- **Some keys stay on the server.** These can only be set in `.env.production`:
+  - `SECRET_KEY`, `ENCRYPTION_KEY`, `DATABASE_URL`, `REDIS_URL`, the AWS keys, `SENTRY_DSN` and the web-push
+    private key. The server needs them to start, sign sessions, decrypt the keys above, or reach its
+    database and backups.
+  - `SMTP_PASSWORD`, because it carries the alert emails about key changes.
+  - `EXOTEL_WEBHOOK_SECRET`, because calls already in progress use it.
+  - The Google sign-in client ID and secret, because they decide who can sign in.
+
+---
+
 ## Step 14. Day-to-day commands
 
 Run these from `/srv/leadorbit/app`. To type less, create a shortcut once:

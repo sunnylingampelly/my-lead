@@ -95,6 +95,7 @@ from app.models.outreach import (
     OutreachSequence,
 )
 from app.models.payment import BillingProfile, Invoice, InvoiceSequence, Payment, PaymentMandate, PaymentRefund
+from app.models.platform_key import PlatformSecret
 from app.models.privacy import (
     ConsentEvent,
     PrivacyBreach,
@@ -297,6 +298,7 @@ __all__ = [
     "ApplicationOnboarding",
     "ChecklistDismissal",
     "AuditLog",
+    "PlatformSecret",
     "DataRequest",
     "Base",
     "EmailVerification",
