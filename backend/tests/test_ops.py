@@ -129,6 +129,43 @@ def test_check_and_sync_alerts_on_stale_and_failed_runs():
     assert st["stale"] is False and st["last_run_ok"] is False and st["count"] == 1
 
 
+def _verify(ok: bool, days_ago: float = 0, **kw):
+    at = (datetime.now(UTC) - timedelta(days=days_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    body = {"ok": ok, "at": at, "file": "signalcraft_20261220_2100.sql.gz", "seconds": 42, "tables": 180,
+            "schema_version": "0082", "roles": 6, "organizations": 12, "users": 30, "files_checked": True,
+            "error": "", **kw}
+    (backups.folder() / "last-verify.json").write_text(json.dumps(body))
+
+
+def test_restore_test_results_show_and_alert():
+    _write(f"signalcraft_{_stamp(datetime.now(UTC))}.sql.gz")
+    assert backups.status()["verify"] is None and backups.status()["verify_stale"] is False
+    _verify(True, days_ago=1)
+    backups.check_and_sync()
+    st = backups.status()
+    assert st["verify"]["ok"] is True and st["verify"]["schema_version"] == "0082" and st["verify_stale"] is False
+    assert alerts.recent() == []
+    _verify(False, error="the backup did not load: ERROR 1064 near admin@acme.io")
+    backups.check_and_sync()
+    latest = alerts.recent()[0]
+    assert latest["key"] == "backup:verify" and "acme" not in latest["detail"] and "did not load" in latest["detail"]
+
+
+def test_an_old_restore_test_alerts(monkeypatch):
+    _write(f"signalcraft_{_stamp(datetime.now(UTC))}.sql.gz")
+    _verify(True, days_ago=12)
+    assert backups.status()["verify_stale"] is True
+    backups.check_and_sync()
+    assert [a["key"] for a in alerts.recent()] == ["backup:verify-stale"]
+    monkeypatch.setattr(settings, "BACKUP_VERIFY_MAX_AGE_DAYS", 0)  # 0 turns the age alert off
+    assert backups.status()["verify_stale"] is False
+
+
+def test_unreadable_restore_result_counts_as_failed():
+    (backups.folder() / "last-verify.json").write_text("{not json")
+    assert backups.status()["verify"]["ok"] is False
+
+
 def test_offsite_failure_alerts(monkeypatch):
     monkeypatch.setattr(settings, "BACKUP_S3_BUCKET", "lo-backups")
 
@@ -146,10 +183,14 @@ def test_admin_backup_now_test_alert_and_status(api_factory, owner):
     assert owner.post("/admin/ops/backup-now").status_code == 403
     assert root.post("/admin/ops/backup-now").json() == {"requested": True}
     assert (backups.folder() / "run-now").is_file()
+    assert owner.post("/admin/ops/verify-backup").status_code == 403
+    assert root.post("/admin/ops/verify-backup").json() == {"requested": True}
+    assert (backups.folder() / "verify-now").is_file()
     assert root.post("/admin/ops/test-alert").json() == {"recipients": 1}
     assert len(mailbox("ops@example.com")) == 1
     s = root.get("/admin/settings").json()
     assert s["backups"]["stale"] is True and s["backups"]["offsite_configured"] is False
+    assert s["backups"]["verify"] is None and s["backups"]["verify_stale"] is False
     assert s["ops"]["alert_recipients"] == 1 and s["ops"]["recent_alerts"][0]["key"] == "test"
 
 

@@ -805,7 +805,28 @@ docker compose -f docker-compose.prod.yml --env-file .env.production exec backup
 Within 15 minutes, **Admin → Settings → Backups** shows the backup and "Copied to S3". Press **Send test
 alert** in the "Background jobs and alerts" card and check the email arrives.
 
-**5. Watch from outside.** Alerts come from the server itself, so they can't report the server being
+**5. Restore tests run by themselves.** A backup only counts once it has been restored. Once a week, right
+after that night's backup, the backup service restores the newest backup into a separate, temporary MySQL
+server inside its own container. That server has no network and its own data folder, and it is deleted
+afterwards; the production database is never written to. The test checks that:
+
+- the file unpacks;
+- every statement loads;
+- the schema version and core tables (roles, organizations, users) are there;
+- the uploaded-files archive from the same night can be read.
+
+**Admin → Settings → Backups** shows the result ("Restore test passed", with table and row counts). Super
+admins can press **Test restore now**. A failed test, or no test for 9 days (`BACKUP_VERIFY_MAX_AGE_DAYS`),
+emails an alert. To run one by hand and watch it:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production exec backup bash /backup.sh verify
+```
+
+It needs free disk space of about three times the database's size while it runs. The same script is also
+tested on every push to GitHub (the "Backup + restore test" CI job).
+
+**6. Watch from outside.** Alerts come from the server itself, so they can't report the server being
 down. Add a free uptime monitor (UptimeRobot or Better Stack) on
 `https://leadorbit.si/api/v1/health/deep`, every 5 minutes, alerting your email/phone. It answers 503
 when the database or queue is down, background jobs have stopped, or the newest backup is too old.

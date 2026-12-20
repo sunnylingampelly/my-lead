@@ -16,6 +16,23 @@ export interface BackupStatus {
   files_backups?: number
   offsite_configured?: boolean
   offsite?: { at: number; ok: boolean; kept?: number; uploaded?: number; error?: string } | null
+  /** The newest restore test: the backup loaded into a throwaway MySQL server and checked. */
+  verify?: BackupVerify | null
+  verify_stale?: boolean
+}
+
+export interface BackupVerify {
+  ok: boolean
+  at?: string
+  file?: string
+  seconds?: number
+  tables?: number
+  schema_version?: string
+  organizations?: number
+  users?: number
+  files_checked?: boolean
+  error?: string | null
+  age_days?: number | null
 }
 
 /** Background jobs and operations alerts. */
@@ -226,6 +243,7 @@ export const adminApi = {
   overview: () => data(http.get<AdminOverview>('/admin/overview')),
   settings: () => data(http.get<Record<string, unknown> & { providers: Record<string, Record<string, boolean>>; pricing: Record<string, unknown>; backups?: BackupStatus; ops?: OpsStatus }>('/admin/settings')),
   backupNow: () => data(http.post<{ requested: boolean }>('/admin/ops/backup-now')),
+  verifyBackup: () => data(http.post<{ requested: boolean }>('/admin/ops/verify-backup')),
   testAlert: () => data(http.post<{ recipients: number }>('/admin/ops/test-alert')),
   orgs: (p: { page: number; page_size: number; search?: string; status?: string }) => data(http.get<Page<AdminOrg>>('/admin/organizations', params(p))),
   org: (id: string) => data(http.get<AdminOrgDetail>(`/admin/organizations/${id}`)),
