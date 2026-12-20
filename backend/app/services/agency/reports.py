@@ -53,6 +53,10 @@ def _tz(app: Application) -> ZoneInfo:
         return ZoneInfo("UTC")
 
 
+def available() -> dict[str, str]:
+    """The sections a report can have now: AI calls only while they are switched on (VOICE_ENABLED)."""
+    return {k: v for k, v in SECTIONS.items() if k != "calls" or settings.VOICE_ENABLED}
+
 def last_period(frequency: str, today: date) -> tuple[date, date]:
     """The last full week (Mon-Sun) or month before `today`."""
     if frequency == "weekly":
@@ -105,7 +109,7 @@ def build(db: Session, app: Application, frequency: str, start: date, end: date,
     p_start, p_end = _previous(frequency, start)
     p_lo, p_hi = _bounds(p_start, p_end, tz)
     app_id = app.id
-    sections = (report.sections if report and report.sections else list(SECTIONS))
+    sections = [s for s in (report.sections if report and report.sections else list(SECTIONS)) if s in available()]
     minutes = analytics._offset_minutes(app.timezone)
     days, data = analytics._collect(db, app_id, start, end, minutes)
     t = {k: sum(data[d][k] for d in days) for k, _ in analytics.METRICS}
@@ -232,14 +236,15 @@ def settings_out(db: Session, app: Application, r: ClientReport | None) -> dict:
         "application_id": app.id, "exists": r is not None,
         "enabled": r.enabled if r else False, "frequency": r.frequency if r else "monthly",
         "recipient_user_ids": r.recipient_user_ids if r else default_recipients,
-        "extra_emails": r.extra_emails if r else [], "sections": r.sections if r and r.sections else list(SECTIONS),
+        "extra_emails": r.extra_emails if r else [],
+        "sections": [s for s in (r.sections if r and r.sections else list(SECTIONS)) if s in available()],
         "ad_spend": float(r.ad_spend) if r and r.ad_spend is not None else None,
         "ad_spend_currency": r.ad_spend_currency if r else None,
         "last_sent_at": r.last_sent_at.isoformat() if r and r.last_sent_at else None,
         "next_run_at": r.next_run_at.isoformat() if r and r.next_run_at and r.enabled else None,
         "share_url": share_url(db, r) if r else None,
         "share_expires_at": r.share_expires_at.isoformat() if r and r.share_expires_at and share_url(db, r) else None,
-        "people": people, "all_sections": [{"key": k, "label": v} for k, v in SECTIONS.items()],
+        "people": people, "all_sections": [{"key": k, "label": v} for k, v in available().items()],
     }
 
 

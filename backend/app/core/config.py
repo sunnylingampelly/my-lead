@@ -214,6 +214,10 @@ class Settings(BaseSettings):
     AGENCY_DOMAIN_TARGET: str = "domains.leadorbit.si"
     AGENCY_DOMAIN_IPS: Annotated[list[str], NoDecode] = Field(default_factory=list)
     AGENCY_MAX_DOMAINS: int = 2
+    # How verified agency domains get their certificate. "sync": a web server that can't issue certificates on demand
+    # (Apache) runs infrastructure/scripts/agency-domain.sh sync from cron, and a domain shows "Live" once that script
+    # has set it up. "on_demand": Caddy issues the certificate on the first visit, so a verified domain is live at once.
+    AGENCY_DOMAIN_SERVING: Literal["sync", "on_demand"] = "sync"
     # "" follows COMMUNICATION_MODE. live = real messages through Meta (needs the META_* keys below).
     WHATSAPP_MODE: Literal["", "simulation", "live"] = ""
     # Meta app (developers.facebook.com): app id and secret, the Embedded Signup configuration id (Facebook Login

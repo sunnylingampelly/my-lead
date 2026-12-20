@@ -470,6 +470,51 @@ def test_gmail_mailbox_connects_from_the_agency_address(owner, dns, mail, monkey
     assert any(m["email"] == "sales@acme.example" for m in owner.get(f"{o}/mailboxes").json())
 
 
+def test_a_verified_domain_shows_live_once_the_server_serves_it(owner, dns, monkeypatch):
+    """With Apache (AGENCY_DOMAIN_SERVING=sync) the server script sets a verified address up a few minutes later:
+    the agency sees "Live" only once it has, and a domain that comes back after failing waits for it again."""
+    import contextlib
+    import io
+
+    from app.cli import main as cli
+    from app.models.agency import AgencyDomain
+
+    def served_list() -> list[str]:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            assert cli(["agency-domains"]) == 0
+        return buf.getvalue().split()
+
+    def shown() -> dict:
+        return owner.get(url(owner, "domains")).json()["domains"][0]
+
+    make_agency(owner.org["id"])
+    assert served_list() == []
+    d = _live_domain(owner, dns)
+    assert shown()["status"] == "active" and shown()["live"] is False
+    assert served_list() == ["crm.growth.example"]
+    assert cli(["agency-domains", "served", "crm.growth.example"]) == 0
+    assert shown()["live"] is True
+    assert cli(["agency-domains", "served", "nobody.example"]) == 1
+
+    # DNS gone: failed, no longer to be served. Back again: verified, but not live until the server serves it.
+    dns.records.clear()
+    with SessionLocal() as db:
+        domains.check(db, db.get(AgencyDomain, d["id"]))
+        db.commit()
+    assert shown()["status"] == "failed" and shown()["live"] is False and served_list() == []
+    dns.point(d)
+    with SessionLocal() as db:
+        domains.check(db, db.get(AgencyDomain, d["id"]))
+        db.commit()
+    assert shown()["status"] == "active" and shown()["live"] is False
+    assert cli(["agency-domains", "unserved", "crm.growth.example"]) == 0
+
+    # With Caddy (certificates on the first visit) a verified domain is live at once.
+    monkeypatch.setattr(settings, "AGENCY_DOMAIN_SERVING", "on_demand")
+    assert shown()["live"] is True
+
+
 def test_super_admin_sees_agencies_and_suspends_a_domain(owner, dns):
     from app.cli import main as cli
 

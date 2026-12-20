@@ -103,7 +103,12 @@ def out(d: AgencyDomain) -> dict:
     return {"id": d.id, "domain": d.domain, "status": d.status, "error": d.error,
             "verified_at": d.verified_at.isoformat() if d.verified_at else None,
             "last_checked_at": d.last_checked_at.isoformat() if d.last_checked_at else None,
-            "records": records(d), "url": f"https://{d.domain}"}
+            "live": live(d), "records": records(d), "url": f"https://{d.domain}"}
+
+
+def live(d: AgencyDomain) -> bool:
+    """Verified and actually served: with the sync script, only once it has set the address up on the server."""
+    return d.status == "active" and (settings.AGENCY_DOMAIN_SERVING == "on_demand" or d.served_at is not None)
 
 
 # ------------------------------------------------------------------ the agency's side
@@ -214,7 +219,7 @@ def check(db: Session, d: AgencyDomain) -> None:
         return
     d.error = None
     if d.status != "active":
-        d.status, d.verified_at = "active", now
+        d.status, d.verified_at, d.served_at = "active", now, None  # the server sets it up (again) first
 
 
 def recheck_due(db: Session) -> int:
@@ -248,6 +253,23 @@ def _active(db: Session, host: str) -> AgencyDomain | None:
         return None
     d = db.scalar(select(AgencyDomain).where(AgencyDomain.domain == host, AgencyDomain.status == "active"))
     return d if d is not None and brand_svc.has_white_label(db, d.organization_id) else None
+
+
+def to_serve(db: Session) -> list[str]:
+    """The addresses the web server should serve: active domains of agencies that still have white label."""
+    rows = db.scalars(select(AgencyDomain).where(AgencyDomain.status == "active").order_by(AgencyDomain.domain))
+    return [d.domain for d in rows if brand_svc.has_white_label(db, d.organization_id)]
+
+
+def mark_served(db: Session, domain: str, served: bool) -> bool:
+    """The sync script set an address up on the server (served) or took it down. False if the domain is unknown."""
+    d = db.scalar(select(AgencyDomain).where(AgencyDomain.domain == domain.strip().lower()))
+    if d is None:
+        return False
+    d.served_at = utcnow() if served else None
+    if served and d.status == "active":
+        log.info("agency_domain_served", domain=d.domain)
+    return True
 
 
 def allowed(db: Session, host: str) -> bool:

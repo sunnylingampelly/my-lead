@@ -22,7 +22,7 @@ const EASE = [0.22, 1, 0.36, 1] as const
 
 const FEATURES = [
   { icon: Building2, title: 'A workspace per client', text: "Each client gets their own forms, chatbot, CRM, campaigns and settings. Nothing of one client is ever visible in another's." },
-  { icon: BarChart3, title: 'Every client on one screen', text: 'Leads, replies waiting, bookings, calls, deals won and spend this month for each client, with flags for the ones that need you.' },
+  { icon: BarChart3, title: 'Every client on one screen', text: 'Leads, replies waiting, bookings, deals won and spend this month for each client, with flags for the ones that need you.' },
   { icon: KeyRound, title: 'Client logins', text: "Invite your client to their own workspace. They see their leads, inbox, bookings and reports, never settings, billing or other clients. Client logins don't use team seats." },
   { icon: Wallet, title: 'One wallet, a budget per client', text: 'Usage is paid from your agency wallet. Give each client a monthly budget that alerts you at 80% or stops spending at 100%.' },
   { icon: LayoutTemplate, title: 'Templates', text: "Save a client's setup (pipelines, forms, chatbot, workflows) and start the next client from it, or from an industry setup pack." },

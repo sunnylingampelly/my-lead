@@ -86,6 +86,8 @@ class AgencyDomain(TimestampMixin, Base):
     verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     last_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     error: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # When the web server last confirmed it serves this address (infrastructure/scripts/agency-domain.sh sync).
+    served_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class ClientTransfer(TimestampMixin, Base):

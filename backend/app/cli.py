@@ -12,6 +12,8 @@
         (optional local Overture Maps places for prospect discovery: GeoJSON, newline-delimited GeoJSON or CSV made
         with Overture's official tooling; see docs/SERVER_SETUP.md)
     python -m app.cli clear-overture-places [--country IN]
+    python -m app.cli agency-domains               (agency addresses the web server should serve, one per line)
+    python -m app.cli agency-domains served|unserved DOMAIN...   (used by infrastructure/scripts/agency-domain.sh)
 """
 import sys
 
@@ -136,6 +138,22 @@ def main(argv: list[str]) -> int:
         public, private = generate_vapid_keys()
         print(f"WEB_PUSH_VAPID_PUBLIC_KEY={public}")
         print(f"WEB_PUSH_VAPID_PRIVATE_KEY={private}")
+        return 0
+    if argv[:1] == ["agency-domains"]:
+        from app.services.agency import domains
+
+        with SessionLocal() as db:
+            if len(argv) >= 3 and argv[1] in ("served", "unserved"):
+                unknown = [n for n in argv[2:] if not domains.mark_served(db, n, argv[1] == "served")]
+                db.commit()
+                for n in unknown:
+                    print(f"No agency domain {n}.")
+                return 1 if unknown else 0
+            if len(argv) != 1:
+                print("Usage: agency-domains [served|unserved DOMAIN...]")
+                return 2
+            for name in domains.to_serve(db):
+                print(name)
         return 0
     if argv[:1] == ["settle-usage"]:
         from app.services.billing.wallet import run_settlement

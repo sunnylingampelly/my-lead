@@ -400,18 +400,22 @@ verified. Without that check anyone could point names at the server and make it 
    must print `404`.
 
 **Apache instead of Caddy** (a server where Apache already serves other sites on 80/443): Apache can't get
-certificates on demand, so add each agency's address once Lead Orbit shows it **Active** under Brand & domain:
+certificates on demand, so a script sets up each verified agency address. Turn it on once and it runs every 5 minutes:
 
 ```bash
 cd /var/www/my-lead
-sudo bash infrastructure/scripts/agency-domain.sh add crm.agency.com     # site + certificate (certbot) + reload
-sudo bash infrastructure/scripts/agency-domain.sh list
-sudo bash infrastructure/scripts/agency-domain.sh remove crm.agency.com
+sudo bash infrastructure/scripts/agency-domain.sh cron    # once: writes /etc/cron.d/leadorbit-agency-domains
+tail -f /var/log/leadorbit-agency-domains.log             # what it added or removed
+sudo bash infrastructure/scripts/agency-domain.sh list    # addresses set up now
 ```
 
-The script refuses a domain Lead Orbit hasn't verified, writes `agency-<domain>.conf` (the same proxy to
-127.0.0.1:8090 as leadorbit.si's site), runs `certbot --apache` and leaves every other site alone. Step 1 above
-(the `domains` A record) and step 3 still apply; step 2 (Caddy) doesn't.
+Each run (`sync`) asks Lead Orbit which addresses agencies have verified, writes `agency-<domain>.conf` for new ones
+(the same proxy to 127.0.0.1:8090 as leadorbit.si's site), runs `certbot --apache`, and takes down addresses that are
+no longer verified; every other site is left alone. After a failed certificate a domain waits an hour before the next
+try. Agencies see "Verified, going live" until the script has set their address up, then "Live". `add DOMAIN` and
+`remove DOMAIN` do one address by hand. Step 1 above (the `domains` A record) and step 3 still apply; step 2 (Caddy)
+doesn't. With Caddy instead, set `AGENCY_DOMAIN_SERVING=on_demand` so a verified domain shows "Live" at once (the
+default, `sync`, waits for this script).
 
 Sign-up on an agency's address is by invitation only, and Lead Orbit's name, website pages and install prompt
 are hidden there. Sign in with Google and connecting a mailbox, calendar or Google Sheets work there too: Google,

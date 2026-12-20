@@ -15,6 +15,9 @@ agencies, and Google sign-in from the agency's address through a signed hop on L
 Connecting a mailbox (Gmail, Outlook), a calendar (Google, Outlook, Zoom) or Google Sheets from the agency's address:
 Lead Orbit's OAuth callback forwards the browser to `/oauth/finish` on the agency's address, which checks the
 browser cookie there and lands the person back on it (`services/agency/oauth_hop.py`).
+On a server where Apache owns ports 80/443, `infrastructure/scripts/agency-domain.sh sync` (cron, every 5 minutes)
+sets up verified addresses with certbot and reports back (`python -m app.cli agency-domains served`, migration 0082);
+the agency sees "Verified, going live" until then (`AGENCY_DOMAIN_SERVING`, default `sync`; `on_demand` for Caddy).
 Page: Brand & domain (`/orgs/:orgId/white-label`). Tests: `tests/test_agency_white_label.py`.
 Phase 4 built 2026-12-19: hand a client over and join an agency (`services/agency/transfers.py`: every table with
 `organization_id` and `application_id` moves unless listed in STAY or DROP; `tests/test_agency_transfers.py` fails if
