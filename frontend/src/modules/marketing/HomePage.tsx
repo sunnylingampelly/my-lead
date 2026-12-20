@@ -8,10 +8,12 @@ import { Accent } from './components/GradientText'
 import { Reveal } from './components/Reveal'
 import { Section, SectionHeading } from './components/Section'
 import { Awards } from './home/Awards'
-import { Bento } from './home/Bento'
+import { FactsBand } from './home/FactsBand'
 import { Hero } from './home/Hero'
 import { Highlights } from './home/Highlights'
 import { LeadFlow } from './home/LeadFlow'
+import { Problems } from './home/Problems'
+import { ProductList } from './home/ProductList'
 import { BlogSlider } from './home/BlogSlider'
 import { AiSection, Compliance, PricingTeaser } from './home/Sections'
 import { Testimonials } from './home/Testimonials'
@@ -65,8 +67,10 @@ export function HomePage() {
     <>
       <Hero />
       <Awards />
-      <Bento />
+      <Problems />
+      <ProductList />
       <Highlights />
+      <FactsBand />
       <LeadFlow />
       <AiSection />
       <Compliance />

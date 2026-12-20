@@ -92,6 +92,19 @@ function HeroStory() {
   )
 }
 
+/** Violet light bars rising from behind the product story. Decorative. */
+const BARS = [38, 62, 48, 80, 56, 100, 72, 90, 64, 84, 52, 70, 44, 58]
+
+function GlowBars() {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 -top-48 flex h-72 items-end justify-center gap-3 sm:-top-60 sm:h-96 sm:gap-5" aria-hidden>
+      {BARS.map((h, i) => (
+        <span key={i} className="mk-bar w-4 rounded-t-full sm:w-7" style={{ height: `${h}%`, animationDelay: `${-i * 0.7}s` }} />
+      ))}
+    </div>
+  )
+}
+
 const CHIPS = ['Real estate', 'Lead forms', 'Education', 'IndiaMART & JustDial', 'AI chatbot', 'D2C brands', 'Hinglish replies', 'Email', 'Clinics', 'Booking pages', 'Arabic replies', 'Agencies', 'Unified inbox', 'Manufacturers', 'CRM', 'Coaching', 'Automation', 'Local services', 'Analytics']
 
 const line = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } }
@@ -132,7 +145,7 @@ export function Hero() {
           initial="hidden"
           animate="show"
           variants={line}
-          className="mx-auto max-w-5xl text-balance text-[2.7rem] font-semibold leading-[1.02] tracking-[-0.045em] sm:text-6xl lg:text-[5.5rem]"
+          className="mx-auto max-w-5xl text-balance text-[2.7rem] font-medium leading-[1.02] tracking-[-0.05em] sm:text-6xl lg:text-[5.5rem]"
         >
           <Words text="Capture every lead." />
           <span className="sm:block">
@@ -177,6 +190,7 @@ export function Hero() {
         </motion.ul>
       </div>
       <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1.1, delay: 0.5, ease: EASE }} className="relative">
+        <GlowBars />
         <HeroStory />
       </motion.div>
       <div className="relative mx-auto mt-16 max-w-6xl">

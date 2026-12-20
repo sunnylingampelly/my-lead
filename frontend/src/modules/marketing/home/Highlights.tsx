@@ -72,9 +72,11 @@ export function Highlights() {
       />
       <Stagger className="mt-16 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5" gap={0.05}>
         {ITEMS.map(({ icon: Icon, title, text }) => (
-          <StaggerItem key={title} className="rounded-2xl border bg-card p-5 shadow-card">
-            <Icon className="mb-4 size-5 text-primary" aria-hidden />
-            <h3 className="font-semibold">{title}</h3>
+          <StaggerItem key={title} className="rounded-3xl bg-[#f1f0fb] p-6 transition-colors hover:bg-[#ebe9fa] dark:bg-white/[0.04] dark:hover:bg-white/[0.06]">
+            <span className="mb-6 flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-[0_10px_24px_-10px_rgb(99_102_241/0.8)]">
+              <Icon className="size-5 text-white" aria-hidden />
+            </span>
+            <h3 className="text-[17px] font-medium tracking-[-0.01em]">{title}</h3>
             <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</p>
           </StaggerItem>
         ))}

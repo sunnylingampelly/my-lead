@@ -132,7 +132,20 @@
 .mk-range:focus-visible { outline: none; }
 .mk-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px hsl(var(--ring) / 0.35); }
 
+/* Hero light bars (home/Hero.tsx): violet columns that fade upward and breathe slowly. */
+.mk-bar {
+  background: linear-gradient(to top, rgb(139 92 246 / 0.55), rgb(99 102 241 / 0.18) 55%, transparent);
+  filter: blur(6px);
+  transform-origin: bottom;
+  animation: mk-bar 7s ease-in-out infinite alternate;
+}
+@keyframes mk-bar {
+  from { transform: scaleY(0.82); opacity: 0.7; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .mk-bar,
   .mk-blob,
   .mk-ring::before,
   .mk-flow {

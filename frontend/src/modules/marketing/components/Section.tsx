@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils'
 
 export function Section({ id, className, inner, children, labelledBy }: { id?: string; className?: string; inner?: string; children: ReactNode; labelledBy?: string }) {
   return (
-    <section id={id} aria-labelledby={labelledBy} className={cn('relative scroll-mt-20 px-4 py-20 sm:px-6 sm:py-28', className)}>
+    <section id={id} aria-labelledby={labelledBy} className={cn('relative scroll-mt-20 px-4 py-24 sm:px-6 sm:py-32', className)}>
       <div className={cn('mx-auto max-w-6xl', inner)}>{children}</div>
     </section>
   )
@@ -45,7 +45,7 @@ export function SectionHeading({
   return (
     <div className={cn(align === 'center' ? 'mx-auto max-w-3xl text-center' : 'max-w-2xl', className)}>
       {eyebrow && <Eyebrow tone={tone}>{eyebrow}</Eyebrow>}
-      <h2 id={id} className={cn('text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.03em] sm:text-5xl', tone === 'dark' ? 'text-white' : 'text-foreground')}>
+      <h2 id={id} className={cn('text-balance text-4xl font-medium leading-[1.05] tracking-[-0.035em] sm:text-[3.25rem]', tone === 'dark' ? 'text-white' : 'text-foreground')}>
         {title}
       </h2>
       {lead && <p className={cn('mt-5 text-pretty text-lg leading-relaxed', tone === 'dark' ? 'text-white/65' : 'text-muted-foreground')}>{lead}</p>}
