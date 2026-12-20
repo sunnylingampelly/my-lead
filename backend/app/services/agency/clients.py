@@ -10,6 +10,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.errors import NotFound, ValidationFailed
 from app.core.permissions import Perm, Role
 from app.models import Application, ApplicationMember, Contact, Invitation, OrganizationMember
@@ -49,6 +50,7 @@ def dashboard(db: Session, ctx, now: datetime | None = None) -> dict:
     w = wl.get_wallet(db, ctx.organization_id)
     out = {"currency": w.currency, "plan": plans.current_plan(db, ctx.organization_id)["key"],
            "can_manage": ctx.has(Perm.AGENCY_MANAGE), "clients": [], "own": [],
+           "voice_enabled": bool(settings.VOICE_ENABLED),  # AI calls are "coming soon" while off
            "limits": {"applications": plans.limit(db, ctx.organization_id, "applications"),
                       "client_logins": plans.limit(db, ctx.organization_id, "client_logins")},
            "usage": {"applications": plans.count_usage(db, ctx.organization_id, "applications"),

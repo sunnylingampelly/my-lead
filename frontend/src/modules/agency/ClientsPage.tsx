@@ -151,6 +151,7 @@ export function ClientsPage() {
             </div>
           )}
           <ClientList
+            voice={d.voice_enabled !== false}
             title="Clients"
             description={`${d.clients.length} client workspace${d.clients.length === 1 ? '' : 's'}${
               d.limits.client_logins !== null ? ` · ${d.usage.client_logins} of ${d.limits.client_logins} client logins used` : ''
@@ -176,6 +177,7 @@ export function ClientsPage() {
           />
           {d.own.length > 0 && (
             <ClientList
+              voice={d.voice_enabled !== false}
               title="Your own workspaces"
               description="Workspaces for your agency itself. They don't count as clients."
               rows={d.own}
@@ -231,6 +233,7 @@ function ClientList({
   canManage,
   on,
   empty,
+  voice = true,
 }: {
   title: string
   description: string
@@ -238,6 +241,8 @@ function ClientList({
   currency: string
   canManage: boolean
   on: RowHandlers
+  /** AI calls switched on (VOICE_ENABLED): off, the Calls column and tile are left out. */
+  voice?: boolean
   empty?: React.ReactNode
 }) {
   return (
@@ -259,7 +264,7 @@ function ClientList({
                   <TH className="text-right">Leads 7d</TH>
                   <TH className="text-right">Waiting</TH>
                   <TH className="text-right">Bookings 30d</TH>
-                  <TH className="text-right">Calls 30d</TH>
+                  {voice && <TH className="text-right">Calls 30d</TH>}
                   <TH className="text-right">Won 30d</TH>
                   <TH className="w-56">Spend this month</TH>
                   <TH className="w-40" />
@@ -275,7 +280,7 @@ function ClientList({
                     <TD className="text-right tabular-nums">{r.leads_7d}</TD>
                     <TD className={cn('text-right tabular-nums', r.waiting_conversations > 0 && 'font-medium text-warning-strong')}>{r.waiting_conversations}</TD>
                     <TD className="text-right tabular-nums">{r.bookings_30d}</TD>
-                    <TD className="text-right tabular-nums">{r.calls_30d}</TD>
+                    {voice && <TD className="text-right tabular-nums">{r.calls_30d}</TD>}
                     <TD className="text-right tabular-nums">
                       {r.deals_won_30d}
                       {r.deals_won_30d > 0 && r.won_currency && (
@@ -306,7 +311,7 @@ function ClientList({
                   <Mini icon={Users} label="Leads 7d" value={r.leads_7d} />
                   <Mini icon={Inbox} label="Waiting" value={r.waiting_conversations} />
                   <Mini icon={CalendarCheck} label="Bookings" value={r.bookings_30d} />
-                  <Mini icon={PhoneCall} label="Calls" value={r.calls_30d} />
+                  {voice && <Mini icon={PhoneCall} label="Calls" value={r.calls_30d} />}
                   <Mini icon={Trophy} label="Won" value={r.deals_won_30d} />
                 </dl>
                 <div className="mt-3">
@@ -467,7 +472,7 @@ function BudgetFields({
       <Field
         label="When the budget is used up"
         htmlFor={`${id}-mode`}
-        hint={mode === 'stop' ? 'Paid sending and calls pause for this client until next month or a higher budget.' : 'You get an alert at 80% and 100%; nothing stops.'}
+        hint={mode === 'stop' ? 'Paid sending pauses for this client until next month or a higher budget.' : 'You get an alert at 80% and 100%; nothing stops.'}
       >
         <Select id={`${id}-mode`} value={mode} onChange={(e) => setMode(e.target.value as BudgetMode)}>
           <option value="warn">Alert me only</option>

@@ -105,7 +105,7 @@ function BrandCard({ orgId, b, canManage }: { orgId: string; b: BrandSettings; c
     <Card>
       <CardHeader>
         <CardTitle>Brand</CardTitle>
-        <CardDescription>Shown on your own address: the sign-in page, the app, client reports, and later the emails, forms and booking pages.</CardDescription>
+        <CardDescription>Shown on your own address: the sign-in page, the app, client reports, emails, forms and booking pages.</CardDescription>
       </CardHeader>
       <CardContent>
         <form
@@ -260,7 +260,7 @@ function DomainsCard({ orgId, canManage }: { orgId: string; canManage: boolean }
     try {
       const r = await agencyApi.checkDomain(orgId, d.id)
       await refresh()
-      if (r.status === 'active') toast.success(`${r.domain} is live`)
+      if (r.status === 'active') toast.success(r.live ? `${r.domain} is live` : `${r.domain} is verified. It goes live within a few minutes.`)
       else toast.info(r.error ?? 'Not ready yet')
     } catch (e) {
       toast.error(errorMessage(e))
@@ -320,13 +320,17 @@ function DomainsCard({ orgId, canManage }: { orgId: string; canManage: boolean }
                 <div className="flex items-center gap-2">
                   <Globe className="size-4 text-muted-foreground" />
                   <span className="font-medium">{d.domain}</span>
-                  <Badge variant={STATUS[d.status].variant}>
-                    {d.status === 'active' && <CheckCircle2 className="mr-1 size-3" />}
-                    {STATUS[d.status].label}
-                  </Badge>
+                  {d.status === 'active' && !d.live ? (
+                    <Badge variant="secondary">Verified, going live</Badge>
+                  ) : (
+                    <Badge variant={STATUS[d.status].variant}>
+                      {d.status === 'active' && <CheckCircle2 className="mr-1 size-3" />}
+                      {STATUS[d.status].label}
+                    </Badge>
+                  )}
                 </div>
                 <div className="flex items-center gap-1">
-                  {d.status === 'active' && (
+                  {d.status === 'active' && d.live && (
                     <Button asChild variant="outline" size="sm">
                       <a href={d.url} target="_blank" rel="noreferrer">
                         <ExternalLink /> Open
@@ -379,7 +383,12 @@ function DomainsCard({ orgId, canManage }: { orgId: string; canManage: boolean }
                   </div>
                 </div>
               )}
-              {d.status === 'active' && d.verified_at && (
+              {d.status === 'active' && !d.live && (
+                <p className="text-xs text-muted-foreground">
+                  Your DNS is right. We're setting up the secure address on our side, which takes a few minutes; this page updates by itself.
+                </p>
+              )}
+              {d.status === 'active' && d.live && d.verified_at && (
                 <p className="text-xs text-muted-foreground">
                   Live since {timeAgo(d.verified_at)}. Sign-up there is by invitation only; your clients sign in with the same email and password.
                 </p>

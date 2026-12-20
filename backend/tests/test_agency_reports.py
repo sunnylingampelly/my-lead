@@ -178,3 +178,23 @@ def test_periods():
     assert reports.last_period("weekly", date(2026, 12, 14)) == (date(2026, 12, 7), date(2026, 12, 13))
     assert reports.last_period("monthly", date(2026, 12, 1)) == (date(2026, 11, 1), date(2026, 11, 30))
     assert reports.last_period("monthly", date(2027, 1, 15)) == (date(2026, 12, 1), date(2026, 12, 31))
+
+
+def test_ai_calls_are_left_out_while_coming_soon(owner, monkeypatch):
+    """AI calls are "coming soon" (VOICE_ENABLED off): no calls section in reports, no Calls column on the
+    dashboard, and the Agency plan doesn't promise calls."""
+    from app.services.billing import plans
+
+    make_agency(owner.org["id"])
+    alpha = add_client(owner, "Alpha")
+    monkeypatch.setattr(settings, "VOICE_ENABLED", False)
+    d = owner.get(report_url(owner, alpha["id"])).json()
+    assert "calls" not in [s["key"] for s in d["all_sections"]] and "calls" not in d["sections"]
+    assert "calls" not in d["preview"] and "calls" not in d["preview"]["sections"]
+    assert owner.get(f"/organizations/{owner.org['id']}/agency/clients").json()["voice_enabled"] is False
+    assert not any("calls" in f for f in plans.agency_plan({"clients": 10})["features"] if "dashboard" in f)
+
+    monkeypatch.setattr(settings, "VOICE_ENABLED", True)
+    d = owner.get(report_url(owner, alpha["id"])).json()
+    assert "calls" in d["sections"] and "calls" in d["preview"]
+    assert owner.get(f"/organizations/{owner.org['id']}/agency/clients").json()["voice_enabled"] is True

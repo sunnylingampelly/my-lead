@@ -342,13 +342,20 @@ def agency_plan(items: dict | None) -> dict:
         "limits": limits,
         "includes": frozenset(pro["includes"]) | frozenset(AGENCY_FEATURES),
         "features": [f"{n} client workspaces, plus your agency's own", "Everything in Pro, for every client",
-                     "Clients dashboard: leads, replies, bookings, calls and spend for every client",
+                     "Clients dashboard: leads, replies, bookings" + (", calls" if _voice() else "")
+                     + " and spend for every client",
                      f"Up to {AGENCY_PER_CLIENT['client_logins']} client logins per client, which don't use team seats",
                      "A monthly budget per client from your wallet, with alerts or a hard stop",
                      "Client logins see only their own business", "20% off usage incl. AI (calls excluded)"],
         "form_branding": False,
         "items": {"clients": n},
     }
+
+
+def _voice() -> bool:
+    from app.core.config import settings
+
+    return bool(settings.VOICE_ENABLED)  # AI calls are "coming soon" while off
 
 
 def agency_catalogue(currency: str) -> dict:

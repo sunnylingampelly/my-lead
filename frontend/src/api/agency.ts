@@ -62,6 +62,8 @@ export interface ClientsDashboard {
   currency: string
   plan: string
   can_manage: boolean
+  /** AI calls switched on (VOICE_ENABLED); off, calls are "coming soon" and left out. */
+  voice_enabled?: boolean
   clients: ClientRow[]
   own: ClientRow[]
   limits: { applications: number | null; client_logins: number | null }
@@ -171,6 +173,8 @@ export interface AgencyDomain {
   error: string | null
   verified_at: string | null
   last_checked_at: string | null
+  /** Verified and actually served by the web server (not just DNS-verified). */
+  live?: boolean
   records: { type: 'CNAME' | 'TXT'; name: string; value: string }[]
   url: string
 }
@@ -307,7 +311,13 @@ export const useBrand = (orgId: string, enabled = true) =>
   useQuery({ queryKey: aqk.brand(orgId), queryFn: () => agencyApi.brand(orgId), enabled })
 
 export const useDomains = (orgId: string, enabled = true) =>
-  useQuery({ queryKey: aqk.domains(orgId), queryFn: () => agencyApi.domains(orgId), enabled })
+  useQuery({
+    queryKey: aqk.domains(orgId),
+    queryFn: () => agencyApi.domains(orgId),
+    enabled,
+    // A verified address goes live a few minutes later (the server sets it up): look again until it has.
+    refetchInterval: (q) => (q.state.data?.domains.some((d) => d.status === 'active' && !d.live) ? 30_000 : false),
+  })
 
 export const useTemplates = (orgId: string, enabled = true) =>
   useQuery({ queryKey: aqk.templates(orgId), queryFn: () => agencyApi.templates(orgId), enabled })
