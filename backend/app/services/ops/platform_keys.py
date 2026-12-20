@@ -29,6 +29,7 @@ from app.utils.time import utcnow
 log = get_logger(__name__)
 
 REFRESH_SECONDS = 30
+LOW_CREDIT_USD = 2.0
 MAX_LEN = 4096
 
 
@@ -282,6 +283,21 @@ def notify(name: str, action: str, actor: User) -> None:
                  rows=[("Key", name), ("By", actor.full_name)], severity="info", force=True)
 
 
+def _openrouter_balance(key: str) -> float | None:
+    """The OpenRouter account's credit left (purchased minus used) in USD, or None when it can't be read."""
+    import httpx
+
+    try:
+        r = httpx.get(f"{settings.AI_BASE_URL.rstrip('/')}/credits", headers={"Authorization": f"Bearer {key}"},
+                      timeout=10.0)
+        if r.status_code != 200:
+            return None
+        data = r.json().get("data") or {}
+        return round(float(data["total_credits"]) - float(data["total_usage"]), 4)
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
+        return None
+
+
 def test(name: str, value: str | None = None) -> dict:
     """Check a key works with its provider: the value given (before saving), or the one in use now."""
     k = BY_NAME.get(name)
@@ -309,6 +325,19 @@ def test(name: str, value: str | None = None) -> dict:
         except (ValueError, TypeError, AttributeError):
             left = None
         if left is not None and left <= 0:
-            return {"ok": False, "message": "The key works but has no credit left: top up at openrouter.ai"}
-        return {"ok": True, "message": "The key works" + (f": ${left:,.2f} of its limit left" if left is not None else "")}
+            return {"ok": False, "message": "The key works but its own spending limit is used up: raise it at openrouter.ai"}
+        # The key can be valid while the account behind it has no credit (OpenRouter then answers 402 to every
+        # AI call): check the account's balance too.
+        balance = _openrouter_balance(v)
+        if balance is not None and balance <= 0:
+            return {"ok": False, "message": "The key works but the OpenRouter account has no credit left: top up at "
+                                            "openrouter.ai/settings/credits"}
+        msg = "The key works"
+        if balance is not None:
+            msg += f": ${balance:,.2f} credit left on the account"
+            if balance < LOW_CREDIT_USD:
+                msg += " (low: top up soon, or turn on auto top-up)"
+        if left is not None:
+            msg += f"; ${left:,.2f} left on this key's own limit"
+        return {"ok": True, "message": msg}
     raise ValueError("This key has no automatic test")

@@ -50,6 +50,7 @@ from app.api.v1 import (
     sms,
     social,
     support_tickets,
+    testimonials,
     users,
     voice,
     whatsapp,
@@ -120,6 +121,9 @@ api_router.include_router(saved_views.router)
 api_router.include_router(site_assistant.router)
 api_router.include_router(site_assistant.public)
 api_router.include_router(support_tickets.admin_router)
+api_router.include_router(testimonials.router)
+api_router.include_router(testimonials.admin_router)
+api_router.include_router(testimonials.public_router)
 api_router.include_router(public_voice.router)
 api_router.include_router(inbox.router)
 api_router.include_router(chat.router)

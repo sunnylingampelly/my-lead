@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeft, BookOpen, Check, ChevronsUpDown, Inbox, Keyboard, LifeBuoy, LogOut, Menu, Monitor, Moon, Plus, Search, ShieldCheck, Sun, User as UserIcon } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, ChevronsUpDown, Inbox, Keyboard, LifeBuoy, LogOut, Menu, Monitor, Moon, Plus, Search, ShieldCheck, Star, Sun, User as UserIcon } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { billingApi, bqk } from '@/api/billing'
 import { CountryFlag } from '@/components/CountryFlag'
@@ -202,6 +202,11 @@ export function Topbar({ onMenu, onSearch, onShortcuts }: { onMenu: () => void; 
                 <DropdownMenuItem asChild>
                   <Link to="/support">
                     <Inbox /> My support requests
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link to="/account#testimonial" data-testid="help-rate">
+                    <Star /> Rate Lead Orbit
                   </Link>
                 </DropdownMenuItem>
               </>

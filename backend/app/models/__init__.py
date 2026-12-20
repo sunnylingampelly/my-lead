@@ -123,6 +123,7 @@ from app.models.sms import SmsCampaign, SmsDltConfiguration, SmsEvent, SmsInboun
 from app.models.social import SocialAccount, SocialConversation, SocialMessage
 from app.models.support import SupportGrant
 from app.models.support_tickets import SupportAttachment, SupportMessage, SupportSavedReply, SupportTicket
+from app.models.testimonial import Testimonial
 from app.models.user import EmailVerification, PasswordReset, User, UserRecoveryCode, UserSession
 from app.models.voice import (
     PhoneNumber,
@@ -299,6 +300,7 @@ __all__ = [
     "ChecklistDismissal",
     "AuditLog",
     "PlatformSecret",
+    "Testimonial",
     "DataRequest",
     "Base",
     "EmailVerification",
