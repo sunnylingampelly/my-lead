@@ -14,13 +14,13 @@ const AWARDS = [
 
 export function Awards() {
   return (
-    <section aria-labelledby="awards-title" className="relative px-4 pb-6 pt-2 sm:px-6">
+    <section aria-labelledby="awards-title" className="relative px-4 pb-8 pt-12 sm:px-6 sm:pt-16">
       <Reveal>
         <div className="mx-auto max-w-5xl text-center">
           <h2 id="awards-title" className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
             Rated by the people who use it, on G2 and Crozdesk
           </h2>
-          <div className="mt-5 overflow-hidden rounded-2xl border border-border/60 bg-[#fafafa] shadow-sm">
+          <div className="mt-6 overflow-hidden rounded-2xl border border-border/60 bg-[#fafafa] shadow-sm">
             <img
               src="/awards/badges-2026.png"
               alt={`Awards: ${AWARDS.join('; ')}.`}

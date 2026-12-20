@@ -152,22 +152,30 @@ def test_other_processes_pick_changes_up_and_a_moved_ciphertext_is_rejected():
     assert settings.OPENROUTER_API_KEY == "sk-or-v1-fromtheenvironment0000"
 
 
-def test_openrouter_key_test(monkeypatch):
+def test_openrouter_key_test_checks_the_key_and_the_account_credit(monkeypatch):
     import httpx
 
     calls = []
+    balance = {"total_credits": 10, "total_usage": 1.5}
 
     def fake_get(url, headers, timeout):
         calls.append((url, headers["Authorization"]))
         if headers["Authorization"].endswith("bad"):
             return httpx.Response(401, json={})
-        return httpx.Response(200, json={"data": {"limit_remaining": 12.5}})
+        if url.endswith("/credits"):
+            return httpx.Response(200, json={"data": balance})
+        return httpx.Response(200, json={"data": {"limit_remaining": None}})
 
     monkeypatch.setattr(httpx, "get", fake_get)
     a = root()
     r = a.post("/admin/keys/OPENROUTER_API_KEY/test", json={"value": "sk-or-v1-bad"}).json()
     assert r["ok"] is False and "rejected" in r["message"]
     r = a.post("/admin/keys/OPENROUTER_API_KEY/test", json={}).json()
-    assert r["ok"] is True and "12.50" in r["message"]
-    assert calls[-1] == ("https://openrouter.ai/api/v1/key", "Bearer sk-or-v1-fromtheenvironment0000")
+    assert r["ok"] is True and "$8.50 credit left" in r["message"]
+    assert ("https://openrouter.ai/api/v1/key", "Bearer sk-or-v1-fromtheenvironment0000") in calls
+    balance.update(total_usage=10)  # a valid key on an account with no credit: every AI call gets 402
+    r = a.post("/admin/keys/OPENROUTER_API_KEY/test", json={}).json()
+    assert r["ok"] is False and "no credit left" in r["message"]
+    balance.update(total_usage=9)
+    assert "low" in a.post("/admin/keys/OPENROUTER_API_KEY/test", json={}).json()["message"]
     assert a.post("/admin/keys/RAZORPAY_KEY_SECRET/test", json={}).status_code == 422

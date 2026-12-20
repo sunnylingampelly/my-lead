@@ -1,13 +1,23 @@
-import { Star } from 'lucide-react'
+import { BadgeCheck, Star } from 'lucide-react'
+import { usePublicTestimonials } from '@/api/testimonials'
 import { Reveal } from '../components/Reveal'
 import { HEADLINE, QUOTES, RATINGS, STATS, type Quote } from './testimonialData'
 
-/** Customers in their own words: a headline, optional stats, two rows of review cards drifting in opposite
- * directions (paused on hover, still for reduced motion) and the review-site ratings. Data: home/testimonialData.ts. */
+/** Customers in their own words: a headline, optional stats, the review cards and the review-site ratings.
+ * Quotes come from customers in the app, approved in Admin > Testimonials (GET /public/testimonials), plus any in
+ * home/testimonialData.ts. Hidden while there are none. A few sit in a still grid; from MARQUEE_FROM on, they drift
+ * in two rows in opposite directions (paused on hover, still for reduced motion). */
+const MARQUEE_FROM = 4
+
 export function Testimonials() {
-  if (QUOTES.length === 0) return null
-  const half = Math.ceil(QUOTES.length / 2)
-  const rows = QUOTES.length >= 6 ? [QUOTES.slice(0, half), QUOTES.slice(half)] : [QUOTES]
+  const live = usePublicTestimonials()
+  const quotes: Quote[] = [
+    ...(live.data?.items ?? []).map((t) => ({ text: t.text, name: t.name, role: t.role ?? '', stars: t.stars as Quote['stars'], verified: true })),
+    ...QUOTES,
+  ]
+  if (quotes.length === 0) return null
+  const half = Math.ceil(quotes.length / 2)
+  const rows = quotes.length >= 6 ? [quotes.slice(0, half), quotes.slice(half)] : [quotes]
   return (
     <section aria-labelledby="testimonials-title" className="px-4 py-16 sm:px-6 sm:py-20">
       <div className="mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-gradient-to-b from-indigo-600 to-violet-600 py-14 text-white shadow-xl sm:py-16">
@@ -31,6 +41,11 @@ export function Testimonials() {
             </dl>
           </Reveal>
         )}
+        {quotes.length < MARQUEE_FROM ? (
+          <ul className="mx-auto mt-12 flex max-w-6xl flex-wrap justify-center gap-5 px-6">
+            {quotes.map((q) => <Card key={q.name + q.text.slice(0, 20)} q={q} still />)}
+          </ul>
+        ) : (
         <div className="mt-12 space-y-5 [mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)]">
           {rows.map((row, i) => (
             <div key={i} className="group flex overflow-hidden">
@@ -47,6 +62,7 @@ export function Testimonials() {
             </div>
           ))}
         </div>
+        )}
         {RATINGS.length > 0 && (
           <div className="mt-12 flex flex-col items-center gap-3 px-6">
             <ul className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 rounded-full bg-white px-6 py-3 text-sm text-slate-800 shadow-lg">
@@ -69,14 +85,15 @@ export function Testimonials() {
   )
 }
 
-function Card({ q }: { q: Quote }) {
+function Card({ q, still }: { q: Quote & { verified?: boolean }; still?: boolean }) {
   return (
-    <li className="w-[19rem] shrink-0 rounded-2xl bg-white p-5 text-left text-slate-700 shadow-md sm:w-[22rem]">
-      <div className="flex gap-0.5" aria-label={`${q.stars} out of 5 stars`}>
+    <li className={still ? 'w-full sm:w-[20rem]' : 'w-[19rem] shrink-0 sm:w-[22rem]'}>
+      <figure className="flex h-full flex-col rounded-2xl bg-white p-5 text-left text-slate-700 shadow-md">
+      <div className="flex gap-0.5" role="img" aria-label={`${q.stars} out of 5 stars`}>
         {Array.from({ length: q.stars }, (_, k) => <Star key={k} className="size-3.5 fill-amber-400 text-amber-400" aria-hidden />)}
       </div>
-      <blockquote className="mt-3 line-clamp-3 text-sm leading-6">“{q.text}”</blockquote>
-      <figcaption className="mt-4 flex items-center gap-3">
+      <blockquote className="mt-3 line-clamp-4 text-sm leading-6">“{q.text}”</blockquote>
+      <figcaption className="mt-auto flex items-center gap-3 pt-4">
         {q.avatar ? (
           <img src={q.avatar} alt="" width={32} height={32} loading="lazy" className="size-8 rounded-full object-cover" />
         ) : (
@@ -85,10 +102,14 @@ function Card({ q }: { q: Quote }) {
           </span>
         )}
         <span>
-          <span className="block text-sm font-semibold text-slate-900">{q.name}</span>
-          <span className="block text-xs text-slate-500">{q.role}</span>
+          <span className="flex items-center gap-1 text-sm font-semibold text-slate-900">
+            {q.name}
+            {q.verified && <BadgeCheck className="size-3.5 text-indigo-600" aria-label="Verified Lead Orbit customer" />}
+          </span>
+          {q.role && <span className="block text-xs text-slate-500">{q.role}</span>}
         </span>
       </figcaption>
+      </figure>
     </li>
   )
 }

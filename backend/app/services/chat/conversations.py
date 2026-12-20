@@ -338,12 +338,16 @@ def reply_events(db: Session, bot: ChatBot, conv: ChatConversation) -> Iterator[
         if not body:
             body, markers, charge = ai.ERROR_LINE, set(), False
             meta["offer_human"] = True
+            # Nothing written: usually the reasoning used up the output allowance.
+            log.warning("chat_reply_failed", bot_id=bot.id, reason="empty_reply",
+                        stop_reason=info.get("stop_reason"), model=settings.CHAT_AI_MODEL)
     elif kind == "refusal":
         body, markers = ai.REFUSAL_LINE, set()
         meta.update(offer_human=True, refusal=True)
     else:
         body, markers = ai.ERROR_LINE, set()
         meta.update(offer_human=True, error=str(info))
+        log.warning("chat_reply_failed", bot_id=bot.id, reason=str(info), model=settings.CHAT_AI_MODEL)
     unanswered = ai.UNANSWERED in markers
     if unanswered:
         meta["unanswered"] = True
