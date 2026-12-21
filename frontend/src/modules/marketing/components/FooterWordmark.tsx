@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
 
 const WORD = 'Lead Orbit'
-const R = 340 // radius of the light that follows the pointer, in SVG units
+const R = 150 // radius of the light that follows the pointer, in SVG units
 
 /**
  * The large "Lead Orbit" wordmark at the bottom of the footer: dark letters that fade out towards the bottom, with a
- * light that catches their edges under the pointer. The SVG is sized to the text once the font has loaded, so it
+ * small light that catches only the part under the pointer. The SVG is sized to the text once the font has loaded, so it
  * always spans the footer's width. Decorative.
  */
 export function FooterWordmark() {
@@ -43,7 +43,7 @@ export function FooterWordmark() {
     }
     shine.current?.setAttribute('opacity', '1')
   }
-  const leave = () => shine.current?.setAttribute('opacity', '0.35')
+  const leave = () => shine.current?.setAttribute('opacity', '0')
 
   const word = (props: React.SVGProps<SVGTextElement>, ref?: React.Ref<SVGTextElement>) => (
     <text ref={ref} x="0" y="0" dominantBaseline="alphabetic" fontWeight={600} letterSpacing="-0.045em" fontSize="300" {...props}>
@@ -62,17 +62,18 @@ export function FooterWordmark() {
     >
       <defs>
         <linearGradient id="fw-fill" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="#4a4766" />
-          <stop offset="0.6" stopColor="#24213d" />
-          <stop offset="1" stopColor="#0b0b14" stopOpacity="0.15" />
+          <stop offset="0" stopColor="#25233a" />
+          <stop offset="0.6" stopColor="#17152a" />
+          <stop offset="1" stopColor="#0b0b14" stopOpacity="0.2" />
         </linearGradient>
         <radialGradient ref={edge} id="fw-edge" gradientUnits="userSpaceOnUse" cx="300" cy="-220" r={R}>
-          <stop offset="0" stopColor="#ffffff" stopOpacity="0.95" />
-          <stop offset="0.35" stopColor="#c7d2fe" stopOpacity="0.55" />
+          <stop offset="0" stopColor="#ffffff" stopOpacity="1" />
+          <stop offset="0.45" stopColor="#c7d2fe" stopOpacity="0.6" />
           <stop offset="1" stopColor="#c7d2fe" stopOpacity="0" />
         </radialGradient>
-        <radialGradient ref={glow} id="fw-glow" gradientUnits="userSpaceOnUse" cx="300" cy="-220" r={R * 1.4}>
-          <stop offset="0" stopColor="#a5b4fc" stopOpacity="0.3" />
+        <radialGradient ref={glow} id="fw-glow" gradientUnits="userSpaceOnUse" cx="300" cy="-220" r={R * 1.15}>
+          <stop offset="0" stopColor="#a5b4fc" stopOpacity="0.45" />
+          <stop offset="0.5" stopColor="#818cf8" stopOpacity="0.15" />
           <stop offset="1" stopColor="#818cf8" stopOpacity="0" />
         </radialGradient>
         {/* A thin rim along the letters' outer edges: the shape minus a slightly shrunk copy of itself. Working on the
@@ -83,7 +84,7 @@ export function FooterWordmark() {
         </filter>
       </defs>
       {word({ fill: 'url(#fw-fill)' }, text)}
-      <g ref={shine} opacity="0.35" style={{ transition: 'opacity 400ms ease' }}>
+      <g ref={shine} opacity="0" style={{ transition: 'opacity 400ms ease' }}>
         {word({ fill: 'url(#fw-glow)' })}
         {word({ fill: 'url(#fw-edge)', filter: 'url(#fw-rim)' })}
       </g>
