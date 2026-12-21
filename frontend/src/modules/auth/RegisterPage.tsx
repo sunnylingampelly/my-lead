@@ -47,7 +47,7 @@ export function RegisterPage() {
       if (!inviteToken) agencySignup.set(agency)
       const res = await authApi.register({ ...values, invitation_token: inviteToken })
       acceptAuth(res)
-      navigate(res.user.email_verified ? '/' : '/verify-email-sent', { replace: true })
+      navigate(res.user.email_verified ? '/workspace' : '/verify-email-sent', { replace: true })
     } catch (e) {
       if (e instanceof ApiError && e.code === 'EMAIL_TAKEN') {
         setError('email', { message: 'An account with this email already exists. Sign in instead.' })

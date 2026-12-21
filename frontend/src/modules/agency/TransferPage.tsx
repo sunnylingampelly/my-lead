@@ -62,7 +62,7 @@ export function TransferPage() {
               Use another account
             </Button>
             <Button asChild variant="ghost">
-              <Link to="/">Go to my workspace</Link>
+              <Link to="/workspace">Go to my workspace</Link>
             </Button>
           </div>
         </div>

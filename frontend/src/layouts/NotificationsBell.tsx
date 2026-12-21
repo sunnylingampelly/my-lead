@@ -16,7 +16,7 @@ const ICON = {
 }
 
 // Notifications created without a link still lead somewhere useful.
-const FALLBACK_LINKS: Record<string, string> = { member_removed: '/' }
+const FALLBACK_LINKS: Record<string, string> = { member_removed: '/workspace' }
 
 export function NotificationsBell() {
   const [open, setOpen] = useState(false)

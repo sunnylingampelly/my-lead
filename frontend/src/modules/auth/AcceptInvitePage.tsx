@@ -38,7 +38,7 @@ export function AcceptInvitePage() {
         <div className="space-y-4">
           <p className="text-sm text-destructive">{token ? errorMessage(preview.error) : 'This link is missing its token.'}</p>
           <Button asChild variant="outline">
-            <Link to="/">Go to app</Link>
+            <Link to="/workspace">Go to app</Link>
           </Button>
         </div>
       )}

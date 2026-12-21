@@ -107,7 +107,7 @@ function Shell() {
                 <h1 className="text-xl font-semibold">Application not found</h1>
                 <p className="mt-2 text-sm text-muted-foreground">It may have been deleted, or you no longer have access to it.</p>
                 <Button asChild className="mt-6">
-                  <Link to="/">Go to my workspace</Link>
+                  <Link to="/workspace">Go to my workspace</Link>
                 </Button>
               </div>
             ) : (

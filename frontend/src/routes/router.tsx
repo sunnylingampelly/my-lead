@@ -4,7 +4,7 @@ import { useOrganizations } from '@/api/queries'
 import { FullPageSpinner } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/useAuth'
-import { onApp, onSite, wrongHost } from '@/lib/hosts'
+import { onApp, wrongHost } from '@/lib/hosts'
 import { whiteLabel } from '@/lib/brand'
 import { VoiceGate } from '@/modules/voice/VoiceGate'
 import { useWorkspace } from '@/hooks/useWorkspace'
@@ -42,7 +42,7 @@ function RequireAuth() {
 function GuestOnly() {
   const { status } = useAuth()
   if (status === 'loading') return <FullPageSpinner />
-  if (status === 'authenticated') return <Navigate to="/" replace />
+  if (status === 'authenticated') return <Navigate to="/workspace" replace />
   return <Outlet />
 }
 
@@ -65,9 +65,9 @@ function HomeRedirect() {
 }
 
 /**
- * The public marketing site's layout route. "/" is the home page for visitors and the workspace for people
- * who are signed in; /welcome, /pricing and /products/* are public for everyone. The marketing chunk is
- * not downloaded when "/" redirects a signed-in user.
+ * The public marketing site's layout route. "/" is the home page for everyone, signed in or not, so the
+ * website stays reachable; the workspace home is /workspace. On an app host or an agency's own address
+ * "/" is the workspace instead, and the marketing chunk is not downloaded there.
  */
 function HomeGate() {
   const { status } = useAuth()
@@ -78,12 +78,12 @@ function HomeGate() {
     if (pathname === '/' && status === 'authenticated') return <HomeRedirect />
     return <Navigate to="/login" replace />
   }
-  // With the website and the app on separate hosts, "/" on the website is always the home page (the header
-  // offers "Open workspace"), and "/" on the app host is the workspace or the sign-in page.
-  if (pathname === '/' && !onSite()) {
+  // "/" is the website's home page, signed in or not (the header offers "Open workspace", which is /workspace).
+  // Only on the app host of a split (app.leadorbit.si) is "/" the workspace or the sign-in page.
+  if (pathname === '/' && onApp()) {
     if (status === 'loading') return <FullPageSpinner />
     if (status === 'authenticated') return <HomeRedirect />
-    if (onApp()) return <Navigate to="/login" replace />
+    return <Navigate to="/login" replace />
   }
   return <MarketingLayout />
 }
@@ -130,7 +130,7 @@ function NotFound() {
       <h1 className="text-2xl font-semibold tracking-tight">Page not found</h1>
       <p className="text-sm text-muted-foreground">The page you're looking for doesn't exist or has moved.</p>
       <Button asChild className="mt-3">
-        <Link to="/">Back to workspace</Link>
+        <Link to="/workspace">Back to workspace</Link>
       </Button>
     </div>
   )
@@ -178,6 +178,8 @@ const routes: RouteObject[] = [
   {
     element: <RequireAuth />,
     children: [
+      // The workspace home: the last application used, or onboarding (see HomeRedirect).
+      { path: '/workspace', element: <HomeRedirect /> },
       { path: '/verify-email-sent', element: <VerifyEmailSentPage /> },
       { path: '/onboarding/organization', element: <CreateOrganizationPage /> },
       { path: '/onboarding/application', element: <CreateApplicationPage /> },
