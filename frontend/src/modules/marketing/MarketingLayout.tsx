@@ -32,8 +32,16 @@ function ScrollManager() {
   return null
 }
 
-/** Lead Orbit’s own website assistant (Platform admin > Website assistant): loaded only when it is live. */
+/**
+ * Lead Orbit’s own website assistant (Platform admin > Website assistant): loaded only when it is live, and shown
+ * only on website pages. The widget stays in the page after moving into the workspace (a client-side navigation),
+ * so the body carries `lo-site` while a website page is open and index.css hides the widget everywhere else.
+ */
 function SiteAssistant() {
+  useEffect(() => {
+    document.body.classList.add('lo-site')
+    return () => document.body.classList.remove('lo-site')
+  }, [])
   useEffect(() => {
     if (document.getElementById('lo-site-assistant')) return
     let cancelled = false

@@ -166,3 +166,8 @@
     scrollbar-width: thin;
   }
 }
+
+/* The website's chat assistant (MarketingLayout) shows only on website pages, never inside the workspace. */
+body:not(.lo-site) #leadorbit-chat {
+  display: none !important;
+}
