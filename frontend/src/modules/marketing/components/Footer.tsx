@@ -8,6 +8,7 @@ import { appHref } from '@/lib/hosts'
 import { useTheme } from '@/hooks/useTheme'
 import { PRODUCTS } from '../products'
 import { useHomePath } from '../useHomePath'
+import { FooterWordmark } from './FooterWordmark'
 
 const CONTACT_EMAILS = [
   { label: 'Support', email: 'support@leadorbit.si' },
@@ -40,11 +41,11 @@ const BADGES = [
 function Column({ title, links }: { title: string; links: { to: string; label: string }[] }) {
   return (
     <div>
-      <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-white/40">{title}</h2>
+      <h2 className="text-[13px] font-bold uppercase tracking-[0.12em] text-white">{title}</h2>
       <ul className="mt-4 space-y-2.5">
         {links.map((l) => (
           <li key={l.to}>
-            <Link to={l.to} className="text-sm text-white/65 transition hover:text-white">
+            <Link to={l.to} className="text-[15px] text-white/70 transition hover:text-white">
               {l.label}
             </Link>
           </li>
@@ -66,7 +67,7 @@ export function Footer() {
           { to: appHref('/register'), label: 'Create account' },
         ]
   return (
-    <footer className="mk-ink relative overflow-hidden px-4 pb-10 pt-20 sm:px-6">
+    <footer className="mk-ink relative overflow-hidden px-4 pt-20 sm:px-6">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-indigo-400/40 to-transparent" aria-hidden />
       <div className="pointer-events-none absolute -top-40 left-1/2 h-80 w-[60rem] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgb(79_70_229/0.18),transparent)]" aria-hidden />
       <div className="relative mx-auto max-w-6xl">
@@ -77,7 +78,7 @@ export function Footer() {
               Lead capture, multichannel follow-up and CRM for growing businesses in India, the UAE and the US.
             </p>
             <div className="mt-5">
-              <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-white/40">Contact us</h2>
+              <h2 className="text-[13px] font-bold uppercase tracking-[0.12em] text-white">Contact us</h2>
               <ul className="mt-3 space-y-2">
                 {CONTACT_EMAILS.map(({ label, email }) => (
                   <li key={email}>
@@ -94,7 +95,7 @@ export function Footer() {
               </ul>
             </div>
             <div className="mt-5">
-              <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-white/40">Follow us</h2>
+              <h2 className="text-[13px] font-bold uppercase tracking-[0.12em] text-white">Follow us</h2>
               <ul className="mt-3 flex gap-2">
                 {SOCIAL.map(({ label, handle, href, icon: Icon }) => (
                   <li key={label}>
@@ -146,6 +147,7 @@ export function Footer() {
           <span>© {new Date().getFullYear()} Lead Orbit. All rights reserved.</span>
           <span>Built for India, the UAE and the US.</span>
         </div>
+        <FooterWordmark />
       </div>
     </footer>
   )
