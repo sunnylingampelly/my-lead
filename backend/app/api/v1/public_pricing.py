@@ -57,7 +57,17 @@ def public_pricing(response: Response, currency: Literal["INR", "AED", "USD"] = 
         "agency": plans.agency_catalogue(currency) if settings.AGENCY_ENABLED else None,
         "rates": rates,
         "topup_min": float(settings.TOPUP_MIN[currency]),
+        # The one-time welcome credit a new verified owner gets (TRIAL_CREDIT_INR, in this currency), for the site's
+        # promotion banner. Only with live payments: simulation wallets get test credit instead, which isn't an offer.
+        "welcome_credit": _welcome(currency),
     }
+
+
+def _welcome(currency: str) -> float | None:
+    if not settings.payments_live:
+        return None
+    amt = wl.welcome_amount(currency)
+    return float(amt) if amt else None
 
 
 @router.get("/company")

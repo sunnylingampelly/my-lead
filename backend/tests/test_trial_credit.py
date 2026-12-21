@@ -122,3 +122,16 @@ def test_switched_off_and_simulation_unchanged(monkeypatch):
     org = b.post("/organizations", json={"name": "Zero Co", "country": "IN"}).json()
     assert b.get(f"/organizations/{org['id']}/billing").json()["balance"] == 0
     assert _entries(org["id"]) == []
+
+
+def test_public_pricing_shows_the_welcome_credit_only_when_live(monkeypatch):
+    """The site's promotion banner reads this: the live amount in each currency, nothing in simulation or when off."""
+    c = Api().client
+    assert c.get("/api/v1/public/pricing?currency=INR").json()["welcome_credit"] is None  # simulation
+    monkeypatch.setattr(settings, "PAYMENTS_MODE", "live")
+    monkeypatch.setattr(settings, "TRIAL_CREDIT_INR", 100)
+    assert c.get("/api/v1/public/pricing?currency=INR").json()["welcome_credit"] == 100
+    usd = c.get("/api/v1/public/pricing?currency=USD").json()["welcome_credit"]
+    assert usd == float(wl.welcome_amount("USD")) and 0 < usd < 2
+    monkeypatch.setattr(settings, "TRIAL_CREDIT_INR", 0)
+    assert c.get("/api/v1/public/pricing?currency=INR").json()["welcome_credit"] is None

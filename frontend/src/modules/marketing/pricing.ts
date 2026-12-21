@@ -59,6 +59,8 @@ export interface PublicPlan {
 
 export interface PublicPricing {
   currency: Currency
+  /** The one-time welcome credit for a new verified account, in this currency; null when there is none (or payments aren't live). */
+  welcome_credit?: number | null
   /** Percent, e.g. 18 (India only; null elsewhere). */
   gst_rate: number | null
   /** UAE: sold to VAT-registered businesses only (TRN), reverse charge, no UAE VAT on the invoice. */
