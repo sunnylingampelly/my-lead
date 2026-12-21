@@ -37,7 +37,10 @@ export function Cover({ post, className, eager, large }: { post: BlogCard; class
   )
 }
 
-export function Author({ post, tone = 'light', size = 'sm' }: { post: BlogCard; tone?: 'light' | 'dark'; size?: 'sm' | 'md' }) {
+/** light: for white cards; dark: for dark or image backgrounds; auto: light that switches to dark with the site theme. */
+type Tone = 'light' | 'dark' | 'auto'
+
+export function Author({ post, tone = 'light', size = 'sm' }: { post: BlogCard; tone?: Tone; size?: 'sm' | 'md' }) {
   return (
     <div className="flex items-center gap-3">
       <span
@@ -50,8 +53,8 @@ export function Author({ post, tone = 'light', size = 'sm' }: { post: BlogCard; 
         {initials(post.author_name)}
       </span>
       <div className="min-w-0 leading-tight">
-        <div className={cn('truncate font-medium', tone === 'dark' ? 'text-white' : 'text-slate-900', size === 'md' ? 'text-[15px]' : 'text-sm')}>{post.author_name || 'Lead Orbit team'}</div>
-        <div className={cn('flex items-center gap-1.5 text-xs', tone === 'dark' ? 'text-white/60' : 'text-slate-500')}>
+        <div className={cn('truncate font-medium', tone === 'dark' ? 'text-white' : 'text-slate-900', tone === 'auto' && 'dark:text-white', size === 'md' ? 'text-[15px]' : 'text-sm')}>{post.author_name || 'Lead Orbit team'}</div>
+        <div className={cn('flex items-center gap-1.5 text-xs', tone === 'dark' ? 'text-white/60' : 'text-slate-500', tone === 'auto' && 'dark:text-white/55')}>
           {post.author_role && <span className="truncate">{post.author_role} ·</span>}
           <span>{formatPostDate(post.published_at)}</span>
         </div>
@@ -60,12 +63,13 @@ export function Author({ post, tone = 'light', size = 'sm' }: { post: BlogCard; 
   )
 }
 
-export function CategoryPill({ children, tone = 'light' }: { children: string; tone?: 'light' | 'dark' }) {
+export function CategoryPill({ children, tone = 'light' }: { children: string; tone?: Tone }) {
   return (
     <span
       className={cn(
         'inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider',
         tone === 'dark' ? 'bg-white/10 text-white ring-1 ring-white/20 backdrop-blur' : 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100',
+        tone === 'auto' && 'dark:bg-indigo-400/10 dark:text-indigo-200 dark:ring-indigo-300/20',
       )}
     >
       {children}
@@ -73,9 +77,9 @@ export function CategoryPill({ children, tone = 'light' }: { children: string; t
   )
 }
 
-export function ReadTime({ minutes, tone = 'light' }: { minutes: number; tone?: 'light' | 'dark' }) {
+export function ReadTime({ minutes, tone = 'light' }: { minutes: number; tone?: Tone }) {
   return (
-    <span className={cn('inline-flex items-center gap-1 text-xs', tone === 'dark' ? 'text-white/60' : 'text-slate-500')}>
+    <span className={cn('inline-flex items-center gap-1 text-xs', tone === 'dark' ? 'text-white/60' : 'text-slate-500', tone === 'auto' && 'dark:text-white/55')}>
       <Clock className="size-3.5" aria-hidden /> {minutes} min read
     </span>
   )
