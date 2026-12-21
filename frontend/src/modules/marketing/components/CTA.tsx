@@ -18,7 +18,7 @@ export function CTA({
       <Reveal className="relative mx-auto max-w-6xl overflow-hidden rounded-[2.5rem] bg-[linear-gradient(125deg,#312e81_0%,#4f46e5_38%,#7c3aed_70%,#c026d3_100%)] p-3 sm:p-6">
         <div className="pointer-events-none absolute -left-24 -top-24 size-96 rounded-full bg-white/20 blur-3xl" aria-hidden />
         <div className="pointer-events-none absolute -bottom-32 -right-10 size-96 rounded-full bg-fuchsia-300/30 blur-3xl" aria-hidden />
-        <div className="relative rounded-[2rem] bg-white px-6 py-14 text-center text-[#0b0b14] shadow-[0_30px_80px_-30px_rgb(30_27_75/0.6)] sm:px-12 sm:py-20">
+        <div className="relative rounded-[2rem] bg-white dark:bg-[#15141f] px-6 py-14 text-center text-[#0b0b14] dark:text-white shadow-[0_30px_80px_-30px_rgb(30_27_75/0.6)] sm:px-12 sm:py-20">
           <h2 className="mx-auto max-w-3xl text-balance text-4xl font-medium leading-[1.05] tracking-[-0.035em] sm:text-[3.5rem]">
             {title ?? (
               <>
@@ -26,7 +26,7 @@ export function CTA({
               </>
             )}
           </h2>
-          <p className="mx-auto mt-6 max-w-xl text-pretty text-lg text-slate-600">{lead}</p>
+          <p className="mx-auto mt-6 max-w-xl text-pretty text-lg text-slate-600 dark:text-white/70">{lead}</p>
           <div className="mx-auto mt-10 flex max-w-sm flex-col items-stretch justify-center gap-3 sm:max-w-none sm:flex-row sm:items-center">
             <CtaLink to={appHref('/register')} arrow>
               Create your free account
@@ -35,7 +35,7 @@ export function CTA({
               See pricing
             </CtaLink>
           </div>
-          <ul className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-slate-500">
+          <ul className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-slate-500 dark:text-white/55">
             {['No monthly fee on Starter', 'No card to sign up', 'Simulation mode included'].map((t) => (
               <li key={t} className="flex items-center gap-1.5">
                 <Check className="size-4 text-indigo-500" aria-hidden /> {t}

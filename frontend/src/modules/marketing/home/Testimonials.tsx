@@ -145,17 +145,17 @@ function Card({ q, onOpen, hidden }: { q: Item; onOpen: (q: Item) => void; hidde
   const shown = long ? q.text.slice(0, CLAMP).replace(/\s+\S*$/, '').replace(/[\s.,;:!?-]+$/, '') : q.text
   return (
     <li className="w-[20rem] shrink-0 sm:w-[26rem]">
-      <figure className="flex h-full flex-col rounded-3xl bg-white p-6 text-left shadow-[0_20px_50px_-24px_rgb(15_23_42/0.55)]">
+      <figure className="flex h-full flex-col rounded-3xl bg-white dark:bg-[#15141f] p-6 text-left shadow-[0_20px_50px_-24px_rgb(15_23_42/0.55)]">
         <figcaption className="flex items-start gap-3.5">
           <span className={`grid size-11 shrink-0 place-items-center rounded-full bg-gradient-to-br ${tone(q.name)} text-sm font-semibold text-white`} aria-hidden>
             {initials(q.name)}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1 text-[15px] font-medium text-slate-800">
+            <span className="flex items-center gap-1 text-[15px] font-medium text-slate-800 dark:text-white">
               <span className="truncate">{q.name}</span>
-              {q.verified && <BadgeCheck className="size-4 shrink-0 text-indigo-600" aria-label="Verified Lead Orbit customer" />}
+              {q.verified && <BadgeCheck className="size-4 shrink-0 text-indigo-600 dark:text-indigo-300" aria-label="Verified Lead Orbit customer" />}
             </span>
-            {q.role && <span className="mt-0.5 block truncate text-xs text-slate-500">{q.role.replace(' · ', ', ')}</span>}
+            {q.role && <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-white/55">{q.role.replace(' · ', ', ')}</span>}
           </span>
           {co && (
             <span className={`grid size-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br ${tone(co)} text-lg font-bold text-white`} aria-hidden>
@@ -163,7 +163,7 @@ function Card({ q, onOpen, hidden }: { q: Item; onOpen: (q: Item) => void; hidde
             </span>
           )}
         </figcaption>
-        <blockquote className="mt-5 text-sm leading-6 text-slate-600">
+        <blockquote className="mt-5 text-sm leading-6 text-slate-600 dark:text-white/70">
           {shown}
           {long && (
             <>
@@ -172,7 +172,7 @@ function Card({ q, onOpen, hidden }: { q: Item; onOpen: (q: Item) => void; hidde
                 type="button"
                 tabIndex={hidden ? -1 : undefined}
                 onClick={() => onOpen(q)}
-                className="font-medium text-indigo-600 hover:underline"
+                className="font-medium text-indigo-600 dark:text-indigo-300 hover:underline"
               >
                 See Full Review
               </button>
@@ -196,18 +196,18 @@ function FullReview({ q, onClose }: { q: Item; onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-label={`Review by ${q.name}`}
-        className="relative w-full max-w-lg rounded-2xl bg-white p-7 text-left shadow-2xl"
+        className="relative w-full max-w-lg rounded-2xl bg-white dark:bg-[#15141f] p-7 text-left shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <button type="button" onClick={onClose} autoFocus className="absolute right-4 top-4 rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close">
+        <button type="button" onClick={onClose} autoFocus className="absolute right-4 top-4 rounded-full p-1.5 text-slate-400 dark:text-white/45 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-slate-700 dark:hover:text-white" aria-label="Close">
           <X className="size-4" />
         </button>
         <div className="flex gap-0.5" role="img" aria-label={`${q.stars} out of 5 stars`}>
           {Array.from({ length: q.stars }, (_, k) => <Star key={k} className="size-4 fill-amber-400 text-amber-400" aria-hidden />)}
         </div>
-        <p className="mt-4 whitespace-pre-line text-[15px] leading-7 text-slate-700">“{q.text}”</p>
-        <p className="mt-5 text-sm font-medium text-slate-900">{q.name}</p>
-        {q.role && <p className="text-xs text-slate-500">{q.role.replace(' · ', ', ')}</p>}
+        <p className="mt-4 whitespace-pre-line text-[15px] leading-7 text-slate-700 dark:text-white/80">“{q.text}”</p>
+        <p className="mt-5 text-sm font-medium text-slate-900 dark:text-white">{q.name}</p>
+        {q.role && <p className="text-xs text-slate-500 dark:text-white/55">{q.role.replace(' · ', ', ')}</p>}
       </div>
     </div>
   )
@@ -219,14 +219,14 @@ function G2Badge() {
       href={G2_REVIEW_URL}
       target="_blank"
       rel="noopener noreferrer"
-      className="flex h-16 items-stretch overflow-hidden border border-slate-200 bg-white shadow-sm transition hover:shadow-md"
+      className="flex h-16 items-stretch overflow-hidden border border-slate-200 dark:border-white/10 bg-white dark:bg-[#15141f] shadow-sm transition hover:shadow-md"
       aria-label="Review Lead Orbit on G2"
     >
       <span className="flex flex-col justify-center px-3">
         <span className="flex gap-px" aria-hidden>
           {Array.from({ length: 5 }, (_, k) => <Star key={k} className="size-2.5 fill-[#ff492c] text-[#ff492c]" />)}
         </span>
-        <span className="mt-1 text-[11px] text-slate-700">Review us on</span>
+        <span className="mt-1 text-[11px] text-slate-700 dark:text-white/80">Review us on</span>
       </span>
       <span className="grid w-16 place-items-center bg-[#ff492c] text-xl font-extrabold text-white">G2</span>
     </a>
@@ -236,21 +236,21 @@ function G2Badge() {
 function ReasonCard({ r, hidden }: { r: Reason; hidden?: boolean }) {
   return (
     <li className="w-[20rem] shrink-0 sm:w-[26rem]">
-      <article className="flex h-full flex-col rounded-3xl bg-white p-6 text-left shadow-[0_20px_50px_-24px_rgb(15_23_42/0.55)]">
+      <article className="flex h-full flex-col rounded-3xl bg-white dark:bg-[#15141f] p-6 text-left shadow-[0_20px_50px_-24px_rgb(15_23_42/0.55)]">
         <header className="flex items-start gap-3.5">
           <span className={`grid size-11 shrink-0 place-items-center rounded-full bg-gradient-to-br ${tone(r.who)} text-white`} aria-hidden>
             <r.icon className="size-5" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px] font-medium text-slate-800">{r.who}</span>
-            <span className="mt-0.5 block truncate text-xs text-slate-500">{r.what}</span>
+            <span className="block truncate text-[15px] font-medium text-slate-800 dark:text-white">{r.who}</span>
+            <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-white/55">{r.what}</span>
           </span>
         </header>
-        <p className="mt-5 flex-1 text-sm leading-6 text-slate-600">{r.text}</p>
+        <p className="mt-5 flex-1 text-sm leading-6 text-slate-600 dark:text-white/70">{r.text}</p>
         <Link
           to={r.href}
           tabIndex={hidden ? -1 : undefined}
-          className="group mt-4 inline-flex items-center gap-1 text-sm font-medium text-indigo-600 hover:underline"
+          className="group mt-4 inline-flex items-center gap-1 text-sm font-medium text-indigo-600 dark:text-indigo-300 hover:underline"
         >
           See how it works
           <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
