@@ -34,7 +34,7 @@ function Switch({ on, locked, onChange, label }: { on: boolean; locked?: boolean
       onClick={() => onChange?.(!on)}
       className={cn(
         'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2',
-        on ? 'bg-indigo-600' : 'bg-slate-300',
+        on ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-white/20',
         locked && 'cursor-not-allowed opacity-60',
       )}
     >
@@ -98,24 +98,24 @@ export function CookieConsent() {
           onKeyDown={(e) => {
             if (e.key === 'Escape' && details && getConsent()) setOpen(false)
           }}
-          className="fixed inset-x-3 bottom-3 z-[60] max-h-[calc(100vh-24px)] overflow-y-auto rounded-3xl border border-slate-200 bg-white p-5 text-slate-700 shadow-[0_30px_80px_-20px_rgb(15_23_42/0.45)] sm:inset-x-auto sm:bottom-5 sm:left-5 sm:w-[27rem] sm:p-6"
+          className="fixed inset-x-3 bottom-3 z-[60] max-h-[calc(100vh-24px)] overflow-y-auto rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#15141f] p-5 text-slate-700 dark:text-white/80 shadow-[0_30px_80px_-20px_rgb(15_23_42/0.45)] sm:inset-x-auto sm:bottom-5 sm:left-5 sm:w-[27rem] sm:p-6"
         >
           <div className="flex items-start gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white">
               <Cookie className="size-5" aria-hidden />
             </span>
             <div className="min-w-0 flex-1">
-              <h2 id="cookie-title" className="text-base font-semibold text-slate-900">
+              <h2 id="cookie-title" className="text-base font-semibold text-slate-900 dark:text-white">
                 {details ? 'Cookie preferences' : 'We value your privacy'}
               </h2>
-              <p id="cookie-text" className="mt-1 text-[13.5px] leading-relaxed text-slate-600">
+              <p id="cookie-text" className="mt-1 text-[13.5px] leading-relaxed text-slate-600 dark:text-white/70">
                 {details ? (
                   'Choose which optional cookies we may use. You can change this any time from “Cookie settings” in the footer.'
                 ) : (
                   <>
                     We use essential cookies to make this site work. With your OK, we’d also use analytics and marketing cookies to improve it.
                     Read our{' '}
-                    <Link to="/privacy-policy" className="font-medium text-indigo-600 underline-offset-2 hover:underline">
+                    <Link to="/privacy-policy" className="font-medium text-indigo-600 dark:text-indigo-300 underline-offset-2 hover:underline">
                       privacy policy
                     </Link>
                     .
@@ -124,7 +124,7 @@ export function CookieConsent() {
               </p>
             </div>
             {details && getConsent() && (
-              <button type="button" onClick={() => setOpen(false)} className="-mr-1 -mt-1 rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close">
+              <button type="button" onClick={() => setOpen(false)} className="-mr-1 -mt-1 rounded-full p-1.5 text-slate-400 dark:text-white/45 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-slate-700 dark:hover:text-white" aria-label="Close">
                 <X className="size-4" />
               </button>
             )}
@@ -136,10 +136,10 @@ export function CookieConsent() {
                 const locked = c.key === 'necessary'
                 const on = locked || prefs[c.key as ConsentCategory]
                 return (
-                  <li key={c.key} className="flex items-start gap-4 rounded-2xl bg-slate-50 p-3.5">
+                  <li key={c.key} className="flex items-start gap-4 rounded-2xl bg-slate-50 dark:bg-white/[0.04] p-3.5">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-slate-900">{c.title}</p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{c.text}</p>
+                      <p className="text-sm font-medium text-slate-900 dark:text-white">{c.title}</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-white/55">{c.text}</p>
                     </div>
                     <Switch
                       on={on}
@@ -156,7 +156,7 @@ export function CookieConsent() {
           <div className="mt-5 grid grid-cols-2 gap-2">
             {details ? (
               <>
-                <button ref={first} type="button" onClick={() => done(prefs)} className="h-10 rounded-full border border-slate-300 bg-white text-sm font-medium text-slate-900 transition hover:bg-slate-50">
+                <button ref={first} type="button" onClick={() => done(prefs)} className="h-10 rounded-full border border-slate-300 dark:border-white/15 bg-white dark:bg-[#15141f] text-sm font-medium text-slate-900 dark:text-white transition hover:bg-slate-50 dark:hover:bg-white/[0.06]">
                   Save choices
                 </button>
                 <button type="button" onClick={() => done({ analytics: true, marketing: true })} className="h-10 rounded-full bg-indigo-600 text-sm font-medium text-white transition hover:bg-indigo-500">
@@ -165,13 +165,13 @@ export function CookieConsent() {
               </>
             ) : (
               <>
-                <button ref={first} type="button" onClick={() => done({ analytics: false, marketing: false })} className="h-10 rounded-full border border-slate-300 bg-white text-sm font-medium text-slate-900 transition hover:bg-slate-50">
+                <button ref={first} type="button" onClick={() => done({ analytics: false, marketing: false })} className="h-10 rounded-full border border-slate-300 dark:border-white/15 bg-white dark:bg-[#15141f] text-sm font-medium text-slate-900 dark:text-white transition hover:bg-slate-50 dark:hover:bg-white/[0.06]">
                   Reject all
                 </button>
                 <button type="button" onClick={() => done({ analytics: true, marketing: true })} className="h-10 rounded-full bg-indigo-600 text-sm font-medium text-white transition hover:bg-indigo-500">
                   Accept all
                 </button>
-                <button type="button" onClick={() => setDetails(true)} className="col-span-2 h-9 text-sm font-medium text-indigo-600 hover:underline">
+                <button type="button" onClick={() => setDetails(true)} className="col-span-2 h-9 text-sm font-medium text-indigo-600 dark:text-indigo-300 hover:underline">
                   Manage preferences
                 </button>
               </>

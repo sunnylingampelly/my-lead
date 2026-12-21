@@ -11,7 +11,7 @@ const styles: Record<Variant, string> = {
   white: 'bg-white text-[#0b0b14] shadow-[0_8px_30px_-10px_rgb(255_255_255/0.45)] hover:bg-white/90',
   'ghost-dark': 'border border-white/15 bg-white/[0.04] text-white backdrop-blur hover:bg-white/10',
   outline: 'border bg-card text-foreground hover:bg-muted',
-  'outline-light': 'border border-slate-200 bg-white text-[#0b0b14] hover:bg-slate-50',
+  'outline-light': 'border border-slate-200 bg-white text-[#0b0b14] hover:bg-slate-50 dark:border-white/15 dark:bg-white/5 dark:text-white dark:hover:bg-white/10',
 }
 
 /** A call-to-action link; internal paths use the router, anything else a plain anchor. */
