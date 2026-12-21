@@ -13,7 +13,7 @@ export function AdminGuard() {
   useEffect(() => {
     if (!allowed) toast.error("You don't have platform admin access", { id: 'no-admin-access' })
   }, [allowed])
-  return allowed ? <AdminPage /> : <Navigate to="/" replace />
+  return allowed ? <AdminPage /> : <Navigate to="/workspace" replace />
 }
 
 const CRM_SECTIONS: Record<string, string> = {

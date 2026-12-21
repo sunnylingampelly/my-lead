@@ -31,7 +31,7 @@ export function LoginPage() {
   const finish = (res: AuthResponse) => {
     acceptAuth(res)
     // Owners/admins whose organization requires two-factor are taken straight to setup.
-    const next = res.user.mfa_setup_required ? '/account?setup=1' : params.get('next') || '/'
+    const next = res.user.mfa_setup_required ? '/account?setup=1' : params.get('next') || '/workspace'
     navigate(next, { replace: true })
   }
 

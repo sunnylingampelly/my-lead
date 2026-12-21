@@ -970,7 +970,7 @@ function greeting() {
 export function AdminPage() {
   const user = useUser()
   const tab = useAdminTab()
-  if (!user.platform_role) return <Navigate to="/" replace />
+  if (!user.platform_role) return <Navigate to="/workspace" replace />
   const first = (user.full_name || '').split(' ')[0] || 'there'
   return (
     <>

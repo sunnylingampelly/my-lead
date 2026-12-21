@@ -245,7 +245,7 @@ function MobileSheet({ onClose, signedIn }: { onClose: () => void; signedIn: boo
         )}
       </motion.nav>
       <div className="sticky bottom-0 border-t border-white/10 bg-[#0b0b14]/90 p-4 backdrop-blur">
-        <CtaLink to={appHref(signedIn ? '/' : '/register')} arrow className="w-full">
+        <CtaLink to={appHref(signedIn ? '/workspace' : '/register')} arrow className="w-full">
           {signedIn ? 'Open workspace' : 'Start free'}
         </CtaLink>
       </div>
@@ -304,7 +304,7 @@ export function Header() {
         </div>
         <div className="ml-auto flex items-center gap-2">
           {signedIn ? (
-            <CtaLink to={appHref('/')} size="md" variant="white" arrow className="hidden sm:inline-flex">
+            <CtaLink to={appHref('/workspace')} size="md" variant="white" arrow className="hidden sm:inline-flex">
               Open workspace
             </CtaLink>
           ) : (

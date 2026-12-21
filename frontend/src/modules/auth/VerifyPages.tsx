@@ -89,7 +89,7 @@ export function VerifyEmailSentPage() {
       const u = await authApi.verifyEmailCode(value)
       setUser(u)
       toast.success(`Email verified. Welcome to ${productName()}!`)
-      navigate('/', { replace: true })
+      navigate('/workspace', { replace: true })
     } catch (e) {
       setError(errorMessage(e))
       setCode('')
@@ -105,7 +105,7 @@ export function VerifyEmailSentPage() {
   }, [code])
 
   useEffect(() => {
-    if (user?.email_verified) navigate('/', { replace: true })
+    if (user?.email_verified) navigate('/workspace', { replace: true })
   }, [user, navigate])
 
   // Verifying usually happens in another tab; pick it up when the user comes back.
@@ -230,7 +230,7 @@ export function VerifyEmailPage() {
             <CheckCircle2 className="size-5" /> Your email address is confirmed.
           </div>
           <Button asChild className="w-full">
-            <Link to={status === 'authenticated' ? '/' : '/login'}>
+            <Link to={status === 'authenticated' ? '/workspace' : '/login'}>
               {status === 'authenticated' ? 'Continue setup' : 'Sign in to continue'}
             </Link>
           </Button>

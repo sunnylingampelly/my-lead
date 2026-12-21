@@ -22,7 +22,7 @@ export function RouteError() {
           <RotateCw /> Reload
         </Button>
         <Button asChild>
-          <Link to="/">Go to workspace</Link>
+          <Link to="/workspace">Go to workspace</Link>
         </Button>
       </div>
     </div>

@@ -62,7 +62,7 @@ export function Footer() {
   const home = useHomePath()
   const account =
     status === 'authenticated'
-      ? [{ to: appHref('/'), label: 'Open workspace' }]
+      ? [{ to: appHref('/workspace'), label: 'Open workspace' }]
       : [
           { to: appHref('/login'), label: 'Sign in' },
           { to: appHref('/register'), label: 'Create account' },
