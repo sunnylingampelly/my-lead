@@ -507,9 +507,11 @@ def _render_receipt(i: Invoice, refund: bool = False) -> bytes:
             lines.append(f"Country: {COUNTRY_NAMES.get(d['country'], d['country'])}")
         return lines + extra
 
-    seller_lines = party("Refunded by" if refund else "Received by", s, [f"PAN: {s['pan']}"] if s.get("pan") else [])
-    buyer_lines = party("Refunded to" if refund else "Received from", b,
-                        [f"Email: {b['email']}"] if b.get("email") else [])
+    # A receipt shows only the public support address for the supplier: no PAN, and no email address for either
+    # party (the payer's own address is not repeated on a document that may be forwarded).
+    support = settings.SUPPORT_TICKETS_EMAIL
+    seller_lines = party("Refunded by" if refund else "Received by", s, [f"Email: {support}"] if support else [])
+    buyer_lines = party("Refunded to" if refund else "Received from", b, [])
     top = pdf.get_y()
     col = (w - 6) / 2
     left_bottom = top

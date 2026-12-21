@@ -23,7 +23,9 @@ def unregistered(cf, monkeypatch):  # noqa: F811
     return cf
 
 
-def test_top_up_without_gst_gets_a_receipt(unregistered, api_factory):
+def test_top_up_without_gst_gets_a_receipt(unregistered, api_factory, monkeypatch):
+    monkeypatch.setattr(settings, "SELLER_PAN", "ABCDE1234F")
+    monkeypatch.setattr(settings, "SUPPORT_TICKETS_EMAIL", "support@leadorbit.si")
     a = api_factory().register("ravi@example.com", "Ravi Kumar")
     a.org = a.post("/organizations", json={"name": "Dosa Co", "country": "IN"}).json()
     b = f"/organizations/{a.org['id']}/billing"
@@ -46,9 +48,11 @@ def test_top_up_without_gst_gets_a_receipt(unregistered, api_factory):
     pdf = a.client.get(f"/api/v1{b}/invoices/{inv['id']}.pdf", headers=a.headers)
     assert "receipt-SCR-" in pdf.headers["content-disposition"]
     text = pypdf.PdfReader(io.BytesIO(pdf.content)).pages[0].extract_text()
-    for needle in ("PAYMENT RECEIPT", "INR 1,000.00", "not registered under GST", "not a tax invoice", "Dosa Co"):
+    for needle in ("PAYMENT RECEIPT", "INR 1,000.00", "not registered under GST", "not a tax invoice", "Dosa Co",
+                   "Email: support@leadorbit.si"):
         assert needle in text, needle
-    for absent in ("TAX INVOICE", "GSTIN", "CGST", "IGST", "Place of supply"):
+    # Only the support address: no PAN and not the payer's email.
+    for absent in ("TAX INVOICE", "GSTIN", "CGST", "IGST", "Place of supply", "ABCDE1234F", "PAN:", "ravi@example.com"):
         assert absent not in text, absent
     m = [x for x in mailbox("ravi@example.com") if x["subject"].startswith("Payment received")][0]
     assert "Receipt SCR/" in m["subject"] and "No GST was charged" in m["html"] and "tax invoice" not in m["html"]
