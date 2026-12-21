@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { Reveal } from '../components/Reveal'
@@ -7,15 +8,48 @@ import { PRODUCT_BY_SLUG, type ProductSlug } from '../products'
 const MAIN: ProductSlug[] = ['lead-sources', 'lead-forms', 'chatbot', 'email', 'crm', 'automation', 'ai-team']
 const MORE: ProductSlug[] = ['booking-pages', 'prospect-finder', 'analytics', 'voice']
 
-const TILES = [
-  'from-indigo-500 to-violet-600',
-  'from-sky-500 to-indigo-600',
-  'from-violet-500 to-fuchsia-600',
-  'from-blue-500 to-cyan-500',
-  'from-indigo-500 to-blue-600',
-  'from-fuchsia-500 to-violet-600',
-  'from-violet-600 to-indigo-500',
+/** Each row's colour as RGB channels: the main tone and a lighter one for the brightest part of the glow. */
+const COLORS: [string, string][] = [
+  ['249 115 22', '253 186 116'], // orange
+  ['99 102 241', '165 180 252'], // indigo
+  ['16 185 129', '110 231 183'], // emerald
+  ['244 63 94', '253 164 175'], // rose
+  ['14 165 233', '125 211 252'], // sky
+  ['139 92 246', '196 181 253'], // violet
+  ['217 70 239', '240 171 252'], // fuchsia
 ]
+
+/** Heights (in % of the row) of the glowing columns shown on hover: low on the left, under the text, rising to the right. */
+const BARS = [28, 34, 30, 40, 36, 46, 60, 52, 76, 68, 96, 84]
+
+/** The hover visual: a tinted wash and a row of glowing columns that rise from the bottom edge. */
+function Glow() {
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+    >
+      <span className="absolute inset-0 bg-[linear-gradient(to_right,rgb(var(--c)/0.10),rgb(var(--c)/0.22))]" />
+      <span className="absolute inset-0 flex items-end">
+        {BARS.map((h, j) => (
+          <span
+            key={j}
+            className="h-full flex-1 origin-bottom scale-y-[0.3] border-l border-white/[0.06] transition-transform duration-700 ease-out first:border-l-0 group-hover:scale-y-100 group-focus-visible:scale-y-100 motion-reduce:transition-none"
+            style={{ transitionDelay: `${j * 30}ms` }}
+          >
+            <span
+              className="block h-full w-full"
+              style={{
+                clipPath: `inset(${100 - h}% 0 0 0)`,
+                background: `linear-gradient(to top, rgb(var(--c2)) 0%, rgb(var(--c)) ${h * 0.25}%, rgb(var(--c) / 0.35) ${h * 0.6}%, transparent ${h}%)`,
+              }}
+            />
+          </span>
+        ))}
+      </span>
+    </span>
+  )
+}
 
 /** "The products behind Lead Orbit": a dark list of product names in large type, each linking to its page. */
 export function ProductList() {
@@ -38,19 +72,21 @@ export function ProductList() {
               <li key={slug} className="border-b border-white/10">
                 <Link
                   to={`/products/${slug}`}
-                  className="group grid grid-cols-1 items-center gap-5 px-1 py-9 transition-colors hover:bg-white/[0.025] sm:grid-cols-[1fr_auto] sm:gap-10 sm:px-6 sm:py-12"
+                  style={{ '--c': COLORS[i % COLORS.length][0], '--c2': COLORS[i % COLORS.length][1] } as CSSProperties}
+                  className="group relative grid grid-cols-1 items-center gap-5 overflow-hidden px-4 py-9 outline-none sm:grid-cols-[1fr_auto] sm:gap-10 sm:px-8 sm:py-12"
                 >
-                  <div className="min-w-0">
+                  <Glow />
+                  <div className="relative min-w-0">
                     <h3 className="text-[2.6rem] font-normal leading-[1] tracking-[-0.045em] text-white transition-colors sm:text-6xl lg:text-7xl">
                       {p.name}
                     </h3>
-                    <p className="mt-4 max-w-2xl text-pretty text-base leading-relaxed text-white/55 sm:mt-5 sm:text-lg">{p.line}</p>
+                    <p className="mt-4 max-w-2xl text-pretty text-base leading-relaxed text-white/55 transition-colors group-hover:text-white/90 sm:mt-5 sm:text-lg">{p.line}</p>
                   </div>
-                  <span className="flex items-center gap-4">
-                    <span className={`flex size-11 items-center justify-center rounded-xl bg-gradient-to-br ${TILES[i % TILES.length]} shadow-[0_10px_30px_-10px_rgb(99_102_241/0.7)]`}>
+                  <span className="relative flex items-center gap-4">
+                    <span className="flex size-11 items-center justify-center rounded-xl bg-[linear-gradient(135deg,rgb(var(--c)),rgb(var(--c2)))] shadow-[0_10px_30px_-10px_rgb(var(--c)/0.8)] ring-1 ring-white/10 transition group-hover:bg-white/15 group-hover:bg-none group-hover:backdrop-blur group-hover:ring-white/25">
                       <p.icon className="size-5 text-white" aria-hidden />
                     </span>
-                    <span className="inline-flex items-center gap-1.5 text-[15px] font-medium text-white">
+                    <span className="inline-flex items-center gap-1.5 border-b border-transparent pb-0.5 text-[15px] font-medium text-white transition-colors group-hover:border-white">
                       Know more
                       <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden />
                     </span>
