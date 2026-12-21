@@ -5,8 +5,10 @@
 import { Suspense, useEffect, type ReactNode } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { MotionConfig } from 'framer-motion'
+import { CookieConsent } from './components/CookieConsent'
 import { Footer } from './components/Footer'
 import { Header } from './components/Header'
+import { PromoBanner } from './components/PromoBanner'
 import './marketing.css'
 
 /** Scroll to the top on a new page, or to the #hash target once it has rendered. */
@@ -69,12 +71,14 @@ export function MarketingLayout({ children }: { children?: ReactNode }) {
           Skip to content
         </a>
         <ScrollManager />
+        <PromoBanner />
         <Header />
         <main id="main" className="flex-1">
           <Suspense fallback={<PageFallback />}>{children ?? <Outlet />}</Suspense>
         </main>
         <Footer />
         <SiteAssistant />
+        <CookieConsent />
       </div>
     </MotionConfig>
   )

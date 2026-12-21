@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { appHref } from '@/lib/hosts'
 import { useTheme } from '@/hooks/useTheme'
 import { PRODUCTS } from '../products'
+import { openCookieSettings } from '../consent'
 import { useHomePath } from '../useHomePath'
 import { FooterWordmark } from './FooterWordmark'
 
@@ -135,6 +136,9 @@ export function Footer() {
               {l.label}
             </Link>
           ))}
+          <button type="button" onClick={openCookieSettings} className="text-white/65 transition hover:text-white">
+            Cookie settings
+          </button>
         </nav>
         <ul className="mt-8 flex flex-wrap gap-2 border-t border-white/[0.08] pt-8" aria-label="Compliance built in">
           {BADGES.map(({ icon: Icon, label }) => (

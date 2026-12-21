@@ -124,7 +124,7 @@ function ProductsMenu() {
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             onKeyDown={onPanelKey}
             style={{ x: '-50%' }}
-            className="fixed left-1/2 top-[76px] w-[min(940px,calc(100vw-32px))] pt-2"
+            className="fixed left-1/2 top-[calc(76px+var(--mk-top,0px))] w-[min(940px,calc(100vw-32px))] pt-2"
           >
             <div className="grid grid-cols-1 overflow-hidden rounded-3xl border border-white/10 bg-[#11111b] shadow-[0_40px_120px_-20px_rgb(0_0_0/0.8)] backdrop-blur-2xl lg:grid-cols-[1fr_260px]">
               <nav aria-label="Products menu" className="p-3">
@@ -272,7 +272,7 @@ export function Header() {
 
   return (
     // A floating glass pill: inset from the edges, it tightens and gains depth once the page scrolls.
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-50 px-3 pt-3 text-white sm:px-4 sm:pt-4">
+    <header className="pointer-events-none fixed inset-x-0 top-[var(--mk-top,0px)] z-50 px-3 pt-3 text-white sm:px-4 sm:pt-4">
       <motion.nav
         aria-label="Main"
         initial={{ y: -24, opacity: 0 }}
