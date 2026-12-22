@@ -62,7 +62,7 @@ export function Problems() {
   const Demo = PROBLEMS[active].demo
 
   return (
-    <section id="solves" aria-labelledby="solves-title" className="relative scroll-mt-20 px-4 py-24 sm:px-6 sm:py-32">
+    <section id="solves" aria-labelledby="solves-title" className="mk-tint relative scroll-mt-20 px-4 py-16 sm:px-6 sm:py-20">
       <div className="mx-auto max-w-6xl">
         <Reveal>
           <Eyebrow>What Lead Orbit solves</Eyebrow>
@@ -70,7 +70,7 @@ export function Problems() {
             The problems sales teams trust Lead Orbit to solve
           </h2>
         </Reveal>
-        <div ref={ref} className="mt-14 grid grid-cols-1 gap-8 lg:mt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-14" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+        <div ref={ref} className="mt-10 grid grid-cols-1 gap-8 lg:mt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-14" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
           <div role="tablist" aria-label="Problems Lead Orbit solves" aria-orientation="vertical" className="border-b">
             {PROBLEMS.map((p, i) => {
               const on = i === active

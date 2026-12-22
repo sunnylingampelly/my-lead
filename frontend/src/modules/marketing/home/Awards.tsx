@@ -14,7 +14,7 @@ const AWARDS = [
 
 export function Awards() {
   return (
-    <section aria-labelledby="awards-title" className="relative px-4 pb-8 pt-12 sm:px-6 sm:pt-16">
+    <section aria-labelledby="awards-title" className="mk-white relative px-4 pb-10 pt-12 sm:px-6 sm:pt-14">
       <Reveal>
         <div className="mx-auto max-w-5xl text-center">
           <h2 id="awards-title" className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">

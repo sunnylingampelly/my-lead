@@ -2,6 +2,7 @@
  * The public home page. Everything shown exists in the product; prices are read live from
  * /public/pricing. No stock photos, customer logos or invented numbers; the awards row shows badges Lead Orbit earned.
  */
+import { useBlogFeatured } from '@/api/blog'
 import { CTA } from './components/CTA'
 import { FAQ } from './components/FAQ'
 import { Accent } from './components/GradientText'
@@ -65,6 +66,10 @@ export function HomePage() {
     'Lead Orbit · Lead forms, portal leads, AI chatbot, email and CRM',
     'Capture every lead and follow up on every channel. Lead forms and leads from IndiaMART, JustDial and property portals, an AI chatbot in Indian languages, email, booking pages, a CRM and automation in one workspace, with compliance for India, the UAE and the US built in.',
   )
+  // Sections alternate white and tint. The blog slider (white) shows only when there are posts, so the FAQ and the
+  // closing call to action pick their tone from whether it is there.
+  const { data: posts } = useBlogFeatured()
+  const faqTone = posts?.length ? 'mk-tint' : 'mk-white'
   return (
     <>
       <Hero />
@@ -80,7 +85,7 @@ export function HomePage() {
       <Testimonials />
       <PricingTeaser />
       <BlogSlider />
-      <Section id="faq" labelledBy="faq-title">
+      <Section id="faq" labelledBy="faq-title" className={faqTone}>
         <div className="mx-auto max-w-3xl">
           <SectionHeading
             id="faq-title"
@@ -96,7 +101,7 @@ export function HomePage() {
           </Reveal>
         </div>
       </Section>
-      <CTA />
+      <CTA tone={faqTone === 'mk-tint' ? 'white' : 'tint'} />
     </>
   )
 }

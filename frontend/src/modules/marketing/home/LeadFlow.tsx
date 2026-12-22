@@ -119,7 +119,7 @@ export function LeadFlow() {
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start 75%', 'end 55%'] })
   const fill = useSpring(scrollYProgress, { stiffness: 120, damping: 30, mass: 0.3 })
   return (
-    <Section id="flow" labelledBy="flow-title" className="bg-muted/40">
+    <Section id="flow" labelledBy="flow-title" className="mk-tint">
       <SectionHeading
         id="flow-title"
         eyebrow="How a lead flows"
@@ -130,7 +130,7 @@ export function LeadFlow() {
         }
         lead="One evening, one lead, five tools working together. Illustrative example; the names are made up."
       />
-      <ol ref={ref} className="relative mx-auto mt-16 max-w-4xl">
+      <ol ref={ref} className="relative mx-auto mt-10 max-w-4xl">
         {/* The rail and its scroll-driven fill. */}
         <div className="absolute bottom-2 left-[19px] top-2 w-px bg-border md:left-1/2" aria-hidden />
         <motion.div className="absolute bottom-2 left-[19px] top-2 w-px origin-top bg-gradient-to-b from-indigo-500 via-violet-500 to-fuchsia-500 md:left-1/2" style={{ scaleY: fill }} aria-hidden />

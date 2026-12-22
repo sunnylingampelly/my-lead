@@ -108,7 +108,7 @@ function KnowledgeVisual() {
 
 export function AiSection() {
   return (
-    <section id="ai" aria-labelledby="ai-title" className="mk-ink relative scroll-mt-16 overflow-hidden px-4 py-24 sm:px-6 sm:py-32">
+    <section id="ai" aria-labelledby="ai-title" className="mk-ink relative scroll-mt-16 overflow-hidden px-4 py-16 sm:px-6 sm:py-20">
       <Aurora intensity={0.7} />
       <div className="relative mx-auto max-w-6xl">
         <SectionHeading
@@ -122,10 +122,10 @@ export function AiSection() {
           }
           lead="Give your AI chatbot your instructions, FAQs, web pages and documents. They answer only from what you taught them, capture the details you ask for, and hand over to your team when a person is needed."
         />
-        <Reveal className="mt-16">
+        <Reveal className="mt-10">
           <KnowledgeVisual />
         </Reveal>
-        <Stagger className="mt-16 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stagger className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {AI_POINTS.map(({ icon: Icon, title, text }) => (
             <StaggerItem key={title} className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
               <Icon className="mb-4 size-5 text-indigo-300" aria-hidden />
@@ -146,7 +146,7 @@ export function PricingTeaser() {
   const q = usePublicPricing(currency)
   const d = q.data
   return (
-    <Section id="pricing" labelledBy="pricing-title" className="bg-muted/40">
+    <Section id="pricing" labelledBy="pricing-title" className="mk-tint">
       <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[1fr_1.35fr]">
         <Reveal className="min-w-0">
           <SectionHeading

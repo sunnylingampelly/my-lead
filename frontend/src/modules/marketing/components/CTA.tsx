@@ -11,13 +11,16 @@ export function CTA({
   eyebrow = 'Get started',
   title,
   lead = 'Every workspace starts in simulation mode, so you can try forms, chat and campaigns before anything is sent for real.',
+  tone = 'white',
 }: {
   eyebrow?: string
   title?: ReactNode
   lead?: string
+  /** The section's background, so it differs from the section above it. */
+  tone?: 'white' | 'tint'
 }) {
   return (
-    <section className="px-4 py-20 sm:px-6 sm:py-24">
+    <section className={`${tone === 'tint' ? 'mk-tint' : 'mk-white'} px-4 py-16 sm:px-6 sm:py-20`}>
       <Reveal className="relative mx-auto max-w-6xl overflow-hidden rounded-[2.5rem] bg-[linear-gradient(125deg,#312e81_0%,#4f46e5_38%,#7c3aed_70%,#c026d3_100%)] p-3 sm:p-6">
         <div className="pointer-events-none absolute -left-24 -top-24 size-96 rounded-full bg-white/20 blur-3xl" aria-hidden />
         <div className="pointer-events-none absolute -bottom-32 -right-10 size-96 rounded-full bg-fuchsia-300/30 blur-3xl" aria-hidden />

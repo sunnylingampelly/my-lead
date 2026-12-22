@@ -11,7 +11,7 @@ const FACTS = [
 /** A gradient band of large numbers between dividers. */
 export function FactsBand() {
   return (
-    <section aria-label="Lead Orbit in numbers" className="px-4 sm:px-6">
+    <section aria-label="Lead Orbit in numbers" className="mk-white px-4 pb-16 sm:px-6 sm:pb-20">
       <Reveal className="relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-[linear-gradient(120deg,#312e81_0%,#4f46e5_40%,#7c3aed_75%,#a855f7_100%)] px-6 py-12 text-white sm:px-10 sm:py-16">
         <div className="pointer-events-none absolute -right-20 -top-28 size-96 rounded-full bg-white/15 blur-3xl" aria-hidden />
         <dl className="relative grid grid-cols-1 divide-y divide-white/15 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">

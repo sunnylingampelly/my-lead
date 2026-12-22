@@ -165,7 +165,7 @@ function Head({ icon: Icon, title, text }: Pick<Item, 'icon' | 'title' | 'text'>
 
 export function Highlights() {
   return (
-    <Section id="highlights" labelledBy="highlights-title">
+    <Section id="highlights" labelledBy="highlights-title" className="mk-white pb-10 sm:pb-12">
       <SectionHeading
         id="highlights-title"
         eyebrow="Built for how India sells"
@@ -176,7 +176,7 @@ export function Highlights() {
         }
         lead="Portals, ads and your website: Lead Orbit brings the leads in, answers in your customers’ language and keeps your team on top of every follow-up."
       />
-      <Stagger className="mt-16 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" gap={0.05}>
+      <Stagger className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" gap={0.05}>
         {ITEMS.map((item) => (
           <StaggerItem key={item.title} className={cn(item.visual && 'sm:col-span-2', item.span)}>
             <GlowCard>

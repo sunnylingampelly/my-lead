@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils'
 
 export function Section({ id, className, inner, children, labelledBy }: { id?: string; className?: string; inner?: string; children: ReactNode; labelledBy?: string }) {
   return (
-    <section id={id} aria-labelledby={labelledBy} className={cn('relative scroll-mt-20 px-4 py-24 sm:px-6 sm:py-32', className)}>
+    <section id={id} aria-labelledby={labelledBy} className={cn('relative scroll-mt-20 px-4 py-16 sm:px-6 sm:py-20', className)}>
       <div className={cn('mx-auto max-w-6xl', inner)}>{children}</div>
     </section>
   )

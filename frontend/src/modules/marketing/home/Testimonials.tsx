@@ -77,7 +77,7 @@ export function Testimonials() {
   const still = quotes.length > 0 && quotes.length < 4
 
   return (
-    <section id="testimonials" aria-labelledby="testimonials-title" className="relative scroll-mt-20 px-4 py-24 sm:px-6 sm:py-32">
+    <section id="testimonials" aria-labelledby="testimonials-title" className="mk-white relative scroll-mt-20 px-4 py-16 sm:px-6 sm:py-20">
       <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2.5rem] bg-[linear-gradient(135deg,#1e1b4b_0%,#3730a3_40%,#6d28d9_75%,#a855f7_100%)] py-16 text-white shadow-[0_40px_100px_-40px_rgb(67_56_202/0.7)] sm:py-20">
       <div className="pointer-events-none absolute -right-24 -top-32 size-[28rem] rounded-full bg-white/15 blur-3xl" aria-hidden />
       <div className="pointer-events-none absolute -bottom-40 -left-20 size-[26rem] rounded-full bg-fuchsia-400/25 blur-3xl" aria-hidden />

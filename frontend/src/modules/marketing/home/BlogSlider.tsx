@@ -38,7 +38,7 @@ export function BlogSlider() {
   const post = posts[Math.min(index, n - 1)]
 
   return (
-    <Section id="blog" labelledBy="blog-slider-title" className="bg-gradient-to-b from-white to-slate-50/80 dark:from-transparent dark:to-white/[0.02]">
+    <Section id="blog" labelledBy="blog-slider-title" className="mk-white">
       <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-end">
         <SectionHeading
           id="blog-slider-title"
