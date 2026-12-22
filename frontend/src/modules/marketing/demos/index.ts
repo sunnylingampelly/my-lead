@@ -11,8 +11,9 @@ import { FormDemo } from './FormDemo'
 import { LeadSourcesDemo } from './LeadSourcesDemo'
 import { ProspectDemo } from './ProspectDemo'
 import { VoiceDemo } from './VoiceDemo'
+import { WhatsAppDemo } from './WhatsAppDemo'
 
-export { AiTeamDemo, AnalyticsDemo, AutomationDemo, BookingDemo, ChatDemo, CrmDemo, EmailDemo, FormDemo, LeadSourcesDemo, ProspectDemo, VoiceDemo }
+export { AiTeamDemo, AnalyticsDemo, AutomationDemo, BookingDemo, ChatDemo, CrmDemo, EmailDemo, FormDemo, LeadSourcesDemo, ProspectDemo, VoiceDemo, WhatsAppDemo }
 
 /** The interactive demo shown on each product page. */
 export const DEMOS: Record<ProductSlug, ComponentType<{ className?: string }>> = {
@@ -20,6 +21,7 @@ export const DEMOS: Record<ProductSlug, ComponentType<{ className?: string }>> =
   'lead-sources': LeadSourcesDemo,
   chatbot: ChatDemo,
   email: EmailDemo,
+  whatsapp: WhatsAppDemo,
   voice: VoiceDemo,
   crm: CrmDemo,
   'booking-pages': BookingDemo,

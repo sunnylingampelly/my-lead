@@ -505,3 +505,15 @@ def test_test_outbox_is_pruned(wa):
     os.utime(files[0], (old, old))
     assert meta.prune_outbox() == 1 and len(list(meta.outbox_path().glob("*.json"))) == 1
     assert meta.erase_from_outbox(meta.read_outbox()[0]["to"]) == 1
+
+
+def test_whatsapp_is_on_by_default_and_its_fee_is_on_the_public_price_list(owner):
+    from app.core.config import Settings
+
+    assert Settings.model_fields["WHATSAPP_ENABLED"].default is True
+    for currency in ("INR", "USD", "AED"):
+        p = owner.client.get("/api/v1/public/pricing", params={"currency": currency}).json()
+        fee = settings.WHATSAPP_FEE[currency]
+        assert p["whatsapp_enabled"] is True
+        assert p["rates"]["whatsapp_marketing"] == pytest.approx(fee["marketing"])
+        assert p["rates"]["whatsapp_utility"] == pytest.approx(fee["utility"])

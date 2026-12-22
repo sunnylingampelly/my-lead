@@ -23,6 +23,7 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react'
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
 import type { FaqItem } from './components/FAQ'
 import type { LimitKey, RateKey } from './pricing'
 
@@ -31,6 +32,7 @@ export type ProductSlug =
   | 'lead-sources'
   | 'chatbot'
   | 'email'
+  | 'whatsapp'
   | 'voice'
   | 'crm'
   | 'booking-pages'
@@ -382,6 +384,80 @@ export const PRODUCTS: Product[] = [
       { q: 'What happens to bounces and unsubscribes?', a: 'They are added to your suppression list automatically and excluded from future sends.' },
       { q: 'Can AI write my emails?', a: 'Yes. Write with AI suggests subject lines, rewrites a paragraph or drafts a whole email for you to edit. Each request is charged at a small metered AI rate from your wallet, and nothing is sent until you send it.' },
       { q: 'Can I test before sending?', a: 'Yes. Send a test to yourself, preview on mobile, and run the readiness checks. New workspaces also run in simulation mode, so nothing real is sent until you go live.' },
+    ],
+  },
+  {
+    slug: 'whatsapp',
+    name: 'WhatsApp',
+    line: 'Your WhatsApp Business number, with a shared inbox, broadcasts and automatic follow-ups.',
+    icon: WhatsAppIcon,
+    meta: {
+      title: 'WhatsApp Business inbox, broadcasts and automation · Lead Orbit',
+      description: 'Connect your WhatsApp Business number in minutes. Reply from a shared inbox linked to your CRM, send Meta-approved templates and broadcasts, and follow up automatically, with opt-outs handled for you.',
+    },
+    hero: {
+      eyebrow: 'WhatsApp',
+      title: ['Meet your customers ', 'where they already reply.', ''],
+      subhead:
+        'Connect your own WhatsApp Business number, answer every chat from one shared inbox next to the lead’s history, and send updates, offers and reminders that people actually read.',
+    },
+    features: [
+      {
+        title: 'Your number, connected in minutes',
+        text: 'Connect your WhatsApp Business number with Meta’s own sign-up flow, right from Lead Orbit. No developer, no extra app, and you keep your number and your account with Meta.',
+        bullets: ['Meta’s official WhatsApp Cloud API', 'Your own WhatsApp Business account', 'Quality rating and sending limit at a glance'],
+        visual: { kind: 'steps', items: ['Connect with Meta', 'Pick your number', 'Verify', 'Start chatting'] },
+      },
+      {
+        title: 'A shared inbox that feels like WhatsApp',
+        text: 'Every chat lands in a team inbox that looks and works like WhatsApp Web, linked to the contact and the deal. New numbers become leads automatically, and the 24-hour reply window is shown on every chat.',
+        bullets: ['Photos, documents, video and voice notes', 'Chats linked to contacts and deals', 'Sent, delivered and read ticks'],
+        visual: { kind: 'chat', lines: [{ who: 'them', text: 'Is the 2BHK in Baner still available?' }, { who: 'us', text: 'Yes! Shall I book a site visit for Saturday at 11?' }], tag: 'New lead · Baner 2BHK' },
+      },
+      {
+        title: 'Templates and broadcasts',
+        text: 'Write a template with your own fields, send it to Meta for approval from Lead Orbit, then use it for one person or a whole segment. Broadcasts respect opt-ins and send at a safe pace.',
+        bullets: ['Templates approved by Meta, with live preview', 'Personalised with contact fields', 'Broadcasts to any segment (Pro)'],
+        visual: { kind: 'chips', items: ['Site visit reminder', 'Diwali offer', 'Payment received', 'Order shipped', 'Webinar link', 'Fee due'] },
+      },
+      {
+        title: 'Journeys that follow up for you',
+        text: 'Build automatic WhatsApp follow-ups with simple blocks: send, wait, and branch on whether they got it, read it or replied. Start from a ready-made journey or add WhatsApp steps to any workflow.',
+        bullets: ['Read, replied and delivered paths', 'Update the contact or tell your team', 'Ready-made starters (Pro)'],
+        visual: { kind: 'steps', items: ['Form submitted', 'Send welcome', 'Wait 1 day', 'Replied? Tell sales'] },
+      },
+    ],
+    related: [
+      { slug: 'crm', text: 'Every WhatsApp chat is on the contact timeline, next to emails, calls and deals.' },
+      { slug: 'automation', text: 'Send a WhatsApp template as a workflow step and branch on delivered, read or replied.' },
+      { slug: 'lead-forms', text: 'Greet new form leads on WhatsApp within seconds of them submitting.' },
+    ],
+    useCases: [
+      { ...RE, text: 'Send brochures and site-visit reminders on WhatsApp, and let the sales team reply from one inbox.' },
+      { ...EDU, text: 'Share course details, fee reminders and admission updates where students and parents actually reply.' },
+      { ...D2C, text: 'Order updates, back-in-stock alerts and festive offers, to customers who opted in.' },
+      { ...CLINIC, text: 'Appointment confirmations and reminders that cut no-shows, with replies going to the front desk.' },
+      { ...AGENCY, text: 'Connect each client’s own number in its own workspace and run their WhatsApp follow-ups.' },
+    ],
+    compliance: [
+      { title: 'Official Meta API', text: 'Messages go through Meta’s WhatsApp Cloud API on your own business account, never an unofficial workaround that risks a ban.' },
+      { title: 'Opt-in for marketing', text: 'Marketing templates go only to people who opted in. STOP and START replies switch them off and on automatically.' },
+      { title: 'The 24-hour rule built in', text: 'Free-form replies are allowed inside the customer-service window; outside it, only templates Meta approved can be sent.' },
+      { title: 'Your data, your call', text: 'WhatsApp chats are included when you export or erase a contact’s data.' },
+    ],
+    pricing: {
+      rates: [
+        { key: 'whatsapp_marketing', label: 'Marketing message', unit: 'Lead Orbit fee per message, plus Meta’s charge' },
+        { key: 'whatsapp_utility', label: 'Utility message', unit: 'Lead Orbit fee per message, plus Meta’s charge' },
+      ],
+      note: 'You pay Meta directly for each template message, at Meta’s own rates. Lead Orbit adds a small fee per template message from your wallet, refunded if the message fails. Replies within the 24-hour window carry no Lead Orbit fee. The inbox and 1:1 messages are on both plans; broadcasts and automatic journeys are on Pro.',
+    },
+    faq: [
+      { q: 'Do I need a WhatsApp Business account?', a: 'You connect your own number through Meta’s sign-up inside Lead Orbit, which creates or links your WhatsApp Business account. It takes a few minutes and needs no developer.' },
+      { q: 'What does it cost?', a: 'Meta charges your business directly for template messages at its published rates. Lead Orbit adds a small fee per template message from your wallet, shown above, and refunds it when a message fails. Replying to a customer within 24 hours of their last message carries no Lead Orbit fee.' },
+      { q: 'Can I send bulk messages?', a: 'Yes, on Pro: broadcasts send a Meta-approved template to a segment of contacts who opted in, at a pace that protects your number’s quality rating.' },
+      { q: 'What happens when someone replies STOP?', a: 'They are opted out of WhatsApp marketing straight away and won’t get marketing templates again unless they reply START.' },
+      { q: 'Can my whole team use one number?', a: 'Yes. Everyone with access works from the same shared inbox, and each chat is linked to the contact so the history is never lost.' },
     ],
   },
   {

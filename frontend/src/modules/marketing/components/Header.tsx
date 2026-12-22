@@ -130,7 +130,7 @@ function ProductsMenu() {
               <nav aria-label="Products menu" className="p-3">
                 <ul className="grid grid-cols-1 gap-1 lg:grid-cols-2">
                   {PRODUCTS.map((p) => (
-                    <li key={p.slug} className={p.slug === 'ai-team' ? 'lg:col-span-2' : undefined}>
+                    <li key={p.slug} className={p.slug === 'ai-team' && PRODUCTS.length % 2 === 1 ? 'lg:col-span-2' : undefined}>
                       <Link
                         data-menu-item
                         to={`/products/${p.slug}`}

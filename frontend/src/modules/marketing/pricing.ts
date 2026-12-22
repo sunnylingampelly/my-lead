@@ -43,6 +43,9 @@ export type RateKey =
   | 'ai_assistant_message_typical'
   | 'ai_agent_run_from'
   | 'ai_agent_run_typical'
+  // WhatsApp: Lead Orbit's fee per template message (the business pays Meta directly); no plan discount.
+  | 'whatsapp_marketing'
+  | 'whatsapp_utility'
 
 export interface PublicPlan {
   key: string
@@ -71,6 +74,8 @@ export interface PublicPricing {
   channels?: Partial<Record<'voice', boolean>>
   /** False: AI calls are coming soon everywhere (VOICE_ENABLED off), not only in this market. */
   voice_enabled?: boolean
+  /** False: WhatsApp is switched off on the server (shown as coming soon). */
+  whatsapp_enabled?: boolean
   plans: PublicPlan[]
   /** Pro-only capabilities, in display order: what Starter shows with an upgrade prompt. */
   pro_features?: { key: string; label: string }[]
@@ -221,7 +226,7 @@ export function discounted(rate: number, discount: number) {
  * Calls are sold at the carrier's cost + a thin markup, so plan discounts never apply to them
  * (mirrors NO_DISCOUNT_CHANNELS on the server).
  */
-export const NO_DISCOUNT_RATES: ReadonlySet<string> = new Set(['voice_ai_minute'])
+export const NO_DISCOUNT_RATES: ReadonlySet<string> = new Set(['voice_ai_minute', 'whatsapp_marketing', 'whatsapp_utility'])
 
 /** The rate a plan pays for one item. @example planRate('voice_ai_minute', 6.6, 0.2) // 6.6 */
 export function planRate(key: string, rate: number, discount: number) {
