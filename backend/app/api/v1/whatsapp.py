@@ -30,6 +30,8 @@ class TemplateIn(BaseModel):
     language: str = Field("en", max_length=10)
     category: str = Field("MARKETING", max_length=20)
     header: str | None = Field(None, max_length=60)
+    # A photo, video or PDF header: the token from POST /templates/header-media (instead of a text header).
+    header_media: str | None = Field(None, max_length=4000)
     body: str = Field(min_length=1, max_length=1024)
     footer: str | None = Field(None, max_length=60)
     buttons: list[dict[str, Any]] = Field(default_factory=list, max_length=3)
@@ -39,7 +41,8 @@ class TemplateIn(BaseModel):
 
 class TemplateUpdate(BaseModel):
     category: str | None = Field(None, max_length=20)
-    header: str | None = Field(None, max_length=60)
+    header: str | None = Field(None, max_length=60)  # "" removes the header
+    header_media: str | None = Field(None, max_length=4000)
     body: str | None = Field(None, max_length=1024)
     footer: str | None = Field(None, max_length=60)
     buttons: list[dict[str, Any]] | None = Field(None, max_length=3)
@@ -139,6 +142,35 @@ def create_template(body: TemplateIn, ctx: AppCtx, db: DB):
     return templates.template_out(t)
 
 
+@router.post("/templates/header-media")
+async def upload_header_media(request: Request, ctx: AppCtx, db: DB):
+    """A photo (JPG, PNG), MP4 video or PDF for a template header (multipart: file). Returns a token to save the
+    template with, valid for a day."""
+    hit_key(f"wa_template:{ctx.application_id}", 60, 3600)
+    form = await _one_file(request)
+    f = form.get("file")
+    if f is None or isinstance(f, str):
+        raise ValidationFailed("Attach a file", code="INVALID_UPLOAD", details={"field": "header"})
+    out = templates.upload_header_media(db, ctx, f.filename or "file", await f.read())
+    db.commit()
+    return out
+
+
+@router.get("/templates/{template_id}/header-media")
+def template_header_media(template_id: str, ctx: AppCtx, db: DB):
+    """A template's photo, video or PDF header (for the editor's preview)."""
+    from app.integrations.storage import get_storage
+
+    accounts.require_enabled()
+    ctx.require(Perm.WHATSAPP_READ)
+    h = (templates.get(db, ctx, template_id).components or {}).get("header") or {}
+    if h.get("type") not in templates.MEDIA_FORMATS or not h.get("storage_key"):
+        raise NotFound("This template has no file header")
+    return Response(get_storage().get(h["storage_key"]), media_type=h.get("mime_type") or "application/octet-stream",
+                    headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600",
+                             "Content-Security-Policy": "default-src 'none'; sandbox"})
+
+
 @router.get("/templates/{template_id}")
 def get_template(template_id: str, ctx: AppCtx, db: DB):
     ctx.require(Perm.WHATSAPP_READ)
@@ -203,10 +235,8 @@ def reply(conv_id: str, body: ReplyIn, ctx: AppCtx, db: DB):
 MEDIA_LIMIT = 16 * 1024 * 1024 + 64 * 1024  # the largest file plus multipart overhead
 
 
-@router.post("/conversations/{conv_id}/media")
-async def send_media(conv_id: str, request: Request, ctx: AppCtx, db: DB):
-    """A photo, document, video or audio file (multipart: file, optional caption), inside the 24-hour window."""
-    hit_key(f"wa_reply:{ctx.user.id}", 120, 60)
+async def _one_file(request: Request):
+    """The multipart form of an upload, read with a 16 MB cap before parsing."""
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > MEDIA_LIMIT:
         raise ValidationFailed("WhatsApp accepts files up to 16 MB", code="FILE_TOO_LARGE")
@@ -218,9 +248,16 @@ async def send_media(conv_id: str, request: Request, ctx: AppCtx, db: DB):
         chunks.append(chunk)
     request._body = b"".join(chunks)  # let Starlette parse the bytes already read (and size-checked)
     try:
-        form = await request.form(max_files=1, max_fields=5)
+        return await request.form(max_files=1, max_fields=5)
     except Exception as exc:  # noqa: BLE001 - malformed multipart
         raise ValidationFailed("Attach one file", code="INVALID_UPLOAD") from exc
+
+
+@router.post("/conversations/{conv_id}/media")
+async def send_media(conv_id: str, request: Request, ctx: AppCtx, db: DB):
+    """A photo, document, video or audio file (multipart: file, optional caption), inside the 24-hour window."""
+    hit_key(f"wa_reply:{ctx.user.id}", 120, 60)
+    form = await _one_file(request)
     f = form.get("file")
     if f is None or isinstance(f, str):
         raise ValidationFailed("Attach a file", code="INVALID_UPLOAD")

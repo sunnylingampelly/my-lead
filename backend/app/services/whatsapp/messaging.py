@@ -113,7 +113,9 @@ def message_out(m: WaMessage, users: dict | None = None) -> dict:
     media = None
     if m.media:
         media = {"filename": m.media.get("filename"), "mime_type": m.media.get("mime_type"), "size": m.media.get("size"),
-                 "available": bool(m.media.get("storage_key") or m.media.get("id"))}
+                 "available": bool(m.media.get("storage_key") or m.media.get("id")),
+                 # A template's file header: image, video or document (other messages use their own kind).
+                 "kind": m.media.get("kind")}
         if m.kind == "location":
             media = {k: m.media.get(k) for k in ("name", "address", "latitude", "longitude")}
     return {"id": m.id, "direction": m.direction, "kind": m.kind, "body": m.body, "media": media,
@@ -284,17 +286,23 @@ def send_template(db: Session, ctx, *, contact_id: str, template_id: str, variab
         budgets.require(db, a.organization_id, a.application_id, fee)
     if fee > 0 and wl.available(db, wl.get_wallet(db, a.organization_id)) < fee:
         raise ValidationFailed("Your wallet is too low to send this. Top up and try again.", code="INSUFFICIENT_FUNDS")
+    try:
+        header = templates.header_media(db, t, a, meta.for_account(a))
+    except meta.MetaError as exc:
+        raise ValidationFailed(f"WhatsApp didn't accept the template's header file: {exc}",
+                               code="MEDIA_UPLOAD_FAILED") from exc
     c = _ensure_conversation(db, a, contact)
     values = templates.values_for(t, variables, contact)
     m = WaMessage(organization_id=a.organization_id, application_id=a.application_id, conversation_id=c.id,
                   contact_id=contact.id, to_wa_id=c.wa_id, direction="out", kind="template",
+                  media=templates.message_media(header),
                   body=templates.render(t, values), template_id=t.id, template_vars=values,
                   category=t.category.lower(), fee=fee, status="queued",
                   author_id=author_id or (ctx.user.id if ctx.user else None),
                   idempotency_key=(idempotency_key or None) and idempotency_key[:100], created_at=utcnow())
     db.add(m)
     db.flush()
-    _deliver(db, a, m, templates.send_payload(t, values))
+    _deliver(db, a, m, templates.send_payload(t, values, header))
     if m.status != "failed":
         _charge_one(db, m)
     else:

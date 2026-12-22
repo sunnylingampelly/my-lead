@@ -517,3 +517,123 @@ def test_whatsapp_is_on_by_default_and_its_fee_is_on_the_public_price_list(owner
         assert p["whatsapp_enabled"] is True
         assert p["rates"]["whatsapp_marketing"] == pytest.approx(fee["marketing"])
         assert p["rates"]["whatsapp_utility"] == pytest.approx(fee["utility"])
+
+
+# ------------------------------------------------------------------ photo, video and PDF headers
+
+MP4 = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64
+
+
+def media_template(a, name="brochure_offer", file=("brochure.png", PNG, "image/png")) -> dict:
+    up = a.post(f"{a.w}/templates/header-media", files={"file": file})
+    assert up.status_code == 200, up.text
+    r = a.post(f"{a.w}/templates", json={"name": name, "language": "en", "category": "MARKETING",
+                                         "header_media": up.json()["token"], "body": "Hi {{1}}, here is our brochure.",
+                                         "examples": ["Asha"]})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_template_with_a_photo_header_is_approved_sent_and_shown(wa):
+    from app.models.whatsapp import WaTemplate as T
+
+    a = wa
+    t = media_template(a)
+    assert t["status"] == "approved"
+    assert t["header"] == {"type": "IMAGE", "filename": "brochure.png", "mime_type": "image/png", "size": len(PNG)}
+    got = a.get(f"{a.w}/templates/{t['id']}/header-media")
+    assert got.status_code == 200 and got.content == PNG and "sandbox" in got.headers["content-security-policy"]
+    # Sent 1:1: the header carries the uploaded media id, and the inbox can show the photo.
+    variables = {"1": {"field": "first_name", "fallback": "there"}}
+    r = a.post(f"{a.w}/send-template", json={"contact_id": a.contacts["Asha"], "template_id": t["id"],
+                                             "variables": variables})
+    assert r.status_code == 200, r.text
+    m = r.json()
+    assert m["status"] == "sent" and m["body"] == "Hi Asha, here is our brochure."
+    assert m["media"]["kind"] == "image" and m["media"]["available"]
+    comps = meta.read_outbox()[0]["payload"]["template"]["components"]
+    assert comps[0]["type"] == "header" and comps[0]["parameters"][0]["type"] == "image"
+    media_id = comps[0]["parameters"][0]["image"]["id"]
+    assert comps[1]["parameters"][0]["text"] == "Asha"
+    assert a.get(f"{a.w}/messages/{m['id']}/media").content == PNG
+    # The media id is reused for the next send rather than uploading the file again.
+    a.post(f"{a.w}/send-template", json={"contact_id": a.contacts["Ravi"], "template_id": t["id"],
+                                         "variables": variables})
+    assert meta.read_outbox()[0]["payload"]["template"]["components"][0]["parameters"][0]["image"]["id"] == media_id
+    with SessionLocal() as db:
+        h = db.get(T, t["id"]).components["header"]
+        assert h["media_id"] == media_id and h["storage_key"]
+
+
+def test_broadcast_with_a_pdf_header(wa):
+    a = wa
+    t = media_template(a, name="price_list", file=("Price list.pdf", b"%PDF-1.4 test", "application/pdf"))
+    assert t["header"]["type"] == "DOCUMENT"
+    c = a.post(f"{a.w}/campaigns", json={"name": "Prices", "template_id": t["id"], "audience": {"all": True},
+                                         "variables": {"1": {"field": "first_name", "fallback": "there"}}}).json()
+    assert a.post(f"{a.w}/campaigns/{c['id']}/send").status_code == 200
+    out = a.get(f"{a.w}/campaigns/{c['id']}").json()
+    assert out["stats"]["sent"] == 2
+    payloads = [x["payload"]["template"]["components"][0] for x in meta.read_outbox()]
+    docs = [p["parameters"][0]["document"] for p in payloads]
+    assert len({d["id"] for d in docs}) == 1 and docs[0]["filename"] == "Price list.pdf"  # uploaded once
+
+
+def test_header_files_are_checked_and_kept_per_application(wa, api_factory):
+    a = wa
+    up = lambda f: a.post(f"{a.w}/templates/header-media", files={"file": f})  # noqa: E731
+    assert up(("clip.mp4", MP4, "video/mp4")).json()["type"] == "VIDEO"
+    assert up(("tool.exe", b"MZ..", "application/octet-stream")).json()["error"]["code"] == "FILE_TYPE_NOT_ALLOWED"
+    assert up(("photo.jpg", b"MZ not a jpeg", "image/jpeg")).json()["error"]["code"] == "FILE_TYPE_NOT_ALLOWED"
+    assert up(("big.png", b"\x89PNG" + b"\x00" * (5 * 1024 * 1024), "image/png")).json()["error"]["code"] == \
+        "FILE_TOO_LARGE"
+    body = {"language": "en", "category": "MARKETING", "body": "Hello there, see our offer."}
+    # A tampered token, or one from another application, is refused.
+    bad = a.post(f"{a.w}/templates", json={**body, "name": "bad_token", "header_media": "not-a-token"})
+    assert bad.json()["error"]["code"] == "INVALID_HEADER"
+    other = api_factory().register("other@example.com")
+    other.org = other.create_org("Other")
+    other.app = other.create_app(other.org["id"])
+    ow = f"/apps/{other.app['id']}/whatsapp"
+    assert other.post(f"{ow}/connect-test").status_code == 200
+    token = other.post(f"{ow}/templates/header-media", files={"file": ("x.png", PNG, "image/png")}).json()["token"]
+    stolen = a.post(f"{a.w}/templates", json={**body, "name": "stolen", "header_media": token})
+    assert stolen.json()["error"]["code"] == "INVALID_HEADER"
+    # Editing a draft keeps the file unless the edit replaces or removes it.
+    t = a.post(f"{a.w}/templates", json={**body, "name": "draft_one", "submit": False,
+                                         "header_media": up(("a.png", PNG, "image/png")).json()["token"]}).json()
+    kept = a.patch(f"{a.w}/templates/{t['id']}", json={"body": "Hello there, see our new offer."}).json()
+    assert kept["header"]["type"] == "IMAGE"
+    text = a.patch(f"{a.w}/templates/{t['id']}", json={"header": "Big sale"}).json()
+    assert text["header"] == {"type": "TEXT", "text": "Big sale"}
+    gone = a.patch(f"{a.w}/templates/{t['id']}", json={"header": ""}).json()
+    assert gone["header"] is None
+    assert a.get(f"{a.w}/templates/{t['id']}/header-media").status_code == 404
+
+
+def test_live_header_upload_uses_metas_resumable_upload(monkeypatch):
+    import httpx
+
+    monkeypatch.setattr(settings, "META_APP_ID", "app123")
+    seen = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        if req.url.path.endswith("/app123/uploads"):
+            return httpx.Response(200, json={"id": "upload:abc?sig=xyz"})
+        return httpx.Response(200, json={"h": "4::handle"})
+
+    monkeypatch.setattr(meta, "transport", httpx.MockTransport(handler))
+    h = meta.MetaWhatsApp("tok", "waba1", "phone1").upload_header_example(PNG, "image/png", "a.png")
+    assert h == "4::handle"
+    assert seen[0].url.params["file_length"] == str(len(PNG)) and seen[0].url.params["file_type"] == "image/png"
+    assert seen[1].headers["file_offset"] == "0" and seen[1].headers["authorization"] == "OAuth tok"
+    assert seen[1].content == PNG and "upload:abc" in str(seen[1].url)
+    from app.models.whatsapp import WaTemplate as T
+    from app.services.whatsapp.templates import meta_definition
+
+    t = T(name="x", language="en", category="MARKETING", variable_count=0,
+          components={"header": {"type": "VIDEO", "storage_key": "k", "filename": "a.mp4", "mime_type": "video/mp4"},
+                      "body": "Hello"})
+    assert meta_definition(t, "4::handle")["components"][0] == {"type": "HEADER", "format": "VIDEO",
+                                                                "example": {"header_handle": ["4::handle"]}}

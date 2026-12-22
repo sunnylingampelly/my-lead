@@ -8,6 +8,7 @@ import type {
   WaConversationPage,
   WaCost,
   WaEstimate,
+  WaHeaderUpload,
   WaMessage,
   WaRecipient,
   WaStatus,
@@ -36,6 +37,14 @@ export const whatsappApi = (appId: string) => {
     submitTemplate: (id: string) => data(http.post<WaTemplate>(`${b}/templates/${id}/submit`)),
     syncTemplates: () => data(http.post<{ updated: number }>(`${b}/templates/sync`)),
     deleteTemplate: (id: string) => data(http.delete(`${b}/templates/${id}`)),
+    /** A photo (JPG, PNG), MP4 video or PDF for a template header; save the template with the returned token. */
+    uploadHeaderMedia: (file: File) => {
+      const form = new FormData()
+      form.append('file', file)
+      return data(http.post<WaHeaderUpload>(`${b}/templates/header-media`, form, { timeout: 120_000 }))
+    },
+    /** A template's saved header file, for the preview. */
+    headerMediaBlob: (id: string) => data(http.get<Blob>(`${b}/templates/${id}/header-media`, { responseType: 'blob', timeout: 120_000 })),
 
     // Inbox
     conversations: (p: { filter: string; q?: string; limit?: number; offset?: number }) =>

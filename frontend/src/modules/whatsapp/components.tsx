@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Check, CheckCheck, Clock, Download, ExternalLink, FileText, Link2, MapPin, Paperclip, Phone, Reply, XCircle } from 'lucide-react'
+import { Check, CheckCheck, Clock, Download, ExternalLink, FileText, Image as ImageIcon, Link2, MapPin, Paperclip, Phone, Reply, Video, XCircle } from 'lucide-react'
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
 import { useApprovedTemplates, whatsappApi } from '@/api/whatsapp'
 import { downloadFile } from '@/lib/download'
@@ -14,7 +14,7 @@ import { Field, Input, Select } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn } from '@/lib/utils'
-import type { WaButton, WaMessage, WaMessageStatus, WaTemplateStatus, WaVariable, WaVariables } from '@/types/whatsapp'
+import type { WaButton, WaMediaFormat, WaMessage, WaMessageStatus, WaTemplateStatus, WaVariable, WaVariables } from '@/types/whatsapp'
 import { avatarColor, CATEGORY_LABEL, clockTime, CONTACT_FIELDS, dayLabel, defaultVariables, fillBody, initials, previewValues, TEMPLATE_STATUS, templatePreviewProps, variablesComplete, WALLPAPER_DARK, WALLPAPER_LIGHT } from './format'
 
 // ------------------------------------------------------------------ labels and badges
@@ -248,7 +248,9 @@ function sizeText(n?: number | null) {
 function WaMedia({ m }: { m: WaMessage }) {
   const { app } = useWorkspace()
   const appId = app!.id
-  const inline = ['image', 'sticker', 'video', 'audio'].includes(m.kind)
+  // A template message with a photo, video or PDF header carries the header's kind.
+  const kind = m.kind === 'template' ? (m.media?.kind ?? 'document') : m.kind
+  const inline = ['image', 'sticker', 'video', 'audio'].includes(kind)
   const blob = useQuery({
     queryKey: ['whatsapp', appId, 'media', m.id],
     queryFn: () => whatsappApi(appId).mediaBlob(m.id),
@@ -264,7 +266,7 @@ function WaMedia({ m }: { m: WaMessage }) {
     return () => URL.revokeObjectURL(u)
   }, [blob.data])
   const name = m.media?.filename || `WhatsApp ${m.kind}`
-  if (m.kind === 'document' || !m.media?.available || blob.isError) {
+  if (kind === 'document' || !m.media?.available || blob.isError) {
     return (
       <div className="flex items-center gap-3 rounded-md bg-black/5 px-3 py-2.5 dark:bg-white/5">
         <FileText className="size-8 shrink-0 text-[#667781]" />
@@ -287,8 +289,8 @@ function WaMedia({ m }: { m: WaMessage }) {
     )
   }
   if (!url) return <div className="flex h-40 w-56 animate-pulse items-center justify-center rounded-md bg-black/5 text-xs text-[#667781] dark:bg-white/5">Loading…</div>
-  if (m.kind === 'video') return <video src={url} controls className="max-h-72 max-w-full rounded-md" />
-  if (m.kind === 'audio') return <audio src={url} controls className="w-64 max-w-full" />
+  if (kind === 'video') return <video src={url} controls className="max-h-72 max-w-full rounded-md" />
+  if (kind === 'audio') return <audio src={url} controls className="w-64 max-w-full" />
   return (
     <button type="button" onClick={() => window.open(url, '_blank', 'noopener')} className="block" aria-label="Open photo">
       <img src={url} alt={m.body || 'Photo'} className={cn('max-h-72 max-w-full rounded-md object-cover', m.kind === 'sticker' && 'max-h-36 bg-transparent')} />
@@ -299,7 +301,7 @@ function WaMedia({ m }: { m: WaMessage }) {
 /** A message from the API as a bubble. */
 export function WaMessageBubble({ m, first }: { m: WaMessage; first: boolean }) {
   const out = m.direction === 'out'
-  const isMedia = MEDIA_KINDS.includes(m.kind)
+  const isMedia = MEDIA_KINDS.includes(m.kind) || (m.kind === 'template' && !!m.media?.kind)
   const label =
     m.kind === 'template' ? (
       <>
@@ -334,8 +336,61 @@ export function WaMessageBubble({ m, first }: { m: WaMessage; first: boolean }) 
   )
 }
 
+/** A template's photo, video or PDF header for previews: a local file (url), a saved template's file (templateId), or
+ *  just the kind while no file is chosen yet. */
+export interface HeaderMedia {
+  type: WaMediaFormat
+  filename?: string | null
+  url?: string | null
+  templateId?: string
+  /** Changes when the saved file changes, so the preview isn't stale. */
+  version?: string | number
+}
+
+export function HeaderMediaBox({ media }: { media: HeaderMedia }) {
+  const { app } = useWorkspace()
+  const appId = app!.id
+  const fetchSaved = !media.url && !!media.templateId && media.type !== 'DOCUMENT'
+  const blob = useQuery({
+    queryKey: ['whatsapp', appId, 'template-header', media.templateId, media.version],
+    queryFn: () => whatsappApi(appId).headerMediaBlob(media.templateId!),
+    enabled: fetchSaved,
+    staleTime: Infinity,
+    retry: false,
+  })
+  const [saved, setSaved] = useState<string | null>(null)
+  useEffect(() => {
+    if (!blob.data) return
+    const u = URL.createObjectURL(blob.data)
+    setSaved(u)
+    return () => URL.revokeObjectURL(u)
+  }, [blob.data])
+  const url = media.url ?? saved
+  if (media.type === 'DOCUMENT')
+    return (
+      <div className="flex items-center gap-3 rounded-md bg-black/5 px-3 py-2.5 dark:bg-white/5">
+        <FileText className="size-8 shrink-0 text-[#667781]" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13.5px]">{media.filename || 'Document'}</p>
+          <p className="text-[11.5px] text-[#667781] dark:text-[#8696a0]">PDF</p>
+        </div>
+      </div>
+    )
+  if (!url) {
+    const Icon = media.type === 'VIDEO' ? Video : ImageIcon
+    return (
+      <div className="flex h-36 w-full min-w-[200px] items-center justify-center rounded-md bg-black/5 text-[#667781] dark:bg-white/5" data-testid="wa-header-placeholder">
+        <Icon className="size-10" aria-hidden />
+        <span className="sr-only">{media.type === 'VIDEO' ? 'Video' : 'Photo'}</span>
+      </div>
+    )
+  }
+  if (media.type === 'VIDEO') return <video src={url} controls muted className="max-h-56 w-full rounded-md" />
+  return <img src={url} alt={media.filename || 'Header photo'} className="max-h-56 w-full rounded-md object-cover" />
+}
+
 /** A WhatsApp-style phone screen with the message bubble. */
-export function PhonePreview({ header, body, footer, buttons = [], values = [], businessName }: { header?: string | null; body: string; footer?: string | null; buttons?: WaButton[]; values?: string[]; businessName?: string }) {
+export function PhonePreview({ header, media, body, footer, buttons = [], values = [], businessName }: { header?: string | null; media?: HeaderMedia | null; body: string; footer?: string | null; buttons?: WaButton[]; values?: string[]; businessName?: string }) {
   const text = fillBody(body, values)
   return (
     <div className="mx-auto w-full max-w-[300px] overflow-hidden rounded-[28px] border-[6px] border-zinc-800 bg-zinc-800 shadow-pop" aria-label="WhatsApp preview" data-testid="wa-preview">
@@ -350,6 +405,7 @@ export function PhonePreview({ header, body, footer, buttons = [], values = [], 
           placeholder="Your message appears here"
           time="12:00"
           buttons={buttons}
+          attachment={media ? <HeaderMediaBox media={media} /> : undefined}
         />
       </WaWallpaper>
     </div>

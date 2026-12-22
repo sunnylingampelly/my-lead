@@ -1,10 +1,18 @@
 """WhatsApp message templates: written here, checked against Meta's rules, submitted to Meta for approval, and kept
 in sync (status changes arrive by webhook; `sync` also pulls them).
 
-Supported: MARKETING and UTILITY templates with an optional text header, a body with numbered variables ({{1}},
-{{2}}...) and an example for each, an optional footer and up to three buttons (quick reply, website link, phone call).
-Variables are filled per person when sending: a contact field (with a fallback) or fixed text."""
+Supported: MARKETING and UTILITY templates with an optional header (plain text, or a photo, MP4 video or PDF), a body
+with numbered variables ({{1}}, {{2}}...) and an example for each, an optional footer and up to three buttons (quick
+reply, website link, phone call). Variables are filled per person when sending: a contact field (with a fallback) or
+fixed text.
+
+A photo, video or PDF header is uploaded first (`upload_header_media`: checked, kept in Lead Orbit's storage, returned
+as a short-lived encrypted token the template is then saved with). On submit the file goes to Meta's Resumable Upload
+API as the example Meta reviews; on send it is uploaded once as WhatsApp media and the media id is reused for 25 days
+(`header_media`), so a broadcast uploads it once, not per person."""
 import re
+import time
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -32,17 +40,86 @@ STATUS_FROM_META = {"APPROVED": "approved", "PENDING": "pending", "IN_APPEAL": "
 FIELDS = {"first_name": "First name", "last_name": "Last name", "full_name": "Full name", "email": "Email",
           "phone": "Phone", "company": "Company", "city": "City"}
 
+MB = 1024 * 1024
+# Header files Meta accepts: extension -> (header format, MIME type, largest size; PDFs capped at 16 MB here).
+HEADER_MEDIA: dict[str, tuple[str, str, int]] = {
+    "jpg": ("IMAGE", "image/jpeg", 5 * MB), "jpeg": ("IMAGE", "image/jpeg", 5 * MB), "png": ("IMAGE", "image/png", 5 * MB),
+    "mp4": ("VIDEO", "video/mp4", 16 * MB), "pdf": ("DOCUMENT", "application/pdf", 16 * MB),
+}
+MEDIA_FORMATS = ("IMAGE", "VIDEO", "DOCUMENT")
+HEADER_TOKEN_TTL = 24 * 3600  # an uploaded header file must be saved into a template within a day
+MEDIA_REUSE = timedelta(days=25)  # Meta keeps uploaded media for 30 days
+
+
+def _is_media(header) -> bool:
+    return isinstance(header, dict) and header.get("type") in MEDIA_FORMATS
+
+
+def header_out(header) -> dict | None:
+    """The header for the API: text as is; a file without its storage key or Meta ids."""
+    if not header:
+        return None
+    if _is_media(header):
+        return {"type": header["type"], "filename": header.get("filename"), "mime_type": header.get("mime_type"),
+                "size": header.get("size")}
+    return header
+
 
 def template_out(t: WaTemplate) -> dict:
     c = t.components or {}
     return {"id": t.id, "name": t.name, "language": t.language, "language_label": LANGUAGES.get(t.language, t.language),
             "category": t.category, "status": t.status, "rejected_reason": t.rejected_reason,
-            "header": c.get("header"), "body": c.get("body", ""), "footer": c.get("footer"),
+            "header": header_out(c.get("header")), "body": c.get("body", ""), "footer": c.get("footer"),
             "buttons": c.get("buttons") or [], "examples": c.get("examples") or [], "variable_count": t.variable_count,
             "submitted_at": t.submitted_at, "updated_at": t.updated_at}
 
 
-def _validate(data: dict) -> tuple[dict, int]:
+def upload_header_media(db: Session, ctx, filename: str, data: bytes) -> dict:
+    """Check and keep a photo, MP4 video or PDF for a template header. Returns a token to save the template with."""
+    from app.core.crypto import encrypt_json
+    from app.integrations.storage import build_key, get_storage
+    from app.services.whatsapp.messaging import MAGIC
+
+    accounts.require_enabled()
+    ctx.require(Perm.WHATSAPP_WRITE)
+    name = (filename or "file").replace("\\", "/").split("/")[-1].strip()[:200] or "file"
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if ext not in HEADER_MEDIA:
+        raise ValidationFailed("A header can be a photo (JPG or PNG), an MP4 video or a PDF.",
+                               code="FILE_TYPE_NOT_ALLOWED", details={"field": "header"})
+    fmt, mime, limit = HEADER_MEDIA[ext]
+    if not data:
+        raise ValidationFailed("The file is empty", code="EMPTY_FILE", details={"field": "header"})
+    if len(data) > limit:
+        what = {"IMAGE": "photos", "VIDEO": "videos", "DOCUMENT": "PDFs"}[fmt]
+        raise ValidationFailed(f"WhatsApp accepts header {what} up to {limit // MB} MB", code="FILE_TOO_LARGE",
+                               details={"field": "header"})
+    real = data[4:8] == b"ftyp" if ext == "mp4" else data.startswith(MAGIC.get(ext, (b"",)))
+    if not real:
+        raise ValidationFailed(f"That file doesn't look like a real .{ext} file", code="FILE_TYPE_NOT_ALLOWED",
+                               details={"field": "header"})
+    key = build_key(ctx.organization_id, ctx.application_id, "whatsapp-templates", ext)
+    get_storage().put(key, data, mime)
+    header = {"type": fmt, "storage_key": key, "filename": name, "mime_type": mime, "size": len(data)}
+    token = encrypt_json({"app": ctx.application_id, "exp": int(time.time()) + HEADER_TOKEN_TTL, "header": header})
+    return {"token": token, **header_out(header)}
+
+
+def _header_from_token(token: str, application_id: str | None) -> dict:
+    from app.core.crypto import decrypt_json
+
+    try:
+        d = decrypt_json(token)
+    except Exception:  # noqa: BLE001 - tampered, truncated or from another server
+        d = {}
+    h = d.get("header") if isinstance(d, dict) else None
+    if (not application_id or d.get("app") != application_id or int(d.get("exp") or 0) < time.time()
+            or not _is_media(h) or f"/{application_id}/whatsapp-templates/" not in str(h.get("storage_key") or "")):
+        raise ValidationFailed("Upload the header file again.", code="INVALID_HEADER", details={"field": "header"})
+    return {k: h[k] for k in ("type", "storage_key", "filename", "mime_type", "size")}
+
+
+def _validate(data: dict, application_id: str | None = None) -> tuple[dict, int]:
     name = str(data.get("name") or "").strip().lower().replace(" ", "_")
     if not NAME_RE.fullmatch(name):
         raise ValidationFailed("Use lowercase letters, numbers and underscores for the name (e.g. diwali_offer).",
@@ -68,7 +145,11 @@ def _validate(data: dict) -> tuple[dict, int]:
         raise ValidationFailed("Give an example for each variable; Meta uses them to review the template.",
                                code="EXAMPLES_REQUIRED", details={"field": "examples"})
     header = data.get("header") or None
-    if header:
+    if data.get("header_media"):
+        header = _header_from_token(str(data["header_media"]), application_id)
+    elif _is_media(header):
+        pass  # the stored file header, kept when editing (the API only ever sends text or a token)
+    elif header:
         # A plain string from the API, or the stored {"type": "TEXT", "text": ...} when editing.
         text = str(header.get("text") if isinstance(header, dict) else header or "").strip()
         if not text or len(text) > 60 or "{{" in text:
@@ -105,11 +186,13 @@ def _validate(data: dict) -> tuple[dict, int]:
                            "examples": examples}}, count
 
 
-def meta_definition(t: WaTemplate) -> dict:
-    """The template as Meta's API wants it."""
+def meta_definition(t: WaTemplate, header_handle: str | None = None) -> dict:
+    """The template as Meta's API wants it (a file header needs the handle of its uploaded example)."""
     c = t.components or {}
     comps: list[dict] = []
-    if c.get("header"):
+    if _is_media(c.get("header")):
+        comps.append({"type": "HEADER", "format": c["header"]["type"], "example": {"header_handle": [header_handle]}})
+    elif c.get("header"):
         comps.append({"type": "HEADER", "format": "TEXT", "text": c["header"]["text"]})
     body = {"type": "BODY", "text": c.get("body", "")}
     if t.variable_count:
@@ -144,7 +227,7 @@ def create(db: Session, ctx, data: dict, submit: bool = True) -> WaTemplate:
     """Save a template and (by default) submit it to Meta for review."""
     accounts.require_enabled()
     ctx.require(Perm.WHATSAPP_WRITE)
-    clean, count = _validate(data)
+    clean, count = _validate(data, ctx.application_id)
     if db.scalar(select(WaTemplate.id).where(WaTemplate.application_id == ctx.application_id,
                                              WaTemplate.name == clean["name"],
                                              WaTemplate.language == clean["language"])):
@@ -170,7 +253,9 @@ def update(db: Session, ctx, template_id: str, data: dict) -> WaTemplate:
     if t.status not in ("draft", "rejected"):
         raise Conflict("Only draft or rejected templates can be edited. Make a new one instead.",
                        code="TEMPLATE_LOCKED")
-    clean, count = _validate({**template_out(t), "name": t.name, "language": t.language, **data})
+    # The stored header (with its file) stays unless the edit sends new text, "" to remove it, or a new file.
+    stored = {**template_out(t), "header": (t.components or {}).get("header"), "name": t.name, "language": t.language}
+    clean, count = _validate({**stored, **data}, ctx.application_id)
     t.category, t.components, t.variable_count = clean["category"], clean["components"], count
     t.status, t.rejected_reason, t.meta_template_id = "draft", None, None
     return t
@@ -178,8 +263,15 @@ def update(db: Session, ctx, template_id: str, data: dict) -> WaTemplate:
 
 def submit_template(db: Session, ctx, t: WaTemplate) -> WaTemplate:
     a = accounts.connected(db, ctx)
+    client = meta.for_account(a)
     try:
-        res = meta.for_account(a).submit_template(meta_definition(t))
+        handle = None
+        h = (t.components or {}).get("header")
+        if _is_media(h):
+            from app.integrations.storage import get_storage
+
+            handle = client.upload_header_example(get_storage().get(h["storage_key"]), h["mime_type"], h["filename"])
+        res = client.submit_template(meta_definition(t, handle))
     except meta.MetaError as exc:
         t.status, t.rejected_reason = "rejected", str(exc)[:500]
         return t
@@ -307,10 +399,45 @@ def render(t: WaTemplate, values: list[str]) -> str:
     c = t.components or {}
     body = VAR_RE.sub(lambda m: values[int(m.group(1)) - 1] if int(m.group(1)) <= len(values) else m.group(0),
                       c.get("body", ""))
-    parts = [f"*{c['header']['text']}*" if c.get("header") else None, body, f"_{c['footer']}_" if c.get("footer") else None]
+    head = c.get("header")
+    parts = [f"*{head['text']}*" if head and not _is_media(head) else None, body, f"_{c['footer']}_" if c.get("footer") else None]
     return "\n\n".join(p for p in parts if p)
 
 
-def send_payload(t: WaTemplate, values: list[str]) -> dict:
-    comps = [{"type": "body", "parameters": [{"type": "text", "text": v} for v in values]}] if values else []
+def header_media(db: Session, t: WaTemplate, account, client) -> dict | None:
+    """A file header ready to send: uploaded as WhatsApp media for this number, reusing the media id for 25 days.
+    None for templates without a file header. Raises meta.MetaError when WhatsApp won't take the file."""
+    from app.integrations.storage import get_storage
+
+    h = (t.components or {}).get("header")
+    if not _is_media(h):
+        return None
+    try:
+        fresh = (h.get("media_id") and h.get("media_phone") == account.phone_number_id
+                 and datetime.fromisoformat(h["media_at"]) > utcnow() - MEDIA_REUSE)
+    except (KeyError, TypeError, ValueError):
+        fresh = False
+    if not fresh:
+        mid = client.upload_media(get_storage().get(h["storage_key"]), h["mime_type"], h["filename"])
+        h = {**h, "media_id": mid, "media_phone": account.phone_number_id, "media_at": utcnow().isoformat()}
+        t.components = {**(t.components or {}), "header": h}  # a new dict, so the JSON column is saved
+    return h
+
+
+def message_media(header: dict | None) -> dict | None:
+    """What a sent template message keeps of its file header, so the inbox can show the photo, video or PDF."""
+    if not _is_media(header):
+        return None
+    return {"kind": header["type"].lower(), "storage_key": header["storage_key"], "mime_type": header.get("mime_type"),
+            "filename": header.get("filename"), "size": header.get("size")}
+
+
+def send_payload(t: WaTemplate, values: list[str], header: dict | None = None) -> dict:
+    comps: list[dict] = []
+    if _is_media(header):
+        kind = header["type"].lower()
+        obj = {"id": header["media_id"], **({"filename": header["filename"]} if kind == "document" else {})}
+        comps.append({"type": "header", "parameters": [{"type": kind, kind: obj}]})
+    if values:
+        comps.append({"type": "body", "parameters": [{"type": "text", "text": v} for v in values]})
     return {"type": "template", "template": {"name": t.name, "language": {"code": t.language}, "components": comps}}

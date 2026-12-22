@@ -485,6 +485,12 @@ def _send_batch(db: Session, c: WaCampaign, a: WaAccount, t: WaTemplate, batch: 
     contacts = {x.id: x for x in db.scalars(select(Contact).where(
         Contact.id.in_([m.contact_id for m in batch if m.contact_id])))}
     fee, _ = messaging.fee_for(db, c.organization_id, t.category)
+    # A photo, video or PDF header is uploaded once for the batch (and reused for 25 days), not once per person.
+    header, header_error = None, None
+    try:
+        header = templates.header_media(db, t, a, client)
+    except meta.MetaError as exc:
+        header_error = exc
     for m in batch:
         contact = contacts.get(m.contact_id)
         if contact is None:
@@ -501,9 +507,12 @@ def _send_batch(db: Session, c: WaCampaign, a: WaAccount, t: WaTemplate, batch: 
             continue
         values = templates.values_for(t, c.variables or {}, contact)
         m.body, m.template_vars = templates.render(t, values), values
+        m.media = templates.message_media(header)
         m.attempts += 1
         try:
-            res = client.send(m.to_wa_id or "", templates.send_payload(t, values))
+            if header_error is not None:
+                raise header_error  # handled below: retried later when temporary, otherwise failed
+            res = client.send(m.to_wa_id or "", templates.send_payload(t, values, header))
         except Exception as exc:  # noqa: BLE001 - never loop on an unexpected error
             transient = bool(getattr(exc, "transient", False))
             res = meta.SendResult(False, error_code=getattr(exc, "code", None) or "internal_error",

@@ -1,10 +1,10 @@
 /** WhatsApp > Templates: the messages Meta must approve before they can be sent outside the 24-hour window (and in
  *  broadcasts and workflows). Write one with a live phone preview, save it as a draft or send it to Meta for review,
  *  and pull the latest statuses from Meta. */
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Braces, FileText, Pencil, Plus, RefreshCw, Send, Trash2, X } from 'lucide-react'
+import { Braces, FileText, Image as ImageIcon, Pencil, Plus, RefreshCw, Send, Trash2, Upload, Video, X } from 'lucide-react'
 import { ApiError, errorMessage } from '@/api/client'
 import { useWhatsAppStatus, useWhatsAppTemplates, whatsappApi, wqk } from '@/api/whatsapp'
 import { EmptyState, ErrorState, FullPageSpinner, LoadingRows, PageHeader } from '@/components/page'
@@ -15,7 +15,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn, timeAgo } from '@/lib/utils'
-import type { WaButton, WaCategory, WaTemplate } from '@/types/whatsapp'
+import type { WaButton, WaCategory, WaMediaFormat, WaTemplate } from '@/types/whatsapp'
 import { NotConnected, PhonePreview, TemplateStatusBadge, WhatsAppOff } from './components'
 import { CATEGORY_LABEL, variableCount } from './format'
 
@@ -198,21 +198,56 @@ export function WhatsAppTemplatesPage() {
 
 // ------------------------------------------------------------------ editor
 
+type HeaderKind = 'NONE' | 'TEXT' | WaMediaFormat
+
+/** The header file: the saved one (no token) or a new upload (token, plus a local preview url). */
+interface HeaderFile {
+  type: WaMediaFormat
+  filename: string
+  size: number
+  token?: string
+  url?: string
+}
+
+const HEADER_KINDS: { key: HeaderKind; label: string }[] = [
+  { key: 'NONE', label: 'None' },
+  { key: 'TEXT', label: 'Text' },
+  { key: 'IMAGE', label: 'Photo' },
+  { key: 'VIDEO', label: 'Video' },
+  { key: 'DOCUMENT', label: 'PDF' },
+]
+const ACCEPT: Record<WaMediaFormat, string> = { IMAGE: 'image/jpeg,image/png,.jpg,.jpeg,.png', VIDEO: 'video/mp4,.mp4', DOCUMENT: 'application/pdf,.pdf' }
+const FILE_HINT: Record<WaMediaFormat, string> = { IMAGE: 'JPG or PNG, up to 5 MB', VIDEO: 'MP4, up to 16 MB', DOCUMENT: 'PDF, up to 16 MB' }
+
 interface Form {
   name: string
   language: string
   category: WaCategory
+  headerKind: HeaderKind
   header: string
+  headerFile: HeaderFile | null
   body: string
   footer: string
   buttons: WaButton[]
   examples: string[]
 }
 
-const fromTemplate = (t: WaTemplate | null): Form =>
-  t
-    ? { name: t.name, language: t.language, category: t.category, header: t.header?.text ?? '', body: t.body, footer: t.footer ?? '', buttons: t.buttons, examples: t.examples }
-    : { name: '', language: 'en', category: 'MARKETING', header: '', body: '', footer: '', buttons: [], examples: [] }
+const fromTemplate = (t: WaTemplate | null): Form => {
+  if (!t) return { name: '', language: 'en', category: 'MARKETING', headerKind: 'NONE', header: '', headerFile: null, body: '', footer: '', buttons: [], examples: [] }
+  const h = t.header
+  return {
+    name: t.name,
+    language: t.language,
+    category: t.category,
+    headerKind: h ? h.type : 'NONE',
+    header: h?.type === 'TEXT' ? h.text : '',
+    headerFile: h && h.type !== 'TEXT' ? { type: h.type, filename: h.filename, size: h.size } : null,
+    body: t.body,
+    footer: t.footer ?? '',
+    buttons: t.buttons,
+    examples: t.examples,
+  }
+}
 
 function TemplateEditor({ template, readOnly, onClose, onSaved }: { template: WaTemplate | null; readOnly: boolean; onClose: () => void; onSaved: () => void }) {
   const { app } = useWorkspace()
@@ -221,7 +256,32 @@ function TemplateEditor({ template, readOnly, onClose, onSaved }: { template: Wa
   const [f, setF] = useState<Form>(() => fromTemplate(template))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<'draft' | 'submit' | null>(null)
+  const [uploading, setUploading] = useState(false)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  // Free the local preview of an uploaded file when it's replaced or the editor closes.
+  const previewUrl = f.headerFile?.url
+  useEffect(() => () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl)
+  }, [previewUrl])
+  const mediaKind = f.headerKind !== 'NONE' && f.headerKind !== 'TEXT' ? f.headerKind : null
+  const file = mediaKind && f.headerFile?.type === mediaKind ? f.headerFile : null
+
+  const pickFile = async (picked: File | undefined) => {
+    if (!picked || !mediaKind) return
+    setUploading(true)
+    setErrors((e) => ({ ...e, header: '' }))
+    try {
+      const up = await api.uploadHeaderMedia(picked)
+      if (up.type !== mediaKind) throw new Error(`That file is a ${up.type === 'DOCUMENT' ? 'PDF' : up.type.toLowerCase()}, not a ${mediaKind === 'DOCUMENT' ? 'PDF' : mediaKind === 'IMAGE' ? 'photo' : 'video'}.`)
+      set({ headerFile: { type: up.type, filename: up.filename, size: up.size, token: up.token, url: URL.createObjectURL(picked) } })
+    } catch (e) {
+      setErrors((cur) => ({ ...cur, header: errorMessage(e) }))
+    } finally {
+      setUploading(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
   const count = useMemo(() => variableCount(f.body), [f.body])
   const set = (patch: Partial<Form>) => setF((cur) => ({ ...cur, ...patch }))
 
@@ -242,6 +302,8 @@ function TemplateEditor({ template, readOnly, onClose, onSaved }: { template: Wa
     const e: Record<string, string> = {}
     if (!/^[a-z0-9_]{1,120}$/.test(f.name)) e.name = 'Use lowercase letters, numbers and underscores (e.g. diwali_offer).'
     if (!f.body.trim()) e.body = 'Write the message.'
+    if (f.headerKind === 'TEXT' && !f.header.trim()) e.header = 'Write the header, or choose None.'
+    if (mediaKind && !file) e.header = `Choose a ${mediaKind === 'DOCUMENT' ? 'PDF' : mediaKind === 'IMAGE' ? 'photo' : 'video'} for the header.`
     if (count && f.examples.slice(0, count).filter((x) => x?.trim()).length < count) e.examples = 'Give an example for each variable; Meta uses them to review the template.'
     for (const b of f.buttons) {
       if (!b.text.trim()) e.buttons = 'Each button needs a label.'
@@ -256,9 +318,12 @@ function TemplateEditor({ template, readOnly, onClose, onSaved }: { template: Wa
     setErrors(local)
     if (Object.keys(local).length) return
     setBusy(submit ? 'submit' : 'draft')
+    // A new file goes as its upload token; an unchanged saved file is left out (the server keeps it); "" removes.
+    const header = f.headerKind === 'TEXT' ? f.header.trim() : mediaKind ? null : ''
     const fields = {
       category: f.category,
-      header: f.header.trim() || null,
+      ...(header !== null ? { header } : {}),
+      ...(file?.token ? { header_media: file.token } : {}),
       body: f.body.trim(),
       footer: f.footer.trim() || null,
       buttons: f.buttons,
@@ -270,7 +335,7 @@ function TemplateEditor({ template, readOnly, onClose, onSaved }: { template: Wa
         t = await api.updateTemplate(template.id, fields)
         if (submit) t = await api.submitTemplate(template.id)
       } else {
-        t = await api.createTemplate({ name: f.name, language: f.language, ...fields, submit })
+        t = await api.createTemplate({ name: f.name, language: f.language, header: null, ...fields, submit })
       }
       onSaved()
       if (t.status === 'rejected') toast.error(t.rejected_reason ? `Meta rejected it: ${t.rejected_reason}` : 'Meta rejected the template')
@@ -342,9 +407,51 @@ function TemplateEditor({ template, readOnly, onClose, onSaved }: { template: Wa
               </div>
               {errors.category && <p className="text-xs font-medium text-destructive">{errors.category}</p>}
             </div>
-            <Field label="Header (optional)" htmlFor="wt-header" error={errors.header} hint={`${f.header.length}/60 · plain text, shown in bold`}>
-              <Input id="wt-header" value={f.header} maxLength={60} onChange={(e) => set({ header: e.target.value })} />
-            </Field>
+            <div className="space-y-2">
+              <span className="text-sm font-medium" id="wt-header-kind">
+                Header (optional)
+              </span>
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="wt-header-kind">
+                {HEADER_KINDS.map(({ key, label }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="radio"
+                    aria-checked={f.headerKind === key}
+                    onClick={() => set({ headerKind: key })}
+                    className={cn('rounded-full border px-3 py-1 text-xs font-medium', f.headerKind === key ? 'border-primary bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted')}
+                    data-testid={`wt-header-${key.toLowerCase()}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {f.headerKind === 'TEXT' && (
+                <Field label="Header text" htmlFor="wt-header" error={errors.header} hint={`${f.header.length}/60 · plain text, shown in bold`}>
+                  <Input id="wt-header" value={f.header} maxLength={60} onChange={(e) => set({ header: e.target.value })} />
+                </Field>
+              )}
+              {mediaKind && (
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed p-3">
+                    {mediaKind === 'IMAGE' ? <ImageIcon className="size-5 text-muted-foreground" /> : mediaKind === 'VIDEO' ? <Video className="size-5 text-muted-foreground" /> : <FileText className="size-5 text-muted-foreground" />}
+                    <div className="min-w-0 flex-1 text-sm">
+                      {file ? <p className="truncate font-medium">{file.filename}</p> : <p className="text-muted-foreground">No file chosen</p>}
+                      <p className="text-xs text-muted-foreground">{FILE_HINT[mediaKind]}. Meta reviews it with the template; it's sent with every message.</p>
+                    </div>
+                    {!readOnly && (
+                      <>
+                        <input ref={fileRef} type="file" accept={ACCEPT[mediaKind]} className="sr-only" id="wt-header-file" onChange={(e) => void pickFile(e.target.files?.[0])} data-testid="wt-header-file" />
+                        <Button type="button" size="sm" variant="outline" loading={uploading} onClick={() => fileRef.current?.click()}>
+                          <Upload /> {file ? 'Replace' : 'Choose file'}
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                  {errors.header && <p className="text-xs font-medium text-destructive">{errors.header}</p>}
+                </div>
+              )}
+            </div>
             <Field
               label="Message"
               htmlFor="wt-body"
@@ -443,7 +550,10 @@ function TemplateEditor({ template, readOnly, onClose, onSaved }: { template: Wa
           </div>
           <div className="space-y-2">
             <p className="text-xs font-medium text-muted-foreground">Preview</p>
-            <PhonePreview header={f.header} body={f.body} footer={f.footer} buttons={f.buttons} values={f.examples} businessName={app?.name} />
+            <PhonePreview
+              header={f.headerKind === 'TEXT' ? f.header : null}
+              media={mediaKind ? { type: mediaKind, filename: file?.filename, url: file?.url ?? null, templateId: file && !file.token ? template?.id : undefined, version: file ? `${file.filename}:${file.size}` : undefined } : null}
+              body={f.body} footer={f.footer} buttons={f.buttons} values={f.examples} businessName={app?.name} />
           </div>
         </fieldset>
         <DialogFooter>
@@ -452,10 +562,10 @@ function TemplateEditor({ template, readOnly, onClose, onSaved }: { template: Wa
           </Button>
           {!readOnly && (
             <>
-              <Button variant="outline" onClick={() => save(false)} loading={busy === 'draft'} disabled={!!busy} data-testid="wt-save-draft">
+              <Button variant="outline" onClick={() => save(false)} loading={busy === 'draft'} disabled={!!busy || uploading} data-testid="wt-save-draft">
                 Save draft
               </Button>
-              <Button onClick={() => save(true)} loading={busy === 'submit'} disabled={!!busy} data-testid="wt-submit">
+              <Button onClick={() => save(true)} loading={busy === 'submit'} disabled={!!busy || uploading} data-testid="wt-submit">
                 <Send /> Save and send to Meta for review
               </Button>
             </>

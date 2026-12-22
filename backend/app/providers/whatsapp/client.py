@@ -161,6 +161,30 @@ class MetaWhatsApp:
             raise MetaError("WhatsApp didn't return a media id", "no_media_id")
         return str(out["id"])
 
+    def upload_header_example(self, data: bytes, mime: str, filename: str) -> str:
+        """A template's photo, video or PDF header for Meta's review (Resumable Upload API); returns the handle that
+        goes in the template's example."""
+        try:
+            with _client() as c:
+                r = c.post(graph_url(f"{settings.META_APP_ID}/uploads"),
+                           params={"file_name": filename, "file_length": len(data), "file_type": mime},
+                           headers={"Authorization": f"Bearer {self.token}"})
+                if r.status_code >= 400:
+                    raise _error(r)
+                session = str((r.json() or {}).get("id") or "")
+                if not session.startswith("upload:"):
+                    raise MetaError("Meta didn't start the upload", "no_upload_session")
+                r = c.post(graph_url(session), content=data,
+                           headers={"Authorization": f"OAuth {self.token}", "file_offset": "0"})
+                if r.status_code >= 400:
+                    raise _error(r)
+        except httpx.HTTPError as exc:
+            raise MetaError(f"Couldn't reach Meta: {type(exc).__name__}", "network", transient=True) from exc
+        handle = (r.json() or {}).get("h")
+        if not handle:
+            raise MetaError("Meta didn't return a file handle", "no_handle")
+        return str(handle)
+
     def download_media(self, media_id: str) -> tuple[bytes, str]:
         """A file someone sent: Meta gives a short-lived URL that needs the same token."""
         info = self._call("GET", media_id)
@@ -220,6 +244,9 @@ class SimulatedWhatsApp:
 
     def upload_media(self, data: bytes, mime: str, filename: str) -> str:
         return f"sim-media-{uuid.uuid4().hex[:12]}"
+
+    def upload_header_example(self, data: bytes, mime: str, filename: str) -> str:
+        return f"sim-handle-{uuid.uuid4().hex[:12]}"
 
     def download_media(self, media_id: str) -> tuple[bytes, str]:
         raise MetaError("Files people send can't be downloaded on a test number", "simulated")
