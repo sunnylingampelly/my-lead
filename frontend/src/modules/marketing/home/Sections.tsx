@@ -4,20 +4,14 @@ import { motion } from 'framer-motion'
 import {
   ArrowRight,
   Bot,
-  FileCheck2,
   FileText,
-  Globe2,
-  KeyRound,
   Link2,
   ListChecks,
   MessageCircleQuestion,
   MessagesSquare,
   PhoneCall,
-  ReceiptIndianRupee,
   ScrollText,
-  ShieldCheck,
   SlidersHorizontal,
-  UserRoundCheck,
   Users,
   Wallet,
   Zap,
@@ -142,92 +136,6 @@ export function AiSection() {
         </Stagger>
       </div>
     </section>
-  )
-}
-
-// ------------------------------------------------------------------ compliance
-
-const INDIA = [
-  'Email, lead forms, portal leads, AI chatbot, CRM and automation: live',
-  'DPDP consent records with the wording, page and time of every opt-in',
-  'A “Manage my data” page: people see, download or erase their data and withdraw consent',
-  'GST tax invoices with CGST/SGST or IGST',
-  'AI calls: coming soon, with TRAI calling hours built in',
-]
-const UAE = [
-  'Email, lead forms, AI chatbot (Arabic replies), CRM and automation: live',
-  'Opt-in consent and one-click unsubscribe (TDRA rules)',
-  'PDPL (Federal Decree-Law 45/2021) consent, export and erasure',
-  'AED wallet; invoices with your TRN under the reverse charge',
-  'AI calls: coming soon, with Cabinet Resolution 56/2024 rules built in',
-]
-const US = ['TCPA calling windows in the recipient’s time zone', 'Caller identification on every call', 'Press-9 opt-out on marketing calls', 'CAN-SPAM postal address and unsubscribe in email', 'GDPR-style export and erasure']
-const BASICS = [
-  { icon: FileCheck2, title: 'Consent you can prove', text: 'Every opt-in stored with its wording, page, source and time.' },
-  { icon: UserRoundCheck, title: 'Data rights', text: 'Export everything about a person, or erase them everywhere.' },
-  { icon: KeyRound, title: 'Two-factor sign-in', text: 'Protect every account with an authenticator app.' },
-  { icon: ShieldCheck, title: 'Audit log', text: 'Sensitive actions recorded with who did what, and when.' },
-]
-
-function RegionCard({ flag, title, items, icon: Icon }: { flag: string; title: string; items: string[]; icon: typeof Globe2 }) {
-  return (
-    <div className="relative overflow-hidden rounded-[1.75rem] border bg-card p-7 shadow-card sm:p-8">
-      <div className="mk-grid-soft pointer-events-none absolute inset-0 opacity-50" aria-hidden />
-      <div className="relative flex items-center gap-3">
-        <span className="flex size-11 items-center justify-center rounded-2xl bg-accent text-accent-foreground">
-          <Icon className="size-5" aria-hidden />
-        </span>
-        <div>
-          <div className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{flag}</div>
-          <h3 className="text-xl font-semibold tracking-tight">{title}</h3>
-        </div>
-      </div>
-      <ul className="relative mt-6 space-y-3 text-[15px]">
-        {items.map((it) => (
-          <li key={it} className="flex gap-3">
-            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-            {it}
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-export function Compliance() {
-  return (
-    <Section id="trust" labelledBy="trust-title">
-      <SectionHeading
-        id="trust-title"
-        eyebrow="Compliance and security"
-        title={
-          <>
-            The rules are <Accent>built in</Accent>, not bolted on.
-          </>
-        }
-        lead="Lead Orbit checks consent, quiet hours and registrations before anything is sent, so your team can focus on the message."
-      />
-      <Stagger className="mt-16 grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <StaggerItem>
-          <RegionCard flag="India" title="Built for TRAI rules" items={INDIA} icon={ReceiptIndianRupee} />
-        </StaggerItem>
-        <StaggerItem>
-          <RegionCard flag="United Arab Emirates" title="Ready for TDRA and PDPL" items={UAE} icon={Globe2} />
-        </StaggerItem>
-        <StaggerItem>
-          <RegionCard flag="United States" title="Ready for TCPA and CAN-SPAM" items={US} icon={Globe2} />
-        </StaggerItem>
-      </Stagger>
-      <Stagger className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {BASICS.map(({ icon: Icon, title, text }) => (
-          <StaggerItem key={title} className="rounded-2xl border bg-card p-5 shadow-card">
-            <Icon className="mb-4 size-5 text-primary" aria-hidden />
-            <h3 className="font-semibold">{title}</h3>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</p>
-          </StaggerItem>
-        ))}
-      </Stagger>
-    </Section>
   )
 }
 

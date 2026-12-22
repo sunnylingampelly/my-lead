@@ -3,13 +3,16 @@ import { Check } from 'lucide-react'
 import { CtaLink } from './Buttons'
 import { Accent } from './GradientText'
 import { Reveal } from './Reveal'
+import { Eyebrow } from './Section'
 import { appHref } from '@/lib/hosts'
 
 /** The closing call to action: a white card on a violet gradient band, with the sign-up button. */
 export function CTA({
+  eyebrow = 'Get started',
   title,
   lead = 'Every workspace starts in simulation mode, so you can try forms, chat and campaigns before anything is sent for real.',
 }: {
+  eyebrow?: string
   title?: ReactNode
   lead?: string
 }) {
@@ -19,6 +22,7 @@ export function CTA({
         <div className="pointer-events-none absolute -left-24 -top-24 size-96 rounded-full bg-white/20 blur-3xl" aria-hidden />
         <div className="pointer-events-none absolute -bottom-32 -right-10 size-96 rounded-full bg-fuchsia-300/30 blur-3xl" aria-hidden />
         <div className="relative rounded-[2rem] bg-white dark:bg-[#15141f] px-6 py-14 text-center text-[#0b0b14] dark:text-white shadow-[0_30px_80px_-30px_rgb(30_27_75/0.6)] sm:px-12 sm:py-20">
+          <Eyebrow>{eyebrow}</Eyebrow>
           <h2 className="mx-auto max-w-3xl text-balance text-4xl font-medium leading-[1.05] tracking-[-0.035em] sm:text-[3.5rem]">
             {title ?? (
               <>

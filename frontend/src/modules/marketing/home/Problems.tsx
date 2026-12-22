@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-mot
 import { ArrowRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Reveal } from '../components/Reveal'
+import { Eyebrow } from '../components/Section'
 import { AnalyticsDemo, AutomationDemo, BookingDemo, ChatDemo, CrmDemo, LeadSourcesDemo } from '../demos'
 import type { ProductSlug } from '../products'
 
@@ -64,6 +65,7 @@ export function Problems() {
     <section id="solves" aria-labelledby="solves-title" className="relative scroll-mt-20 px-4 py-24 sm:px-6 sm:py-32">
       <div className="mx-auto max-w-6xl">
         <Reveal>
+          <Eyebrow>What Lead Orbit solves</Eyebrow>
           <h2 id="solves-title" className="max-w-3xl text-balance text-4xl font-medium leading-[1.05] tracking-[-0.035em] text-foreground sm:text-[3.25rem]">
             The problems sales teams trust Lead Orbit to solve
           </h2>

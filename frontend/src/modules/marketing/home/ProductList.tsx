@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { Reveal } from '../components/Reveal'
+import { Eyebrow } from '../components/Section'
 import { PRODUCT_BY_SLUG, type ProductSlug } from '../products'
 
 /** The main products, each as a large row; the rest are linked underneath. */
@@ -58,6 +59,7 @@ export function ProductList() {
       <div className="pointer-events-none absolute left-1/2 top-0 h-[480px] w-[900px] -translate-x-1/2 bg-[radial-gradient(closest-side,rgb(99_102_241/0.28),transparent)]" aria-hidden />
       <div className="relative mx-auto max-w-6xl">
         <Reveal className="mx-auto max-w-3xl text-center">
+          <Eyebrow tone="dark">The platform</Eyebrow>
           <h2 id="products-title" className="text-balance text-4xl font-medium leading-[1.05] tracking-[-0.035em] sm:text-[3.25rem]">
             The products behind every lead you win
           </h2>
