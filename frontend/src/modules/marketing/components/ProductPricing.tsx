@@ -27,6 +27,17 @@ export function ProductPricing({ product }: { product: Product }) {
         </Link>
       </div>
     )
+  if (product.pricing.free)
+    // Free on every plan (the Claude connector): just say so, without a currency picker or plan prices.
+    return (
+      <div className="overflow-hidden rounded-[1.75rem] border bg-card p-6 shadow-card sm:p-8" data-testid="product-pricing">
+        <h3 className="text-xl font-semibold tracking-tight">{product.name} pricing</h3>
+        <p className="mt-2 max-w-xl text-sm text-muted-foreground">{note}</p>
+        <Link to="/pricing" className="group mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary">
+          All prices <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+        </Link>
+      </div>
+    )
   return (
     <div className="overflow-hidden rounded-[1.75rem] border bg-card shadow-card" data-testid="product-pricing">
       <div className="flex flex-col gap-4 border-b p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">

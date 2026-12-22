@@ -129,8 +129,8 @@ function ProductsMenu() {
             <div className="grid grid-cols-1 overflow-hidden rounded-3xl border border-white/10 bg-[#11111b] shadow-[0_40px_120px_-20px_rgb(0_0_0/0.8)] backdrop-blur-2xl lg:grid-cols-[1fr_260px]">
               <nav aria-label="Products menu" className="p-3">
                 <ul className="grid grid-cols-1 gap-1 lg:grid-cols-2">
-                  {PRODUCTS.map((p) => (
-                    <li key={p.slug} className={p.slug === 'ai-team' && PRODUCTS.length % 2 === 1 ? 'lg:col-span-2' : undefined}>
+                  {PRODUCTS.map((p, i) => (
+                    <li key={p.slug} className={i === PRODUCTS.length - 1 && PRODUCTS.length % 2 === 1 ? 'lg:col-span-2' : undefined}>
                       <Link
                         data-menu-item
                         to={`/products/${p.slug}`}

@@ -5,6 +5,7 @@ import { AnalyticsDemo } from './AnalyticsDemo'
 import { AutomationDemo } from './AutomationDemo'
 import { BookingDemo } from './BookingDemo'
 import { ChatDemo } from './ChatDemo'
+import { ClaudeDemo } from './ClaudeDemo'
 import { CrmDemo } from './CrmDemo'
 import { EmailDemo } from './EmailDemo'
 import { FormDemo } from './FormDemo'
@@ -13,7 +14,7 @@ import { ProspectDemo } from './ProspectDemo'
 import { VoiceDemo } from './VoiceDemo'
 import { WhatsAppDemo } from './WhatsAppDemo'
 
-export { AiTeamDemo, AnalyticsDemo, AutomationDemo, BookingDemo, ChatDemo, CrmDemo, EmailDemo, FormDemo, LeadSourcesDemo, ProspectDemo, VoiceDemo, WhatsAppDemo }
+export { AiTeamDemo, AnalyticsDemo, AutomationDemo, BookingDemo, ChatDemo, ClaudeDemo, CrmDemo, EmailDemo, FormDemo, LeadSourcesDemo, ProspectDemo, VoiceDemo, WhatsAppDemo }
 
 /** The interactive demo shown on each product page. */
 export const DEMOS: Record<ProductSlug, ComponentType<{ className?: string }>> = {
@@ -29,4 +30,5 @@ export const DEMOS: Record<ProductSlug, ComponentType<{ className?: string }>> =
   automation: AutomationDemo,
   analytics: AnalyticsDemo,
   'ai-team': AiTeamDemo,
+  claude: ClaudeDemo,
 }

@@ -40,6 +40,7 @@ export type ProductSlug =
   | 'automation'
   | 'analytics'
   | 'ai-team'
+  | 'claude'
 
 export type MiniVisual =
   | { kind: 'chips'; items: string[] }
@@ -76,7 +77,8 @@ export interface Product {
   related: { slug: ProductSlug; text: string }[]
   useCases: UseCase[]
   compliance: { title: string; text: string }[]
-  pricing: { rates?: { key: RateKey; label: string; unit: string }[]; limits?: { key: LimitKey; label: string }[]; note: string }
+  /** `free`: nothing to pay on any plan, so the page shows the note alone. */
+  pricing: { rates?: { key: RateKey; label: string; unit: string }[]; limits?: { key: LimitKey; label: string }[]; note: string; free?: boolean }
   faq: FaqItem[]
 }
 
@@ -965,6 +967,77 @@ export const PRODUCTS: Product[] = [
       { q: 'Which AI does the AI Team use?', a: 'The AI Team runs on leading AI models through OpenRouter, called without asking the model provider to store your data between requests.' },
       { q: 'Do I need Slack?', a: 'No. Agents can report in the app and by email. Slack adds channel posts and Approve / Reject buttons.' },
       { q: 'What does it cost?', a: 'It is pay per use from your wallet on Starter and Pro: each assistant reply and agent run is metered at about 3× the AI model’s cost, with a small minimum, and the charge is shown on the reply or run. Pro’s discount applies. Test runs are free, and anything the AI prepares that costs money, like sending an email, is charged as usual when it is sent.' },
+    ],
+  },
+  {
+    slug: 'claude',
+    name: 'Claude connector',
+    line: 'Ask Claude about your leads and pipeline, and let it update your CRM, with your OK.',
+    icon: PlugZap,
+    meta: {
+      title: 'Lead Orbit for Claude: a CRM connector · Lead Orbit',
+      description: 'Connect Lead Orbit to Claude in a minute. Ask about leads, deals and tasks in plain language, and let Claude add notes, create tasks and move deals, with your permission for every change. Free on every plan.',
+    },
+    hero: {
+      eyebrow: 'Claude connector',
+      title: ['Your CRM, ', 'one question away', ' in Claude.'],
+      subhead:
+        'Add Lead Orbit to Claude and ask about your pipeline the way you would ask a colleague. Claude reads your contacts, deals and tasks, and adds notes, tasks and deals for you, asking first.',
+    },
+    features: [
+      {
+        title: 'Connected in a minute',
+        text: 'In Claude, add Lead Orbit as a custom connector with one link, sign in, pick a workspace and choose whether Claude may make changes. Nothing to install, no API key to copy.',
+        bullets: ['Works in Claude on the web, desktop and Claude Code', 'Secure sign-in (OAuth), no password shared', 'Disconnect any time from Settings'],
+        visual: { kind: 'steps', items: ['Add connector', 'Sign in', 'Pick workspace', 'Ask away'] },
+      },
+      {
+        title: 'Ask about your pipeline',
+        text: 'Claude looks things up in Lead Orbit as you ask: find a lead, summarise a contact’s history, list deals stuck in a stage, or see what’s due today.',
+        bullets: ['Contacts, deals, tasks and notes', 'Pipeline totals by stage', 'Form submissions and bookings'],
+        visual: { kind: 'chat', lines: [{ who: 'them', text: 'What’s overdue for me today?' }, { who: 'us', text: '2 calls and 1 email. The oldest is the Lotus Clinic follow-up, due Monday.' }], tag: 'From your Lead Orbit tasks' },
+      },
+      {
+        title: 'Updates, with your OK',
+        text: 'Ask Claude to save a lead from an email, add a note after a call, set a follow-up or move a deal to Won. You choose whether Claude may make changes at all, and Claude asks before each one.',
+        bullets: ['Save contacts without duplicates', 'Notes, tags and follow-up tasks', 'Create deals and move stages'],
+        visual: { kind: 'checks', items: ['Save contact: Priya Nair', 'Add note: wants a demo next week', 'Create task: call tomorrow, 10:00', 'Move deal: Acme renewal → Won'] },
+      },
+      {
+        title: 'Never more than you can do',
+        text: 'Claude works as you, with your role. A viewer can only read, a sales rep sees only their own leads, and Claude never sends messages, deletes records or spends your wallet.',
+        bullets: ['Your permissions, never more', 'Read-only connections on request', 'Signed out when your password changes'],
+        visual: { kind: 'chips', items: ['Read', 'Read and changes', 'Own records only', 'No sending', 'No deleting', 'No spending'] },
+      },
+    ],
+    related: [
+      { slug: 'crm', text: 'Everything Claude reads and updates is your Lead Orbit CRM: contacts, deals, tasks and notes.' },
+      { slug: 'ai-team', text: 'Prefer it inside Lead Orbit? The AI Team assistant and agents work in the app and in Slack.' },
+      { slug: 'automation', text: 'Changes Claude makes start your workflows, just like changes you make.' },
+    ],
+    useCases: [
+      { ...RE, text: 'Paste a portal enquiry into Claude and it saves the buyer, adds the property as a note and books the follow-up.' },
+      { ...EDU, text: 'Counsellors ask which applicants haven’t been called back and get a list with their numbers.' },
+      { ...D2C, text: 'Ask for this month’s won deals by source and get a summary you can drop into a report.' },
+      { ...CLINIC, text: 'The front desk checks tomorrow’s bookings and adds a reminder task for each new patient.' },
+      { ...AGENCY, text: 'Connect each client workspace and ask Claude for a pipeline update before the weekly call.' },
+    ],
+    compliance: [
+      { title: 'Secure sign-in', text: 'Claude connects with OAuth: you sign in to Lead Orbit yourself, and Claude never sees your password. Only Claude’s own apps can be connected.' },
+      { title: 'Your permissions, never more', text: 'Claude acts as you in the workspace you picked, and a sales rep still sees only their own records.' },
+      { title: 'No sending, no deleting, no spending', text: 'Claude can’t send email, WhatsApp messages or calls, start campaigns, delete records or use your wallet.' },
+      { title: 'You stay in control', text: 'See who has connected Claude in Settings → Integrations and disconnect it at once. Changing your password disconnects it too.' },
+    ],
+    pricing: {
+      free: true,
+      note: 'Free on every plan. Connecting Lead Orbit to Claude costs nothing extra in Lead Orbit; you need your own Claude account. Pro teams can also connect with an API key.',
+    },
+    faq: [
+      { q: 'How do I connect it?', a: 'In Lead Orbit, open Settings → Integrations and copy the connector link. In Claude, open Settings → Connectors, choose Add custom connector, paste the link, then click Connect and sign in to Lead Orbit.' },
+      { q: 'Which Claude apps does it work with?', a: 'Claude on the web, the Claude desktop app and Claude Code. In Claude Code, run claude mcp add with the connector link, then sign in.' },
+      { q: 'Can Claude change or delete my data?', a: 'Only if you turn on “Allow changes” when you connect, and then only to save contacts, add tags, notes and tasks, and create or move deals. It can’t delete anything, send messages or spend from your wallet.' },
+      { q: 'Does it cost anything?', a: 'No. The connector is free on Starter and Pro. Your Claude plan is separate, with Anthropic.' },
+      { q: 'Where does my data go?', a: 'When you ask Claude a question, the records it needs to answer are sent to Claude, with Anthropic. Only you, signed in, can connect a workspace, and you can disconnect it at any time.' },
     ],
   },
 ]
