@@ -43,7 +43,7 @@ export interface WaTemplate {
   category: WaCategory
   status: WaTemplateStatus
   rejected_reason: string | null
-  header: { type: 'TEXT'; text: string } | null
+  header: WaTemplateHeader | null
   body: string
   footer: string | null
   buttons: WaButton[]
@@ -53,11 +53,28 @@ export interface WaTemplate {
   updated_at: string
 }
 
+export type WaMediaFormat = 'IMAGE' | 'VIDEO' | 'DOCUMENT'
+
+/** A template's header: bold text, or a photo, MP4 video or PDF shown above the message. */
+export type WaTemplateHeader = { type: 'TEXT'; text: string } | { type: WaMediaFormat; filename: string; mime_type: string; size: number }
+
+/** An uploaded header file, waiting to be saved into a template (the token is valid for a day). */
+export interface WaHeaderUpload {
+  token: string
+  type: WaMediaFormat
+  filename: string
+  mime_type: string
+  size: number
+}
+
 export interface WaTemplateInput {
   name: string
   language: string
   category: WaCategory
+  /** Text header; "" removes the header when editing. */
   header: string | null
+  /** A photo, video or PDF header: the token from uploadHeaderMedia (instead of a text header). */
+  header_media?: string | null
   body: string
   footer: string | null
   buttons: WaButton[]
@@ -93,7 +110,7 @@ export interface WaMessage {
   kind: string
   body: string | null
   /** Photos and files: file name, type, size and whether it can be opened. Locations: name and coordinates. */
-  media: { filename?: string | null; mime_type?: string | null; size?: number | null; available?: boolean; name?: string | null; latitude?: number | null; longitude?: number | null } | null
+  media: { filename?: string | null; mime_type?: string | null; size?: number | null; available?: boolean; kind?: string | null; name?: string | null; latitude?: number | null; longitude?: number | null } | null
   status: WaMessageStatus
   error: string | null
   category: string | null

@@ -49,7 +49,7 @@ import type { WaVariables } from '@/types/whatsapp'
 import { TestDialog } from '../automation/BuilderDialogs'
 import { StepFields } from '../automation/Inspector'
 import { DEFAULT_DATA, newId, TRIGGER_LABEL } from '../automation/meta'
-import { NotConnected, WaBubble, WaWallpaper, WhatsAppOff } from './components'
+import { HeaderMediaBox, NotConnected, WaBubble, WaWallpaper, WhatsAppOff } from './components'
 import { fillBody, previewValues } from './format'
 
 // ------------------------------------------------------------------ the block tree
@@ -876,10 +876,11 @@ function StepBlock({ ctx, b, index, count }: { ctx: EditorCtx; b: Block; index: 
       <div className="rounded-lg bg-[#efeae2] py-1 pr-1 dark:bg-[#0b141a]">
         <WaBubble
           direction="out"
-          body={[t.header?.text ? `*${t.header.text}*` : null, fillBody(t.body, previewValues(t.variable_count, (d.variables as WaVariables) ?? {}, t.examples)), t.footer ? `_${t.footer}_` : null].filter(Boolean).join('\n\n')}
+          body={[t.header?.type === 'TEXT' ? `*${t.header.text}*` : null, fillBody(t.body, previewValues(t.variable_count, (d.variables as WaVariables) ?? {}, t.examples)), t.footer ? `_${t.footer}_` : null].filter(Boolean).join('\n\n')}
           time="now"
           status="read"
           buttons={t.buttons}
+          attachment={t.header && t.header.type !== 'TEXT' ? <HeaderMediaBox media={{ type: t.header.type, filename: t.header.filename, templateId: t.id, version: `${t.header.filename}:${t.header.size}` }} /> : undefined}
         />
       </div>
     ) : b.type === 'send_whatsapp' && templates.data && !templates.data.some((x) => x.status === 'approved') ? (

@@ -76,7 +76,14 @@ export function defaultVariables(count: number, current: WaVariables = {}): WaVa
 }
 
 export function templatePreviewProps(t: WaTemplate) {
-  return { header: t.header?.text ?? null, body: t.body, footer: t.footer, buttons: t.buttons }
+  const h = t.header
+  return {
+    header: h?.type === 'TEXT' ? h.text : null,
+    media: h && h.type !== 'TEXT' ? { type: h.type, filename: h.filename, templateId: t.id, version: `${h.filename}:${h.size}` } : null,
+    body: t.body,
+    footer: t.footer,
+    buttons: t.buttons,
+  }
 }
 
 // ------------------------------------------------------------------ WhatsApp-style times and avatars
