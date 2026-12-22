@@ -1,10 +1,13 @@
 import { Bot, BrainCircuit, ClipboardList, Mail, PhoneCall, Workflow, type LucideIcon } from 'lucide-react'
+import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
 import { channelSoon, findPlan, soonIn, money, planRate, percent, type Currency, type PublicPricing, type RateKey } from '../pricing'
 
 const RATES: { key: RateKey; icon: LucideIcon; label: string; unit: string; approx?: RateKey }[] = [
   { key: 'email', icon: Mail, label: 'Email', unit: 'per email' },
   { key: 'voice_ai_minute', icon: PhoneCall, label: 'AI calling agent', unit: 'per started minute' },
   { key: 'chat_reply', icon: Bot, label: 'AI chatbot', unit: 'per AI reply, from (about 3× the AI cost)' },
+  { key: 'whatsapp_marketing', icon: WhatsAppIcon, label: 'WhatsApp marketing message', unit: 'Lead Orbit fee per message, plus Meta’s charge' },
+  { key: 'whatsapp_utility', icon: WhatsAppIcon, label: 'WhatsApp utility message', unit: 'Lead Orbit fee per message, plus Meta’s charge; replies within 24 hours are free' },
   // Metered: shown as the typical charge, with the minimum ("from") in the unit line.
   { key: 'ai_assistant_message_typical', icon: BrainCircuit, label: 'AI Assistant', unit: 'per simple question, typically', approx: 'ai_assistant_message_from' },
   { key: 'ai_agent_run_typical', icon: BrainCircuit, label: 'AI agent run', unit: 'per typical run', approx: 'ai_agent_run_from' },

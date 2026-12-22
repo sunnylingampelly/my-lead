@@ -22,8 +22,8 @@ website chat, AI voice calls, bookings with built-in video meetings (Lead Orbit 
 - **Secrets:** never read, print or commit `.env*`. Tests never send real email or payments, and never call real AI.
 - **AI:** OpenRouter is the only AI provider (`OPENROUTER_API_KEY`, models chosen by OpenRouter id). Every AI
   call is metered from the wallet at about 3x cost. AI proposes changes and a person confirms them.
-- **Product:** customer-facing text says "Lead Orbit". No SMS in the UI. WhatsApp (Meta Cloud API) lives
-  in the app behind `WHATSAPP_ENABLED`; the marketing site doesn't claim it until it's live. No new npm dependencies
+- **Product:** customer-facing text says "Lead Orbit". No SMS in the UI. WhatsApp (Meta Cloud API) is live
+  and promoted on the marketing site (`WHATSAPP_ENABLED`, on by default, is its kill switch). No new npm dependencies
   without the user's OK.
 - **Files:** keep each file's CRLF/LF as it is at HEAD. `reports/` and `research_notes/` stay local.
 - **Frontend:** `npx tsc -b` must pass (the deploy runs it).

@@ -265,9 +265,10 @@ watches, and `/api/v1/health/deep` returns 503 when the DB, queue, worker heartb
 | **Zapier / Make** | No-code automation | `integrations/zapier`, `integrations/make` | Built on the public REST API with REST hooks that reuse the outbound webhook system. |
 
 **SMS** (Amazon SNS with India DLT and US 10DLC rules) is fully built but switched off (`SMS_ENABLED=false`) and
-hidden from the product. **WhatsApp** is built (phase 1) behind `WHATSAPP_ENABLED`; Facebook/Instagram lead ads (phase 2,
-`LEAD_ADS_ENABLED`) and Messenger/Instagram DMs in the unified inbox (phase 3, `SOCIAL_DMS_ENABLED`) are built too. All three
-default to off and then show as **coming soon**: the sidebar lists them in its "Coming soon" group, the Facebook lead source
+hidden from the product. **WhatsApp** (phase 1) is on by default and promoted on the marketing site (`/products/whatsapp`,
+with its fee in `/public/pricing`); `WHATSAPP_ENABLED=false` is its kill switch. Facebook/Instagram lead ads (phase 2,
+`LEAD_ADS_ENABLED`) and Messenger/Instagram DMs in the unified inbox (phase 3, `SOCIAL_DMS_ENABLED`) are built too and
+default to off. A switched-off module shows as **coming soon**: the sidebar lists them in its "Coming soon" group, the Facebook lead source
 can't be picked, the inbox leaves out the social channel, every write is refused (`WHATSAPP_DISABLED`,
 `LEAD_ADS_COMING_SOON`, `SOCIAL_DMS_COMING_SOON`) and Meta's webhooks and the lead-ads poll do nothing. The WhatsApp inbox sends and shows photos, documents, video and audio;
 1:1 and automation sends are committed before Meta is called and automation steps carry an idempotency key, so a

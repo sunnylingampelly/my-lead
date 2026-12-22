@@ -198,9 +198,9 @@ class Settings(BaseSettings):
     # Global SMS switch. SMS is "coming soon" in every market: while False, every SMS write/action endpoint is
     # refused (SMS_COMING_SOON), automation SMS steps can't be added and the engine skips SMS sends.
     SMS_ENABLED: bool = False
-    # WhatsApp Business (Meta Cloud API, Lead Orbit as a Meta Tech Provider; services/whatsapp). Off until Meta has
-    # approved the app: while False the WhatsApp pages are hidden and every WhatsApp write is refused.
-    WHATSAPP_ENABLED: bool = False
+    # WhatsApp Business (Meta Cloud API, Lead Orbit as a Meta Tech Provider; services/whatsapp). On, and promoted on
+    # the marketing site. A kill switch: set False to show WhatsApp as "coming soon" and refuse every WhatsApp write.
+    WHATSAPP_ENABLED: bool = True
     # Agencies (docs/AGENCY_MODEL.md): the Agency plan, client workspaces, client logins and budgets. Off: the plan
     # can't be bought and the Clients pages are hidden; organizations already on it keep working.
     AGENCY_ENABLED: bool = False

@@ -6,7 +6,7 @@ import { Eyebrow } from '../components/Section'
 import { PRODUCT_BY_SLUG, type ProductSlug } from '../products'
 
 /** The main products, each as a large row; the rest are linked underneath. */
-const MAIN: ProductSlug[] = ['lead-sources', 'lead-forms', 'chatbot', 'email', 'crm', 'automation', 'ai-team']
+const MAIN: ProductSlug[] = ['lead-sources', 'lead-forms', 'chatbot', 'email', 'whatsapp', 'crm', 'automation', 'ai-team']
 const MORE: ProductSlug[] = ['booking-pages', 'prospect-finder', 'analytics', 'voice']
 
 /** Each row's colour as RGB channels: the main tone and a lighter one for the brightest part of the glow. */

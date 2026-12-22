@@ -34,6 +34,11 @@ def public_pricing(response: Response, currency: Literal["INR", "AED", "USD"] = 
     from app.services.ai_team.metering import typical
 
     rates.update(typical(currency))
+    # WhatsApp: Lead Orbit's own fee per template message (the business pays Meta directly; replies in the 24-hour
+    # window carry no fee). No plan discount applies.
+    wa = settings.WHATSAPP_FEE.get(currency) or settings.WHATSAPP_FEE["USD"]
+    rates["whatsapp_marketing"] = float(wa["marketing"])
+    rates["whatsapp_utility"] = float(wa["utility"])
     response.headers["Cache-Control"] = "public, max-age=300"
     uae = home == "AE"
     return {
@@ -47,6 +52,8 @@ def public_pricing(response: Response, currency: Literal["INR", "AED", "USD"] = 
         "channels": {"voice": _voice_open(home)},
         # False: AI calls are coming soon in every market (the site says "coming soon", not "coming soon in India").
         "voice_enabled": bool(settings.VOICE_ENABLED),
+        # False: the site shows WhatsApp as coming soon (WHATSAPP_ENABLED is the kill switch).
+        "whatsapp_enabled": bool(settings.WHATSAPP_ENABLED),
         "plans": [_plan_card(p, currency) for p in plans.PLANS.values()],
         # Pro-only capabilities (plans.FEATURES), so the comparison table lists exactly what the plans gate.
         "pro_features": [{"key": k, "label": v} for k, v in plans.FEATURES.items()
