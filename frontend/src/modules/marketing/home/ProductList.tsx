@@ -55,7 +55,7 @@ function Glow() {
 /** "The products behind Lead Orbit": a dark list of product names in large type, each linking to its page. */
 export function ProductList() {
   return (
-    <section id="products" aria-labelledby="products-title" className="mk-ink relative scroll-mt-20 overflow-hidden px-4 py-24 sm:px-6 sm:py-32">
+    <section id="products" aria-labelledby="products-title" className="mk-ink relative scroll-mt-20 overflow-hidden px-4 py-16 sm:px-6 sm:py-20">
       <div className="pointer-events-none absolute left-1/2 top-0 h-[480px] w-[900px] -translate-x-1/2 bg-[radial-gradient(closest-side,rgb(99_102_241/0.28),transparent)]" aria-hidden />
       <div className="relative mx-auto max-w-6xl">
         <Reveal className="mx-auto max-w-3xl text-center">
@@ -67,7 +67,7 @@ export function ProductList() {
             One workspace from “new lead” to “deal won”, sharing one contact record, one wallet and one timeline.
           </p>
         </Reveal>
-        <ul className="mt-16 border-t border-white/10 sm:mt-20">
+        <ul className="mt-10 border-t border-white/10 sm:mt-12">
           {MAIN.map((slug, i) => {
             const p = PRODUCT_BY_SLUG[slug]
             return (

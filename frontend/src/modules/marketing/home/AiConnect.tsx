@@ -1,7 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type ComponentType, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Check, Copy, MessageSquareText, MousePointer2, PlugZap, Terminal, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Check, Copy, PlugZap, Terminal } from 'lucide-react'
 import { toast } from 'sonner'
+import { ClaudeIcon } from '@/components/icons/ClaudeIcon'
+import { CursorIcon } from '@/components/icons/CursorIcon'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Accent } from '../components/GradientText'
 import { Reveal } from '../components/Reveal'
@@ -11,13 +13,29 @@ import { Section, SectionHeading } from '../components/Section'
 const mcpUrl = () => `${window.location.origin}/mcp`
 
 type Step = { title: ReactNode; code?: string; link?: { to: string; label: string } }
-type Tool = { key: string; name: string; icon: LucideIcon; tag: string; steps: (url: string) => Step[]; after: string }
+type Tool = { key: string; name: string; icon: ComponentType<{ className?: string }>; tag: string; steps: (url: string) => Step[]; after: string }
+
+/** Claude Code: Claude's mark with a small terminal badge. */
+function ClaudeCodeIcon({ className }: { className?: string }) {
+  return (
+    <span className="relative inline-flex">
+      <ClaudeIcon className={className} />
+      <span className="absolute -bottom-1 -right-1.5 flex size-3.5 items-center justify-center rounded bg-foreground text-background">
+        <Terminal className="size-2.5" aria-hidden />
+      </span>
+    </span>
+  )
+}
+
+function OtherIcon({ className }: { className?: string }) {
+  return <PlugZap className={`${className ?? ''} text-primary`} aria-hidden />
+}
 
 const TOOLS: Tool[] = [
   {
     key: 'claude',
     name: 'Claude',
-    icon: MessageSquareText,
+    icon: ClaudeIcon,
     tag: 'Web and desktop app · every plan',
     steps: (url) => [
       { title: <>Copy your Lead Orbit connector link.</>, code: url },
@@ -29,7 +47,7 @@ const TOOLS: Tool[] = [
   {
     key: 'claude-code',
     name: 'Claude Code',
-    icon: Terminal,
+    icon: ClaudeCodeIcon,
     tag: 'In your terminal · every plan',
     steps: (url) => [
       { title: <>Add Lead Orbit to Claude Code:</>, code: `claude mcp add --transport http lead-orbit ${url}` },
@@ -40,7 +58,7 @@ const TOOLS: Tool[] = [
   {
     key: 'cursor',
     name: 'Cursor',
-    icon: MousePointer2,
+    icon: CursorIcon,
     tag: 'With an API key · Pro',
     steps: (url) => [
       { title: <>In Lead Orbit, open <b>Settings → API & webhooks</b> and create an API key (read, or read and write).</>, link: { to: '/login', label: 'Sign in to Lead Orbit' } },
@@ -55,7 +73,7 @@ const TOOLS: Tool[] = [
   {
     key: 'other',
     name: 'Other AI apps',
-    icon: PlugZap,
+    icon: OtherIcon,
     tag: 'Any app that supports MCP',
     steps: (url) => [
       { title: <>Add a remote MCP server (Streamable HTTP) with this address:</>, code: url },
@@ -98,8 +116,8 @@ function ToolDialog({ tool, onClose }: { tool: Tool; onClose: () => void }) {
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto" data-testid={`connect-${tool.key}`}>
         <DialogHeader>
-          <span className="mb-2 flex size-11 items-center justify-center rounded-xl border bg-card">
-            <Icon className="size-5 text-primary" aria-hidden />
+          <span className="mb-2 flex size-11 items-center justify-center rounded-xl border bg-white text-[#0b0b14] dark:bg-white/[0.06] dark:text-white">
+            <Icon className="size-6" />
           </span>
           <DialogTitle>Connect to {tool.name}</DialogTitle>
           <DialogDescription>{tool.tag}</DialogDescription>
@@ -129,7 +147,7 @@ function ToolDialog({ tool, onClose }: { tool: Tool; onClose: () => void }) {
 export function AiConnect() {
   const [open, setOpen] = useState<Tool | null>(null)
   return (
-    <Section id="connect-ai" labelledBy="connect-ai-title" className="bg-muted/40">
+    <Section id="connect-ai" labelledBy="connect-ai-title" className="mk-white">
       <SectionHeading
         id="connect-ai-title"
         eyebrow="Built for AI"
@@ -140,7 +158,7 @@ export function AiConnect() {
         }
         lead="Connect Lead Orbit to Claude and other AI apps, then find leads, check your pipeline and log notes, tasks and deals by typing what you want."
       />
-      <Reveal className="mx-auto mt-14 max-w-5xl">
+      <Reveal className="mx-auto mt-10 max-w-5xl">
         <div className="rounded-[1.75rem] border bg-card p-6 shadow-card sm:p-10">
           <h3 className="text-center text-lg font-semibold tracking-tight">Use Lead Orbit with these tools</h3>
           <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -152,8 +170,8 @@ export function AiConnect() {
                 data-testid={`connect-tool-${t.key}`}
                 className="group flex items-center gap-3 rounded-xl border bg-background px-4 py-4 text-left transition hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-                  <t.icon className="size-5 text-primary" aria-hidden />
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-white text-[#0b0b14] dark:bg-white/[0.06] dark:text-white">
+                  <t.icon className="size-5" />
                 </span>
                 <span className="min-w-0">
                   <span className="block font-medium">{t.name}</span>

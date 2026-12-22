@@ -80,7 +80,7 @@ export function Compliance() {
   const r = REGIONS[active]!
   const Proof = r.proof
   return (
-    <Section id="trust" labelledBy="trust-title">
+    <Section id="trust" labelledBy="trust-title" className="mk-tint">
       <SectionHeading
         id="trust-title"
         eyebrow="Compliance and security"
@@ -92,7 +92,7 @@ export function Compliance() {
         lead="Lead Orbit checks consent, quiet hours and registrations before anything is sent, so your team can focus on the message."
       />
 
-      <Reveal className="mt-14 flex justify-center">
+      <Reveal className="mt-10 flex justify-center">
         <div role="tablist" aria-label="Choose a region" className="inline-flex flex-wrap justify-center gap-1 rounded-full border bg-card p-1.5 shadow-card">
           {REGIONS.map((x, i) => (
             <button
