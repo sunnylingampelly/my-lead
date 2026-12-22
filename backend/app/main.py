@@ -200,6 +200,9 @@ def create_app() -> FastAPI:
     from app.api.embed_booking import router as embed_booking_router
 
     app.include_router(embed_booking_router)  # /embed/booking.js, booking pages and their manage links
+    from app.api.connector import root as connector_root
+
+    app.include_router(connector_root)  # /mcp and its OAuth discovery documents (the Claude connector)
     return app
 
 

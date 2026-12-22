@@ -11,7 +11,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { AdminGuard, CrmCrumbs } from './layoutRoutes'
 import { RouteError } from '@/components/RouteError'
 import {
-  AcceptInvitePage, AccountPage, MyDayPage, SupportPage, SupportTicketPage, SiteAssistantEntry, SiteAssistantPage, AnalyticsPage, AppLayout, HomePage, MarketingLayout, PricingPage, BlogPage, BlogPostPage, ProductPage, ContactPage, TermsPage, RefundPolicyPage, PrivacyPolicyPage, LoginPage, ApplicationsPage, AppSettingsPage, AudienceOverviewPage, AuditLogPage, AutomationPage, BillingPage, ClientsPage, PublicReportPage, TransferPage, AgenciesPage, WhiteLabelPage,
+  AcceptInvitePage, AccountPage, MyDayPage, SupportPage, SupportTicketPage, SiteAssistantEntry, SiteAssistantPage, AnalyticsPage, AppLayout, HomePage, MarketingLayout, PricingPage, BlogPage, BlogPostPage, ProductPage, ContactPage, TermsPage, RefundPolicyPage, PrivacyPolicyPage, LoginPage, ApplicationsPage, AppSettingsPage, AudienceOverviewPage, AuditLogPage, AutomationPage, BillingPage, ClientsPage, PublicReportPage, TransferPage, AuthorizePage, AgenciesPage, WhiteLabelPage,
   CampaignEditorPage, CampaignReportPage, CampaignsPage, ChatAnalyticsPage, ChatBotEditorPage, ChatBotsPage, ChatInboxPage, ChatSocialSetupPage, CompaniesPage,
   CompanyDetailPage, ContactProfilePage, ContactsPage, CreateApplicationPage, CreateOrganizationPage, CrmSettingsPage, DashboardPage, DealDetailPage,
   DealsPage, DevCallLogPage, DevelopersPage, AppIntegrationsPage, ReceptionistPage, PublicMeetPage, HostRoomPage, MeetingsPage, MeetingDetailPage, DevMailboxPage, EmailOverviewPage, FieldsPage, ForgotPasswordPage, FormDetailPage, FormsPage, ProspectsPage, SequenceDetailPage,
@@ -184,6 +184,8 @@ const routes: RouteObject[] = [
       { path: '/onboarding/organization', element: <CreateOrganizationPage /> },
       { path: '/onboarding/application', element: <CreateApplicationPage /> },
       { path: '/transfer/:token', element: <TransferPage /> },
+      // Claude (or another MCP client) asks to connect: the Claude connector's OAuth consent page.
+      { path: '/oauth/authorize', element: <AuthorizePage /> },
       {
         element: <AppLayout />,
         // Pages load lazily inside the layout, so the sidebar and header stay while a page's chunk loads.

@@ -287,6 +287,10 @@ def revoke_all_sessions(db: Session, user_id: str, reason: str, except_session_i
     if except_session_id:
         stmt = stmt.where(UserSession.id != except_session_id)
     db.execute(stmt.values(revoked_at=utcnow(), revoked_reason=reason))
+    # Apps connected to the account (the Claude connector) are signed out too: a password reset ends every way in.
+    from app.services.connector.oauth import revoke_user_grants
+
+    revoke_user_grants(db, user_id, reason)
 
 
 def logout(db: Session, *, session_id: str | None, refresh_token: str | None) -> None:

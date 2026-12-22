@@ -544,6 +544,9 @@ class Settings(BaseSettings):
     RATE_LIMIT_REGISTER_PER_MINUTE: int = 10
     # Public REST API (API keys, /api/public/v1): requests per key per minute.
     PUBLIC_API_RATE_LIMIT_PER_MINUTE: int = 120
+    # The Claude connector (/mcp): hosts an OAuth client may send people back to, besides http on localhost (Claude
+    # Code, desktop clients). Anything else is refused at registration, so a look-alike app can't phish a consent.
+    CONNECTOR_REDIRECT_HOSTS: list[str] = ["claude.ai", "claude.com"]
     # Outbound webhooks: per-attempt timeout, and how many failed attempts in a row turn an endpoint off.
     WEBHOOK_TIMEOUT_SECONDS: float = 10.0
     WEBHOOK_DISABLE_AFTER_FAILURES: int = 25

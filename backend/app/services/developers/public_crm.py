@@ -26,6 +26,7 @@ from app.services.audience.normalize import identity_keys
 from app.services.crm import deals as deals_svc
 from app.services.crm import work
 from app.services.crm.common import ensure_defaults, get_in_app
+from app.services.visibility import scoped
 
 _CONTACT_EXCLUDE = {"tags", "consent"}
 
@@ -41,7 +42,7 @@ def _page(q, order, page: int, page_size: int, db: Session) -> tuple[list, int]:
 def list_contacts(db: Session, ctx, *, page: int, page_size: int, updated_since: datetime | None,
                   email: str | None, phone: str | None) -> tuple[list[Contact], int]:
     ctx.require(Perm.AUDIENCE_READ)
-    q = select(Contact).where(Contact.application_id == ctx.application_id)
+    q = scoped(select(Contact).where(Contact.application_id == ctx.application_id), ctx, Contact)
     if updated_since is not None:
         q = q.where(Contact.updated_at >= updated_since)
     if email:
@@ -123,7 +124,7 @@ def list_deals(db: Session, ctx, *, page: int, page_size: int, updated_since: da
                pipeline_id: str | None, stage_id: str | None, status: str | None,
                contact_id: str | None) -> tuple[list[Deal], int]:
     ctx.require(Perm.CRM_READ)
-    q = select(Deal).where(Deal.application_id == ctx.application_id)
+    q = scoped(select(Deal).where(Deal.application_id == ctx.application_id), ctx, Deal)
     if updated_since is not None:
         q = q.where(Deal.updated_at >= updated_since)
     for col, val in ((Deal.pipeline_id, pipeline_id), (Deal.stage_id, stage_id), (Deal.status, status),
