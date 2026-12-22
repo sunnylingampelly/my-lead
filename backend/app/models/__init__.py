@@ -43,6 +43,7 @@ from app.models.chat import (
     ChatMessage,
     ChatVisitor,
 )
+from app.models.connector import ConnectorGrant, OAuthClient, OAuthCode
 from app.models.crm import (
     AssignmentRule,
     Company,
@@ -186,6 +187,9 @@ __all__ = [
     "ChatMessage",
     "ChatVisitor",
     "ApiKey",
+    "ConnectorGrant",
+    "OAuthClient",
+    "OAuthCode",
     "WebhookDelivery",
     "WebhookEndpoint",
     "AssignmentRule",

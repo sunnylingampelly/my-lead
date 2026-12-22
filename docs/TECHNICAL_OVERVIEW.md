@@ -186,6 +186,19 @@ Other auth paths: "Continue with Google" (OIDC with PKCE, state JWT bound to a b
 `services/google_login.py`), and API keys for the public API (`lo_live_…`, SHA-256 hashed, scoped to one
 application, rate limited per key, `services/developers/api_keys.py`).
 
+**Claude connector (MCP).** `POST /mcp` is a remote MCP server (`api/connector.py`, `services/connector/`):
+hand-written, stateless JSON-RPC over Streamable HTTP with plain JSON responses (initialize, ping, tools/list,
+tools/call). People add `https://<host>/mcp` as a custom connector in Claude; Claude finds the OAuth server through
+`/.well-known/oauth-protected-resource` (the 401 carries `WWW-Authenticate: Bearer resource_metadata=...`), registers
+itself (RFC 7591, public client), and sends the person to the app's `/oauth/authorize` consent page (pick a workspace,
+"Allow changes" on or off). Codes are single-use with PKCE S256; access tokens (`lo_oat_`, 1 hour) and refresh tokens
+(`lo_ort_`, 30 days, rotated on every use) are stored as SHA-256 hashes in `connector_grants`. A request runs as the
+person (`resolve_app_context`) with permissions narrowed to the API-key scopes (read, or read and write), so sales
+reps see only their own records and leaving the workspace ends the connection. API keys (`lo_live_`, Pro) also work
+on `/mcp`; OAuth connections work on every plan. Tools read contacts, deals, tasks, pipelines, forms and bookings and
+make safe CRM edits (save a contact, tags, notes, tasks, create and move deals) through the app's own services; none
+sends anything, deletes, or spends wallet money. Connections are listed and disconnected in Settings → Integrations.
+
 ## 7. Data model overview
 
 Conventions (`models/base.py`): UUID string primary keys generated in Python; `created_at`/`updated_at` on every
@@ -262,6 +275,7 @@ watches, and `/api/v1/health/deep` returns 503 when the DB, queue, worker heartb
 | **Meta (WhatsApp Cloud API)** | WhatsApp inbox, templates, broadcasts, automation step | `providers/whatsapp/client.py`, `services/whatsapp/*`, `api/v1/whatsapp.py` | Lead Orbit is a Meta Tech Provider: businesses connect their own number through Embedded Signup (redirect flow, so no Facebook JS and the CSP stays strict; same signed-state + browser-cookie pattern as Google OAuth). Each business pays Meta directly; Lead Orbit adds `WHATSAPP_FEE` per template message from the wallet (broadcasts hold and settle like other campaigns). The webhook (`/api/v1/public/meta/webhook`) checks `X-Hub-Signature-256` with the app secret, stores each body once and processes it in Celery: messages in, delivery receipts (forward-only), template approvals scoped to the sending WABA, quality and account updates. Template headers can be text or a photo, MP4 video or PDF: the file is kept in storage, sent to Meta's Resumable Upload API as the review example on submit, and uploaded once as WhatsApp media on send (the media id is reused for 25 days, so a broadcast uploads it once). Free replies only inside the 24-hour window; marketing templates need `whatsapp_consent`; STOP/START keywords. Test numbers (`connect-test`) simulate everything locally. Off unless `WHATSAPP_ENABLED`. |
 | **Meta (Facebook & Instagram lead ads)** | A lead source connected to a Facebook Page | `providers/meta_leads.py`, `services/lead_sources/facebook.py` | Facebook Login (same signed state + cookie pattern), the person picks a Page, which is subscribed to `leadgen`. Meta's webhook (same signed endpoint as WhatsApp, object `page`) carries only the lead id; the lead is read with the encrypted Page token and goes through the normal lead-source intake, deduplicated on Meta's lead id. A 15-minute poll picks up missed leads. Instagram lead ads come through the linked Page. Test Pages before Meta approval (`LEAD_ADS_MODE`). |
 | **Meta (Messenger & Instagram DMs)** | DMs in the unified inbox (channel "Social") | `providers/meta_social.py`, `services/social/*`, `api/v1/social.py` | Facebook Login (same signed state + cookie pattern); the person picks a Page and the Instagram professional account linked to it comes along. The Page is subscribed to message events; the same signed webhook routes `entry.messaging` by Page id (object `page`) or Instagram account id (object `instagram`): messages, echoes from Meta Business Suite, delivery and read receipts, each stored once by Meta's message id. Files people send are copied from Meta's CDN (host allowlist, no redirects, 25 MB cap). Replies are free-form for 24 hours, tagged `HUMAN_AGENT` up to 7 days, then refused; the reply row is committed before Meta is called. People become new leads when they share an email or phone no contact has yet; a match with an existing contact is only linked when a team member confirms it with "Save as contact" (anyone can type a customer's email). Erasure deletes the conversations and blanks the raw webhook payloads for that person. No Meta charge and no Lead Orbit fee. Test Pages before Meta approval (`SOCIAL_DMS_MODE`). |
+| **Claude (MCP)** | Claude and other MCP clients read and update the CRM | `api/connector.py`, `services/connector/` | OAuth 2.1 with Dynamic Client Registration and PKCE; nginx sends `/mcp` and `/.well-known/oauth-*` to the backend. See section 6. |
 | **Zapier / Make** | No-code automation | `integrations/zapier`, `integrations/make` | Built on the public REST API with REST hooks that reuse the outbound webhook system. |
 
 **SMS** (Amazon SNS with India DLT and US 10DLC rules) is fully built but switched off (`SMS_ENABLED=false`) and

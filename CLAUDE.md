@@ -29,6 +29,8 @@ website chat, AI voice calls, bookings with built-in video meetings (Lead Orbit 
 - **Frontend:** `npx tsc -b` must pass (the deploy runs it).
 - **Migrations:** numbered (`0061_...`). Never edit a committed one; see the `write-migration` skill.
 - **Events:** to let other modules react to something, use the `add-crm-event` skill.
+- **Claude connector:** `/mcp` (`services/connector/`) has no tool that sends messages, deletes or spends wallet
+  money. Keep it that way: new tools go through the app's own services and respect the connection's scopes.
 
 ## Claude Code setup in this repo (`.claude/`)
 - Agents: `backend-reviewer`, `security-auditor`, `frontend-checker`, `test-runner`, `ai-feature-architect`.

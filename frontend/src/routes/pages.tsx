@@ -103,6 +103,7 @@ export const BillingPage = named(() => import('@/modules/billing/BillingPage'), 
 export const ClientsPage = named(() => import('@/modules/agency/ClientsPage'), 'ClientsPage')
 export const WhiteLabelPage = named(() => import('@/modules/agency/WhiteLabelPage'), 'WhiteLabelPage')
 export const TransferPage = named(() => import('@/modules/agency/TransferPage'), 'TransferPage')
+export const AuthorizePage = named(() => import('@/modules/connector/AuthorizePage'), 'AuthorizePage')
 export const PublicReportPage = named(() => import('@/modules/agency/PublicReportPage'), 'PublicReportPage')
 export const WorkflowBuilderPage = named(() => import('@/modules/automation/WorkflowBuilderPage'), 'WorkflowBuilderPage')
 export const VoiceCampaignEditorPage = named(() => import('@/modules/voice/VoiceCampaignEditorPage'), 'VoiceCampaignEditorPage')

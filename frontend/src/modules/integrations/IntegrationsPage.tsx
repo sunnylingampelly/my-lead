@@ -1,10 +1,12 @@
-/** Integrations of an application: Google Sheets sync, and how to connect Zapier and Make (REST hooks over the API). */
+/** Integrations of an application: the Claude connector, Google Sheets sync, and how to connect Zapier and Make (REST
+ * hooks over the API). */
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ExternalLink, FileSpreadsheet, Plus, Trash2, Workflow } from 'lucide-react'
+import { Copy, ExternalLink, FileSpreadsheet, Plus, Sparkles, Trash2, Workflow } from 'lucide-react'
 import { errorMessage } from '@/api/client'
+import { connectorApi, connectorKey, useConnector, type ConnectorConnection } from '@/api/connector'
 import { useForms } from '@/api/forms'
 import { sheetsApi, sheetsKey, useSheets, type SheetFeed } from '@/api/integrations'
 import { ErrorState, LoadingRows, PageHeader } from '@/components/page'
@@ -13,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input, Select } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
+import { useAuth } from '@/hooks/useAuth'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { timeAgo } from '@/lib/utils'
 import { Switch } from '@/modules/forms/ui'
@@ -36,6 +39,7 @@ export function AppIntegrationsPage() {
         description="Send your leads, bookings, deals and payments to the other tools your team uses."
       />
       <div className="grid gap-4">
+        <ClaudeCard appId={appId} />
         <SheetsCard appId={appId} />
         <AutomationCard appId={appId} />
       </div>
@@ -285,6 +289,98 @@ function AutomationCard({ appId }: { appId: string }) {
           <li>Pick a trigger or action. Zaps and scenarios you switch on show up in your webhooks list as “[hook] Zapier” or “[hook] Make”.</li>
         </ol>
       </CardContent>
+    </Card>
+  )
+}
+
+function ClaudeCard({ appId }: { appId: string }) {
+  const { user } = useAuth()
+  const qc = useQueryClient()
+  const q = useConnector(appId)
+  const [confirm, setConfirm] = useState<ConnectorConnection | null>(null)
+  const [busy, setBusy] = useState(false)
+  const info = q.data
+  const copy = () => info && navigator.clipboard?.writeText(info.mcp_url).then(() => toast.success('Connector URL copied'))
+  const disconnect = async () => {
+    if (!confirm) return
+    setBusy(true)
+    try {
+      await connectorApi.disconnect(appId, confirm.id)
+      toast.success(`${confirm.client_name} disconnected`)
+      setConfirm(null)
+      void qc.invalidateQueries({ queryKey: connectorKey(appId) })
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Sparkles className="size-5 text-primary" /> Claude
+        </CardTitle>
+        <CardDescription>
+          Ask Claude about your leads and pipeline, and let it update your CRM: look up contacts and deals, add notes and tasks, move deals. It never sends
+          messages, deletes anything or spends your wallet itself. Changes it makes can start your automations, like changes you make.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4 text-sm">
+        {q.isLoading && <LoadingRows rows={2} />}
+        {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
+        {info && (
+          <>
+            <div className="flex items-center gap-2">
+              <Input readOnly value={info.mcp_url} aria-label="Connector URL" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+              <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
+                <Copy className="size-4" /> Copy
+              </Button>
+            </div>
+            <ol className="list-decimal space-y-1 pl-5">
+              <li>
+                In Claude, open <span className="font-medium">Settings → Connectors</span> and choose <span className="font-medium">Add custom connector</span>.
+              </li>
+              <li>Name it Lead Orbit, paste the URL above and add it.</li>
+              <li>Click Connect, sign in to Lead Orbit, pick this workspace and choose whether Claude may make changes.</li>
+            </ol>
+            <p className="text-xs text-muted-foreground">
+              Claude Code: <code className="rounded bg-muted px-1">claude mcp add --transport http lead-orbit {info.mcp_url}</code>, then run /mcp to sign in. Works on every plan.
+            </p>
+            <div className="grid gap-2">
+              <p className="font-medium">Connected</p>
+              {info.connections.length === 0 && <p className="text-muted-foreground">Nothing is connected to this workspace yet.</p>}
+              {info.connections.map((c) => (
+                <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="font-medium">
+                      {c.client_name}{' '}
+                      <Badge variant="secondary">{c.scopes.includes('write') ? 'Read and changes' : 'Read only'}</Badge>
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {c.user && c.user.id !== user?.id ? `${c.user.name} · ` : ''}Connected {timeAgo(c.created_at)}
+                      {c.last_used_at ? ` · last used ${timeAgo(c.last_used_at)}` : ''}
+                    </p>
+                  </div>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setConfirm(c)}>
+                    <Trash2 className="size-4" /> Disconnect
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </CardContent>
+      <ConfirmDialog
+        open={!!confirm}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={`Disconnect ${confirm?.client_name ?? ''}?`}
+        description="It stops working in this workspace at once. You can connect it again from Claude."
+        confirmLabel="Disconnect"
+        destructive
+        loading={busy}
+        onConfirm={() => void disconnect()}
+      />
     </Card>
   )
 }

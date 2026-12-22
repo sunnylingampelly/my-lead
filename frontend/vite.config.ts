@@ -100,6 +100,9 @@ export default defineConfig(({ mode }) => {
         '/docs': { target },
         // Embeds (lead forms, chat widget) are served by the backend.
         '/embed': { target },
+        // The Claude connector: its MCP endpoint and OAuth discovery documents.
+        '^/mcp/?$': { target },
+        '/.well-known/oauth-': { target },
       },
     },
   }

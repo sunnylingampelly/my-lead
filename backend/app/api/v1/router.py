@@ -131,6 +131,11 @@ api_router.include_router(public_chat.router)
 api_router.include_router(ai_team.router)
 api_router.include_router(ai_team.slack_public)
 
+from app.api import connector as _connector  # noqa: E402 - the Claude connector's OAuth endpoints
+
+api_router.include_router(_connector.public)
+api_router.include_router(_connector.router)
+
 if settings.dev_mailbox_active:
     from app.api.v1 import dev
 

@@ -18,6 +18,7 @@ from app.models.email import EmailCampaign
 from app.models.forms import LeadForm, LeadFormSubmission
 from app.services.developers.public_crm import _page
 from app.services.developers.serializers import _iso
+from app.services.visibility import scoped
 
 HOOK_TAG = "[hook]"  # description prefix of endpoints made through the API (Zapier, Make)
 
@@ -90,7 +91,7 @@ def list_bookings(db: Session, ctx, *, page: int, page_size: int, updated_since:
                   status: str | None, page_id: str | None, start_from: datetime | None,
                   start_to: datetime | None) -> tuple[list, int]:
     ctx.require(Perm.BOOKINGS_READ)
-    q = select(Booking).where(Booking.application_id == ctx.application_id)
+    q = scoped(select(Booking).where(Booking.application_id == ctx.application_id), ctx, Booking)
     if updated_since is not None:
         q = q.where(Booking.updated_at >= updated_since)
     if status:
