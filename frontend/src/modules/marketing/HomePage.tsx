@@ -7,6 +7,7 @@ import { FAQ } from './components/FAQ'
 import { Accent } from './components/GradientText'
 import { Reveal } from './components/Reveal'
 import { Section, SectionHeading } from './components/Section'
+import { AiConnect } from './home/AiConnect'
 import { Awards } from './home/Awards'
 import { FactsBand } from './home/FactsBand'
 import { Hero } from './home/Hero'
@@ -74,6 +75,7 @@ export function HomePage() {
       <FactsBand />
       <LeadFlow />
       <AiSection />
+      <AiConnect />
       <Compliance />
       <Testimonials />
       <PricingTeaser />
