@@ -12,7 +12,7 @@ import { Aurora } from '../components/Aurora'
 import { PRODUCTS } from '../products'
 import { usePageMeta } from '../usePageMeta'
 
-const UPDATED = '7 December 2026'
+const UPDATED = '22 December 2026'
 const BUSINESS_EMAIL = 'vashynovatechnologies@gmail.com'
 const SUPPORT_EMAIL = 'support@leadorbit.si'
 
@@ -418,6 +418,14 @@ export function PrivacyPolicyPage() {
             'Google (Calendar and Gmail), Microsoft (Outlook and Microsoft 365) and Slack, only if you connect them.',
           ]}
         />
+        <p>
+          <strong className="text-foreground">AI assistants you connect.</strong> If you connect Lead Orbit to Claude (by Anthropic) or another AI
+          assistant through our connector, then each time you ask it something, the records it needs to answer (for example contacts, deals, notes,
+          tasks, form submissions and bookings) are sent to that assistant. This happens only after you sign in and approve the connection, only
+          within your own permissions, and only for the workspace you chose. That data is then handled by the assistant’s provider under your own
+          account and agreement with them, for example Anthropic’s terms and privacy policy for Claude. You can see and end these connections at any
+          time in Settings → Integrations, and changing your password ends them too.
+        </p>
         <p>We may also disclose data when the law requires it, or to protect the rights and safety of our users and the public.</p>
       </Part>
       <Part title="5. Google Calendar data">
