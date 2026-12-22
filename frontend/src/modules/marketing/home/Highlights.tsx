@@ -125,7 +125,7 @@ const ITEMS: Item[] = [
 ]
 
 /** A card with a soft light that follows the pointer, on the fill and on the border. */
-function GlowCard({ className, children }: { className?: string; children: ReactNode }) {
+export function GlowCard({ className, children }: { className?: string; children: ReactNode }) {
   const track = (e: React.PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
     e.currentTarget.style.setProperty('--x', `${e.clientX - r.left}px`)
