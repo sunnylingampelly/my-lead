@@ -37,6 +37,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { formatMoney } from '@/lib/money'
 import { cn, timeAgo } from '@/lib/utils'
 import type { Appearance, BotTemplate, BusinessHours, ChatBot, KnowledgeSource, LeadCapture, Proactive, TestReply } from '@/types/chat'
+import { productName } from '@/lib/brand'
 
 const DAYS: [string, string][] = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']]
 /** Reply language: the AI's replies only. Widget texts (welcome message, buttons) stay as written. */
@@ -1044,7 +1045,7 @@ function WebsitesCard({ bot, editable, save }: { bot: ChatBot; editable: boolean
           <Globe className="size-4 text-primary" /> Websites
         </CardTitle>
         <CardDescription>
-          The chat only appears on these websites (and on Lead Orbit’s own test page). <code>example.com</code> also covers <code>www.example.com</code>; <code>*.example.com</code> covers every subdomain.
+          The chat only appears on these websites (and on {productName()}’s own test page). <code>example.com</code> also covers <code>www.example.com</code>; <code>*.example.com</code> covers every subdomain.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">

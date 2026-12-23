@@ -21,6 +21,7 @@ import { cn, formatDate, formatDateTime, timeAgo } from '@/lib/utils'
 import { formatMoney } from '@/lib/money'
 import { PhoneNumberPool } from './PhoneNumberPool'
 import { Transactions } from './Transactions'
+import { ReferralsAdmin } from './ReferralsAdmin'
 import { ADMIN_TAB_LABEL, useAdminTab } from '@/layouts/AdminSidebar'
 import { SupportTickets } from './SupportTickets'
 import { BlogAdmin } from './BlogAdmin'
@@ -951,6 +952,7 @@ const TAB_DESCRIPTION: Record<string, string> = {
   users: 'Everyone with an account on Lead Orbit.',
   agencies: 'Organizations on the Agency plan: their clients, spend this month and custom domains. Suspend a domain used for abuse.',
   transactions: 'Every wallet top-up paid through Razorpay: money collected, GST, invoices and payment details.',
+  referrals: 'Refer & earn: who referred whom and the credit given. Referrals that look linked to the referring business wait here for a decision.',
   blog: 'Posts on leadorbit.si/blog. Starred posts also appear in the home page slider.',
   testimonials: "What customers say about Lead Orbit, written in the app. Approve the ones to show on the home page: only with the customer's consent, never editing their words.",
   tickets: 'Requests customers send from Help > Contact support. Each one is also emailed to the support inbox.',
@@ -989,6 +991,7 @@ export function AdminPage() {
       {tab === 'agencies' && <Agencies />}
       {tab === 'users' && <UsersTab />}
       {tab === 'transactions' && (user.platform_role === 'super_admin' ? <Transactions /> : <EmptyState icon={ShieldAlert} title='Super admins only' description='Transactions show money, so only super admins can see them.' />)}
+      {tab === 'referrals' && (user.platform_role === 'super_admin' ? <ReferralsAdmin /> : <EmptyState icon={ShieldAlert} title='Super admins only' description='Referrals give wallet credit, so only super admins can decide them.' />)}
       {tab === 'tickets' && <SupportTickets />}
       {tab === 'testimonials' && <TestimonialsAdmin />}
       {tab === 'blog' && (user.platform_role === 'super_admin' ? <BlogAdmin /> : <EmptyState icon={ShieldAlert} title='Super admins only' description='Only super admins can write and publish blog posts.' />)}

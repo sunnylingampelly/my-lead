@@ -131,6 +131,8 @@ def start_handover(db: Session, ctx, application_id: str, email: str) -> dict:
     app = _app(db, ctx.organization_id, application_id)
     if app.kind != "client":
         raise ValidationFailed("Only a client workspace can be handed over", code="NOT_A_CLIENT")
+    if app.client_status != "active":
+        raise ValidationFailed("Resume or restore this client before handing it over", code="CLIENT_ON_HOLD")
     t, token = _start(db, ctx, app, email, "out")
     db.commit()
     _send(db, t, token, app, db.get(Organization, ctx.organization_id), ctx.user)
@@ -320,6 +322,7 @@ def _after_handover(db: Session, app: Application, source: Organization, target:
         OrganizationMember.organization_id == source.id, OrganizationMember.role_key == Role.CLIENT.value,
         OrganizationMember.user_id.in_(old_members or [""]))))
     app.kind, app.client_status = "own", "active"
+    app.paused_at = app.paused_items = app.archived_at = None
     app.client_company = app.client_contact_email = None
     app.budget_monthly, app.budget_mode = None, "warn"
     app.budget_alert_month = app.budget_reached_month = None
@@ -343,6 +346,7 @@ def _after_join(db: Session, app: Application, source: Organization, target: Org
                 t: ClientTransfer) -> None:
     """The workspace is one of the agency's clients; the business's owner keeps a client login to it."""
     app.kind, app.client_status = "client", "active"
+    app.paused_at = app.paused_items = app.archived_at = None
     app.client_company = source.name
     owner = db.get(User, t.requested_by_id) if t.requested_by_id else None
     app.client_contact_email = owner.email.lower() if owner and owner.email else None

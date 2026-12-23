@@ -15,7 +15,8 @@ from app.core.rate_limit import rate_limit
 from app.schemas.application import APP_COLORS, _valid_tz
 from app.schemas.organization import InvitationCreate
 from app.services import invitation_service
-from app.services.agency import brand, clients, domains, rebilling, reports, templates, transfers
+from app.services.agency import brand, clients, domains, lifecycle, rebilling, reports, templates, transfers
+from app.services.billing import plans
 
 router = APIRouter(tags=["Agency"])
 public = APIRouter(prefix="/public/reports", tags=["Public"])
@@ -106,6 +107,20 @@ def update_client(application_id: str, body: ClientUpdate, ctx: OrgCtx, db: DB):
             "budget_mode": app.budget_mode,
             "markup_pct": float(app.markup_pct) if app.markup_pct is not None else None,
             "retainer_amount": float(app.retainer_amount) if app.retainer_amount is not None else None}
+
+
+_LIFECYCLE = {"pause": lifecycle.pause, "resume": lifecycle.resume, "archive": lifecycle.archive,
+              "restore": lifecycle.restore}
+
+
+@router.post("/organizations/{organization_id}/agency/clients/{application_id}/lifecycle/{action}",
+             dependencies=[Depends(rate_limit("client_lifecycle", 30))])
+def client_lifecycle(application_id: str, action: Literal["pause", "resume", "archive", "restore"], ctx: OrgCtx,
+                     db: DB):
+    """Pause a client (campaigns, sequences and workflows stop; forms and chat still collect leads), resume it,
+    archive it (read only, not billed, deleted after 90 days) or restore it (services/agency/lifecycle.py)."""
+    plans.require_feature(db, ctx.organization_id, "agency")
+    return _LIFECYCLE[action](db, ctx, application_id)
 
 
 @router.post("/organizations/{organization_id}/agency/clients/{application_id}/bill", status_code=201,

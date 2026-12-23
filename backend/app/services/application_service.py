@@ -115,6 +115,11 @@ def delete_application(db: Session, ctx: AppContext, confirm_name: str) -> None:
     app = ctx.application
     if confirm_name.strip() != app.name:
         raise ValidationFailed("Type the application name exactly to confirm deletion", code="CONFIRMATION_MISMATCH")
+    soft_delete(db, app, actor_user_id=ctx.user.id, summary=f"Deleted application {app.name}")
+
+
+def soft_delete(db: Session, app: Application, *, actor_user_id: str | None, summary: str) -> None:
+    """Delete a workspace (also an archived agency client after 90 days: services/agency/lifecycle.py)."""
     # Soft delete: data is retained for the retention window, then purged by a maintenance job.
     app.deleted_at = utcnow()
     app.status = "deleted"
@@ -123,9 +128,8 @@ def delete_application(db: Session, ctx: AppContext, confirm_name: str) -> None:
     db.execute(delete(ApplicationMember).where(ApplicationMember.application_id == app.id))
     for u in db.scalars(select(User).where(User.last_application_id == app.id)):
         u.last_application_id = None
-    audit_service.record(db, "application.deleted", actor_user_id=ctx.user.id, organization_id=ctx.organization_id,
-                         application_id=app.id, target_type="application", target_id=app.id,
-                         summary=f"Deleted application {app.name}")
+    audit_service.record(db, "application.deleted", actor_user_id=actor_user_id, organization_id=app.organization_id,
+                         application_id=app.id, target_type="application", target_id=app.id, summary=summary)
 
 
 def get_settings(db: Session, ctx: AppContext) -> ApplicationSettings:

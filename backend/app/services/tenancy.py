@@ -23,6 +23,25 @@ from app.core.permissions import (
 )
 from app.models import Application, ApplicationMember, Organization, OrganizationMember, User
 
+# An agency's paused client starts nothing that sends (services/agency/lifecycle.py); an archived one is read only.
+LAUNCH_PERMS = frozenset({Perm.CAMPAIGNS_LAUNCH, Perm.WHATSAPP_LAUNCH, Perm.VOICE_LAUNCH, Perm.OUTREACH_LAUNCH})
+ARCHIVED_KEEP = frozenset(p for p in Perm if p.value.endswith(".read")) | {Perm.AUDIENCE_EXPORT}
+HOLD_MESSAGES = {
+    "paused": ("This client is paused, so nothing can be sent or launched. An owner or admin can resume it on the "
+               "Clients page.", "CLIENT_PAUSED"),
+    "archived": ("This client is archived and read only. An owner or admin can restore it on the Clients page.",
+                 "CLIENT_ARCHIVED"),
+}
+
+
+def held_permissions(perms: frozenset[Perm], hold: str | None) -> frozenset[Perm]:
+    """What is left of `perms` in a paused or archived client workspace."""
+    if hold == "archived":
+        return perms & ARCHIVED_KEEP
+    if hold == "paused":
+        return perms - LAUNCH_PERMS
+    return perms
+
 
 @dataclass(frozen=True)
 class OrgContext:
@@ -50,6 +69,10 @@ class OrgContext:
 
     def require(self, perm: Perm) -> None:
         if perm not in self.permissions:
+            hold = getattr(self, "hold", None)
+            if hold and held_permissions(frozenset({perm}), hold) != {perm}:
+                message, code = HOLD_MESSAGES[hold]
+                raise Forbidden(message, code=code, details={"required": perm.value})
             if self.mfa_setup_required and perm in MFA_GATED_PERMS:
                 raise Forbidden("Your organization requires two-factor authentication for owners and admins. "
                                 "Turn it on in Account → Security to continue.", code="MFA_SETUP_REQUIRED",
@@ -100,6 +123,8 @@ def custom_permissions(db: Session, membership: OrganizationMember | None) -> fr
 @dataclass(frozen=True)
 class AppContext(OrgContext):
     application: Application = None  # type: ignore[assignment]
+    # "paused" or "archived" for an agency's client on hold (services/agency/lifecycle.py), else None.
+    hold: str | None = None
 
     @property
     def application_id(self) -> str:
@@ -187,9 +212,10 @@ def resolve_app_context(db: Session, user: User, application_id: str) -> AppCont
     custom = custom_permissions(db, membership)
     if custom is not None:
         role = org_role  # a custom role applies in every application the member can open (no per-app override)
+    hold = app.client_status if app.client_status in HOLD_MESSAGES else None
     return AppContext(user=user, organization=org, membership=membership, role=role,
-                      permissions=effective_permissions(org, role, user, custom), application=app,
-                      mfa_setup_required=mfa_gate(org, role, user))
+                      permissions=held_permissions(effective_permissions(org, role, user, custom), hold),
+                      application=app, mfa_setup_required=mfa_gate(org, role, user), hold=hold)
 
 
 def active_support_grant(db: Session, user: User, organization_id: str):

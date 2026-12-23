@@ -465,8 +465,10 @@ def usage(db: Session, organization_id: str) -> dict[str, int]:
 def _count_applications(db: Session, organization_id: str) -> int:
     from app.models import Application
 
+    # An agency's archived clients don't count (services/agency/lifecycle.py).
     return db.scalar(select(func.count(Application.id)).where(Application.organization_id == organization_id,
-                                                              Application.deleted_at.is_(None))) or 0
+                                                              Application.deleted_at.is_(None),
+                                                              Application.client_status != "archived")) or 0
 
 
 def _count_members(db: Session, organization_id: str, *, clients: bool = False) -> int:

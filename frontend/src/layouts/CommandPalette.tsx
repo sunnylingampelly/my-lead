@@ -8,6 +8,7 @@ import {
   CheckSquare,
   CornerDownLeft,
   CreditCard,
+  Gift,
   Handshake,
   Mail,
   PhoneCall,
@@ -28,6 +29,7 @@ import {
   UserPlus,
   UserRound,
 } from 'lucide-react'
+import { whiteLabel } from '@/lib/brand'
 import { audienceApi } from '@/api/audience'
 import { crmApi } from '@/api/crm'
 import { emailApi } from '@/api/email'
@@ -152,6 +154,8 @@ export function CommandPalette({ open, onOpenChange, onShortcuts }: { open: bool
       list.push({ id: 'a-sender', group: 'Actions', label: 'Verify a sender', hint: 'Email', icon: BadgeCheck, run: go(`${base}/email/senders`), keywords: 'email from address domain' })
     if (org && canOrg('billing.manage'))
       list.push({ id: 'a-credit', group: 'Actions', label: 'Add credit', icon: CreditCard, run: go(`/orgs/${org.id}/billing?topup=1`), keywords: 'wallet top up balance money pay' })
+    if (org && canOrg('billing.read') && !whiteLabel())
+      list.push({ id: 'a-refer', group: 'Actions', label: 'Refer & earn', icon: Gift, run: go(`/orgs/${org.id}/referrals`), keywords: 'referral invite friend business credit reward' })
     if (org && canOrg('members.invite'))
       list.push({ id: 'a-invite', group: 'Actions', label: 'Invite a teammate', icon: UserPlus, run: go(`/orgs/${org.id}/team?invite=1`), keywords: 'member user' })
     if (org && canOrg('apps.create'))

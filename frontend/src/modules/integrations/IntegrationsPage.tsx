@@ -19,6 +19,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { timeAgo } from '@/lib/utils'
 import { Switch } from '@/modules/forms/ui'
+import { productName } from '@/lib/brand'
 
 const RESULTS: Record<string, [boolean, string]> = {
   connected: [true, 'Google Sheets connected'],
@@ -108,7 +109,7 @@ function SheetsCard({ appId }: { appId: string }) {
           {s.connected ? <Badge variant="success">Connected</Badge> : s.status === 'revoked' ? <Badge variant="warning">Needs reconnecting</Badge> : null}
         </CardTitle>
         <CardDescription>
-          Add a row to a spreadsheet every time something happens: a form is submitted, a lead arrives, someone books, a deal is won or a payment comes in. Lead Orbit can
+          Add a row to a spreadsheet every time something happens: a form is submitted, a lead arrives, someone books, a deal is won or a payment comes in. {productName()} can
           only open the spreadsheets it creates, nothing else in your Google Drive.
         </CardDescription>
       </CardHeader>
@@ -223,7 +224,7 @@ function NewFeedDialog({ appId, events, onClose, onDone }: { appId: string; even
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>New sheet</DialogTitle>
-          <DialogDescription>Lead Orbit creates a spreadsheet with a header row and adds a row for each new one from now on.</DialogDescription>
+          <DialogDescription>{productName()} creates a spreadsheet with a header row and adds a row for each new one from now on.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
           <Field label="Add a row for" htmlFor="feed-event">

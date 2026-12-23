@@ -15,7 +15,7 @@ export interface ClientBudget {
 }
 
 export interface ClientFlag {
-  key: 'budget_reached' | 'budget_80' | 'no_leads' | 'waiting' | 'no_login'
+  key: 'budget_reached' | 'budget_80' | 'no_leads' | 'waiting' | 'no_login' | 'paused'
   level: 'error' | 'warning' | 'info'
   label: string
 }
@@ -44,6 +44,24 @@ export interface ClientRow {
   markup_pct: number | null
   retainer_amount: number | null
   flags: ClientFlag[]
+  /** active, paused (nothing is sent; forms and chat still collect leads) or archived (read only). */
+  client_status?: ClientStatus
+  paused_at?: string | null
+  archived_at?: string | null
+  /** An archived client is deleted on this date unless restored. */
+  deletes_on?: string | null
+}
+
+export type ClientStatus = 'active' | 'paused' | 'archived'
+export type ClientLifecycleAction = 'pause' | 'resume' | 'archive' | 'restore'
+
+export interface ClientLifecycleResult {
+  id: string
+  client_status: ClientStatus
+  deletes_on: string | null
+  paused?: Record<string, number>
+  resumed?: Record<string, number>
+  not_resumed?: { kind: string; id: string; name: string | null; reason: string }[]
 }
 
 export interface ClientTotals {
@@ -66,6 +84,8 @@ export interface ClientsDashboard {
   voice_enabled?: boolean
   clients: ClientRow[]
   own: ClientRow[]
+  /** Archived clients: read only, not counted toward the plan, deleted 90 days after archiving. */
+  archived?: ClientRow[]
   limits: { applications: number | null; client_logins: number | null }
   usage: { applications: number; client_logins: number }
   totals: ClientTotals
@@ -249,6 +269,8 @@ export const agencyApi = {
     data<unknown>(http.patch(`/organizations/${orgId}/agency/clients/${appId}`, body)),
   statement: (orgId: string, month: string) =>
     data<Statement>(http.get(`/organizations/${orgId}/agency/statement`, { params: { month } })),
+  lifecycle: (orgId: string, appId: string, action: ClientLifecycleAction) =>
+    data<ClientLifecycleResult>(http.post(`/organizations/${orgId}/agency/clients/${appId}/lifecycle/${action}`)),
 
   templates: (orgId: string) => data<TemplateList>(http.get(`/organizations/${orgId}/agency/templates`)),
   saveTemplate: (orgId: string, body: { application_id: string; name: string; description?: string | null }) =>

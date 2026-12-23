@@ -12,6 +12,7 @@ import { ConfirmDialog } from '@/components/ui/dialog'
 import { Field, Select } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
 import { Switch } from '@/modules/forms/ui'
+import { productName } from '@/lib/brand'
 
 const LABEL: Record<CalendarProvider, string> = { google: 'Google Calendar', microsoft: 'Outlook Calendar' }
 
@@ -125,13 +126,13 @@ export function CalendarCard() {
         </CardTitle>
         <CardDescription>
           Connect your calendar so your booking pages only offer times you&apos;re free, and every booking with you is added to it. Your calendar doesn&apos;t
-          email the visitor: Lead Orbit already sends their confirmation.
+          email the visitor: {productName()} already sends their confirmation.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         {s.configured && s.status === 'revoked' && (
           <p className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning-strong" data-testid="calendar-revoked">
-            Lead Orbit can no longer reach {name} (access was removed or expired). Reconnect it to keep bookings in sync.
+            {productName()} can no longer reach {name} (access was removed or expired). Reconnect it to keep bookings in sync.
           </p>
         )}
         {s.configured &&
@@ -183,7 +184,7 @@ export function CalendarCard() {
                 <CalendarX className="size-4" />
               </div>
               <div className="min-w-0 flex-1 text-sm text-muted-foreground">
-                You&apos;ll be asked to let Lead Orbit see when you&apos;re busy and add booking events. It never reads your event details.
+                You&apos;ll be asked to let {productName()} see when you&apos;re busy and add booking events. It never reads your event details.
               </div>
               <div className="flex flex-wrap gap-2">
                 {offered.map((p) => (

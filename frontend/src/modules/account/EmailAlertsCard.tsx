@@ -19,6 +19,7 @@ import {
 } from '@/lib/pwa'
 import { cn } from '@/lib/utils'
 import type { EmailAlertCategoryKey, EmailAlertPrefs, PushStatus } from '@/types/api'
+import { productName } from '@/lib/brand'
 
 const alertsKey = ['me', 'email-alerts'] as const
 const pushKey = ['me', 'push'] as const
@@ -81,7 +82,7 @@ export function EmailAlertsCard() {
       {pushOn && push.data?.public_key && <PushDeviceRow publicKey={push.data.public_key} />}
       {iosHint && (
         <p className="border-t px-5 py-3 text-xs text-muted-foreground" data-testid="push-ios-hint">
-          On iPhone or iPad, add Lead Orbit to your Home Screen (Share, then Add to Home Screen) and open it from there
+          On iPhone or iPad, add {productName()} to your Home Screen (Share, then Add to Home Screen) and open it from there
           to get push notifications.
         </p>
       )}
@@ -188,7 +189,7 @@ function PushDeviceRow({ publicKey }: { publicKey: string }) {
         <div className="text-sm font-medium">Push notifications on this device</div>
         <div className="text-xs text-muted-foreground">
           {blocked
-            ? 'Notifications are blocked for Lead Orbit in this browser. Allow them in the browser or phone settings, then reload.'
+            ? `Notifications are blocked for ${productName()} in this browser. Allow them in the browser or phone settings, then reload.`
             : subscribed
               ? 'On. Alerts you turned on for push below appear on this device.'
               : 'Get alerts as notifications on this phone or computer. Each device is turned on separately.'}

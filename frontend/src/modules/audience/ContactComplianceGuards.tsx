@@ -9,6 +9,7 @@ import { Field, Input } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
 import { formatDateTime } from '@/lib/utils'
 import type { ContactDetail } from '@/types/audience'
+import { productName } from '@/lib/brand'
 
 /** TRAI 7-day follow-up window and DPDP under-18 status, shown under Reachability on the contact page. */
 export function ContactComplianceGuards({ appId, c, write, onChange }: { appId: string; c: ContactDetail; write: boolean; onChange: () => Promise<unknown> | void }) {
@@ -76,7 +77,7 @@ export function ContactComplianceGuards({ appId, c, write, onChange }: { appId: 
           <DialogHeader>
             <DialogTitle>Under 18</DialogTitle>
             <DialogDescription>
-              Lead Orbit emails the parent or guardian a link to agree or decline. Until they agree, this contact gets no marketing on any channel.
+              {productName()} emails the parent or guardian a link to agree or decline. Until they agree, this contact gets no marketing on any channel.
             </DialogDescription>
           </DialogHeader>
           <Field label="Parent or guardian's email" htmlFor="guardian-email">

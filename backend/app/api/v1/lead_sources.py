@@ -21,6 +21,7 @@ from app.schemas.lead_sources import (
     SampleLeadIn,
     SampleLeadOut,
 )
+from app.services.agency import oauth_hop
 from app.services.lead_sources import facebook, service
 
 router = APIRouter(prefix="/apps/{app_id}/lead-sources", tags=["Lead sources"])
@@ -124,7 +125,8 @@ def _fb_out(ctx, db, source_id: str) -> LeadSourceOut:
 def facebook_connect(source_id: str, request: Request, response: Response, ctx: AppCtx, db: DB):
     """Facebook Login URL for connecting a Page (sets the browser-binding cookie)."""
     hit_key(f"fb_leads_connect:{ctx.user.id}", 20, 600)
-    url, browser = facebook.start(db, ctx, source_id, getattr(request.state, "session_id", None))
+    url, browser = facebook.start(db, ctx, source_id, getattr(request.state, "session_id", None),
+                                  oauth_hop.agency_host(request))
     db.commit()
     response.set_cookie(facebook.BROWSER_COOKIE, browser, max_age=facebook.STATE_TTL, path=facebook.cookie_path(),
                         secure=settings.COOKIE_SECURE, httponly=True, samesite="lax")
@@ -193,9 +195,21 @@ def facebook_test_lead(source_id: str, ctx: AppCtx, db: DB, body: FacebookTestLe
 def facebook_callback(request: Request, db: DB, code: str | None = Query(None, max_length=2000),
                       state: str | None = Query(None, max_length=2000),
                       error: str | None = Query(None, max_length=200)):
+    # Started on an agency's address: finish there (services/agency/oauth_hop.py).
+    if hop := oauth_hop.forward(request, state, code=code, error=error):
+        return oauth_hop.forward_response(hop)
     url = facebook.callback(db, code=code, state=state, error=error,
                             browser_secret=request.cookies.get(facebook.BROWSER_COOKIE))
     resp = RedirectResponse(url, status_code=302)
     resp.delete_cookie(facebook.BROWSER_COOKIE, path=facebook.cookie_path(), secure=settings.COOKIE_SECURE,
                        httponly=True, samesite="lax")
     return resp
+
+
+@public.get("/integrations/facebook-leads/finish", include_in_schema=False)
+def facebook_finish(request: Request, db: DB, t: str = Query(..., max_length=6000)):
+    """Finish connecting a Page for lead ads started on an agency's own address."""
+    return oauth_hop.finish_response(request, t, cookie=facebook.BROWSER_COOKIE, cookie_path=facebook.cookie_path(),
+                                     run=lambda h, browser: facebook.callback(
+                                         db, code=h["code"], state=h["state"], error=h["error"],
+                                         browser_secret=browser))

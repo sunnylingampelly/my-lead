@@ -14,13 +14,14 @@ import { ConfirmDialog } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/misc'
 import { formatDateTime, timeAgo } from '@/lib/utils'
 import type { FacebookPageInfo, LeadSource } from '@/types/leadSources'
+import { productName } from '@/lib/brand'
 
 const RESULT: Record<string, { ok: boolean; text: string }> = {
   connected: { ok: true, text: 'Your Facebook Page is connected. New leads will arrive within seconds.' },
   choose_page: { ok: true, text: 'Signed in with Facebook. Choose the Page your lead ads run on.' },
   cancelled: { ok: false, text: 'Facebook sign-in was cancelled.' },
   no_pages: { ok: false, text: 'That Facebook account doesn’t manage any Pages. Sign in with an account that is an admin of your Page.' },
-  in_use: { ok: false, text: 'That Page already sends its leads to another Lead Orbit lead source. Disconnect it there first.' },
+  in_use: { ok: false, text: `That Page already sends its leads to another ${productName()} lead source. Disconnect it there first.` },
   invalid_state: { ok: false, text: 'The sign-in link expired. Please try again.' },
   error: { ok: false, text: 'Facebook didn’t complete the connection. Please try again.' },
 }
@@ -239,13 +240,13 @@ export function FacebookConnect({ appId, source, write }: { appId: string; sourc
           )}
         </div>
       )}
-      <p className="text-xs text-muted-foreground">New leads arrive the moment someone submits a form. Lead Orbit also checks every 15 minutes, so a lead is never missed.</p>
+      <p className="text-xs text-muted-foreground">New leads arrive the moment someone submits a form. {productName()} also checks every 15 minutes, so a lead is never missed.</p>
 
       <ConfirmDialog
         open={confirm}
         onOpenChange={setConfirm}
         title={`Disconnect ${fb.page_name ?? 'this Page'}?`}
-        description="New leads from this Page stop arriving in Lead Orbit. Contacts already added stay in your audience."
+        description={`New leads from this Page stop arriving in ${productName()}. Contacts already added stay in your audience.`}
         confirmLabel="Disconnect"
         destructive
         loading={busy === 'disconnect'}

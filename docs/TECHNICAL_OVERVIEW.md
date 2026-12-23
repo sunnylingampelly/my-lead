@@ -323,6 +323,20 @@ The model (`services/billing/plans.py`, `wallet.py`, `subscriptions.py`):
   from plan discounts so a discounted minute is never sold below cost.
 * **UPI AutoPay** (`billing/autopay.py`): a Cashfree on-demand mandate that tops up before a Pro renewal the
   wallet can't cover, or when the balance falls below a chosen level, respecting the 24-hour pre-debit notice.
+* **Referrals** (`services/referrals.py`, Refer & earn page `/orgs/:id/referrals`): every organization has a
+  link `/?ref=CODE`. The browser keeps the code for 30 days and sends it when the person creates their first
+  organization; self-referrals, people who already own an organization and accounts older than 30 days don't
+  count. A first top-up of at least ₹1,000 (converted) within 90 days qualifies it; 14 days later a daily job
+  credits ₹500 to the referrer and ₹250 to the new business as `referral_credit` (non-refundable, never cash), or
+  voids it if that top-up was refunded. At most 20 rewards per referrer a month. All amounts and windows are
+  `REFERRAL_*` settings; `REFERRALS_ENABLED` switches it off. Hidden on white label.
+  Before any credit, `referral_checks.py` compares the two businesses: their people's emails (Gmail dots and
+  `+tags` ignored), PAN (inside the GSTIN) or TRN, billing email and address, how they paid (UPI ID, card brand and
+  last 4, payer email and phone) and their sign-in networks. A strong match (PAN/TRN, email, UPI ID, phone) ends the
+  referral as "Linked to the referring business"; a weak one (network, company domain, website, card, address)
+  holds it in `review`. Super admins decide in Platform admin > Referrals (approve gives the credit at once, reject
+  ends it; a strong match can still be approved); matches are stored masked. Refunding a qualifying top-up after
+  the reward takes both credits back.
 
 ## 11. Security
 

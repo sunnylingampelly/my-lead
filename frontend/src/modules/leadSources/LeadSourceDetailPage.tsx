@@ -20,6 +20,7 @@ import type { LeadDelivery, LeadSource, LeadSourcePull, LeadSourcesMeta, LeadSou
 import { FacebookConnect } from './FacebookConnect'
 import { SourceStatus } from './LeadSourcesPage'
 import { KIND_META, normKey, payloadKeys, TARGET_LABEL } from './meta'
+import { productName } from '@/lib/brand'
 
 export function LeadSourceDetailPage() {
   const { app, org, can } = useWorkspace()
@@ -279,7 +280,7 @@ function IndiaMartPull({ appId, source, pull, write }: { appId: string; source: 
   return (
     <Section
       title="Pull from IndiaMART"
-      description="Can’t set up IndiaMART’s push? Save your Lead Manager CRM key and Lead Orbit fetches new IndiaMART leads for you. Leads that also arrive through the webhook URL are added only once."
+      description={`Can’t set up IndiaMART’s push? Save your Lead Manager CRM key and ${productName()} fetches new IndiaMART leads for you. Leads that also arrive through the webhook URL are added only once.`}
     >
       <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="indiamart-pull-status">
         {badge ? <Badge variant={badge.variant}>{badge.label}</Badge> : <Badge variant="outline">{pull.has_key ? (pull.enabled ? 'Waiting for the first pull' : 'Not pulling') : 'No key saved'}</Badge>}
@@ -373,7 +374,7 @@ function IndiaMartPull({ appId, source, pull, write }: { appId: string; source: 
         open={confirmRemove}
         onOpenChange={(o) => !o && setConfirmRemove(false)}
         title="Remove the CRM key?"
-        description="Lead Orbit stops pulling leads from IndiaMART. Leads already received stay in your audience, and the webhook URL keeps working."
+        description={`${productName()} stops pulling leads from IndiaMART. Leads already received stay in your audience, and the webhook URL keeps working.`}
         confirmLabel="Remove key"
         destructive
         loading={busy === 'remove'}
@@ -512,7 +513,7 @@ function ActionsSection({ source, meta, write, onSave }: { source: LeadSource; m
       <Field label="Add tags" htmlFor="ls-tags">
         <CheckList idPrefix="ls-tag" items={(meta?.tags ?? []).map((t) => ({ id: t.id, label: t.name }))} value={tags} onChange={setTags} disabled={!write} empty="No tags yet. Create tags under Audience → Tags." />
       </Field>
-      <Field label="Notify in Lead Orbit" htmlFor="ls-notify" hint="Each person gets an in-app notification for every lead. The owner is always told.">
+      <Field label={`Notify in ${productName()}`} htmlFor="ls-notify" hint="Each person gets an in-app notification for every lead. The owner is always told.">
         <CheckList idPrefix="ls-notify" items={(meta?.team ?? []).map((u) => ({ id: u.id, label: person(u) }))} value={notifyIds} onChange={setNotifyIds} disabled={!write} empty="No one else has access to this application." />
       </Field>
       {write && (

@@ -95,6 +95,7 @@ export interface OrgInput {
   website?: string | null
   country?: string | null
   require_mfa_admins?: boolean
+  referral_code?: string | null
 }
 
 export const orgApi = {

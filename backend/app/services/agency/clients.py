@@ -20,7 +20,7 @@ from app.models.chat import ChatConversation
 from app.models.crm import Deal
 from app.models.voice import VoiceCall
 from app.services import audit_service
-from app.services.agency import budgets
+from app.services.agency import budgets, lifecycle
 from app.services.billing import plans
 from app.services.billing import wallet as wl
 from app.utils.time import utcnow
@@ -49,7 +49,7 @@ def dashboard(db: Session, ctx, now: datetime | None = None) -> dict:
     ids = [a.id for a in apps]
     w = wl.get_wallet(db, ctx.organization_id)
     out = {"currency": w.currency, "plan": plans.current_plan(db, ctx.organization_id)["key"],
-           "can_manage": ctx.has(Perm.AGENCY_MANAGE), "clients": [], "own": [],
+           "can_manage": ctx.has(Perm.AGENCY_MANAGE), "clients": [], "own": [], "archived": [],
            "voice_enabled": bool(settings.VOICE_ENABLED),  # AI calls are "coming soon" while off
            "limits": {"applications": plans.limit(db, ctx.organization_id, "applications"),
                       "client_logins": plans.limit(db, ctx.organization_id, "client_logins")},
@@ -115,8 +115,9 @@ def dashboard(db: Session, ctx, now: datetime | None = None) -> dict:
             "markup_pct": float(a.markup_pct) if a.markup_pct is not None else None,
             "retainer_amount": float(a.retainer_amount) if a.retainer_amount is not None else None,
         }
+        row.update({k: v for k, v in lifecycle.state(a).items() if k != "id"})
         row["flags"] = _flags(a, row, now)
-        out["clients" if a.kind == "client" else "own"].append(row)
+        out["archived" if a.client_status == "archived" else "clients" if a.kind == "client" else "own"].append(row)
     out["totals"] = _totals(out["clients"])
     return out
 
@@ -133,6 +134,12 @@ def _budget(a: Application, spent: Decimal) -> dict | None:
 
 def _flags(a: Application, row: dict, now: datetime) -> list[dict]:
     flags = []
+    if a.client_status == "archived":
+        return flags
+    if a.client_status == "paused":
+        flags.append({"key": "paused", "level": "info",
+                      "label": "Paused: nothing is sent; forms and chat still collect leads"})
+        return flags
     b = row["budget"]
     if b and b["reached"]:
         flags.append({"key": "budget_reached", "level": "error" if b["mode"] == "stop" else "warning",

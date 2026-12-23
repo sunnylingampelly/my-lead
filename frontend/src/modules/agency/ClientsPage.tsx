@@ -4,7 +4,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   AlertTriangle,
+  Archive,
+  ArchiveRestore,
   ArrowUpRight,
+  CirclePause,
+  CirclePlay,
   Building2,
   CalendarCheck,
   Download,
@@ -22,14 +26,25 @@ import {
   Users,
   Wallet,
 } from 'lucide-react'
-import { agencyApi, aqk, type BudgetMode, type ClientRow, type ClientsDashboard, type SetupResult, useClients, useStatement, useTemplates } from '@/api/agency'
+import {
+  agencyApi,
+  aqk,
+  type BudgetMode,
+  type ClientLifecycleAction,
+  type ClientRow,
+  type ClientsDashboard,
+  type SetupResult,
+  useClients,
+  useStatement,
+  useTemplates,
+} from '@/api/agency'
 import { errorMessage } from '@/api/client'
 import { qk } from '@/api/queries'
 import { EmptyState, ErrorState, LoadingRows, PageHeader } from '@/components/page'
 import { StatCard } from '@/components/audience'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input, Select } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
@@ -47,6 +62,7 @@ interface RowHandlers {
   onSaveTemplate: (r: ClientRow) => void
   onBill: (r: ClientRow) => void
   onHandover: (r: ClientRow) => void
+  onLifecycle: (r: ClientRow, action: ClientLifecycleAction) => void
 }
 
 const CHANNEL_LABEL: Record<string, string> = {
@@ -87,7 +103,15 @@ export function ClientsPage() {
   const [templating, setTemplating] = useState<ClientRow | null>(null)
   const [billing, setBilling] = useState<ClientRow | null>(null)
   const [handing, setHanding] = useState<ClientRow | null>(null)
-  const handlers: RowHandlers = { onEdit: setEditing, onReport: setReporting, onSaveTemplate: setTemplating, onBill: setBilling, onHandover: setHanding }
+  const lifecycle = useLifecycle(orgId)
+  const handlers: RowHandlers = {
+    onEdit: setEditing,
+    onReport: setReporting,
+    onSaveTemplate: setTemplating,
+    onBill: setBilling,
+    onHandover: setHanding,
+    onLifecycle: lifecycle.ask,
+  }
 
   if (org && (!org.is_agency || !canOrg('agency.read'))) {
     return (
@@ -186,6 +210,7 @@ export function ClientsPage() {
               on={handlers}
             />
           )}
+          {!!d.archived?.length && <ArchivedCard rows={d.archived} canManage={canManage} on={handlers} busyId={lifecycle.busyId} />}
           <TemplatesCard orgId={orgId} canManage={canManage} workspaces={[...d.clients, ...d.own]} />
           <StatementCard orgId={orgId} />
         </>
@@ -197,7 +222,121 @@ export function ClientsPage() {
       {canManage && <SaveTemplateDialog orgId={orgId} source={templating} onClose={() => setTemplating(null)} />}
       {canManage && d && <BillClientDialog orgId={orgId} client={billing} currency={d.currency} onClose={() => setBilling(null)} />}
       {canManage && <HandoverDialog orgId={orgId} client={handing} onClose={() => setHanding(null)} />}
+      {canManage && lifecycle.dialog}
     </div>
+  )
+}
+
+const LIFECYCLE_DONE: Record<ClientLifecycleAction, string> = {
+  pause: 'paused',
+  resume: 'resumed',
+  archive: 'archived',
+  restore: 'restored',
+}
+
+const KIND_LABEL: Record<string, string> = {
+  email: 'email campaign',
+  whatsapp: 'WhatsApp broadcast',
+  voice: 'AI call campaign',
+  outreach: 'cold email sequence',
+  workflows: 'workflow',
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/** Pause, resume, archive and restore a client. Pausing and archiving ask first; resuming and restoring don't. */
+function useLifecycle(orgId: string) {
+  const qc = useQueryClient()
+  const [asking, setAsking] = useState<{ row: ClientRow; action: 'pause' | 'archive' } | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+
+  const run = async (row: ClientRow, action: ClientLifecycleAction) => {
+    setBusyId(row.id)
+    try {
+      const r = await agencyApi.lifecycle(orgId, row.id, action)
+      await Promise.all([qc.invalidateQueries({ queryKey: aqk.clients(orgId) }), qc.invalidateQueries({ queryKey: qk.apps(orgId) })])
+      const counts = Object.entries(r.paused ?? r.resumed ?? {}).map(([k, n]) => plural(n, KIND_LABEL[k] ?? k))
+      toast.success(`${row.name} ${LIFECYCLE_DONE[action]}`, { description: counts.length ? `${action === 'pause' || action === 'archive' ? 'Paused' : 'Restarted'}: ${counts.join(', ')}.` : undefined })
+      if (r.not_resumed?.length) {
+        toast.warning(`${plural(r.not_resumed.length, 'item')} couldn't restart`, {
+          description: r.not_resumed.map((x) => `${x.name ?? KIND_LABEL[x.kind] ?? x.kind}: ${x.reason}`).join(' · '),
+          duration: 15000,
+        })
+      }
+      setAsking(null)
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const ask = (row: ClientRow, action: ClientLifecycleAction) =>
+    action === 'pause' || action === 'archive' ? setAsking({ row, action }) : void run(row, action)
+
+  const dialog = (
+    <ConfirmDialog
+      open={!!asking}
+      onOpenChange={(o) => !o && setAsking(null)}
+      title={asking ? `${asking.action === 'pause' ? 'Pause' : 'Archive'} ${asking.row.name}?` : ''}
+      confirmLabel={asking?.action === 'archive' ? 'Archive client' : 'Pause client'}
+      destructive={asking?.action === 'archive'}
+      loading={!!asking && busyId === asking.row.id}
+      onConfirm={() => asking && void run(asking.row, asking.action)}
+      description={
+        asking?.action === 'archive' ? (
+          <ul className="list-disc space-y-1 pl-5">
+            <li>Everything that sends stops, and the workspace becomes read only. You can still open and export it.</li>
+            <li>Its forms, chat and booking pages stop taking new leads, and client reports stop.</li>
+            <li>It no longer counts toward your plan's client workspaces.</li>
+            <li>It is deleted with all its data 90 days after archiving, unless you restore it. We remind you a week before.</li>
+          </ul>
+        ) : (
+          <ul className="list-disc space-y-1 pl-5">
+            <li>Sending campaigns, cold email sequences and workflows pause. Scheduled campaigns wait until you resume.</li>
+            <li>Forms, chat, booking pages and lead sources keep collecting leads, and your team can still reply.</li>
+            <li>Resume restarts exactly what was running. It still counts as a client workspace on your plan.</li>
+          </ul>
+        )
+      }
+    />
+  )
+
+  return { ask, dialog, busyId }
+}
+
+function ArchivedCard({ rows, canManage, on, busyId }: { rows: ClientRow[]; canManage: boolean; on: RowHandlers; busyId: string | null }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Archived clients</CardTitle>
+        <CardDescription>Read only and not counted toward your plan. Each is deleted 90 days after archiving unless you restore it.</CardDescription>
+      </CardHeader>
+      <CardContent className="divide-y p-0">
+        {rows.map((r) => (
+          <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-3" data-testid={`archived-row-${r.id}`}>
+            <ClientName r={r} />
+            <div className="flex items-center gap-3">
+              {r.deletes_on && (
+                <span className="text-xs text-muted-foreground">
+                  Deleted on {new Date(r.deletes_on).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
+                </span>
+              )}
+              {canManage && (
+                <Button size="sm" variant="outline" loading={busyId === r.id} onClick={() => on.onLifecycle(r, 'restore')}>
+                  <ArchiveRestore /> Restore
+                </Button>
+              )}
+              <Button asChild variant="ghost" size="icon" aria-label={`Open ${r.name}`} title="Open (read only)">
+                <Link to={`/apps/${r.id}`}>
+                  <ArrowUpRight />
+                </Link>
+              </Button>
+            </div>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
   )
 }
 
@@ -423,8 +562,22 @@ function RowActions({ r, canManage, on }: { r: ClientRow; canManage: boolean; on
               <Button variant="ghost" size="icon" onClick={() => on.onBill(r)} aria-label={`Bill ${r.name}`} title="Bill client">
                 <ReceiptIndianRupee />
               </Button>
-              <Button variant="ghost" size="icon" onClick={() => on.onHandover(r)} aria-label={`Hand ${r.name} over`} title="Hand over to the client">
-                <LogOut />
+              {r.client_status === 'paused' ? (
+                <Button variant="ghost" size="icon" onClick={() => on.onLifecycle(r, 'resume')} aria-label={`Resume ${r.name}`} title="Resume client">
+                  <CirclePlay />
+                </Button>
+              ) : (
+                <>
+                  <Button variant="ghost" size="icon" onClick={() => on.onHandover(r)} aria-label={`Hand ${r.name} over`} title="Hand over to the client">
+                    <LogOut />
+                  </Button>
+                  <Button variant="ghost" size="icon" onClick={() => on.onLifecycle(r, 'pause')} aria-label={`Pause ${r.name}`} title="Pause client">
+                    <CirclePause />
+                  </Button>
+                </>
+              )}
+              <Button variant="ghost" size="icon" onClick={() => on.onLifecycle(r, 'archive')} aria-label={`Archive ${r.name}`} title="Archive client">
+                <Archive />
               </Button>
             </>
           )}

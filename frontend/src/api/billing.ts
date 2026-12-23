@@ -153,7 +153,7 @@ export interface PlanOverview {
 
 export interface WalletTx {
   id: string
-  type: 'trial_credit' | 'test_credit' | 'credit' | 'usage' | 'adjustment' | 'refund' | 'subscription' | 'recurring'
+  type: 'trial_credit' | 'test_credit' | 'referral_credit' | 'credit' | 'usage' | 'adjustment' | 'refund' | 'subscription' | 'recurring'
   channel: string | null
   amount: number
   balance_after: number

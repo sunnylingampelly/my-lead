@@ -440,8 +440,12 @@ def send_due(db: Session, now: datetime | None = None) -> int:
 
     now = now or utcnow()
     sent = 0
+    from app.models import Application
+
+    archived = select(Application.id).where(Application.client_status == "archived")
     ids = list(db.scalars(select(ClientReport.id).where(ClientReport.enabled.is_(True),
-                                                        ClientReport.next_run_at <= now)
+                                                        ClientReport.next_run_at <= now,
+                                                        ClientReport.application_id.not_in(archived))
                           .order_by(ClientReport.next_run_at).limit(200)))
     for rid in ids:
         r = db.get(ClientReport, rid)

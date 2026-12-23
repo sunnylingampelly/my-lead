@@ -15,6 +15,7 @@ import { ApplicationForm } from '@/modules/applications/ApplicationForm'
 import { FullPageSpinner } from '@/components/page'
 import { browserCountry, OTHER_COUNTRIES, PRIMARY_COUNTRIES } from '@/lib/regions'
 import { agencySignup } from '@/lib/signupIntent'
+import { referral } from '@/lib/referral'
 
 /** The industries the "What do you sell?" setup packs cover (stored as the label; the server maps it to a pack). */
 const INDUSTRIES = [
@@ -63,7 +64,8 @@ export function CreateOrganizationPage() {
 
   const onSubmit = handleSubmit(async (v) => {
     try {
-      const org = await orgApi.create({ name: v.name, industry: v.industry || null, website: v.website || null, country: v.country })
+      const org = await orgApi.create({ name: v.name, industry: v.industry || null, website: v.website || null, country: v.country, referral_code: referral.get() })
+      referral.clear()
       await qc.invalidateQueries({ queryKey: qk.orgs })
       if (user) setUser({ ...user, last_organization_id: org.id, last_application_id: null })
       navigate(`/onboarding/application?org=${org.id}`, { replace: true })

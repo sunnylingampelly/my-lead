@@ -32,6 +32,7 @@ import { Badge } from '@/components/ui/misc'
 import { PasswordInput } from '@/components/ui/password-input'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { timeAgo } from '@/lib/utils'
+import { productName } from '@/lib/brand'
 
 const STATUS: Record<Mailbox['status'], { label: string; variant: 'success' | 'warning' | 'destructive' }> = {
   active: { label: 'Active', variant: 'success' },
@@ -246,7 +247,7 @@ export function MailboxesTab({ appId }: { appId: string }) {
                 <div>
                   <dt className="text-muted-foreground">Replies checked</dt>
                   <dd className="font-medium">
-                    {m.auth_type === 'google' ? (m.reply_tracking === 'inbound' ? 'Through Lead Orbit' : 'Not available') : m.last_checked_at ? timeAgo(m.last_checked_at) : 'Not yet'}
+                    {m.auth_type === 'google' ? (m.reply_tracking === 'inbound' ? `Through ${productName()}` : 'Not available') : m.last_checked_at ? timeAgo(m.last_checked_at) : 'Not yet'}
                   </dd>
                 </div>
               </dl>
@@ -258,14 +259,14 @@ export function MailboxesTab({ appId }: { appId: string }) {
                       Orbit admin, or connect this Gmail with an app password instead.
                     </p>
                   ) : (
-                    <p>Replies come back through Lead Orbit. Bounces go to your Gmail and aren't seen here.</p>
+                    <p>Replies come back through {productName()}. Bounces go to your Gmail and aren't seen here.</p>
                   )}
                   <label className="flex items-center gap-2 text-foreground">
                     <Checkbox
                       checked={m.forward_replies}
                       disabled={!manage || busy === m.id}
                       onChange={(e) =>
-                        act(m.id, () => api.updateMailbox(m.id, { forward_replies: e.target.checked }), e.target.checked ? 'Replies will be forwarded to your Gmail' : 'Replies stay in Lead Orbit only')
+                        act(m.id, () => api.updateMailbox(m.id, { forward_replies: e.target.checked }), e.target.checked ? 'Replies will be forwarded to your Gmail' : `Replies stay in ${productName()} only`)
                       }
                       data-testid="forward-replies"
                     />
@@ -400,7 +401,7 @@ function DomainHealth({ appId, mailboxId }: { appId: string; mailboxId: string }
 
 function testLabels(auth: MailboxAuth): { send: string; read: string } {
   if (auth === 'microsoft') return { send: 'Sending (Microsoft)', read: 'Reading replies (Microsoft)' }
-  if (auth === 'google') return { send: 'Sending (Gmail)', read: 'Reply tracking (through Lead Orbit)' }
+  if (auth === 'google') return { send: 'Sending (Gmail)', read: `Reply tracking (through ${productName()})` }
   return { send: 'Sending (SMTP)', read: 'Reading replies (IMAP)' }
 }
 

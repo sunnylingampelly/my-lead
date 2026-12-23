@@ -268,7 +268,19 @@ def mark_paid(db: Session, payment_id: str | None, provider: str, provider_ref: 
                          organization_id=p.organization_id, target_type="payment", target_id=p.id,
                          meta={"amount": float(p.amount), "gross": float(gross(p)), "currency": p.currency,
                                "provider": provider, "invoice": inv.number})
+    _referral_check(db, p)
     return "credited"
+
+
+def _referral_check(db: Session, p: Payment) -> None:
+    """A first top-up can qualify a referral (services/referrals.py). It never holds up a payment."""
+    from app.services import referrals
+
+    try:
+        with db.begin_nested():
+            referrals.on_payment(db, p)
+    except Exception:  # noqa: BLE001
+        log.exception("referral_payment_check_failed", payment_id=p.id)
 
 
 def mark_failed(db: Session, provider: str, provider_ref: str | None, payment_id: str | None, reason: str) -> str:

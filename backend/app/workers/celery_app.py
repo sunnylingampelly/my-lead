@@ -219,6 +219,15 @@ celery_app.conf.update(
             "task": "app.tasks.maintenance.recheck_agency_domains",
             "schedule": crontab(minute=41),
         },
+        # Agencies: archived clients are deleted 90 days after archiving (a reminder goes a week before). Daily.
+        "purge-archived-clients": {
+            "task": "app.tasks.maintenance.purge_archived_clients",
+            "schedule": crontab(minute=23, hour=4),
+        },
+        "reward-referrals": {
+            "task": "app.tasks.maintenance.reward_referrals",
+            "schedule": crontab(minute=41, hour=5),
+        },
     },
 )
 

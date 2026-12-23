@@ -133,6 +133,8 @@ export interface Application {
   organization_id: string
   /** Agencies: 'client' is a client's workspace, 'own' the organization's own. */
   kind?: 'client' | 'own'
+  /** An agency's client on hold: paused (nothing is sent) or archived (read only). */
+  client_status?: 'active' | 'paused' | 'archived'
   name: string
   slug: string
   description: string | null

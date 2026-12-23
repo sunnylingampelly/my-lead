@@ -29,6 +29,7 @@ import { countryName } from '@/lib/regions'
 const TYPE_LABEL: Record<string, string> = {
   trial_credit: 'Trial credit',
   test_credit: 'Test credit',
+  referral_credit: 'Referral credit',
   credit: 'Credit',
   usage: 'Usage',
   adjustment: 'Adjustment',
@@ -529,7 +530,7 @@ function Transactions({ scope, currency, appName }: { scope: BillingScope; curre
         </Button>
       </CardHeader>
       <div className="flex flex-wrap gap-1 border-y p-3">
-        {[['', 'All'], ['usage', 'Usage'], ['subscription', 'Plan'], ['recurring', 'Recurring'], ['test_credit', 'Test credit'], ['trial_credit', 'Trial'], ['credit', 'Credit'], ['adjustment', 'Adjustments']].map(([k, l]) => (
+        {[['', 'All'], ['usage', 'Usage'], ['subscription', 'Plan'], ['recurring', 'Recurring'], ['test_credit', 'Test credit'], ['trial_credit', 'Trial'], ['referral_credit', 'Referral'], ['credit', 'Credit'], ['adjustment', 'Adjustments']].map(([k, l]) => (
           <button key={k} onClick={() => { setType(k!); setPage(1) }} className={cn('rounded-full px-3 py-1.5 text-xs font-medium transition', type === k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}>
             {l}
           </button>

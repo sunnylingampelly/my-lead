@@ -27,6 +27,7 @@ import { Badge } from '@/components/ui/misc'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { cn } from '@/lib/utils'
 import type { GoalKey, OnboardingApplyResponse, OnboardingItemKey, OnboardingOverview, OnboardingPackItem } from '@/types/api'
+import { productName } from '@/lib/brand'
 
 const ICONS: Record<string, LucideIcon> = {
   real_estate: Building2,
@@ -194,7 +195,7 @@ export function SetupPackPage() {
       <PageHeader
         breadcrumbs={[{ label: org?.name ?? '' }, { label: app!.name, to: `/apps/${appId}` }, { label: 'Set up' }]}
         title="Set up your workspace"
-        description="Tell us what you want to do and what you sell. Lead Orbit shows the modules you need and sets up a pipeline, a form, automations and more for your kind of business. You can change it all later."
+        description={`Tell us what you want to do and what you sell. ${productName()} shows the modules you need and sets up a pipeline, a form, automations and more for your kind of business. You can change it all later.`}
       />
       {q.isLoading ? (
         <Card>
@@ -215,7 +216,7 @@ export function SetupPackPage() {
           )}
           <Card>
             <CardHeader>
-              <CardTitle>What do you want Lead Orbit to do?</CardTitle>
+              <CardTitle>What do you want {productName()} to do?</CardTitle>
               <CardDescription>Pick one or more. Your menu shows these first; everything else stays under “More” in the sidebar.</CardDescription>
             </CardHeader>
             <CardContent>

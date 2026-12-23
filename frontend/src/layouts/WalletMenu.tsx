@@ -1,9 +1,10 @@
 /** Header plan + wallet: one compact pill (plan | spendable balance) that opens a small wallet card. */
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, ChevronDown, CircleAlert, Plus, Sparkles, TriangleAlert, Wallet as WalletIcon } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, CircleAlert, Gift, Plus, Sparkles, TriangleAlert, Wallet as WalletIcon } from 'lucide-react'
 import type { BillingSummary } from '@/api/billing'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { whiteLabel } from '@/lib/brand'
 import { formatMoney } from '@/lib/money'
 import { cn, formatDate } from '@/lib/utils'
 
@@ -125,6 +126,11 @@ export function WalletMenu({ orgId, data }: { orgId: string; data: BillingSummar
             <Link to={billing}>View billing</Link>
           </Button>
         </div>
+        {!whiteLabel() && (
+          <Link to={`/orgs/${orgId}/referrals`} className="flex items-center gap-2 border-t px-4 py-2.5 text-xs font-medium text-primary hover:bg-muted/40" data-testid="refer-link">
+            <Gift className="size-3.5" /> Refer a business, get wallet credit
+          </Link>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

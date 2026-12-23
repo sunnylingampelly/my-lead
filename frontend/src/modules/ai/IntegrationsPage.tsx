@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/misc'
 import { useWorkspace } from '@/hooks/useWorkspace'
+import { productName } from '@/lib/brand'
 
 const RESULT: Record<string, [string, 'success' | 'error']> = {
   connected: ['Slack is connected', 'success'],
@@ -127,7 +128,7 @@ export function IntegrationsPage() {
                 )}
                 {s.simulated && <Badge variant="warning">Simulated</Badge>}
               </CardTitle>
-              <CardDescription>AI agents post reports and approval requests with Approve / Reject buttons. Teammates are matched to Lead Orbit by their email address.</CardDescription>
+              <CardDescription>AI agents post reports and approval requests with Approve / Reject buttons. Teammates are matched to {productName()} by their email address.</CardDescription>
             </div>
           </CardHeader>
           <CardContent className="space-y-5">

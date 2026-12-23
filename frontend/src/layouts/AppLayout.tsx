@@ -13,6 +13,7 @@ import { Sidebar } from './Sidebar'
 import { AdminSidebar } from './AdminSidebar'
 import { SupportBanner } from './SupportBanner'
 import { MfaBanner } from './MfaBanner'
+import { ClientHoldBanner } from './ClientHoldBanner'
 import { UpgradeDialog } from './UpgradeDialog'
 import { Topbar } from './Topbar'
 import { AssistantPanel } from '@/modules/ai/AssistantPanel'
@@ -98,6 +99,7 @@ function Shell() {
         <Topbar onMenu={() => setMobileNav(true)} onSearch={() => setPalette(true)} onShortcuts={() => setHelp(true)} />
         <SupportBanner />
         <MfaBanner />
+        <ClientHoldBanner />
         <main id="main" className={cn('mx-auto w-full flex-1', fullBleed ? 'p-0' : cn(!wide && 'max-w-[1400px]', 'px-4 py-6 sm:px-8 sm:py-8'))}>
           {loading ? (
             <FullPageSpinner />

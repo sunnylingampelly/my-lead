@@ -165,5 +165,9 @@ def authenticate(db: Session, raw: str) -> ApiKeyContext:
         db.commit()
     scopes = frozenset(k.scopes or [])
     perms = frozenset().union(*(SCOPE_PERMS[s] for s in scopes if s in SCOPE_PERMS))
+    from app.services.tenancy import HOLD_MESSAGES, held_permissions
+
+    hold = app.client_status if app.client_status in HOLD_MESSAGES else None  # an agency's paused/archived client
     return ApiKeyContext(user=ApiActor(k.name), organization=org, membership=None, role=Role.ADMIN,  # type: ignore[arg-type]
-                         permissions=perms, application=app, api_key_id=k.id, scopes=scopes)
+                         permissions=held_permissions(perms, hold), application=app, api_key_id=k.id, scopes=scopes,
+                         hold=hold)

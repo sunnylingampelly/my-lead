@@ -48,6 +48,8 @@ class Organization(TimestampMixin, SoftDeleteMixin, Base):
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     # Owners and admins must use two-factor authentication; until they set it up, org admin actions are refused.
     require_mfa_admins: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The code in this organization's referral link (services/referrals.py); made the first time it is shown.
+    referral_code: Mapped[str | None] = mapped_column(String(16), nullable=True, unique=True)
 
     members: Mapped[list["OrganizationMember"]] = relationship(back_populates="organization")
 

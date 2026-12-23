@@ -21,6 +21,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { downloadFile } from '@/lib/download'
 import { cn, timeAgo } from '@/lib/utils'
 import type { SocialConversationDetail, SocialMessage } from '@/types/social'
+import { productName } from '@/lib/brand'
 
 export function SocialChannelIcon({ channel, className }: { channel: 'messenger' | 'instagram'; className?: string }) {
   return channel === 'instagram'
@@ -263,7 +264,7 @@ function SocialPanel({ c, onChange }: { c: SocialConversationDetail; onChange: (
         </div>
       ) : (
         <div className="mt-3 space-y-2 rounded-md border border-dashed p-2 text-xs text-muted-foreground">
-          <p>Not a contact yet. When they share an email or phone number in the chat, Lead Orbit adds them automatically.</p>
+          <p>Not a contact yet. When they share an email or phone number in the chat, {productName()} adds them automatically.</p>
           {can('social.reply') && can('crm.write') && (
             <Button size="sm" variant="outline" onClick={() => setSaving(true)} data-testid="social-save-contact"><UserPlus /> Save as contact</Button>
           )}

@@ -75,12 +75,19 @@ def _site(request: Request, reported: str | None) -> str | None:
     return reported or origin
 
 
+def _taking_leads(db, bot: ChatBot) -> bool:
+    from app.models import Application
+    from app.services.agency.lifecycle import taking_leads
+
+    return taking_leads(db.get(Application, bot.application_id))  # an archived agency client's chat is closed
+
+
 def load_bot(db, request: Request, public_key: str, host: str | None = None) -> ChatBot:
     if len(public_key) > 40:
         raise NotFound("Chat not found")
     bot = db.scalar(select(ChatBot).where(ChatBot.public_key == public_key))
     site = _site(request, host)
-    if bot is None or (bot.status != "live" and not _own(site, bot.organization_id)):
+    if bot is None or (bot.status != "live" and not _own(site, bot.organization_id)) or not _taking_leads(db, bot):
         raise NotFound("This chat isn't available")
     # Browsers always send Origin on cross-site calls; our own iframe's same-origin GETs may omit it, and then
     # the embedding page's origin it reports is checked instead (the iframe itself is protected by CSP

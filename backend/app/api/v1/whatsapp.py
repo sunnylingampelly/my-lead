@@ -16,6 +16,7 @@ from app.core.errors import NotFound, ValidationFailed
 from app.core.permissions import Perm
 from app.core.rate_limit import hit_key
 from app.providers.whatsapp import client as meta
+from app.services.agency import oauth_hop
 from app.services.whatsapp import accounts, campaigns, messaging, templates, webhooks
 
 router = APIRouter(prefix="/apps/{app_id}/whatsapp", tags=["WhatsApp"])
@@ -104,7 +105,7 @@ def wa_status(ctx: AppCtx, db: DB):
 @router.post("/connect")
 def connect(request: Request, response: Response, ctx: AppCtx, db: DB):
     hit_key(f"wa_connect:{ctx.user.id}", 20, 600)
-    url, browser = accounts.start(db, ctx, getattr(request.state, "session_id", None))
+    url, browser = accounts.start(db, ctx, getattr(request.state, "session_id", None), oauth_hop.agency_host(request))
     db.commit()
     response.set_cookie(accounts.BROWSER_COOKIE, browser, max_age=accounts.STATE_TTL, path=accounts.cookie_path(),
                         secure=settings.COOKIE_SECURE, httponly=True, samesite="lax")
@@ -477,12 +478,24 @@ def outbox(ctx: AppCtx, db: DB, limit: int = Query(50, ge=1, le=200)):
 def signup_callback(request: Request, db: DB, code: str | None = Query(None, max_length=2000),
                     state: str | None = Query(None, max_length=2000),
                     error: str | None = Query(None, max_length=200)):
+    # A sign-up started on an agency's address is forwarded there to finish (services/agency/oauth_hop.py).
+    if hop := oauth_hop.forward(request, state, code=code, error=error):
+        return oauth_hop.forward_response(hop)
     url = accounts.callback(db, code=code, state=state, error=error,
                             browser_secret=request.cookies.get(accounts.BROWSER_COOKIE))
     resp = RedirectResponse(url, status_code=302)
     resp.delete_cookie(accounts.BROWSER_COOKIE, path=accounts.cookie_path(), secure=settings.COOKIE_SECURE,
                        httponly=True, samesite="lax")
     return resp
+
+
+@public.get("/integrations/whatsapp/finish", include_in_schema=False)
+def signup_finish(request: Request, db: DB, t: str = Query(..., max_length=6000)):
+    """Finish a WhatsApp sign-up started on an agency's own address."""
+    return oauth_hop.finish_response(request, t, cookie=accounts.BROWSER_COOKIE, cookie_path=accounts.cookie_path(),
+                                     run=lambda h, browser: accounts.callback(
+                                         db, code=h["code"], state=h["state"], error=h["error"],
+                                         browser_secret=browser))
 
 
 @public.get("/public/meta/webhook", include_in_schema=False)

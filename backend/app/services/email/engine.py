@@ -302,12 +302,16 @@ def _finish(db: Session, c: EmailCampaign) -> str:
 
 def dispatch_due() -> int:
     """Move due scheduled campaigns to the queue."""
+    from app.services.agency.lifecycle import on_hold_ids
     from app.tasks.email import launch_email_campaign
     from app.workers.dispatch import dispatch
 
     with SessionLocal() as db:
+        # A paused or archived agency client's campaigns wait past their time (services/agency/lifecycle.py).
         due = list(db.scalars(select(EmailCampaign).where(EmailCampaign.status == "scheduled",
-                                                          EmailCampaign.scheduled_at <= utcnow()).with_for_update()))
+                                                          EmailCampaign.scheduled_at <= utcnow(),
+                                                          EmailCampaign.application_id.not_in(on_hold_ids()))
+                              .with_for_update()))
         for c in due:
             c.status = "queued"
         db.commit()

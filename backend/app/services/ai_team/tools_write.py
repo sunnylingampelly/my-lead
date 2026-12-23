@@ -551,7 +551,7 @@ def _run_slack(db: Session, ctx, a: dict) -> dict:
     from app.services.ai_team import slack
 
     slack.post(db, ctx.organization_id, a["channel_id"], a["text"],
-               blocks=slack.text_blocks(a["text"], open_url=None))
+               blocks=slack.text_blocks(a["text"], open_url=None, organization_id=ctx.organization_id))
     return result(f"Posted to #{a['channel_name']}.", {"channel": a["channel_name"]})
 
 

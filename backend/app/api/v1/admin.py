@@ -2,7 +2,7 @@
 import json
 import time
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
@@ -507,6 +507,30 @@ def admin_refund_sync(refund_id: str, me: Super, db: DB):
     payments.send_issued_invoices(db)
     r = refunds.get(db, refund_id)
     return {**out, "payment": payments_admin.detail(db, r.payment_id)}
+
+
+# ------------------------------------------------------------------ referrals (super admins only: wallet credit)
+
+
+class ReferralDecision(BaseModel):
+    note: str | None = Field(default=None, max_length=300)
+
+
+@router.get("/referrals")
+def admin_referrals(_: Super, db: DB, paging: Paging,
+                    status: Literal["flagged", "review", "pending", "qualified", "rewarded", "void"] | None = None):
+    """Referrals, newest activity first; "flagged" = waiting for review or ended as linked (services/referrals.py)."""
+    from app.services import referrals
+
+    return referrals.admin_list(db, status, paging.page, paging.page_size)
+
+
+@router.post("/referrals/{referral_id}/{decision}")
+def admin_referral_decide(referral_id: str, decision: Literal["approve", "reject"], body: ReferralDecision, me: Super,
+                          db: DB):
+    from app.services import referrals
+
+    return referrals.decide(db, me, referral_id, decision, body.note)
 
 
 @router.get("/invoices/{invoice_id}.pdf")

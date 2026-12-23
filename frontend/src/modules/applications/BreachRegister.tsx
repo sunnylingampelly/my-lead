@@ -15,6 +15,7 @@ import { Field, Input, Textarea } from '@/components/ui/form-controls'
 import { DateTimePicker } from '@/components/ui/date-picker'
 import { Badge } from '@/components/ui/misc'
 import { formatDateTime } from '@/lib/utils'
+import { productName } from '@/lib/brand'
 
 const STATUS: Record<Breach['status'], { label: string; variant: 'warning' | 'success' | 'secondary' }> = {
   open: { label: 'Open', variant: 'warning' },
@@ -233,7 +234,7 @@ function BreachDialog({ appId, id, categories, onClose }: { appId: string; id: s
               </ul>
               {b.board_report && <CopyBlock title="Draft report for the Data Protection Board" text={b.board_report} testid="breach-board-report" />}
               {b.people_notice && <CopyBlock title="Draft notice for the people affected" text={b.people_notice} testid="breach-people-notice" />}
-              <p className="text-xs text-muted-foreground">Drafts to review and complete, not legal advice. Lead Orbit doesn't send anything to the Board for you.</p>
+              <p className="text-xs text-muted-foreground">Drafts to review and complete, not legal advice. {productName()} doesn't send anything to the Board for you.</p>
             </div>
           )
         )}
