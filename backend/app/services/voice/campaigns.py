@@ -240,10 +240,16 @@ def readiness(db: Session, ctx, c: VoiceCampaign) -> tuple[list[ReadinessCheck],
         checks.append(_check("uae_available", "Calls to the UAE", False, blocked, step="setup",
                              meta={"rules": list(UAE_RULES)}))
     else:
-        problem = availability(db, country, c.category, ai=ai_call)
-        checks.append(_check("calling", f"Lead Orbit can place {what} calls to {COUNTRY_NAME.get(country, 'this market')}",
+        problem = availability(db, ctx.application_id, country, c.category, ai=ai_call)
+        checks.append(_check("calling", f"A number for {what} calls to {COUNTRY_NAME.get(country, 'this market')}",
                              problem is None, problem, step="setup",
-                             meta={"note": "Calls come from a Lead Orbit-managed number"}))
+                             action_url=rd.app_url(ctx, "/voice/numbers"), action_label="Your numbers",
+                             meta={"note": "Calls come from your own number, through your provider account"}))
+        from app.providers.voice.factory import speech_missing
+
+        if settings.voice_live and speech_missing():
+            checks.append(_check("speech", "Speech service", False, "Lead Orbit's speech service isn't configured "
+                                 "yet. Contact support.", step="setup"))
     if country == "IN" and india_dlt_required():
         reg = dlt_row(db, c.application_id)
         checks.append(_check("registration", "TRAI DLT entity registration",
@@ -438,8 +444,8 @@ def test_call(db: Session, ctx: AppContext, campaign_id: str, data: TestCall) ->
     from app.providers.voice.base import OutboundCall, TransientVoiceError
     from app.providers.voice.factory import provider_for
     from app.services.billing import wallet as wl
-    from app.services.voice import engine, events
-    from app.services.voice.numbers import availability, live_country, pick_caller, test_kinds
+    from app.services.voice import connections, engine, events
+    from app.services.voice.numbers import availability, pick_caller, test_kinds
     from app.utils.contact_normalize import InvalidValue, parse_phone
 
     ctx.require(Perm.VOICE_WRITE)
@@ -478,10 +484,12 @@ def test_call(db: Session, ctx: AppContext, campaign_id: str, data: TestCall) ->
     out = []
     for ph in phones:
         country = (ph.country or market or "").upper()
-        # Development: a test call to a country that isn't live yet goes out from a live US number instead.
-        via = "US" if (settings.VOICE_TEST_CALLS_ANY_COUNTRY and settings.ENVIRONMENT != "production"
-                       and settings.voice_live and not live_country(country)) else country
-        problem = availability(db, via, c.category, ai=True, test=True)
+        # Development: a test call may go out from a number in another country (e.g. a US Twilio number).
+        via = country
+        if (settings.VOICE_TEST_CALLS_ANY_COUNTRY and settings.ENVIRONMENT != "production" and settings.voice_live
+                and availability(db, ctx.application_id, country, c.category, ai=True, test=True)):
+            via = "US" if country != "US" else "IN"
+        problem = availability(db, ctx.application_id, via, c.category, ai=True, test=True)
         if problem:
             raise ValidationFailed(problem, code="CALLING_UNAVAILABLE")
         unit, cur = rules.price_per_minute(country, ai=True)
@@ -502,18 +510,19 @@ def test_call(db: Session, ctx: AppContext, campaign_id: str, data: TestCall) ->
                          contact_id=None, to_phone=ph.e164, country=country, status="placing", agent_id=agent.id)
         db.add(call)
         db.flush()
-        pn = pick_caller(db, country=via, kind=test_kinds(via, c.category), contact_id=None)
+        pn = pick_caller(db, application_id=ctx.application_id, country=via, kind=test_kinds(via, c.category),
+                         contact_id=None)
         if pn is None:
-            raise ValidationFailed(f"Calling to {COUNTRY_NAME.get(country, country)} isn't available yet",
+            raise ValidationFailed(f"None of your numbers can call {COUNTRY_NAME.get(country, country)}",
                                    code="CALLING_UNAVAILABLE")
-        provider, pname = provider_for(pn.provider)
+        provider, pname = provider_for(db, pn)
         call.attempts, call.provider, call.from_number = 1, pname, pn.number
+        status_cb, urls = connections.call_urls(db, pn, pname, call.id, 1)
         try:
             res = provider.place(OutboundCall(
                 to=ph.e164, caller_id=pn.number, script=script.build(snap, None, call.id),
-                status_callback=script.status_callback(pname, call.id, 1), idempotency_key=f"{call.id}:1",
-                meta={"state": {"c": call.id, "a": 1}, "time_limit_secs": max_minutes * 60 + 60,
-                      "stream_url": script.exotel_stream_url(call.id) if pname == "exotel" else None},
+                status_callback=status_cb, idempotency_key=f"{call.id}:1",
+                meta={"state": {"c": call.id, "a": 1}, "time_limit_secs": max_minutes * 60 + 60, **urls},
                 machine_detection=False))
         except TransientVoiceError as exc:
             raise ValidationFailed("The phone network is busy right now. Try the test call again in a minute.",

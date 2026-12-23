@@ -218,18 +218,13 @@ def test_readiness_blocks_missing_registration_and_message(india, monkeypatch):
     a = india
     camp = a.post(f"{a.v}/campaigns", json={"name": "Promo"}).json()
     a.patch(f"{a.v}/campaigns/{camp['id']}", json={"audience": {"all": True}})
-    # India calling is off (coming soon): no DLT step is asked for, only the agent is missing.
-    monkeypatch.setattr(settings, "VOICE_LIVE_COUNTRIES", ["US"])
+    # Calls to India need the TRAI DLT registration recorded.
+    assert a.get(f"{a.v}/overview").json()["setup"]["dlt_required"] is True
     rd = a.get(f"{a.v}/campaigns/{camp['id']}/readiness").json()
-    assert {ch["key"] for ch in rd["checks"] if not ch["ok"]} == {"message"}
-    assert a.get(f"{a.v}/overview").json()["setup"]["dlt_required"] is False
-    # Once India is switched on, the TRAI DLT registration is required again.
-    monkeypatch.setattr(settings, "VOICE_LIVE_COUNTRIES", ["US", "IN"])
-    rd = a.get(f"{a.v}/campaigns/{camp['id']}/readiness").json()
-    # No caller step: the platform check passes in simulation, registration and message are missing.
+    # Simulation needs no number of your own: registration and message are missing.
     assert {ch["key"] for ch in rd["checks"] if not ch["ok"]} == {"registration", "message"}
     calling = next(ch for ch in rd["checks"] if ch["key"] == "calling")
-    assert calling["ok"] and calling["label"] == "Lead Orbit can place promotional calls to India"
+    assert calling["ok"] and calling["label"] == "A number for promotional calls to India"
     assert rd["estimate"]["eligible"] == 5 and rd["estimate"]["excluded"]["no_consent"] == 1
     assert a.post(f"{a.v}/campaigns/{camp['id']}/send").json()["error"]["code"] == "CAMPAIGN_NOT_READY"
 

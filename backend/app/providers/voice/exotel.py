@@ -14,6 +14,7 @@ https://developer.exotel.com/docs/voice-v1/api-reference/status-callback
 import httpx
 
 from app.providers.voice.base import CallResult, OutboundCall, TransientVoiceError, VoiceProvider
+from app.providers.voice.twilio import ProviderAuthError
 
 SAMPLE_RATE = 8000  # the phone call itself is 8 kHz, so a higher stream rate adds nothing
 
@@ -26,8 +27,54 @@ class ExotelVoiceProvider(VoiceProvider):
         if not (api_key and api_token and account_sid):
             raise ValueError("Exotel API key, API token and account SID are required")
         self._auth = (api_key, api_token)
-        self._base = f"https://{subdomain.strip().removeprefix('https://').rstrip('/')}/v1/Accounts/{account_sid}"
+        self._host = f"https://{subdomain.strip().removeprefix('https://').rstrip('/')}"
+        self._sid = account_sid
+        self._base = f"{self._host}/v1/Accounts/{account_sid}"
         self._timeout = timeout
+
+    def _get(self, url: str) -> dict:
+        try:
+            r = httpx.get(url, auth=self._auth, timeout=self._timeout, headers={"Accept": "application/json"})
+        except httpx.HTTPError as exc:
+            raise TransientVoiceError(f"exotel network error: {type(exc).__name__}") from exc
+        if r.status_code == 429 or r.status_code >= 500:
+            raise TransientVoiceError(f"exotel status {r.status_code}")
+        if r.status_code in (401, 403):
+            raise ProviderAuthError("Exotel didn't accept the API key, token and account SID")
+        if r.status_code >= 400:
+            raise ValueError(f"Exotel returned {r.status_code}")
+        try:
+            body = r.json()
+        except ValueError:
+            body = {}
+        return body if isinstance(body, dict) else {}
+
+    def call_live(self, call_sid: str) -> bool:
+        """True when this account has this call in progress (Exotel doesn't sign its streams: ask Exotel)."""
+        try:
+            body = self._get(f"{self._base}/Calls/{call_sid}.json")
+        except ValueError:
+            return False
+        status = str((body.get("Call") or {}).get("Status") or "").lower()
+        return status in ("in-progress", "ringing", "queued")
+
+    def verify(self) -> str:
+        """Raises ProviderAuthError when the credentials are wrong (a one-row call list is the cheapest check)."""
+        self._get(f"{self._base}/Calls.json?PageSize=1")
+        return "Exotel account"
+
+    def list_numbers(self) -> list[dict]:
+        """The account's ExoPhones. Best effort: when Exotel's numbers API isn't available to the account, the
+        business adds its numbers by hand."""
+        body = self._get(f"{self._host}/v2_beta/Accounts/{self._sid}/IncomingPhoneNumbers")
+        rows = body.get("incoming_phone_numbers") or body.get("IncomingPhoneNumbers") or []
+        out = []
+        for n in rows if isinstance(rows, list) else []:
+            num = str((n or {}).get("phone_number") or "").strip()
+            if num:
+                out.append({"number": num if num.startswith("+") else f"+91{num.lstrip('0')}",
+                            "ref": str(n.get("sid") or num), "label": str(n.get("friendly_name") or "")[:80] or None})
+        return out
 
     def place(self, call: OutboundCall) -> CallResult:
         stream = call.meta.get("stream_url")

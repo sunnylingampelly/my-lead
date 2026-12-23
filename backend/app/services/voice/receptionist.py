@@ -1,21 +1,20 @@
-"""Inbound AI receptionist: a business takes a dedicated US number, picks one of its AI agents (and optionally a
-booking page), and calls to that number are answered by the agent, which can book meetings while on the call.
+"""Inbound AI agent: calls to one of the business's own numbers (from its connected Exotel, Plivo or Twilio account)
+are answered by one of its AI agents, which can book meetings while on the call. There is no number fee: the
+business pays its provider for the number and the call, and Lead Orbit charges per AI minute.
 
-* Numbers come from the platform pool (country US, local first): taking one marks it "assigned" to the
-  application, so outbound calls never use it; releasing it puts it back. In simulation mode a number is made up.
-* Price: RECEPTIONIST_NUMBER_MONTHLY_USD per month from the wallet (converted to its currency), charged when the
-  number is taken and every 30 days after (`renew_due`, daily beat). The Pro plan includes one number. A renewal
-  the wallet can't cover pauses answering, tells the admins, and after RECEPTIONIST_GRACE_DAYS releases the number.
-* Each receptionist has an inbound voice campaign (category "inbound", status "inbound", never dialled by the
-  campaign runner) holding the agent snapshot: calls are VoiceCall rows of it, so call minutes, transcripts, AI
-  summaries, CRM activity and wallet settlement work exactly as for outbound AI calls.
-* Telnyx: an incoming call (call.initiated, direction incoming, no client_state yet) on one of these numbers is
-  answered with our client_state; call.answered then starts Conversation Relay like an outbound AI call.
+* Setting one up points the number at Lead Orbit: automatically for Twilio (the number's voice URL) and Plivo (a
+  Lead Orbit application on the account); for Exotel the business adds a Voicebot applet with our stream URL in
+  App Bazaar (the page shows the URL).
+* Each one has an inbound voice campaign (category "inbound", status "inbound", never dialled by the campaign
+  runner) holding the agent snapshot: calls are VoiceCall rows of it, so call minutes, transcripts, AI summaries,
+  CRM activity and wallet settlement work exactly as for outbound AI calls.
+* A call: Twilio/Plivo ask /public/voice/{provider}/{token}/incoming what to do (we answer with a stream to our
+  WebSocket); Exotel opens /public/voice/exotel-in/{token}/ws directly. incoming_call() creates the call, and the
+  stream bridge (exotel_stream.py) holds the conversation and records the talk time when it ends.
 * Booking: the agent is given the next free times of the booking page and books with a marker
   `[BOOK|<start UTC ISO>|<name>|<email or ->]` that relay.py turns into a real booking (services/booking/public.py
   book_by_phone): the caller hears the confirmation (or that the time was just taken)."""
-from datetime import datetime, timedelta
-from decimal import Decimal
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -26,41 +25,52 @@ from app.core.logging import get_logger
 from app.core.permissions import Perm
 from app.models import Contact
 from app.models.booking import BookingPage
-from app.models.voice import PhoneNumber, VoiceAgent, VoiceCall, VoiceCampaign, VoiceReceptionist
+from app.models.voice import VoiceAgent, VoiceCall, VoiceCallerId, VoiceCampaign, VoiceConnection, VoiceReceptionist
 from app.services import audit_service
-from app.services.billing import plans
 from app.utils.time import utcnow
 
 log = get_logger(__name__)
-COUNTRY = "US"
-PERIOD = timedelta(days=30)
 SLOTS_OFFERED = 12
+ACTIVE = ("active", "paused")
 
 
-def price_usd() -> Decimal:
-    return Decimal(str(settings.RECEPTIONIST_NUMBER_MONTHLY_USD))
+def out(db: Session, r: VoiceReceptionist, show_setup: bool = True) -> dict:
+    from app.services.voice import connections
 
-
-def out(db: Session, r: VoiceReceptionist) -> dict:
     agent = db.get(VoiceAgent, r.agent_id) if r.agent_id else None
     page = db.get(BookingPage, r.booking_page_id) if r.booking_page_id else None
+    n = db.get(VoiceCallerId, r.caller_id_id) if r.caller_id_id else None
+    conn = db.get(VoiceConnection, n.connection_id) if n is not None and n.connection_id else None
     calls = db.scalar(select(VoiceCall.id).where(VoiceCall.campaign_id == r.campaign_id).limit(1)) \
         if r.campaign_id else None
-    return {"id": r.id, "name": r.name, "number": r.number, "status": r.status,
+    return {"id": r.id, "name": r.name, "number": r.number, "number_id": r.caller_id_id, "status": r.status,
+            "provider": conn.provider if conn else None,
+            "provider_name": connections.NAMES.get(conn.provider) if conn else None,
+            "setup_url": connections.incoming_url(conn) if show_setup and conn is not None and conn.provider == "exotel"
+            else None,
             "agent": {"id": agent.id, "name": agent.name} if agent else None,
             "booking_page": {"id": page.id, "name": page.name} if page else None, "campaign_id": r.campaign_id,
-            "has_calls": bool(calls), "included": r.included, "monthly_price": float(r.monthly_price or 0),
-            "currency": r.currency, "paid_until": r.paid_until, "renewal_failed_at": r.renewal_failed_at,
-            "created_at": r.created_at}
+            "has_calls": bool(calls), "created_at": r.created_at}
+
+
+def _in_use(db: Session, caller_id: str, except_id: str | None = None) -> bool:
+    q = select(VoiceReceptionist.id).where(VoiceReceptionist.caller_id_id == caller_id,
+                                           VoiceReceptionist.status.in_(ACTIVE))
+    if except_id:
+        q = q.where(VoiceReceptionist.id != except_id)
+    return db.scalar(q.limit(1)) is not None
 
 
 def meta(db: Session, ctx) -> dict:
+    """The workspace's numbers an AI agent could answer (not already answered by another one)."""
+    from app.services.voice import connections
+
     ctx.require(Perm.VOICE_READ)
-    pro_used = _included_used(db, ctx.organization_id)
-    return {"country": COUNTRY, "monthly_price_usd": float(price_usd()),
-            "included_available": plans.has_feature(db, ctx.organization_id, "receptionist_number") and not pro_used,
-            "live": COUNTRY in settings.VOICE_LIVE_COUNTRIES and settings.voice_live,
-            "numbers_available": _pool(db, count=True) > 0 or not settings.voice_live}
+    rows = db.scalars(select(VoiceCallerId).join(VoiceConnection, VoiceConnection.id == VoiceCallerId.connection_id)
+                      .where(VoiceCallerId.application_id == ctx.application_id, VoiceCallerId.status == "active")
+                      .order_by(VoiceCallerId.number))
+    return {"live": settings.voice_live,
+            "numbers": [{**connections.number_out(db, n), "available": not _in_use(db, n.id)} for n in rows]}
 
 
 def list_all(db: Session, ctx) -> list[VoiceReceptionist]:
@@ -73,40 +83,8 @@ def list_all(db: Session, ctx) -> list[VoiceReceptionist]:
 def get(db: Session, ctx, rid: str) -> VoiceReceptionist:
     r = db.get(VoiceReceptionist, rid) if rid else None
     if r is None or r.application_id != ctx.application_id:
-        raise NotFound("Receptionist not found")
+        raise NotFound("Inbound agent not found")
     return r
-
-
-def _included_used(db: Session, organization_id: str) -> bool:
-    return db.scalar(select(VoiceReceptionist.id).where(VoiceReceptionist.organization_id == organization_id,
-                                                        VoiceReceptionist.included.is_(True),
-                                                        VoiceReceptionist.status != "lapsed").limit(1)) is not None
-
-
-def _pool(db: Session, count: bool = False):
-    from app.services.voice import numbers
-
-    q = select(PhoneNumber).where(PhoneNumber.status == "available", PhoneNumber.country == COUNTRY,
-                                  PhoneNumber.kind == "local")
-    rows = [p for p in db.scalars(q.order_by(PhoneNumber.created_at)) if numbers._usable(p.provider)]
-    return len(rows) if count else rows
-
-
-def _take_number(db: Session) -> PhoneNumber:
-    from app.services.voice import numbers
-
-    rows = _pool(db)
-    if not rows and not settings.voice_live:
-        numbers._fill_simulated(db, COUNTRY, "local", n=1)
-        rows = _pool(db)
-    # Keep at least one local number for outbound calls when the pool is small.
-    if not rows or (len(rows) == 1 and settings.voice_live):
-        raise ValidationFailed("No US numbers are available right now. We've been told and will add more; "
-                               "please try again later.", code="NO_NUMBERS")
-    p = db.scalar(select(PhoneNumber).where(PhoneNumber.id == rows[0].id).with_for_update())
-    if p is None or p.status != "available":
-        raise ValidationFailed("That number was just taken. Try again.", code="NO_NUMBERS")
-    return p
 
 
 def _check_agent(db: Session, ctx, agent_id: str | None) -> VoiceAgent:
@@ -129,7 +107,18 @@ def _check_page(db: Session, ctx, page_id: str | None) -> BookingPage | None:
     return p
 
 
-def _snapshot(db: Session, r: VoiceReceptionist, campaign: VoiceCampaign, agent: VoiceAgent, number: PhoneNumber,
+def _check_number(db: Session, ctx, number_id: str | None, except_id: str | None = None) -> VoiceCallerId:
+    n = db.get(VoiceCallerId, number_id) if number_id else None
+    if n is None or n.application_id != ctx.application_id or not n.connection_id or n.status != "active":
+        raise ValidationFailed("Choose one of your numbers (connect your provider under Your numbers first)",
+                               code="INVALID_REFERENCE", details={"field": "number_id"})
+    if _in_use(db, n.id, except_id):
+        raise ValidationFailed("Another AI agent already answers this number", code="NUMBER_IN_USE",
+                               details={"field": "number_id"})
+    return n
+
+
+def _snapshot(db: Session, r: VoiceReceptionist, campaign: VoiceCampaign, agent: VoiceAgent, number: VoiceCallerId,
               page: BookingPage | None) -> dict:
     from app.services.voice import script
     from app.services.voice.ai_results import _business_name
@@ -140,69 +129,52 @@ def _snapshot(db: Session, r: VoiceReceptionist, campaign: VoiceCampaign, agent:
 
 
 def _sync_campaign(db: Session, r: VoiceReceptionist, agent: VoiceAgent, page: BookingPage | None,
-                   number: PhoneNumber) -> None:
+                   number: VoiceCallerId) -> None:
     from app.services.voice import rules
 
     c = db.get(VoiceCampaign, r.campaign_id) if r.campaign_id else None
-    _, currency = rules.price_per_minute(COUNTRY, ai=True)
+    _, currency = rules.price_per_minute(number.country, ai=True)
     if c is None:
         c = VoiceCampaign(organization_id=r.organization_id, application_id=r.application_id,
-                          name=f"Receptionist {r.number}"[:160], category="inbound", status="inbound",
+                          name=f"Inbound {r.number}"[:160], category="inbound", status="inbound",
                           message_type="ai_agent", agent_id=agent.id, provider=number.provider, audience={},
                           snapshot={}, recipient_count=0, excluded={}, currency=currency, launched_at=utcnow(),
                           opt_out_keypress=False, max_attempts=1, created_by_id=r.created_by_id)
         db.add(c)
         db.flush()
         r.campaign_id = c.id
-    c.agent_id = agent.id
+    c.agent_id, c.provider, c.currency = agent.id, number.provider, currency
     c.snapshot = _snapshot(db, r, c, agent, number, page)
 
 
-def _charge(db: Session, r: VoiceReceptionist, start: datetime) -> bool:
-    from app.services.billing import subscriptions
+def create(db: Session, ctx, *, name: str, agent_id: str, booking_page_id: str | None,
+           number_id: str | None = None) -> tuple[VoiceReceptionist, str | None]:
+    """Returns the inbound agent and a set-up note for the business (Exotel: where to paste our URL), if any."""
+    from app.services.voice import connections
 
-    return subscriptions.charge_recurring(
-        db, r.organization_id, key=f"receptionist:{r.id}:{start.isoformat(timespec='minutes')}", amount=price_usd(),
-        currency="USD", description=f"AI receptionist number {r.number} (30 days)", application_id=r.application_id,
-        reference_type="voice_receptionist", reference_id=r.id)
-
-
-def create(db: Session, ctx, *, name: str, agent_id: str, booking_page_id: str | None) -> VoiceReceptionist:
     ctx.require(Perm.VOICE_WRITE)
     agent = _check_agent(db, ctx, agent_id)
     page = _check_page(db, ctx, booking_page_id)
-    if settings.voice_live and COUNTRY not in settings.VOICE_LIVE_COUNTRIES:
-        raise ValidationFailed("Live calls to the US aren't switched on yet", code="VOICE_NOT_LIVE")
-    number = _take_number(db)
-    included = plans.has_feature(db, ctx.organization_id, "receptionist_number") and \
-        not _included_used(db, ctx.organization_id)
-    now = utcnow()
+    number = _check_number(db, ctx, number_id)
     r = VoiceReceptionist(organization_id=ctx.organization_id, application_id=ctx.application_id,
-                          name=(name or "").strip()[:120] or "Receptionist", phone_number_id=number.id,
+                          name=(name or "").strip()[:120] or "Inbound agent", caller_id_id=number.id,
                           number=number.number, agent_id=agent.id, booking_page_id=page.id if page else None,
-                          status="active", included=included, monthly_price=0 if included else price_usd(),
-                          currency="USD", paid_until=now + PERIOD, created_by_id=ctx.user.id)
+                          status="active", included=False, created_by_id=ctx.user.id)
     db.add(r)
     db.flush()
-    if not included and not _charge(db, r, now):
-        raise ValidationFailed(f"Add money to your wallet first: the number costs ${price_usd()} a month.",
-                               code="INSUFFICIENT_BALANCE")
-    number.status, number.organization_id, number.application_id = "assigned", ctx.organization_id, \
-        ctx.application_id
-    number.assigned_at = now
     _sync_campaign(db, r, agent, page, number)
+    note = connections.configure_inbound(db, number)
     audit_service.record(db, "voice.receptionist_created", actor_user_id=ctx.user.id,
                          organization_id=ctx.organization_id, application_id=ctx.application_id,
-                         target_type="voice_receptionist", target_id=r.id,
-                         summary=f"AI receptionist on {r.number}" + (" (included in Pro)" if included else ""))
-    return r
+                         target_type="voice_receptionist", target_id=r.id, summary=f"AI agent answers {r.number}")
+    return r, note
 
 
 def update(db: Session, ctx, rid: str, data: dict) -> VoiceReceptionist:
     ctx.require(Perm.VOICE_WRITE)
     r = get(db, ctx, rid)
     if r.status == "lapsed":
-        raise ValidationFailed("This number was released", code="LAPSED")
+        raise ValidationFailed("This number was removed", code="LAPSED")
     if data.get("name"):
         r.name = data["name"].strip()[:120] or r.name
     agent = _check_agent(db, ctx, data["agent_id"]) if data.get("agent_id") else db.get(VoiceAgent, r.agent_id)
@@ -212,22 +184,22 @@ def update(db: Session, ctx, rid: str, data: dict) -> VoiceReceptionist:
         raise ValidationFailed("Choose one of your AI agents", code="INVALID_REFERENCE", details={"field": "agent_id"})
     r.agent_id, r.booking_page_id = agent.id, page.id if page else None
     if data.get("status") in ("active", "paused"):
-        if data["status"] == "active" and r.renewal_failed_at is not None:
-            raise ValidationFailed("Top up your wallet: the monthly fee is unpaid", code="INSUFFICIENT_BALANCE")
         r.status = data["status"]
-    _sync_campaign(db, r, agent, page, db.get(PhoneNumber, r.phone_number_id))
+    number = db.get(VoiceCallerId, r.caller_id_id) if r.caller_id_id else None
+    if number is None:
+        raise ValidationFailed("This number was removed", code="LAPSED")
+    _sync_campaign(db, r, agent, page, number)
     return r
 
 
-def release(db: Session, r: VoiceReceptionist, *, actor_id: str | None = None, reason: str = "released") -> None:
-    """Give the number back to the pool (calls to it are no longer answered for this business)."""
-    p = db.get(PhoneNumber, r.phone_number_id)
-    if p is not None and p.status == "assigned" and p.application_id == r.application_id:
-        p.status, p.organization_id, p.application_id, p.released_at = "available", None, None, utcnow()
+def release(db: Session, r: VoiceReceptionist, *, actor_id: str | None = None, reason: str = "removed") -> None:
+    """Stop answering the number (the number itself stays in the provider account and can be answered again)."""
     r.status = "lapsed"
+    r.caller_id_id = None
     audit_service.record(db, "voice.receptionist_released", actor_user_id=actor_id,
                          organization_id=r.organization_id, application_id=r.application_id,
-                         target_type="voice_receptionist", target_id=r.id, summary=f"Released {r.number} ({reason})")
+                         target_type="voice_receptionist", target_id=r.id,
+                         summary=f"AI agent stopped answering {r.number} ({reason})")
 
 
 def delete(db: Session, ctx, rid: str) -> None:
@@ -235,54 +207,33 @@ def delete(db: Session, ctx, rid: str) -> None:
     release(db, get(db, ctx, rid), actor_id=ctx.user.id)
 
 
-def renew_due(db: Session, now: datetime | None = None) -> int:
-    """Daily: charge numbers whose 30 days are up; pause unpaid ones, and release them after the grace period."""
-    from app.core.permissions import Perm as P
-    from app.services.forms.service import members_with
-    from app.services.notification_service import notify
-
-    now = now or utcnow()
-    done = 0
-    rows = list(db.scalars(select(VoiceReceptionist).where(VoiceReceptionist.status.in_(("active", "paused")),
-                                                           VoiceReceptionist.paid_until <= now)))
-    for r in rows:
-        if r.included and plans.has_feature(db, r.organization_id, "receptionist_number"):
-            r.paid_until = (r.paid_until or now) + PERIOD
-        elif _charge(db, r, r.paid_until or now):
-            r.included = False
-            r.paid_until, r.renewal_failed_at = (r.paid_until or now) + PERIOD, None
-            if r.status == "paused" and r.monthly_price is not None:
-                r.status = "active"
-            r.monthly_price = price_usd()
-        elif r.renewal_failed_at is None:
-            r.renewal_failed_at, r.status = now, "paused"
-            for uid in members_with(db, r.organization_id, r.application_id, P.CAMPAIGNS_WRITE):
-                notify(db, uid, type_="receptionist_unpaid", title=f"AI receptionist {r.number} paused",
-                       body=f"The monthly fee couldn't be paid from your wallet. Top up within "
-                            f"{settings.RECEPTIONIST_GRACE_DAYS} days to keep this number.",
-                       link=f"/apps/{r.application_id}/voice/receptionist", level="warning",
-                       organization_id=r.organization_id, application_id=r.application_id)
-        elif r.renewal_failed_at <= now - timedelta(days=settings.RECEPTIONIST_GRACE_DAYS):
-            release(db, r, reason="monthly fee unpaid")
-        done += 1
-        db.commit()
-    return done
+def renew_due(db: Session, now=None) -> int:
+    """Kept for the daily beat entry: there are no number fees any more."""
+    return 0
 
 
 # ------------------------------------------------------------------ calls
 
 
-def for_number(db: Session, number: str) -> VoiceReceptionist | None:
-    return db.scalar(select(VoiceReceptionist).where(VoiceReceptionist.number == number,
-                                                     VoiceReceptionist.status.in_(("active", "paused"))))
+def for_number(db: Session, number: str, connection_id: str | None = None) -> VoiceReceptionist | None:
+    q = select(VoiceReceptionist).where(VoiceReceptionist.number == number, VoiceReceptionist.status.in_(ACTIVE))
+    if connection_id:
+        q = q.join(VoiceCallerId, VoiceCallerId.id == VoiceReceptionist.caller_id_id).where(
+            VoiceCallerId.connection_id == connection_id)
+    return db.scalar(q.limit(1))
 
 
 def can_answer(db: Session, r: VoiceReceptionist) -> str | None:
-    """None when the receptionist may answer now; otherwise why not."""
+    """None when the agent may answer now; otherwise why not."""
+    from app.models import Application
+    from app.services.agency.lifecycle import ON_HOLD
     from app.services.billing import wallet as wl
 
     if r.status != "active" or not r.campaign_id or not r.agent_id:
         return "paused"
+    app = db.get(Application, r.application_id)
+    if app is None or app.client_status in ON_HOLD:  # a paused or archived agency client
+        return "client_on_hold"
     w = wl.get_wallet(db, r.organization_id)
     if wl.available(db, w, r.application_id) <= 0:  # also when the workspace's "stop" budget is used up
         return "wallet_empty"
@@ -294,33 +245,50 @@ def _contact_for(db: Session, application_id: str, phone: str) -> Contact | None
                      .order_by(Contact.created_at).limit(1))
 
 
+def _e164(raw: str | None, country: str | None) -> str:
+    from app.utils.contact_normalize import InvalidValue, parse_phone
+
+    try:
+        parsed = parse_phone(raw, country)
+    except InvalidValue:
+        parsed = None
+    return parsed.e164 if parsed else str(raw or "")[:20]
+
+
+def incoming_call(db: Session, conn: VoiceConnection, *, to: str, from_: str, sid: str | None) -> VoiceCall | None:
+    """Someone is calling one of the business's numbers: the call to answer, or None (not answered)."""
+    region = "IN" if conn.provider == "exotel" else None
+    to_n, from_n = _e164(to, region), _e164(from_, region)
+    r = for_number(db, to_n, conn.id)
+    if r is None and not to:  # the provider didn't say which number was called: fine if only one is answered
+        rows = list(db.scalars(select(VoiceReceptionist).join(
+            VoiceCallerId, VoiceCallerId.id == VoiceReceptionist.caller_id_id).where(
+            VoiceCallerId.connection_id == conn.id, VoiceReceptionist.status.in_(ACTIVE)).limit(2)))
+        r = rows[0] if len(rows) == 1 else None
+    why = "unknown_number" if r is None else can_answer(db, r)
+    if why is not None or r is None:
+        log.info("inbound_not_answering", provider=conn.provider, reason=why)
+        return None
+    number = db.get(VoiceCallerId, r.caller_id_id) if r.caller_id_id else None
+    contact = _contact_for(db, r.application_id, from_n)
+    call = VoiceCall(organization_id=r.organization_id, application_id=r.application_id, campaign_id=r.campaign_id,
+                     contact_id=contact.id if contact else None, to_phone=from_n[:20], from_number=to_n[:20],
+                     country=number.country if number else None, status="ringing", provider=conn.provider,
+                     provider_call_id=(sid or "")[:128] or None, attempts=1, agent_id=r.agent_id)
+    db.add(call)
+    db.commit()
+    return call
+
+
 def incoming(db: Session, *, to: str, from_: str, ccid: str, api=None) -> VoiceCall | None:
-    """Telnyx says a call is ringing on one of our numbers: answer it for the business (or hang up)."""
+    """Telnyx numbers are no longer used: an incoming Telnyx call is hung up."""
     from app.services.voice import telnyx_flow
 
-    api = api or telnyx_flow.client()
-    r = for_number(db, to)
-    why = "unknown_number" if r is None else can_answer(db, r)
-    if why is not None:
-        log.info("receptionist_not_answering", to=to, reason=why)
-        try:
-            api.hangup(ccid, {})
-        except Exception as exc:  # noqa: BLE001 - the caller just hears the call end
-            log.info("receptionist_hangup_failed", error=str(exc)[:200])
-        return None
-    contact = _contact_for(db, r.application_id, from_)
-    call = VoiceCall(organization_id=r.organization_id, application_id=r.application_id, campaign_id=r.campaign_id,
-                     contact_id=contact.id if contact else None, to_phone=from_[:20], from_number=to[:20],
-                     country=COUNTRY, status="ringing", provider="telnyx", provider_call_id=ccid, attempts=1,
-                     agent_id=r.agent_id)
-    db.add(call)
-    db.flush()
-    db.commit()
     try:
-        api.answer(ccid, {"c": call.id, "a": call.attempts})
+        (api or telnyx_flow.client()).hangup(ccid, {})
     except Exception as exc:  # noqa: BLE001
-        log.warning("receptionist_answer_failed", call_id=call.id, error=str(exc)[:200])
-    return call
+        log.info("telnyx_inbound_hangup_failed", error=str(exc)[:200])
+    return None
 
 
 # ------------------------------------------------------------------ booking during a call
@@ -372,7 +340,7 @@ def book(db: Session, call_id: str, page_id: str, start: str, name: str, email: 
     from app.utils.contact_normalize import InvalidValue, parse_phone
 
     try:  # caller IDs can be withheld or odd: book without the number rather than fail
-        phone = parse_phone(call.to_phone, COUNTRY).e164 if call.to_phone else None
+        phone = parse_phone(call.to_phone, call.country or "US").e164 if call.to_phone else None
     except (InvalidValue, ValueError):
         phone = None
     try:

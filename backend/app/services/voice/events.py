@@ -26,6 +26,37 @@ PROGRESS = {"placed": "dialing", "ringing": "ringing", "answered": "in_progress"
 ORDER = {"placing": 0, "dialing": 1, "ringing": 2, "in_progress": 3}
 
 
+# Agents are capped at 15 minutes (plus the provider's 60 s margin): no real call talks longer.
+MAX_TALK_SECONDS = 16 * 60 + 60
+
+
+def _aware(d: datetime) -> datetime:
+    return d if d.tzinfo else d.replace(tzinfo=utcnow().tzinfo)
+
+
+def _plausible_talk_time(call: VoiceCall, seconds: int, at: datetime) -> int:
+    """Talk time reported by a status callback, held to what could really have happened: never more than the
+    longest call, nor (with a minute's margin) more than the time since the call was answered."""
+    seconds = max(0, min(seconds, MAX_TALK_SECONDS))
+    if call.answered_at is not None:
+        elapsed = int((_aware(at) - _aware(call.answered_at)).total_seconds())
+        seconds = min(seconds, max(elapsed, 0) + 60)
+    return seconds
+
+
+def stream_talk_time(db: Session, call: VoiceCall, seconds: int) -> bool:
+    """The audio stream measured this much talk time. A status callback may have reported less (or been forged
+    to): bill the longer of the two."""
+    seconds = max(0, min(int(seconds), MAX_TALK_SECONDS))
+    if call.status not in ("completed", "voicemail") or seconds <= (call.duration_seconds or 0) + 15:
+        return False
+    call.duration_seconds = seconds
+    call.billable_minutes = rules.billable_minutes(seconds)
+    unit, _ = rules.price_per_minute(call.country, ai=bool(call.agent_id))
+    call.cost = Decimal(str(round(call.billable_minutes * unit, 4)))
+    return True
+
+
 def apply(db: Session, call: VoiceCall, type_: str, *, occurred_at: datetime | None = None,
           provider: str | None = None, provider_event_id: str | None = None, duration: int | None = None,
           answered_by: str | None = None, digits: str | None = None, error_code: str | None = None,
@@ -66,7 +97,7 @@ def apply(db: Session, call: VoiceCall, type_: str, *, occurred_at: datetime | N
     # Final outcome of this attempt.
     call.ended_at = at
     if type_ == "completed":
-        call.duration_seconds = int(duration or 0)
+        call.duration_seconds = _plausible_talk_time(call, int(duration or 0), at)
         call.answered_by = answered_by or call.answered_by
         if call.duration_seconds <= 0 and not call.answered_at:
             type_ = "no_answer"  # some carriers report an unanswered call as completed with no duration

@@ -372,9 +372,12 @@ class Settings(BaseSettings):
     # decision, 26 Nov 2026). Calls are excluded from plan discounts (NO_DISCOUNT_CHANNELS), so a discounted
     # minute is never sold below Telnyx's cost. India ₹4.49, US $0.0209, AE AED 1.27 (incl. machine detection + TTS).
     VOICE_PRICING: dict = Field(default_factory=lambda: _call_prices(TELNYX_MESSAGE_EXTRA_PER_MINUTE_USD))
-    # AI calling agents (replaces VOICE_PRICING for those calls): India ₹8.23, US $0.066, AE AED 1.43.
-    # Estimates assume AI_CALL_EXPECTED_MINUTES per answer.
-    VOICE_AI_PRICING: dict = Field(default_factory=lambda: _call_prices(TELNYX_AI_EXTRA_PER_MINUTE_USD))
+    # AI calls (owner's decision, 23 Dec 2026): the business brings its own number and pays its provider (Exotel,
+    # Plivo, Twilio) for the call; Lead Orbit charges per started AI minute for the speech and the AI: ₹4.99 in
+    # India (our cost about ₹1.30-2.40), the same in USD/AED elsewhere. Estimates assume AI_CALL_EXPECTED_MINUTES.
+    VOICE_AI_PRICING: dict = {"IN": {"currency": "INR", "per_minute": 4.99}, "US": {"currency": "USD", "per_minute": 0.06},
+                              "AE": {"currency": "AED", "per_minute": 0.22},
+                              "default": {"currency": "USD", "per_minute": 0.06}}
     # Usage channels priced at provider cost + a thin markup: no plan discount applies to them.
     NO_DISCOUNT_CHANNELS: tuple = ("voice",)
     AI_CALL_EXPECTED_MINUTES: int = 2

@@ -112,6 +112,7 @@ export const VoiceReportPage = named(() => import('@/modules/voice/VoiceReportPa
 export const VoiceCampaignsPage = named(voice, 'VoiceCampaignsPage')
 export const VoiceOverviewPage = named(voice, 'VoiceOverviewPage')
 export const ReceptionistPage = named(() => import('@/modules/voice/ReceptionistPage'), 'ReceptionistPage')
+export const NumbersPage = named(() => import('@/modules/voice/NumbersPage'), 'NumbersPage')
 export const VoiceAgentEditorPage = named(agents, 'VoiceAgentEditorPage')
 export const VoiceAgentsPage = named(agents, 'VoiceAgentsPage')
 export const DltRegistrationPage = named(() => import('@/modules/voice/RegistrationPage'), 'DltRegistrationPage')

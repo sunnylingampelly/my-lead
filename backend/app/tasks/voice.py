@@ -94,10 +94,24 @@ def process_voice_webhook(webhook_event_id: str) -> str:
             call = db.get(VoiceCall, p.get("call_ref"))
             if call is not None and p.get("attempt") is not None and int(p["attempt"]) != call.attempts:
                 call = None  # a late event from an earlier attempt
+            if call is not None and (call.provider != "exotel" or call.application_id != p.get("app_ref")):
+                call = None  # another workspace's connection can't report on this call
             if call is not None:
                 if p.get("sid") and not call.provider_call_id:
                     call.provider_call_id = str(p["sid"])
                 applied = exotel_flow.handle(db, call, p, w.event_id)
+        elif provider in ("twilio", "plivo"):
+            from app.services.voice import status_flow
+
+            call = db.get(VoiceCall, p.get("call_ref")) if p.get("call_ref") else None
+            if call is not None and p.get("attempt") is not None and int(p["attempt"]) != call.attempts:
+                call = None  # a late event from an earlier attempt
+            if call is not None and (call.provider != provider or call.application_id != p.get("app_ref")):
+                call = None
+            if call is not None:
+                if p.get("sid") and call.provider_call_id != p["sid"]:
+                    call.provider_call_id = str(p["sid"])
+                applied = status_flow.handle(db, call, p, w.event_id, provider)
         else:  # the simulator
             call = db.scalar(select(VoiceCall).where(VoiceCall.provider == provider,
                                                      VoiceCall.provider_call_id == str(p.get("call_id"))))
@@ -146,7 +160,7 @@ def sweep_ai_calls() -> int:
 
 @celery_app.task(name="app.tasks.voice.renew_receptionist_numbers")
 def renew_receptionist_numbers() -> int:
-    """Monthly fees of AI receptionist numbers whose 30 days are up (pause, then release, when unpaid)."""
+    """Retired: receptionists answer the business's own numbers, so there is no monthly fee (kept for queued runs)."""
     from app.services.voice import receptionist
 
     with SessionLocal() as db:

@@ -104,9 +104,6 @@ def status_callback(provider: str, call_id: str, attempt: int) -> str | None:
     """Telnyx posts every call event to one webhook; the call is identified by its client_state."""
     if provider == "telnyx":
         return render.public_url("/webhooks/voice/telnyx")
-    if provider == "exotel":
-        # Exotel doesn't sign callbacks: the secret in the path proves the callback is Exotel's.
-        return render.public_url(f"/webhooks/voice/exotel/{settings.EXOTEL_WEBHOOK_SECRET or 'dev'}")
     return None
 
 

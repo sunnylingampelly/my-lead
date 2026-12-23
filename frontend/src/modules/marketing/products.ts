@@ -470,13 +470,13 @@ export const PRODUCTS: Product[] = [
     icon: PhoneCall,
     meta: {
       title: 'Voice & AI calling agents · Lead Orbit',
-      description: 'Call leads with a trained AI agent that holds a real conversation and logs the outcome to your CRM, from numbers Lead Orbit manages. Coming soon.',
+      description: 'Call leads with a trained AI agent that holds a real conversation and logs the outcome to your CRM, from your own Exotel, Plivo or Twilio numbers. Coming soon.',
     },
     hero: {
       eyebrow: 'Voice & AI calls',
       title: ['AI agents that ', 'call, qualify', ' and book the next step.'],
       subhead:
-        'Every campaign call is handled by an AI agent you train: it holds a real conversation, qualifies the lead and logs the outcome. Calls come from numbers Lead Orbit manages, so there is nothing to rent. AI calls are coming soon.',
+        'Every campaign call is handled by an AI agent you train: it holds a real conversation, qualifies the lead and logs the outcome. Agents call from your own numbers and answer calls to them, through your Exotel, Plivo or Twilio account. AI calls are coming soon.',
     },
     features: [
       {
@@ -498,10 +498,10 @@ export const PRODUCTS: Product[] = [
         visual: { kind: 'checks', items: ['Outcome: Interested', 'Callback: Thu 11:00', 'Task created for Arjun', 'Summary saved'] },
       },
       {
-        title: 'No numbers to rent',
-        text: 'Lead Orbit picks the calling number for you from numbers it manages, and checks the calling rules before every call. You pay per minute only.',
-        bullets: ['Caller number chosen for you', 'Calling-window and do-not-call checks', 'Try every agent free in simulation mode'],
-        visual: { kind: 'steps', items: ['Campaign', 'Rules check', 'Managed number', 'Call placed'] },
+        title: 'Your own numbers',
+        text: 'Connect your Exotel, Plivo or Twilio account and your AI agents call from your numbers and answer calls to them. Lead Orbit checks the calling rules before every call.',
+        bullets: ['Exotel, Plivo and Twilio', 'Outbound campaigns and inbound answering', 'Calling-window and do-not-call checks'],
+        visual: { kind: 'steps', items: ['Your number', 'Rules check', 'AI agent', 'Call placed'] },
       },
     ],
     related: [
@@ -528,11 +528,11 @@ export const PRODUCTS: Product[] = [
         { key: 'voice_ai_minute', label: 'AI agent call', unit: 'per started minute' },
       ],
       limits: [{ key: 'voice_agents', label: 'AI calling agents' }],
-      note: 'Pay per started minute of connected call time. Numbers, transcripts and summaries are included.',
+      note: 'Pay per started minute of connected call time for the speech and AI; transcripts and summaries are included. Your phone provider bills you for your numbers and the line.',
     },
     faq: [
       { q: 'Which countries can I call?', a: 'AI calls are coming soon. We will open them country by country, starting with the US, then India and the UAE, with each country’s calling rules built in.' },
-      { q: 'Do I need to buy a phone number?', a: 'No. Lead Orbit places calls from numbers it manages and picks the calling number for you. There is nothing to rent or register.' },
+      { q: 'Do I need my own phone number?', a: 'Yes. Buy numbers from Exotel, Plivo or Twilio and connect your account in Lead Orbit. Your AI agents then call from those numbers and answer calls to them. Your provider bills you for the numbers and the line; Lead Orbit charges per minute for the speech and AI.' },
       { q: 'What languages can the AI agent speak?', a: 'On US calls: English and Spanish. Agents can also be set to English (India), Hindi, Tamil, Telugu or Arabic for testing in simulation, ready for when calls to India and the UAE open. Each agent speaks the language you set for it.' },
       { q: 'What happens after a call?', a: 'The recording, transcript, summary, interest level and any callback time are saved to the contact, and a callback becomes a CRM task.' },
       { q: 'Can people opt out?', a: 'Yes. They can press 9, or simply tell the AI agent to stop calling. Either way they are added to your do-not-call list.' },

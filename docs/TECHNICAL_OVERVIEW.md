@@ -20,7 +20,7 @@ workspace to **capture** leads, **work** them, and **convert** them:
 | --- | --- |
 | Capture | Lead forms (embeddable), lead sources (IndiaMART push/pull, JustDial, Google Ads lead forms, generic webhooks), website AI chatbot, booking pages, prospect finder (open data), AI receptionist (inbound calls) |
 | Work | Contacts/audience (import, segments, consent), CRM (companies, pipelines, deals, tasks, notes, timeline, scoring, assignment, SLA), unified inbox, live chat, Lead Orbit Meet video calls, quotes and UPI payment requests |
-| Convert / nurture | Email campaigns (A/B subject tests), cold email outreach sequences from the customer's own mailboxes, AI voice calls (Telnyx for the US, Exotel for India), automation workflows, AI Team (assistant + agents + Slack) |
+| Convert / nurture | Email campaigns (A/B subject tests), cold email outreach sequences from the customer's own mailboxes, AI voice calls (outbound and inbound) on the customer's own Exotel, Plivo or Twilio numbers, automation workflows, AI Team (assistant + agents + Slack) |
 | Platform | Organizations, applications, RBAC and custom roles, prepaid wallet and Starter/Pro plans, developer API + webhooks, Google Sheets / Zapier / Make, DPDP privacy tooling, Help and support tickets, the leadorbit.si website assistant, platform admin console |
 
 Users are: **organization members** (owner, admin, application manager, campaign manager, analyst, viewer, sales
@@ -61,7 +61,7 @@ flowchart LR
 
   BE & WK --> EXT
   subgraph EXT[External providers]
-    TEL[Telnyx<br/>Call Control + Conversation Relay]
+    TEL[Customer's Exotel / Plivo / Twilio<br/>+ Telnyx speech-to-text and text-to-speech]
     OR[OpenRouter<br/>LLM, embeddings, STT]
     PAY[Cashfree / Razorpay]
     MAIL[SES / SMTP<br/>customer SMTP/IMAP, Gmail, Graph]
@@ -80,7 +80,7 @@ Layering inside the backend (`backend/app`):
 | Routers | `api/v1/*.py` (assembled in `api/v1/router.py`), `api/public_api.py`, `api/embed_*.py` | HTTP only: validate input with Pydantic, resolve the tenant context, call a service, commit. |
 | Dependencies | `api/deps.py` | JWT auth, active-session check, `OrgCtx` / `AppCtx` resolution. |
 | Services | `services/<domain>/` | All business rules and permission checks. |
-| Providers | `providers/email`, `providers/voice/telnyx.py`, `providers/payments.py` | One adapter per external system, each with a simulation twin. |
+| Providers | `providers/email`, `providers/voice/` (exotel, plivo, twilio, codec), `providers/payments.py` | One adapter per external system, each with a simulation twin. |
 | Models | `models/*.py` | SQLAlchemy 2 declarative models. |
 | Tasks | `tasks/*.py`, `workers/celery_app.py`, `workers/dispatch.py` | Celery jobs and the beat schedule. |
 | Core | `core/` | Settings, security, crypto, permissions, rate limiting, errors, logging, metrics. |
@@ -103,8 +103,8 @@ frontend holds no business rules; the API is authoritative.
 | **Tailwind + Radix primitives** | Accessible components (dialogs, menus, selects) without a heavy UI kit. |
 | **React Flow (`@xyflow/react`)**, **GrapesJS**, **Recharts** | Automation builder canvas, drag-and-drop email editor, analytics charts. |
 | **OpenRouter** (via the `openai` SDK as HTTP client) | One key and one bill for every AI feature; models are config strings (`AI_MODEL`, `AI_MODEL_FAST`, `EMBEDDING_MODEL`, `MEET_TRANSCRIBE_MODEL`). |
-| **Telnyx** | Call Control plus Conversation Relay (speech in/out over a WebSocket) at a lower per-minute cost than Twilio. Its standalone speech-to-text and text-to-speech WebSockets also serve Exotel calls. |
-| **Exotel** | India: 140-series and 160-series caller IDs (TRAI) that Telnyx can't supply. Its Connect Voice AI API streams raw call audio both ways, so Lead Orbit does the speech itself. |
+| **Bring your own number** | Customers buy numbers from Exotel, Plivo or Twilio and connect their account; Lead Orbit holds no numbers and sells only the speech and AI (₹4.99 a minute in India). All three stream call audio both ways over a WebSocket, so one bridge serves them. |
+| **Telnyx speech** | Standalone speech-to-text and text-to-speech WebSockets used for the conversation on every provider's calls (`services/voice/speech.py`). |
 | **Docker Compose on one VPS + Caddy** | Lowest operational cost for an early product; Caddy handles certificates automatically. |
 
 ## 4. Multi-tenancy model
@@ -240,8 +240,7 @@ usage settlement, CRM tick (assignment, SLA, rotting deals, reminders, scoring),
 tick, outreach tick, outbound-webhook retries, IndiaMART pull tick; every 2 min: Meet no-show/attendance sweep;
 every 5 min: booking reminders, outreach mailbox polling, payment reconciliation, stalled import resume, AI call
 sweep; 10 min: subscription renewals; twice an hour: UPI AutoPay; hourly: DPDP retention and deadlines; daily:
-sender-domain DNS checks, purge of old import row data; every 6 h: expired auth records, receptionist number
-renewals.
+sender-domain DNS checks, purge of old import row data; every 6 h: expired auth records.
 
 **Dispatch abstraction** (`workers/dispatch.py`): production uses `apply_async`; Docker-less development
 (`CELERY_TASK_ALWAYS_EAGER=true`) runs jobs on a bounded local thread pool and a 20-second local scheduler thread
@@ -267,8 +266,8 @@ watches, and `/api/v1/health/deep` returns 503 when the DB, queue, worker heartb
 
 | Provider | Used for | Where | Notes |
 | --- | --- | --- | --- |
-| **Telnyx** | Outbound message calls, AI agent calls, inbound AI receptionist | `providers/voice/telnyx.py`, `services/voice/telnyx_flow.py`, `relay.py`, `receptionist.py`, `numbers.py` | Call Control webhooks drive a stateless flow: `client_state` (call id, attempt, step) is echoed on every event. AI calls use Conversation Relay over our WebSocket. Webhooks verified with Ed25519 over `timestamp|body` with replay protection. Platform owns the number pool and picks the caller per call (stable per contact). `VOICE_LIVE_COUNTRIES=["US"]`. |
-| **Exotel** | India calls (AI agents and message calls) from 140/160-series ExoPhones | `providers/voice/exotel.py`, `services/voice/exotel_flow.py`, `exotel_stream.py`, `speech.py` | `Calls/connect` with `StreamUrl` (bidirectional): Exotel streams 8 kHz PCM to `/public/voice/exotel/{call}/{token}/ws`. `ExotelBridge` feeds the same `RelaySession` as Telnyx: Telnyx speech-to-text (Deepgram nova-3) makes the prompts, Telnyx text-to-speech speaks the replies sentence by sentence, barge-in sends `clear`, `stop` ends the call. Turn-taking ideas from Bolna (MIT): only real words interrupt ("mm-hmm", "haan" don't), a check-in then goodbye after silence, voicemail greetings and network announcements end the call in the first 15 s (known phrases, else a one-word AI check), and a short filler when a reply is slow. No mid-call hand-off (the agent offers a call back). Status callbacks (answered, terminal) at `/webhooks/voice/exotel/{EXOTEL_WEBHOOK_SECRET}` (Exotel doesn't sign them). The pool number's provider decides the route; add "IN" to `VOICE_LIVE_COUNTRIES` once ExoPhones are loaded. |
+| **Exotel / Plivo / Twilio** (the customer's own account) | Outbound AI campaign calls and inbound answering on the customer's numbers | `services/voice/connections.py`, `numbers.py`, `wire.py`, `exotel_stream.py`, `status_flow.py`, `providers/voice/{exotel,plivo,twilio,codec}.py`, `api/v1/public_voice.py` | Each workspace connects up to 5 accounts (credentials encrypted, checked with the provider, numbers imported). `pick_caller` chooses one of the workspace's outbound numbers whose kind fits the call (India: 140-series promotional, 160-series or regular for service), stable per contact. Calls stream audio over `/public/voice/stream/{provider}/{call}/{token}/ws`; `wire.py` turns each provider's messages into one event shape (Twilio/Plivo μ-law, Exotel raw PCM) and `ExotelBridge` runs the same `RelaySession` for all three, with Telnyx speech. Status callbacks carry the connection's random `webhook_token` in the path; Twilio's are also HMAC-verified. Inbound: Twilio/Plivo numbers are pointed at `/public/voice/{provider}/{token}/incoming` automatically; Exotel needs a Voicebot applet with the `exotel-in` WebSocket address. Turn-taking ideas from Bolna (MIT). |
+| **Telnyx** | Speech only (speech-to-text and text-to-speech for every call) | `services/voice/speech.py` | Needs `TELNYX_API_KEY`; readiness shows a "speech" check when live calling is on without it. The old Telnyx Call Control path and the platform number pool are retired. |
 | **OpenRouter** | Chatbot, AI calling agents, AI Team, embeddings, Meet transcription | `services/ai_client.py`, `ai_team/llm.py`, `rag.py`, `meetings/notes.py` | Responses API with `store=False`; stable prompt blocks first so provider prompt caching works; without `OPENROUTER_API_KEY` a deterministic simulator answers and results are labelled "Simulated". |
 | **Cashfree** (live), **Razorpay** (off by default), Stripe ("coming soon") | Wallet top-ups, UPI AutoPay mandates, refunds | `providers/payments.py`, `services/billing/payments.py`, `autopay.py`, `refunds.py` | Hosted checkout only. Webhooks verified by HMAC (`verify_cashfree`, `verify_razorpay`, `verify_stripe`). The wallet is credited only after the amount and currency match, once per payment, and AutoPay debits only after Cashfree's API reports SUCCESS. A 5-minute job reconciles pending payments with the provider API. |
 | **SES / SMTP** | Campaign and platform email | `providers/email/` | SES events arrive through SNS with signature and certificate-host checks. Replies route back through `r+<token>@INBOUND_EMAIL_DOMAIN` with an HMAC token (`services/inbox/inbound.py`). |
@@ -318,8 +317,8 @@ The model (`services/billing/plans.py`, `wallet.py`, `subscriptions.py`):
   difference from `usage_settlements.charged`. The idempotency key embeds the cumulative amount, so the job can run
   any number of times.
 * **Pricing rule**: about 3× provider cost for AI (`AI_MARKUP=3.0`, with a minimum charge, metered from real
-  token usage in `ai_team/metering.py`) and chatbot replies; calls are Telnyx cost + 10% (`CALL_MARKUP_PERCENT`,
-  derived in `core/config.py:_call_prices`, e.g. AI call minute ≈ ₹8.23 in India, $0.066 in the US) and are excluded
+  token usage in `ai_team/metering.py`) and chatbot replies; AI call minutes are a flat price for the speech and AI
+  (`VOICE_AI_PRICING`: ₹4.99 in India, $0.06 in the US; the customer's provider bills the line) and are excluded
   from plan discounts so a discounted minute is never sold below cost.
 * **UPI AutoPay** (`billing/autopay.py`): a Cashfree on-demand mandate that tops up before a Pro renewal the
   wallet can't cover, or when the balance falls below a chosen level, respecting the 24-hour pre-debit notice.
@@ -463,4 +462,5 @@ The model (`services/billing/plans.py`, `wallet.py`, `subscriptions.py`):
 * Analytics uses the timezone's current UTC offset for day boundaries (DST days can be off by an hour).
 * Automation segment triggers rescan the segment (capped at 5,000 contacts per scan).
 * National Do-Not-Call registry checks are not automated; consent records are the gate.
+* Live calls on the customer's own Exotel, Plivo or Twilio account are built and tested against recorded message shapes but not yet against a real account; Exotel inbound needs the customer to add a Voicebot applet by hand. Indian languages still use Telnyx speech (Sarvam is planned).
 * Playwright runs with one worker.

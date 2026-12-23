@@ -31,7 +31,7 @@ from app.services.audience.import_processor import TaskContext
 from app.services.audience.query import base_query, eligibility_condition
 from app.services.email.campaigns import audience_condition
 from app.services.notification_service import notify
-from app.services.voice import events, rules, script
+from app.services.voice import connections, events, rules, script
 from app.services.voice import knowledge as voice_knowledge
 from app.services.voice.campaigns import (
     IN_FLIGHT,
@@ -111,7 +111,7 @@ def launch(campaign_id: str) -> str:
                 db.execute(VoiceCall.__table__.insert(), rows)
                 created += len(rows)
             snap = snap0
-            # Each call picks its Lead Orbit number (and so its provider) at dial time.
+            # Each call picks one of the business's numbers (and so its provider account) at dial time.
             pname = "auto" if settings.voice_live else "simulation"
             cost = cost_estimate(len(existing) + created, script.estimated_seconds(snap), country, ai=ai_call)
             c.snapshot, c.provider, c.currency = snap, pname, cost["currency"]
@@ -243,29 +243,29 @@ def _place_batch(db: Session, c: VoiceCampaign, app: Application, quiet: tuple[s
         if resume_at is not None:
             call.status, call.next_attempt_at, call.deferred_reason = "deferred", resume_at, "calling_window"
             continue
-        # Lead Orbit picks the caller number: stable per contact, of the kind this call category needs.
-        pn = pick_caller(db, country=call.country, kind=caller_kinds(call.country, c.category),
-                         contact_id=call.contact_id)
+        # One of the business's own numbers: stable per contact, of the kind this call category needs.
+        pn = pick_caller(db, application_id=c.application_id, country=call.country,
+                         kind=caller_kinds(call.country, c.category), contact_id=call.contact_id)
         if pn is None:
             call.status, call.error_code, call.ended_at = "failed", "no_caller_number", utcnow()
-            call.error_message = "Calling to this country isn't available yet"
+            call.error_message = "None of your numbers can place this call (connect a provider and add a number)"
             continue
-        if pn.provider not in providers:
-            providers[pn.provider] = provider_for(pn.provider)
-        provider, pname = providers[pn.provider]
+        key = pn.connection_id or "simulation"
+        if key not in providers:
+            providers[key] = provider_for(db, pn)
+        provider, pname = providers[key]
         call.attempts += 1
         call.provider = pname
         call.from_number = pn.number
         call.deferred_reason = None
         call.answered_at = call.answered_by = call.ended_at = None
         sc = script.build(snap, contact, call.id)
+        status_cb, urls = connections.call_urls(db, pn, pname, call.id, call.attempts)
         try:
             res = provider.place(OutboundCall(
-                to=call.to_phone, caller_id=pn.number, script=sc,
-                status_callback=script.status_callback(pname, call.id, call.attempts),
+                to=call.to_phone, caller_id=pn.number, script=sc, status_callback=status_cb,
                 idempotency_key=f"{call.id}:{call.attempts}",
-                meta={"state": {"c": call.id, "a": call.attempts},
-                      "stream_url": script.exotel_stream_url(call.id) if pname == "exotel" else None,
+                meta={"state": {"c": call.id, "a": call.attempts}, **urls,
                       "time_limit_secs": (int((snap.get("agent") or {}).get("max_call_minutes") or 5) * 60 + 60)
                       if ai_call else 600}))
         except TransientVoiceError as exc:
