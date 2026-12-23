@@ -29,7 +29,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Do I need my own phone number for calls?',
-    a: 'AI calls are coming soon. When they open, Lead Orbit will place calls from numbers it manages and pick the calling number for you, so there will be nothing to rent or register.',
+    a: 'AI calls are coming soon. You will connect your own Exotel, Plivo or Twilio account, and your AI agents will call from your numbers and answer calls to them.',
   },
   {
     q: 'Can I get leads from IndiaMART, JustDial and property portals?',

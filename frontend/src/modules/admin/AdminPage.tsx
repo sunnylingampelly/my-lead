@@ -19,7 +19,6 @@ import { Pagination, StatCard } from '@/components/audience'
 import { useUser } from '@/hooks/useAuth'
 import { cn, formatDate, formatDateTime, timeAgo } from '@/lib/utils'
 import { formatMoney } from '@/lib/money'
-import { PhoneNumberPool } from './PhoneNumberPool'
 import { Transactions } from './Transactions'
 import { ReferralsAdmin } from './ReferralsAdmin'
 import { ADMIN_TAB_LABEL, useAdminTab } from '@/layouts/AdminSidebar'
@@ -958,7 +957,6 @@ const TAB_DESCRIPTION: Record<string, string> = {
   tickets: 'Requests customers send from Help > Contact support. Each one is also emailed to the support inbox.',
   support: 'Read-only sessions staff opened into customer workspaces.',
   staff: 'Who can use this console, and with what role.',
-  numbers: 'The phone numbers Lead Orbit owns and assigns to customers for calls.',
   webhooks: 'Provider and payment webhooks received by the platform.',
   settings: 'Platform-wide settings.',
   keys: 'Provider keys Lead Orbit uses (OpenRouter, payments, calls, Meta, sign-in apps), set without editing the server. Values are encrypted and never shown again.',
@@ -997,7 +995,6 @@ export function AdminPage() {
       {tab === 'blog' && (user.platform_role === 'super_admin' ? <BlogAdmin /> : <EmptyState icon={ShieldAlert} title='Super admins only' description='Only super admins can write and publish blog posts.' />)}
       {tab === 'support' && <SupportTab />}
       {tab === 'staff' && <StaffTab />}
-      {tab === 'numbers' && <PhoneNumberPool />}
       {tab === 'webhooks' && <Webhooks />}
       {tab === 'keys' && (user.platform_role === 'super_admin' ? <PlatformKeys /> : <EmptyState icon={ShieldAlert} title='Super admins only' description='Only super admins can see and change platform keys.' />)}
       {tab === 'settings' && <SettingsTab />}

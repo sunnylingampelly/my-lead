@@ -14,7 +14,7 @@ import {
   AcceptInvitePage, AccountPage, MyDayPage, SupportPage, SupportTicketPage, SiteAssistantEntry, SiteAssistantPage, AnalyticsPage, AppLayout, HomePage, MarketingLayout, PricingPage, BlogPage, BlogPostPage, ProductPage, ContactPage, TermsPage, RefundPolicyPage, PrivacyPolicyPage, LoginPage, ApplicationsPage, AppSettingsPage, AudienceOverviewPage, AuditLogPage, AutomationPage, BillingPage, ReferralsPage, ClientsPage, PublicReportPage, TransferPage, AuthorizePage, AgenciesPage, WhiteLabelPage,
   CampaignEditorPage, CampaignReportPage, CampaignsPage, ChatAnalyticsPage, ChatBotEditorPage, ChatBotsPage, ChatInboxPage, ChatSocialSetupPage, CompaniesPage,
   CompanyDetailPage, ContactProfilePage, ContactsPage, CreateApplicationPage, CreateOrganizationPage, CrmSettingsPage, DashboardPage, DealDetailPage,
-  DealsPage, DevCallLogPage, DevelopersPage, AppIntegrationsPage, ReceptionistPage, PublicMeetPage, HostRoomPage, MeetingsPage, MeetingDetailPage, DevMailboxPage, EmailOverviewPage, FieldsPage, ForgotPasswordPage, FormDetailPage, FormsPage, ProspectsPage, SequenceDetailPage,
+  DealsPage, DevCallLogPage, DevelopersPage, AppIntegrationsPage, ReceptionistPage, NumbersPage, PublicMeetPage, HostRoomPage, MeetingsPage, MeetingDetailPage, DevMailboxPage, EmailOverviewPage, FieldsPage, ForgotPasswordPage, FormDetailPage, FormsPage, ProspectsPage, SequenceDetailPage,
   BookingPageEditor, BookingsPage, SetupPackPage, ImportPage, LeadSourceDetailPage, LeadSourcesPage, LeadsPage, ListDetailPage, ListsPage, NewCampaignRoute, NewWorkflowFromLinkPage, OrgSettingsPage, RegisterPage, ReportsPage,
   ResetPasswordPage, SegmentBuilderPage, SegmentContactsPage, SegmentsPage, SendersPage,
   DltRegistrationPage, SuppressionPage, TagsPage, TasksPage, TeamPage,
@@ -230,9 +230,8 @@ const routes: RouteObject[] = [
           { path: '/apps/:appId/voice/campaigns/:campaignId/edit', element: <AppScoped><VoiceGate><VoiceCampaignEditorPage /></VoiceGate></AppScoped> },
           // Voice campaigns are AI calls only: the old audio library leads to the voice overview.
           { path: '/apps/:appId/voice/audio', element: <Navigate to=".." relative="path" replace /> },
-          // Lead Orbit picks caller numbers automatically; the old number pages lead to the voice overview.
-          { path: '/apps/:appId/voice/numbers', element: <Navigate to=".." relative="path" replace /> },
-          { path: '/apps/:appId/voice/callers', element: <Navigate to=".." relative="path" replace /> },
+          { path: '/apps/:appId/voice/numbers', element: <AppScoped><VoiceGate><NumbersPage /></VoiceGate></AppScoped> },
+          { path: '/apps/:appId/voice/callers', element: <Navigate to="../numbers" relative="path" replace /> },
           { path: '/apps/:appId/voice/agents', element: <AppScoped><VoiceGate><VoiceAgentsPage /></VoiceGate></AppScoped> },
           { path: '/apps/:appId/voice/agents/:agentId', element: <AppScoped><VoiceGate><VoiceAgentEditorPage /></VoiceGate></AppScoped> },
           { path: '/apps/:appId/voice/registration', element: <AppScoped><VoiceGate><DltRegistrationPage /></VoiceGate></AppScoped> },

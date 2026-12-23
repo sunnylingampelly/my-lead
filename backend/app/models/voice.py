@@ -1,4 +1,5 @@
-"""Voice: platform phone numbers, caller IDs, audio library, AI calling agents, campaigns, calls and events."""
+"""Voice: the business's phone provider connections and numbers, audio library, AI calling agents, campaigns, calls
+and events. Lead Orbit provides no numbers: each workspace connects its own Exotel, Plivo or Twilio account."""
 from datetime import datetime
 
 from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
@@ -11,10 +12,8 @@ from app.utils.time import utcnow
 
 
 class PhoneNumber(TimestampMixin, Base):
-    """A number the platform owns (bought from Telnyx). Platform inventory, never shown to
-    customers: calls pick their caller number from the pool automatically (services/voice/numbers.py).
-    available | retired. The organization/assignment/renewal columns are left from an earlier rental
-    model and are no longer used."""
+    """Retired: numbers the platform once owned. Customers now bring their own numbers (VoiceConnection and
+    VoiceCallerId); the table is kept only so older rows still load."""
 
     __tablename__ = "phone_numbers"
     __table_args__ = (Index("ix_phone_numbers_pool", "status", "country", "kind"),
@@ -42,12 +41,38 @@ class PhoneNumber(TimestampMixin, Base):
     included: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)  # free under the plan
 
 
+class VoiceConnection(TenantMixin, TimestampMixin, Base):
+    """The business's own phone provider account (Exotel, Plivo or Twilio). Calls to and from its numbers go
+    through this account and are paid to the provider by the business; Lead Orbit runs the speech and the AI.
+    Credentials are encrypted (core/crypto). webhook_token is in every callback and stream URL of the
+    connection, so a request proves it comes for this connection (see services/voice/connections.py)."""
+
+    __tablename__ = "voice_connections"
+    __table_args__ = (UniqueConstraint("webhook_token", name="uq_voice_connections_token"),
+                      Index("ix_voice_connections_app", "application_id", "status"))
+
+    id: Mapped[str] = uuid_pk()
+    provider: Mapped[str] = mapped_column(String(20), nullable=False)  # exotel|plivo|twilio
+    label: Mapped[str] = mapped_column(String(80), nullable=False)
+    credentials: Mapped[str] = mapped_column(Text, nullable=False)  # encrypted JSON
+    account_ref: Mapped[str] = mapped_column(String(80), nullable=False)  # account SID / auth ID (shown masked)
+    region: Mapped[str | None] = mapped_column(String(80), nullable=True)  # Exotel API subdomain
+    webhook_token: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="active")  # active|error
+    error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    provider_app_id: Mapped[str | None] = mapped_column(String(80), nullable=True)  # Plivo application for inbound
+    created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
 class VoiceCallerId(TenantMixin, TimestampMixin, Base):
-    """A number calls come from. India: 140-series (promotional) or 160-series (service and
-    transactional) numbers. US: a local or toll-free number the business owns (STIR/SHAKEN)."""
+    """One of the business's own numbers, from a connected provider account (VoiceConnection). Outbound calls
+    come from it (India: 140-series for promotional calls, 160-series for service and transactional ones; US:
+    local or toll-free), and an AI agent can answer calls to it (VoiceReceptionist)."""
 
     __tablename__ = "voice_caller_ids"
-    __table_args__ = (UniqueConstraint("application_id", "number", name="uq_voice_caller_app_number"),)
+    __table_args__ = (UniqueConstraint("application_id", "number", name="uq_voice_caller_app_number"),
+                      Index("ix_voice_caller_ids_connection", "connection_id"))
 
     id: Mapped[str] = uuid_pk()
     number: Mapped[str] = mapped_column(String(20), nullable=False)  # E.164
@@ -59,9 +84,13 @@ class VoiceCallerId(TenantMixin, TimestampMixin, Base):
     attested_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     attested_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    # Numbers rented from the platform pool. Older rows (numbers users added themselves) have none.
+    # Older rows only (numbers once rented from the platform pool).
     phone_number_id: Mapped[str | None] = mapped_column(ForeignKey("phone_numbers.id", ondelete="SET NULL"),
                                                         nullable=True, index=True)
+    connection_id: Mapped[str | None] = mapped_column(ForeignKey("voice_connections.id", ondelete="CASCADE"),
+                                                      nullable=True)
+    provider_ref: Mapped[str | None] = mapped_column(String(80), nullable=True)  # the provider's id for the number
+    outbound: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)  # campaigns may call from it
 
 
 class VoiceAudio(TenantMixin, TimestampMixin, Base):
@@ -211,18 +240,22 @@ class VoiceEvent(TenantMixin, Base):
 
 
 class VoiceReceptionist(TenantMixin, TimestampMixin, Base):
-    """Inbound AI receptionist: a dedicated US number of the business (taken out of the outbound pool while it is
-    theirs) answered by one of its AI agents, optionally booking meetings on a booking page. Monthly fee from the
-    wallet (one number included on Pro); calls billed per minute like AI calls, through its own inbound campaign
-    (category "inbound", never dialled by the campaign runner). See services/voice/receptionist.py."""
+    """Inbound AI agent: one of the business's own numbers (VoiceCallerId) answered by one of its AI agents,
+    optionally booking meetings on a booking page. Calls are billed per minute like AI calls, through its own
+    inbound campaign (category "inbound", never dialled by the campaign runner). See services/voice/receptionist.py.
+    The monthly-fee columns are left from when Lead Orbit rented numbers, and are no longer used."""
 
     __tablename__ = "voice_receptionists"
     __table_args__ = (UniqueConstraint("phone_number_id", name="uq_voice_receptionists_number"),
+                      UniqueConstraint("caller_id_id", name="uq_voice_receptionists_caller"),
                       Index("ix_voice_receptionists_renewal", "status", "paid_until"))
 
     id: Mapped[str] = uuid_pk()
     name: Mapped[str] = mapped_column(String(120), nullable=False)
-    phone_number_id: Mapped[str] = mapped_column(ForeignKey("phone_numbers.id", ondelete="CASCADE"), nullable=False)
+    phone_number_id: Mapped[str | None] = mapped_column(ForeignKey("phone_numbers.id", ondelete="CASCADE"),
+                                                        nullable=True)
+    caller_id_id: Mapped[str | None] = mapped_column(ForeignKey("voice_caller_ids.id", ondelete="CASCADE"),
+                                                     nullable=True)
     number: Mapped[str] = mapped_column(String(20), nullable=False)  # E.164, shown to the business
     agent_id: Mapped[str | None] = mapped_column(ForeignKey("voice_agents.id", ondelete="SET NULL"), nullable=True)
     booking_page_id: Mapped[str | None] = mapped_column(ForeignKey("booking_pages.id", ondelete="SET NULL"),

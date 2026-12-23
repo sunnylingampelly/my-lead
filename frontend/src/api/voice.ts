@@ -81,6 +81,19 @@ export const voiceApi = (appId: string) => {
     testAgent: (id: string, messages: ChatMessage[], first_name?: string) =>
       data(http.post<AgentReply>(`${b}/agents/${id}/test`, { messages, contact: first_name ? { first_name } : null })),
     evaluateAgent: (id: string, messages: ChatMessage[]) => data(http.post<CallEvaluation>(`${b}/agents/${id}/test/evaluate`, { messages })),
+
+    connections: () => data(http.get<{ meta: ConnectionsMeta; items: VoiceConnection[] }>(`${b}/connections`)),
+    connect: (body: { provider: string; label?: string | null; credentials: Record<string, string>; region?: string | null }) =>
+      data(http.post<VoiceConnection>(`${b}/connections`, body)),
+    updateConnection: (id: string, body: { label?: string | null; credentials?: Record<string, string>; region?: string | null }) =>
+      data(http.patch<VoiceConnection>(`${b}/connections/${id}`, body)),
+    checkConnection: (id: string) => data(http.post<VoiceConnection>(`${b}/connections/${id}/check`)),
+    syncConnection: (id: string) => data(http.post<{ added: number; note?: string; connection: VoiceConnection }>(`${b}/connections/${id}/sync`)),
+    disconnect: (id: string) => data(http.delete(`${b}/connections/${id}`)),
+    addNumber: (id: string, body: { number: string; kind?: string | null; label?: string | null }) =>
+      data(http.post<YourNumber>(`${b}/connections/${id}/numbers`, body)),
+    updateNumber: (id: string, body: { kind?: string; label?: string | null; outbound?: boolean }) => data(http.patch<YourNumber>(`${b}/numbers/${id}`, body)),
+    removeNumber: (id: string) => data(http.delete(`${b}/numbers/${id}`)),
   }
 }
 
@@ -98,6 +111,7 @@ export const vqk = {
   readiness: (appId: string, id: string) => ['voice', appId, 'readiness', id] as const,
   preview: (appId: string, id: string) => ['voice', appId, 'preview', id] as const,
   report: (appId: string, id: string) => ['voice', appId, 'report', id] as const,
+  connections: (appId: string) => ['voice', appId, 'connections'] as const,
 }
 
 const LIVE = ['queued', 'sending']
@@ -121,8 +135,49 @@ export const useVoiceCampaign = (appId: string, id: string) =>
     queryFn: () => voiceApi(appId).campaign(id),
     refetchInterval: (q) => (q.state.data && LIVE.includes(q.state.data.status) ? 2500 : false),
   })
+export const useVoiceConnections = (appId: string) => useQuery({ queryKey: vqk.connections(appId), queryFn: () => voiceApi(appId).connections() })
 export const useVoiceReport = (appId: string, id: string, live: boolean) =>
   useQuery({ queryKey: vqk.report(appId, id), queryFn: () => voiceApi(appId).report(id), refetchInterval: live ? 2500 : 15_000 })
+
+/** One of the business's own phone numbers, held in its Exotel, Plivo or Twilio account. */
+export interface YourNumber {
+  id: string
+  number: string
+  label: string | null
+  country: string
+  kind: string
+  kind_label: string
+  /** Campaigns may call from it. */
+  outbound: boolean
+  status: string
+  connection_id: string | null
+  /** The AI agent answering calls to it, if any. */
+  inbound: { id: string; name: string; status: string } | null
+}
+
+/** The business's own account with a phone provider. Lead Orbit never sees more than the masked account id. */
+export interface VoiceConnection {
+  id: string
+  provider: 'exotel' | 'plivo' | 'twilio'
+  provider_name: string
+  label: string | null
+  account: string | null
+  region: string | null
+  status: 'active' | 'error'
+  error: string | null
+  checked_at: string | null
+  created_at: string
+  /** Exotel only, for members who can edit voice: the address to paste into a Voicebot applet (it holds a secret). */
+  inbound_url: string | null
+  numbers: YourNumber[]
+}
+
+export interface ConnectionsMeta {
+  providers: { key: string; name: string; fields: { key: string; label: string; secret: boolean }[]; regions: string[] | null }[]
+  kinds: Record<string, { key: string; label: string }[]>
+  live: boolean
+  price: Record<string, { per_minute: number; currency: string }>
+}
 
 /** A test call to your own phone with the campaign's AI agent. */
 export interface TestCallOut {

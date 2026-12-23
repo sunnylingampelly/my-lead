@@ -168,6 +168,7 @@ export function appNav(app: Application | null): NavItem[] {
               { label: 'Overview', to: `${base}/voice`, end: true },
               { label: 'Call campaigns', to: `${base}/voice/campaigns` },
               { label: 'Calling agents', to: `${base}/voice/agents` },
+              { label: 'Your numbers', to: `${base}/voice/numbers` },
               { label: 'AI receptionist', to: `${base}/voice/receptionist` },
             ],
           },

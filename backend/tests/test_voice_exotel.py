@@ -12,13 +12,14 @@ from starlette.websockets import WebSocketDisconnect
 
 from app.core.config import settings
 from app.core.database import SessionLocal
-from app.models.voice import VoiceCall
+from app.models.voice import VoiceCall, VoiceConnection
 from app.providers.voice import factory
 from app.providers.voice.base import CallScript, OutboundCall, TransientVoiceError
 from app.providers.voice.exotel import ExotelVoiceProvider, parse_callback
-from app.services.voice import ai, exotel_stream, relay, script
+from app.services.voice import ai, exotel_stream, relay
 from tests import test_voice_ai
 from tests.test_voice_ai import _live_call
+from tests.voice_helpers import answered_ago, connect_provider
 
 # Fixtures shared with the AI-agent tests.
 app_in = test_voice_ai.app_in
@@ -64,22 +65,51 @@ def test_exotel_dials_the_number_with_a_bidirectional_stream(monkeypatch):
                              meta={"stream_url": "wss://x"}))
 
 
-def test_india_numbers_go_through_exotel_when_it_is_configured(monkeypatch):
-    monkeypatch.setattr(settings, "VOICE_MODE", "live")
-    for k, v in {"EXOTEL_API_KEY": "k", "EXOTEL_API_TOKEN": "t", "EXOTEL_ACCOUNT_SID": "sid",
-                 "TELNYX_API_KEY": "tk", "TELNYX_CONNECTION_ID": "conn"}.items():
-        monkeypatch.setattr(settings, k, v)
-    provider, name = factory.provider_for("exotel")
-    assert name == "exotel" and isinstance(provider, ExotelVoiceProvider)
-    assert factory.provider_for("telnyx")[1] == "telnyx"  # the US stays on Telnyx
-    monkeypatch.setattr(settings, "TELNYX_API_KEY", None)  # Exotel calls need Telnyx speech
-    assert factory.provider_for("exotel")[1] == "simulation"
-    assert "TELNYX_API_KEY" in factory.live_credentials_missing("exotel")
-    url = script.exotel_stream_url("0b1c7c1e-1111-4222-8333-944455556666")
-    assert "/public/voice/exotel/0b1c7c1e-1111-4222-8333-944455556666/" in url and url.startswith("ws") and url.endswith("/ws")
+def test_calls_go_through_the_businesss_own_provider_account(app_in, monkeypatch):
+    """Live: the number's connected account places the call (Exotel, Plivo, Twilio); a disconnected account
+    fails the call instead of faking it; simulation never calls out."""
+    from app.models.voice import VoiceConnection
+    from app.providers.voice.plivo import PlivoVoiceProvider
+    from app.providers.voice.twilio import TwilioVoiceProvider
+    from app.services.voice import connections, numbers
+    from tests.voice_helpers import connect_provider
+
+    a = app_in
+    kinds = {"exotel": ("+918047112233", "series_140"), "plivo": ("+918047112244", "series_160"),
+             "twilio": ("+14155550123", "local")}
+    conns = {p: connect_provider(a, p, [kinds[p]]) for p in ("exotel", "plivo", "twilio")}
+    with SessionLocal() as db:
+        callers = {p: numbers.pick_caller(db, application_id=a.app_id, country="IN" if p != "twilio" else "US",
+                                          kind=kinds[p][1], contact_id="c") for p in conns}
+        assert factory.provider_for(db, callers["exotel"])[1] == "simulation"  # not live
+        monkeypatch.setattr(settings, "VOICE_MODE", "live")
+        assert isinstance(factory.provider_for(db, callers["exotel"])[0], ExotelVoiceProvider)
+        assert isinstance(factory.provider_for(db, callers["plivo"])[0], PlivoVoiceProvider)
+        assert isinstance(factory.provider_for(db, callers["twilio"])[0], TwilioVoiceProvider)
+        db.get(VoiceConnection, conns["twilio"]["id"]).status = "error"
+        db.flush()
+        provider, name = factory.provider_for(db, callers["twilio"])
+        res = provider.place(OutboundCall(to="+14155550199", caller_id="+14155550123", script=CallScript(steps=())))
+        assert name == "twilio" and not res.accepted and res.error_code == "PROVIDER_DISCONNECTED"
+        db.rollback()
+        url = connections.stream_url("plivo", "0b1c7c1e-1111-4222-8333-944455556666")
+        assert "/public/voice/stream/plivo/0b1c7c1e-1111-4222-8333-944455556666/" in url and url.startswith("ws")
+    monkeypatch.setattr(settings, "TELNYX_API_KEY", None)
+    assert "TELNYX_API_KEY" in factory.speech_missing()
 
 
 # ------------------------------------------------------------------ status callbacks
+
+
+def _exotel_token(a) -> str:
+    """The workspace's Exotel connection token (its status callbacks carry it in the path)."""
+    with SessionLocal() as db:
+        token = db.scalar(select(VoiceConnection.webhook_token).where(VoiceConnection.application_id == a.app_id,
+                                                                      VoiceConnection.provider == "exotel"))
+    if token is None:
+        connect_provider(a, "exotel")
+        return _exotel_token(a)
+    return token
 
 
 def test_exotel_callbacks_record_the_answer_and_the_billed_talk_time(app_in):
@@ -93,28 +123,30 @@ def test_exotel_callbacks_record_the_answer_and_the_billed_talk_time(app_in):
         db.commit()
         attempt, other_id, other_attempt = call.attempts, other.id, other.attempts
     hook = "/api/v1/webhooks/voice/exotel"
+    token = _exotel_token(a)
     body = {"CallSid": "ex-1", "EventType": "answered", "Status": "in-progress", "CustomField": f"{call_id}:{attempt}"}
     assert a.client.post(f"{hook}/wrong", json=body).status_code == 401
-    assert a.client.post(f"{hook}/dev", json=body).status_code == 204
+    assert a.client.post(f"{hook}/{token}", json=body).status_code == 204
     with SessionLocal() as db:
         call = db.get(VoiceCall, call_id)
         assert call.answered_at is not None and call.provider_call_id
 
+    answered_ago(call_id, 80)
     done = {**body, "EventType": "terminal", "Status": "completed", "ConversationDuration": 75,
             "Legs": [{"OnCallDuration": 80, "Status": "completed"}]}
-    assert a.client.post(f"{hook}/dev", json=done).status_code == 204
-    a.client.post(f"{hook}/dev", json=done)  # a retried callback changes nothing
+    assert a.client.post(f"{hook}/{token}", json=done).status_code == 204
+    a.client.post(f"{hook}/{token}", json=done)  # a retried callback changes nothing
     with SessionLocal() as db:
         call = db.get(VoiceCall, call_id)
         assert call.status == "completed" and call.duration_seconds == 75 and call.billable_minutes == 2
         assert call.cost is not None and call.cost > 0
 
     # Form-encoded callbacks work too; a busy line is a retryable outcome, an earlier attempt's event is ignored.
-    a.client.post(f"{hook}/dev", data={"CallSid": "ex-2", "EventType": "terminal", "Status": "busy",
+    a.client.post(f"{hook}/{token}", data={"CallSid": "ex-2", "EventType": "terminal", "Status": "busy",
                                        "CustomField": f"{other_id}:{other_attempt + 5}"})
     with SessionLocal() as db:
         assert db.get(VoiceCall, other_id).status == "ringing"
-    a.client.post(f"{hook}/dev", data={"CallSid": "ex-3", "EventType": "terminal", "Status": "busy",
+    a.client.post(f"{hook}/{token}", data={"CallSid": "ex-3", "EventType": "terminal", "Status": "busy",
                                        "CustomField": f"{other_id}:{other_attempt}"})
     with SessionLocal() as db:
         assert db.get(VoiceCall, other_id).status in ("busy", "queued")
@@ -161,6 +193,9 @@ class FakeTTS:
 def test_exotel_stream_runs_the_agent_conversation(app_in, monkeypatch):
     a = app_in
     call_id, _ = _live_call(a, transfer="+919876511111")
+    with SessionLocal() as db:
+        db.get(VoiceCall, call_id).provider = "exotel"  # only the call's own provider may stream it
+        db.commit()
     seen = {}
 
     async def fake_stream(agent, messages, values):
@@ -248,8 +283,8 @@ def test_talking_over_the_agent_stops_it_and_drops_the_rest_of_the_reply():
 
 def test_message_call_plays_the_message_and_honours_press_9(monkeypatch):
     pressed = []
-    monkeypatch.setattr(exotel_stream, "mark_answered", lambda call_id, sid: None)
-    monkeypatch.setattr(exotel_stream, "record_keypress", lambda call_id, attempt, d: pressed.append(d))
+    monkeypatch.setattr(exotel_stream, "mark_answered", lambda call_id, sid, provider: True)
+    monkeypatch.setattr(exotel_stream, "record_keypress", lambda call_id, attempt, d, provider: pressed.append(d))
     info = {"ai": False, "language": "en-IN", "voice": "v", "attempt": 1, "opt_out": True,
             "steps": [{"kind": "say", "text": "Your order has shipped.", "url": None, "voice": "v"}],
             "prompt": {"text": "Press 9 to stop these calls.", "voice": "v"}}
@@ -442,6 +477,6 @@ def test_regular_exophones_place_service_and_test_calls_but_never_promotional_on
     assert numbers.kinds_for("IN", "service") == ("series_160", "exophone")
     assert not rules.caller_fits_category("IN", "exophone", "promotional")
     assert rules.caller_fits_category("IN", "exophone", "transactional")
-    # A test call rings your own phone: any India pool number may place it, the category's own kinds first.
+    # A test call rings your own phone: any of your Indian numbers may place it, the category's own kinds first.
     assert numbers.test_kinds("IN", "promotional") == ("series_140", "series_160", "exophone")
     assert numbers.test_kinds("US", "promotional") == ("local", "toll_free")

@@ -1,7 +1,7 @@
 /** The platform admin console's sidebar: same look as the workspace sidebar, admin sections instead of app pages. */
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Bot, Briefcase, Gift, Building2, Newspaper, ChevronsLeft, ChevronsRight, Inbox, KeyRound, LayoutDashboard, LifeBuoy, MessageSquareQuote, PhoneCall, Receipt, Settings, ShieldCheck, Users, Webhook, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Bot, Briefcase, Gift, Building2, Newspaper, ChevronsLeft, ChevronsRight, Inbox, KeyRound, LayoutDashboard, LifeBuoy, MessageSquareQuote, Receipt, Settings, ShieldCheck, Users, Webhook, type LucideIcon } from 'lucide-react'
 import { useAdminOverview } from '@/api/admin'
 import { adminSupportApi } from '@/api/support'
 import { adminReferralsApi } from '@/api/adminReferrals'
@@ -10,7 +10,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { useUser } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
 
-export type AdminTab = 'overview' | 'organizations' | 'agencies' | 'users' | 'transactions' | 'referrals' | 'tickets' | 'testimonials' | 'assistant' | 'blog' | 'support' | 'staff' | 'numbers' | 'webhooks' | 'keys' | 'settings'
+export type AdminTab = 'overview' | 'organizations' | 'agencies' | 'users' | 'transactions' | 'referrals' | 'tickets' | 'testimonials' | 'assistant' | 'blog' | 'support' | 'staff' | 'webhooks' | 'keys' | 'settings'
 
 export const ADMIN_SECTIONS: { title: string; items: { tab: AdminTab; label: string; icon: LucideIcon; superOnly?: boolean }[] }[] = [
   {
@@ -31,7 +31,6 @@ export const ADMIN_SECTIONS: { title: string; items: { tab: AdminTab; label: str
   {
     title: 'Operations',
     items: [
-      { tab: 'numbers', label: 'Phone numbers', icon: PhoneCall },
       { tab: 'webhooks', label: 'Webhooks', icon: Webhook },
     ],
   },

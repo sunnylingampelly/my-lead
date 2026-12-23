@@ -147,20 +147,3 @@ class AgentTest(BaseModel):
 class AgentEvaluate(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=80)
     contact: TestContact | None = None
-
-
-class PoolNumberIn(BaseModel):
-    number: str = Field(min_length=6, max_length=24)
-    country: Literal["IN", "US"]
-    kind: Literal["series_140", "series_160", "exophone", "local", "toll_free"]
-    provider: Literal["telnyx", "exotel", "simulation"] = "telnyx"
-    provider_ref: str | None = Field(default=None, max_length=128)
-
-
-class PoolAdd(BaseModel):
-    numbers: list[PoolNumberIn] = Field(default_factory=list, max_length=1000)
-    # Bulk paste: one number per line, optionally "number, kind, provider, provider_ref".
-    bulk: str | None = Field(default=None, max_length=100_000)
-    country: Literal["IN", "US"] | None = None
-    kind: Literal["series_140", "series_160", "exophone", "local", "toll_free"] | None = None
-    provider: Literal["telnyx", "exotel", "simulation"] = "telnyx"

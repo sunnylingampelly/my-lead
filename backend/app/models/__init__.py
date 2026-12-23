@@ -134,6 +134,7 @@ from app.models.voice import (
     VoiceCall,
     VoiceCallerId,
     VoiceCampaign,
+    VoiceConnection,
     VoiceEvent,
     VoiceReceptionist,
 )
@@ -241,6 +242,7 @@ __all__ = [
     "VoiceCall",
     "VoiceReceptionist",
     "VoiceCallerId",
+    "VoiceConnection",
     "VoiceCampaign",
     "VoiceEvent",
     "SmsCampaign",

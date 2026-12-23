@@ -249,13 +249,73 @@ A: Yes. Write with AI suggests subject lines, rewrites a paragraph or drafts a w
 Q: Can I test before sending?
 A: Yes. Send a test to yourself, preview on mobile, and run the readiness checks. New workspaces also run in simulation mode, so nothing real is sent until you go live.
 
-## Voice & AI calls
+## WhatsApp
+
+Your WhatsApp Business number, with a shared inbox, broadcasts and automatic follow-ups.
+
+Connect your WhatsApp Business number in minutes. Reply from a shared inbox linked to your CRM, send Meta-approved templates and broadcasts, and follow up automatically, with opt-outs handled for you.
+
+Connect your own WhatsApp Business number, answer every chat from one shared inbox next to the lead’s history, and send updates, offers and reminders that people actually read.
+
+### Your number, connected in minutes
+Connect your WhatsApp Business number with Meta’s own sign-up flow, right from Lead Orbit. No developer, no extra app, and you keep your number and your account with Meta.
+- Meta’s official WhatsApp Cloud API
+- Your own WhatsApp Business account
+- Quality rating and sending limit at a glance
+
+### A shared inbox that feels like WhatsApp
+Every chat lands in a team inbox that looks and works like WhatsApp Web, linked to the contact and the deal. New numbers become leads automatically, and the 24-hour reply window is shown on every chat.
+- Photos, documents, video and voice notes
+- Chats linked to contacts and deals
+- Sent, delivered and read ticks
+
+### Templates and broadcasts
+Write a template with your own fields, send it to Meta for approval from Lead Orbit, then use it for one person or a whole segment. Broadcasts respect opt-ins and send at a safe pace.
+- Templates approved by Meta, with live preview
+- Personalised with contact fields
+- Broadcasts to any segment (Pro)
+
+### Journeys that follow up for you
+Build automatic WhatsApp follow-ups with simple blocks: send, wait, and branch on whether they got it, read it or replied. Start from a ready-made journey or add WhatsApp steps to any workflow.
+- Read, replied and delivered paths
+- Update the contact or tell your team
+- Ready-made starters (Pro)
+
+- Example (Real estate): Send brochures and site-visit reminders on WhatsApp, and let the sales team reply from one inbox.
+- Example (Education): Share course details, fee reminders and admission updates where students and parents actually reply.
+- Example (D2C brands): Order updates, back-in-stock alerts and festive offers, to customers who opted in.
+- Example (Clinics): Appointment confirmations and reminders that cut no-shows, with replies going to the front desk.
+- Example (Agencies): Connect each client’s own number in its own workspace and run their WhatsApp follow-ups.
+
+- Official Meta API: Messages go through Meta’s WhatsApp Cloud API on your own business account, never an unofficial workaround that risks a ban.
+- Opt-in for marketing: Marketing templates go only to people who opted in. STOP and START replies switch them off and on automatically.
+- The 24-hour rule built in: Free-form replies are allowed inside the customer-service window; outside it, only templates Meta approved can be sent.
+- Your data, your call: WhatsApp chats are included when you export or erase a contact’s data.
+
+Pricing note: You pay Meta directly for each template message, at Meta’s own rates. Lead Orbit adds a small fee per template message from your wallet, refunded if the message fails. Replies within the 24-hour window carry no Lead Orbit fee. The inbox and 1:1 messages are on both plans; broadcasts and automatic journeys are on Pro.
+
+Q: Do I need a WhatsApp Business account?
+A: You connect your own number through Meta’s sign-up inside Lead Orbit, which creates or links your WhatsApp Business account. It takes a few minutes and needs no developer.
+
+Q: What does it cost?
+A: Meta charges your business directly for template messages at its published rates. Lead Orbit adds a small fee per template message from your wallet, shown above, and refunds it when a message fails. Replying to a customer within 24 hours of their last message carries no Lead Orbit fee.
+
+Q: Can I send bulk messages?
+A: Yes, on Pro: broadcasts send a Meta-approved template to a segment of contacts who opted in, at a pace that protects your number’s quality rating.
+
+Q: What happens when someone replies STOP?
+A: They are opted out of WhatsApp marketing straight away and won’t get marketing templates again unless they reply START.
+
+Q: Can my whole team use one number?
+A: Yes. Everyone with access works from the same shared inbox, and each chat is linked to the contact so the history is never lost.
+
+## Voice & AI calls (coming soon)
 
 AI calling agents that hold a real conversation.
 
-Call leads with a trained AI agent that holds a real conversation and logs the outcome to your CRM, from numbers Lead Orbit manages. Live for US numbers today; India and the UAE are coming soon.
+Call leads with a trained AI agent that holds a real conversation and logs the outcome to your CRM, from your own Exotel, Plivo or Twilio numbers. Coming soon.
 
-Every campaign call is handled by an AI agent you train: it holds a real conversation, qualifies the lead and logs the outcome. Calls come from numbers Lead Orbit manages, so there is nothing to rent. Live calls go to US numbers today; calls to India and the UAE are coming soon.
+Every campaign call is handled by an AI agent you train: it holds a real conversation, qualifies the lead and logs the outcome. Agents call from your own numbers and answer calls to them, through your Exotel, Plivo or Twilio account. AI calls are coming soon.
 
 ### A conversation, not a broadcast
 The AI agent introduces itself, listens and replies in real time, answers questions from what you taught it and ends politely when asked.
@@ -275,11 +335,11 @@ Each call is recorded and summarised, with the outcome, mood and next step writt
 - Summary, interest and sentiment
 - Callback tasks created automatically
 
-### No numbers to rent
-Lead Orbit picks the calling number for you from numbers it manages, and checks the calling rules before every call. You pay per minute only.
-- Caller number chosen for you
+### Your own numbers
+Connect your Exotel, Plivo or Twilio account and your AI agents call from your numbers and answer calls to them. Lead Orbit checks the calling rules before every call.
+- Exotel, Plivo and Twilio
+- Outbound campaigns and inbound answering
 - Calling-window and do-not-call checks
-- Try every agent free in simulation mode
 
 - Example (Real estate): Call every new US enquiry within minutes to confirm budget and book a viewing.
 - Example (Education): Reach US applicants who started but did not finish, and book a counsellor call.
@@ -293,13 +353,13 @@ Lead Orbit picks the calling number for you from numbers it manages, and checks 
 - Opt-out on every call: Press 9 to opt out, or ask the AI agent to stop calling; both are honoured everywhere.
 - Do-not-call checks: Opted-out and do-not-call contacts are skipped before a campaign starts.
 
-Pricing note: Pay per started minute of connected call time. Numbers, transcripts and summaries are included.
+Pricing note: Pay per started minute of connected call time for the speech and AI; transcripts and summaries are included. Your phone provider bills you for your numbers and the line.
 
 Q: Which countries can I call?
-A: Live AI calls go to US numbers today. Calls to Indian and UAE numbers are coming soon; until then you can build and test agents for them in simulation mode, which places no real calls.
+A: AI calls are coming soon. We will open them country by country, starting with the US, then India and the UAE, with each country’s calling rules built in.
 
-Q: Do I need to buy a phone number?
-A: No. Lead Orbit places calls from numbers it manages and picks the calling number for you. There is nothing to rent or register.
+Q: Do I need my own phone number?
+A: Yes. Buy numbers from Exotel, Plivo or Twilio and connect your account in Lead Orbit. Your AI agents then call from those numbers and answer calls to them. Your provider bills you for the numbers and the line; Lead Orbit charges per minute for the speech and AI.
 
 Q: What languages can the AI agent speak?
 A: On US calls: English and Spanish. Agents can also be set to English (India), Hindi, Tamil, Telugu or Arabic for testing in simulation, ready for when calls to India and the UAE open. Each agent speaks the language you set for it.
@@ -546,7 +606,7 @@ Q: Do workflows cost extra?
 A: No. Building and running journeys is included. Emails, calls and AI replies they send are charged at the usual rates from your wallet.
 
 Q: Can a journey call someone with the AI agent?
-A: Yes. Add a call step that uses one of your AI agents, then branch on whether the call was answered or went to voicemail.
+A: AI calls are coming soon. When they open, you will add a call step that uses one of your AI agents, then branch on whether the call was answered or went to voicemail.
 
 Q: Will a lead keep getting follow-ups after they reply?
 A: Not if you switch on “stop on reply”: when a lead answers one of your emails, they leave the workflow and the reply lands in your unified inbox.
@@ -660,13 +720,74 @@ A: No. Agents can report in the app and by email. Slack adds channel posts and A
 Q: What does it cost?
 A: It is pay per use from your wallet on Starter and Pro: each assistant reply and agent run is metered at about 3× the AI model’s cost, with a small minimum, and the charge is shown on the reply or run. Pro’s discount applies. Test runs are free, and anything the AI prepares that costs money, like sending an email, is charged as usual when it is sent.
 
+## Claude connector
+
+Ask Claude about your leads and pipeline, and let it update your CRM, with your OK.
+
+Connect Lead Orbit to Claude in a minute. Ask about leads, deals and tasks in plain language, and let Claude add notes, create tasks and move deals, with your permission for every change. Free on every plan.
+
+Add Lead Orbit to Claude and ask about your pipeline the way you would ask a colleague. Claude reads your contacts, deals and tasks, and adds notes, tasks and deals for you, asking first.
+
+### Connected in a minute
+In Claude, add Lead Orbit as a custom connector with one link, sign in, pick a workspace and choose whether Claude may make changes. Nothing to install, no API key to copy.
+- Works in Claude on the web, desktop and Claude Code
+- Secure sign-in (OAuth), no password shared
+- Disconnect any time from Settings
+
+### Ask about your pipeline
+Claude looks things up in Lead Orbit as you ask: find a lead, summarise a contact’s history, list deals stuck in a stage, or see what’s due today.
+- Contacts, deals, tasks and notes
+- Pipeline totals by stage
+- Quotes and who has paid
+- Form submissions and bookings
+
+### Updates, with your OK
+Ask Claude to save a lead from an email, add a note after a call, set a follow-up or move a deal to Won. You choose whether Claude may make changes at all, and Claude asks before each one.
+- Save contacts without duplicates
+- Notes, tags and follow-up tasks
+- Create deals and move stages
+
+### Never more than you can do
+Claude works as you, with your role. A viewer can only read, a sales rep sees only their own leads, and Claude never sends messages, deletes records or spends your wallet.
+- Your permissions, never more
+- Read-only connections on request
+- Signed out when your password changes
+
+- Example (Real estate): Paste a portal enquiry into Claude and it saves the buyer, adds the property as a note and books the follow-up.
+- Example (Education): Counsellors ask which applicants haven’t been called back and get a list with their numbers.
+- Example (D2C brands): Ask for this month’s won deals by source and get a summary you can drop into a report.
+- Example (Clinics): The front desk checks tomorrow’s bookings and adds a reminder task for each new patient.
+- Example (Agencies): Connect each client workspace and ask Claude for a pipeline update before the weekly call.
+
+- Secure sign-in: Claude connects with OAuth: you sign in to Lead Orbit yourself, and Claude never sees your password. Only Claude’s own apps can be connected.
+- Your permissions, never more: Claude acts as you in the workspace you picked, and a sales rep still sees only their own records.
+- No sending, no deleting, no spending: Claude can’t send email, WhatsApp messages or calls, start campaigns, delete records or use your wallet.
+- You stay in control: See who has connected Claude in Settings → Integrations and disconnect it at once. Changing your password disconnects it too.
+
+Pricing note: Free on every plan. Connecting Lead Orbit to Claude costs nothing extra in Lead Orbit; you need your own Claude account. Pro teams can also connect with an API key.
+
+Q: How do I connect it?
+A: In Lead Orbit, open Settings → Integrations and copy the connector link. In Claude, open Settings → Connectors, choose Add custom connector, paste the link, then click Connect and sign in to Lead Orbit.
+
+Q: Which Claude apps does it work with?
+A: Claude on the web, the Claude desktop app and Claude Code. In Claude Code, run claude mcp add with the connector link, then sign in.
+
+Q: Can Claude change or delete my data?
+A: Only if you turn on “Allow changes” when you connect, and then only to save contacts, add tags, notes and tasks, and create or move deals. It can’t delete anything, send messages or spend from your wallet.
+
+Q: Does it cost anything?
+A: No. The connector is free on Starter and Pro. Your Claude plan is separate, with Anthropic.
+
+Q: Where does my data go?
+A: When you ask Claude a question, the records it needs to answer are sent to Claude, with Anthropic. Only you, signed in, can connect a workspace, and you can disconnect it at any time.
+
 ## Frequently asked questions
 
 Q: Do I need to connect providers before I can try it?
 A: No. A new workspace runs in simulation mode: forms, chat, emails and calls all work and show up in your reports, without sending anything real. Switch to live sending when you are ready.
 
 Q: Do I need my own phone number for calls?
-A: No. Lead Orbit places calls from numbers it manages and picks the calling number for you, so there is nothing to rent or register. Live AI calls go to US numbers today. Calls to Indian and UAE numbers are coming soon; you can build and test agents for them in simulation mode meanwhile.
+A: AI calls are coming soon. You will connect your own Exotel, Plivo or Twilio account, and your AI agents will call from your numbers and answer calls to them.
 
 Q: Can I get leads from IndiaMART, JustDial and property portals?
 A: Yes. Each lead source gets its own webhook URL for JustDial, 99acres, MagicBricks, Housing.com, Google Ads lead forms, Zapier or Make, and IndiaMART leads can be pushed or pulled automatically. Leads land in your CRM with their source, can get an instant auto-reply email and start a workflow.
@@ -678,7 +799,7 @@ Q: Does the chatbot speak Hindi and other Indian languages?
 A: Yes. On auto it replies in the visitor’s own language, or you can fix one per bot: Hindi, Hinglish, Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Arabic and more.
 
 Q: How does the AI learn about my business?
-A: You write instructions in plain words, add FAQs, paste website links or upload documents. The chatbot and calling agents answer only from what you gave them, and hand over to a person when they are not sure. You can correct any answer in one click.
+A: You write instructions in plain words, add FAQs, paste website links or upload documents. The chatbot answers only from what you gave it, and hand over to a person when they are not sure. You can correct any answer in one click.
 
 Q: How does billing work?
 A: You add credit to a prepaid wallet and pay only for what you send, priced per email, call minute and AI reply. Starter has no monthly fee. Pro adds a monthly fee and takes a discount off usage (calls are always at carrier cost plus 10%, so they are not discounted). Indian customers get GST tax invoices for every top-up; UAE customers (VAT-registered, with a TRN) pay in AED and get reverse-charge invoices with no UAE VAT.

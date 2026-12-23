@@ -1,5 +1,5 @@
-"""Platform phone numbers and AI calling agents, all offline: the pool and automatic caller, agents and
-templates, the browser test chat and evaluation (offline responder), AI-agent campaigns in simulation
+"""The business's own numbers and AI calling agents, all offline: connected numbers and the automatic caller, agents
+and templates, the browser test chat and evaluation (offline responder), AI-agent campaigns in simulation
 with CRM results, and the ConversationRelay WebSocket with a mocked model."""
 import asyncio
 import json
@@ -13,13 +13,13 @@ from starlette.websockets import WebSocketDisconnect
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models import ApplicationSettings, Contact, CrmActivity, CrmEvent, CrmTask
-from app.models.voice import PhoneNumber, VoiceCall
+from app.models.voice import VoiceCall, VoiceCallerId
 from app.providers.voice.simulation import call_log_path
 from app.services.billing import wallet as wl
 from app.services.voice import ai, numbers, relay, rules
 from app.utils.time import utcnow
 from tests.conftest import invite_and_join, make_pro
-from tests.voice_helpers import add_pool_number
+from tests.voice_helpers import connect_provider
 
 
 @pytest.fixture(autouse=True)
@@ -62,68 +62,97 @@ def app_in(owner, monkeypatch):
     return owner
 
 
-# ------------------------------------------------------------------ the number pool
+# ------------------------------------------------------------------ your own numbers
 
 
 def test_pick_caller_is_stable_per_contact_and_follows_the_category(app_in, monkeypatch):
-    p1 = add_pool_number("+911405550001", "IN", "series_140")
-    p2 = add_pool_number("+911405550002", "IN", "series_140")
-    s1 = add_pool_number("+911605550001", "IN", "series_160")
-    with SessionLocal() as db:
-        first = numbers.pick_caller(db, country="IN", kind="series_140", contact_id="c-1")
-        assert first.id in (p1, p2)
-        # The same person always gets the same number; different people spread over the pool.
-        assert {numbers.pick_caller(db, country="IN", kind="series_140", contact_id="c-1").id
-                for _ in range(3)} == {first.id}
-        assert {numbers.pick_caller(db, country="IN", kind="series_140", contact_id=f"c-{i}").id
-                for i in range(30)} == {p1, p2}
-        # Service and transactional calls to India come from 160-series numbers (then a regular ExoPhone).
-        assert numbers.kinds_for("IN", "service") == ("series_160", "exophone")
-        assert numbers.pick_caller(db, country="IN", kind=numbers.kinds_for("IN", "service"), contact_id="c-1").id == s1
-        assert numbers.pick_caller(db, country="GB", kind="local", contact_id="c-1") is None
-        # A retired number is never used again.
-        db.execute(update(PhoneNumber).where(PhoneNumber.id == first.id).values(status="retired"))
-        db.flush()
-        assert numbers.pick_caller(db, country="IN", kind="series_140", contact_id="c-1").id != first.id
-        db.rollback()
-        # Simulation fills an empty kind on the fly (US local here).
-        us = numbers.pick_caller(db, country="US", kind=("local", "toll_free"), contact_id="c-1")
-        assert us is not None and us.provider == "simulation" and us.kind == "local"
-        db.rollback()
-        # Live mode with no usable numbers: readiness explains that calling isn't available.
-        monkeypatch.setattr(numbers.settings, "COMMUNICATION_MODE", "live")
-        assert "isn't available yet" in numbers.availability(db, "US", "promotional")
-        assert numbers.availability(db, "GB", "promotional").startswith("Calling is available to India")
-    # Customers have no phone-number endpoints.
     a = app_in
-    assert a.get(f"{a.v}/numbers").status_code == 404
-    assert a.get(f"{a.v}/numbers/available?country=IN&kind=series_140").status_code == 404
+    conn = connect_provider(a, "exotel", [("+911405550001", "series_140"), ("+911405550002", "series_140"),
+                                          ("+911605550001", "series_160")])
+    ids = {n["number"]: n["id"] for n in conn["numbers"]}
+    p1, p2, s1 = ids["+911405550001"], ids["+911405550002"], ids["+911605550001"]
+    app_id = a.app_id
+    with SessionLocal() as db:
+        first = numbers.pick_caller(db, application_id=app_id, country="IN", kind="series_140", contact_id="c-1")
+        assert first.id in (p1, p2) and first.provider == "exotel" and first.connection_id == conn["id"]
+        # The same person always gets the same number; different people spread over the numbers.
+        assert {numbers.pick_caller(db, application_id=app_id, country="IN", kind="series_140", contact_id="c-1").id
+                for _ in range(3)} == {first.id}
+        assert {numbers.pick_caller(db, application_id=app_id, country="IN", kind="series_140", contact_id=f"c-{i}").id
+                for i in range(30)} == {p1, p2}
+        # Service and transactional calls to India come from 160-series numbers (then a regular number).
+        assert numbers.kinds_for("IN", "service") == ("series_160", "exophone")
+        assert numbers.pick_caller(db, application_id=app_id, country="IN", kind=numbers.kinds_for("IN", "service"),
+                                   contact_id="c-1").id == s1
+        assert numbers.pick_caller(db, application_id=app_id, country="GB", kind="local", contact_id="c-1") is None
+        # A number switched off for outbound calls is never used.
+        db.execute(update(VoiceCallerId).where(VoiceCallerId.id == first.id).values(outbound=False))
+        db.flush()
+        assert numbers.pick_caller(db, application_id=app_id, country="IN", kind="series_140",
+                                   contact_id="c-1").id != first.id
+        db.rollback()
+        # Another workspace never calls from these numbers; in simulation it gets a made-up number.
+        other = numbers.pick_caller(db, application_id="someone-else", country="IN", kind="series_140",
+                                    contact_id="c-1")
+        assert other.provider == "simulation" and other.connection_id is None
+        # Live mode: readiness explains what's missing.
+        monkeypatch.setattr(numbers.settings, "COMMUNICATION_MODE", "live")
+        assert numbers.availability(db, app_id, "IN", "promotional") is None
+        assert "Connect your phone provider" in numbers.availability(db, app_id, "US", "promotional")
+        db.execute(update(VoiceCallerId).where(VoiceCallerId.application_id == app_id,
+                                               VoiceCallerId.kind == "series_140").values(kind="exophone"))
+        db.flush()
+        assert "140-series" in numbers.availability(db, app_id, "IN", "promotional")
+        db.rollback()
+        assert numbers.availability(db, app_id, "GB", "promotional").startswith("Calling is available to India")
+def test_connecting_your_provider_and_numbers(app_in, api_factory):
+    """Credentials are stored encrypted and never shown again; numbers get a kind; other workspaces see nothing;
+    the platform number pool is gone."""
+    from app.core import crypto
+    from app.models.voice import VoiceConnection
 
-
-def test_admin_loads_numbers_into_the_pool(app_in, api_factory):
+    a = app_in
+    bad = a.post(f"{a.v}/connections", json={"provider": "twilio", "credentials": {"account_sid": "AC1"}})
+    assert bad.status_code == 422 and bad.json()["error"]["code"] == "INVALID_CREDENTIALS"
+    conn = connect_provider(a, "twilio", [("+14155550123", "local")])
+    assert conn["provider_name"] == "Twilio" and conn["status"] == "active" and conn["account"] == "AC123"
+    assert "twilio-secret" not in json.dumps(a.get(f"{a.v}/connections").json())
+    assert conn["inbound_url"] is None  # Twilio numbers are pointed at Lead Orbit automatically
+    bad_id = a.post(f"{a.v}/connections", json={"provider": "twilio",
+                                                "credentials": {"account_sid": "AC../x?y", "auth_token": "t"}})
+    assert bad_id.status_code == 422 and bad_id.json()["error"]["code"] == "INVALID_CREDENTIALS"
+    ex = connect_provider(a, "exotel")
+    assert ex["inbound_url"].startswith("ws") and "/public/voice/exotel-in/" in ex["inbound_url"]
+    with SessionLocal() as db:
+        row = db.get(VoiceConnection, conn["id"])
+        assert "twilio-secret" not in row.credentials and crypto.decrypt_json(row.credentials)["auth_token"] == \
+            "twilio-secret"
+    num = conn["numbers"][0]
+    assert num["country"] == "US" and num["kind"] == "local" and num["outbound"]
+    # Kinds follow the number's country; Indian numbers can't be "local".
+    assert a.patch(f"{a.v}/numbers/{num['id']}", json={"kind": "series_140"}).status_code == 422
+    r = a.patch(f"{a.v}/numbers/{num['id']}", json={"kind": "toll_free", "label": "Main line", "outbound": False})
+    assert r.json()["kind"] == "toll_free" and r.json()["label"] == "Main line" and not r.json()["outbound"]
+    bad = a.post(f"{a.v}/connections/{conn['id']}/numbers", json={"number": "not a number"})
+    assert bad.status_code == 422 and bad.json()["error"]["code"] == "INVALID_PHONE"
+    meta = a.get(f"{a.v}/connections").json()["meta"]
+    assert {p["key"] for p in meta["providers"]} == {"exotel", "plivo", "twilio"}
+    assert meta["price"]["IN"] == {"per_minute": 4.99, "currency": "INR"}
+    # Another business can't see or change them.
+    other = api_factory().register("stranger@example.com", "Stranger")
+    assert other.patch(f"{a.v}/numbers/{num['id']}", json={"label": "x"}).status_code in (403, 404)
+    assert other.get(f"{a.v}/connections").status_code in (403, 404)
+    # Removing a number, then the whole account.
+    assert a.delete(f"{a.v}/numbers/{num['id']}").status_code == 204
+    assert a.delete(f"{a.v}/connections/{conn['id']}").status_code == 204
+    assert a.delete(f"{a.v}/connections/{ex['id']}").status_code == 204
+    assert a.get(f"{a.v}/connections").json()["items"] == []
+    # Lead Orbit no longer has a number pool.
+    root = api_factory().register("root@example.com", "Platform Root")
     from app.cli import main as cli
 
-    root = api_factory().register("root@example.com", "Platform Root")
     assert cli(["grant-admin", "root@example.com"]) == 0
-    a = app_in
-    assert a.post("/admin/phone-numbers", json={"bulk": "+14155550111"}).status_code == 403
-    r = root.post("/admin/phone-numbers", json={
-        "numbers": [{"number": "+1 (415) 555-0123", "country": "US", "kind": "local", "provider": "telnyx",
-                     "provider_ref": "PN123"}],
-        "bulk": "+18885550100, toll_free, telnyx, PN9\n+14155550123\nnot a number\n+18885550199",
-        "country": "US", "kind": "toll_free"})
-    assert r.status_code == 200, r.text
-    out = r.json()
-    assert out["added"] == 3 and set(out["numbers"]) == {"+14155550123", "+18885550100", "+18885550199"}
-    reasons = {s["number"]: s["reason"] for s in out["skipped"]}
-    assert len(reasons) == 2 and "toll-free" in reasons["+14155550123"]  # pasted with the toll-free default
-    again = root.post("/admin/phone-numbers", json={"numbers": [{"number": "+18885550100", "country": "US",
-                                                                  "kind": "toll_free"}]}).json()
-    assert again["added"] == 0 and again["skipped"][0]["reason"] == "Already in the pool"
-    pool = root.get("/admin/phone-numbers?country=US").json()
-    assert pool["total"] >= 2 and pool["counts"]["available"] >= 2
-    pid = next(x["id"] for x in pool["items"] if x["number"] == "+14155550123")
-    assert root.post(f"/admin/phone-numbers/{pid}/retire").json()["status"] == "retired"
+    assert root.get("/admin/phone-numbers").status_code == 404
 
 
 # ------------------------------------------------------------------ agents
@@ -294,14 +323,12 @@ def test_ai_campaign_in_simulation_records_transcripts_and_updates_the_crm(app_i
     assert tc.status_code == 200 and tc.json()["calls"][0]["simulated"]
 
 
-def test_live_calls_only_to_switched_on_countries(app_in, monkeypatch):
-    """Live mode: Telnyx numbers, and only the countries in VOICE_LIVE_COUNTRIES (India is coming soon)."""
+def test_live_calls_need_one_of_your_numbers(app_in, monkeypatch):
+    """Live mode: calls go out only from the workspace's own numbers, of the kind the category needs."""
     a = app_in
     a.put(f"{a.base}/sms/registration", json={"principal_entity_id": "1101456789012345678", "attest": True})
-    add_pool_number("+911402223334", "IN", "series_140", provider="telnyx")
-    add_pool_number("+911602223334", "IN", "series_160", provider="telnyx")
     monkeypatch.setattr(numbers.settings, "COMMUNICATION_MODE", "live")
-    monkeypatch.setattr(numbers, "_usable", lambda provider: provider == "telnyx")
+    monkeypatch.setattr(numbers.settings, "TELNYX_API_KEY", "speech-key")
     ag = a.post(f"{a.v}/agents", json={"name": "Maya", "template": "feedback"}).json()
     a.post(f"{a.v}/agents/{ag['id']}/activate")
     camp = a.post(f"{a.v}/campaigns", json={"name": "Survey", "agent_id": ag["id"]}).json()
@@ -311,13 +338,17 @@ def test_live_calls_only_to_switched_on_countries(app_in, monkeypatch):
         rd = a.get(f"{a.v}/campaigns/{cid}/readiness").json()
         return next(ch for ch in rd["checks"] if ch["key"] == "calling")
 
-    monkeypatch.setattr(numbers.settings, "VOICE_LIVE_COUNTRIES", ["US"])
     c = calling(camp["id"])
-    assert not c["ok"] and "coming soon" in c["detail"]
-    monkeypatch.setattr(numbers.settings, "VOICE_LIVE_COUNTRIES", ["US", "IN"])
-    assert calling(camp["id"])["ok"]  # AI and message calls both run on Telnyx numbers
-    plain = a.post(f"{a.v}/campaigns", json={"name": "Plain"}).json()
-    assert calling(plain["id"])["ok"]
+    assert not c["ok"] and "Connect your phone provider" in c["detail"]
+    monkeypatch.setattr(numbers.settings, "COMMUNICATION_MODE", "simulation")  # connecting doesn't call Exotel
+    connect_provider(a, "exotel", [("+918047112233", "exophone")])
+    monkeypatch.setattr(numbers.settings, "COMMUNICATION_MODE", "live")
+    c = calling(camp["id"])
+    assert not c["ok"] and "140-series" in c["detail"]  # promotional calls need a 140-series number
+    with SessionLocal() as db:
+        db.execute(update(VoiceCallerId).where(VoiceCallerId.application_id == a.app_id).values(kind="series_140"))
+        db.commit()
+    assert calling(camp["id"])["ok"]
 
 
 # ------------------------------------------------------------------ ConversationRelay
@@ -568,30 +599,21 @@ def test_openai_request_uses_fast_model_low_effort_and_refusal_line(monkeypatch)
     assert calls[-1]["model"] == "openai/gpt-6-luna" and calls[-1]["store"] is False
 
 
-def test_call_prices_are_telnyx_cost_plus_markup_and_never_discounted(app_in):
-    """Calls are sold at Telnyx cost (per minute + machine detection + speech) + 10%, rounded up, and Pro's usage
-    discount never applies to them."""
+def test_ai_minute_prices_and_never_discounted(app_in):
+    """The business pays its own provider for the call; Lead Orbit charges per AI minute (₹4.99 in India), and
+    Pro's usage discount never applies to calls."""
     from decimal import Decimal
 
-    from app.core import config
     from app.core.config import settings
 
-    for market, cur in (("IN", "INR"), ("US", "USD"), ("AE", "AED")):
-        cost = (config.TELNYX_COST_PER_MINUTE_USD[market] + config.TELNYX_MESSAGE_EXTRA_PER_MINUTE_USD) *             config._CALL_FX[cur]
-        sell = settings.VOICE_PRICING[market]["per_minute"]
-        assert settings.VOICE_PRICING[market]["currency"] == cur
-        assert cost * 1.10 - 1e-9 <= sell < cost * 1.10 + 0.01, (market, sell)
-        ai_cost = (config.TELNYX_COST_PER_MINUTE_USD[market] + config.TELNYX_AI_EXTRA_PER_MINUTE_USD) * config._CALL_FX[cur]
-        assert ai_cost * 1.10 - 1e-9 <= settings.VOICE_AI_PRICING[market]["per_minute"] < ai_cost * 1.10 + 0.01
-    assert settings.VOICE_PRICING["IN"]["per_minute"] == 4.49 and settings.VOICE_AI_PRICING["IN"]["per_minute"] == 8.23
-    assert settings.VOICE_PRICING["US"]["per_minute"] == 0.0209 and settings.VOICE_AI_PRICING["US"]["per_minute"] == 0.066
+    assert settings.VOICE_AI_PRICING["IN"] == {"currency": "INR", "per_minute": 4.99}
+    assert settings.VOICE_AI_PRICING["US"] == {"currency": "USD", "per_minute": 0.06}
+    assert rules.price_per_minute("IN", ai=True) == (4.99, "INR")
     make_pro(app_in.org["id"])
     with SessionLocal() as db:
         assert wl._multiplier(db, app_in.org["id"], "voice") == Decimal("1")
         assert wl._multiplier(db, app_in.org["id"], "email") == Decimal("0.80")
         assert wl._multiplier(db, app_in.org["id"]) == Decimal("0.80")
-
-
 def test_test_call_rings_your_phone_with_the_agent(app_in, monkeypatch):
     """A test call before launch: placed with the campaign's agent, billed at the AI rate, kept out of the
     campaign list and report, and limited to a few an hour."""

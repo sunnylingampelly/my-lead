@@ -46,7 +46,7 @@ function useAutosave(appId: string, campaign: VoiceCampaign | undefined) {
   })
 }
 
-/** The country calls go to. Lead Orbit picks the caller number for it automatically at dial time. */
+/** The country calls go to. Lead Orbit picks one of the business's own numbers for it at dial time. */
 function useMarket(): 'IN' | 'US' {
   const { app } = useWorkspace()
   return app!.default_country === 'US' ? 'US' : 'IN'

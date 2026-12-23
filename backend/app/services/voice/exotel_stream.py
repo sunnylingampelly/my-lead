@@ -1,4 +1,6 @@
-"""What is said and heard on a live Exotel call, over Exotel's bidirectional audio stream (Connect Voice AI).
+"""What is said and heard on a live call, over the provider's bidirectional audio stream. Written for Exotel
+(Connect Voice AI); Twilio and Plivo streams run through the same bridge with their own message format
+(services/voice/wire.py). Inbound calls (an AI agent answering the business's own number) use it too.
 
 Exotel opens /api/v1/public/voice/exotel/{call_id}/{token}/ws when the person answers and sends JSON events:
 connected, start (stream_sid), media (base64 16-bit PCM, 8 kHz, 20 ms a frame), dtmf, mark (a mark we sent has
@@ -30,7 +32,6 @@ tested without sockets. Database work runs in a thread.
 """
 import array
 import asyncio
-import base64
 import io
 import re
 import sys
@@ -45,6 +46,7 @@ from app.models.voice import VoiceCall, VoiceCampaign
 from app.providers.voice.telnyx import voice_for
 from app.services.voice import ai, events, rules, script
 from app.services.voice.relay import FINAL, RelaySession, _retry
+from app.services.voice.wire import ExotelWire
 
 log = get_logger(__name__)
 RATE = 8000
@@ -132,6 +134,7 @@ def load_call(call_id: str) -> dict | None:
         lang = agent.get("language") or snap.get("language") or "en-IN"
         out = {"ai": snap.get("message_type") == "ai_agent", "language": lang, "attempt": call.attempts,
                "test": bool(campaign is not None and campaign.status == "test"),
+               "inbound": snap.get("direction") == "inbound",
                "voice": voice_for(lang, agent.get("voice") or snap.get("voice")),
                "opt_out": bool(snap.get("opt_out_keypress", True)), "steps": [], "prompt": None}
         if not out["ai"]:
@@ -145,14 +148,47 @@ def load_call(call_id: str) -> dict | None:
         return out
 
 
-def mark_answered(call_id: str, stream_sid: str) -> None:
-    """The stream starts when the person answers: record it even if Exotel's "answered" callback is late or lost."""
+def mark_answered(call_id: str, stream_sid: str, provider: str = "exotel") -> bool:
+    """The stream starts when the person answers: record it even if the provider's "answered" callback is late or
+    lost. Only one stream may run per call attempt: False when another one already did (a copied stream URL)."""
     with SessionLocal() as db:
         call = db.get(VoiceCall, call_id)
-        if call is not None:
-            events.apply(db, call, "answered", provider="exotel", provider_event_id=f"{stream_sid}:stream",
-                         answered_by="human")
+        if call is None or call.provider not in (provider, "simulation"):
+            return False  # a stream for another provider's call
+        claimed = events.apply(db, call, "answered", provider=provider,
+                               provider_event_id=f"{call_id}:{call.attempts}:stream", answered_by="human")
+        db.commit()
+        return claimed
+
+
+def stream_ended(call_id: str, seconds: int) -> None:
+    """An outbound call's stream closed after this much talk time: bill at least that (see events.stream_talk_time)."""
+    with SessionLocal() as db:
+        call = db.get(VoiceCall, call_id)
+        if call is not None and events.stream_talk_time(db, call, seconds):
             db.commit()
+
+
+def finish_inbound(call_id: str, seconds: int, provider: str) -> None:
+    """An inbound call ends when its stream does: the talk time is what the stream measured (0: the caller was
+    gone before the agent answered)."""
+    with SessionLocal() as db:
+        call = db.get(VoiceCall, call_id)
+        campaign = db.get(VoiceCampaign, call.campaign_id) if call is not None else None
+        if campaign is None or (campaign.snapshot or {}).get("direction") != "inbound":
+            return
+        if call.status not in FINAL and seconds <= 0:
+            events.apply(db, call, "no_answer", provider=provider, provider_event_id=f"{call_id}:inbound:end")
+            db.commit()
+            return
+        if call is not None and call.status not in FINAL:
+            events.apply(db, call, "completed", provider=provider, provider_event_id=f"{call_id}:inbound:end",
+                         duration=max(int(seconds), 1), answered_by="human")
+            db.commit()
+            from app.tasks.voice import process_ai_call
+            from app.workers.dispatch import dispatch
+
+            dispatch(process_ai_call, call_id)
 
 
 def mark_machine(call_id: str) -> None:
@@ -164,11 +200,11 @@ def mark_machine(call_id: str) -> None:
             db.commit()
 
 
-def record_keypress(call_id: str, attempt: int, digits: str) -> None:
+def record_keypress(call_id: str, attempt: int, digits: str, provider: str = "exotel") -> None:
     with SessionLocal() as db:
         call = db.get(VoiceCall, call_id)
         if call is not None:
-            events.apply(db, call, "keypress", provider="exotel",
+            events.apply(db, call, "keypress", provider=provider,
                          provider_event_id=f"{call_id}:{attempt}:keypress", digits=digits)
             db.commit()
 
@@ -242,10 +278,13 @@ class _AgentSession(RelaySession):
 
 class ExotelBridge:
     def __init__(self, call_id: str, receive: Receive, send: Send, *, stt_factory=None, tts=None, loader=None,
-                 close: Callable[[], Awaitable[None]] | None = None, streamer=None):
+                 close: Callable[[], Awaitable[None]] | None = None, streamer=None, wire=None):
         from app.services.voice.speech import TelnyxSpeechToText, TelnyxTextToSpeech
 
         self.call_id, self._receive, self._send, self._close = call_id, receive, send, close
+        self.wire = wire or ExotelWire()
+        self._answered_at: float | None = None
+        self._rejected = False  # another stream already runs this call
         self._stt_factory = stt_factory or TelnyxSpeechToText
         self._tts = tts or TelnyxTextToSpeech()
         self._load = loader or load_call
@@ -298,6 +337,16 @@ class ExotelBridge:
                 await self.on_event(msg)
         finally:
             self.closed = True
+            talk = int(time.monotonic() - self._answered_at + 0.999) if self._answered_at is not None else 0
+            try:
+                if self._rejected:
+                    pass
+                elif self.info is None or self.info.get("inbound"):  # finish_inbound ignores outbound calls
+                    await asyncio.to_thread(_retry, finish_inbound, self.call_id, talk, self.wire.name)
+                elif talk:
+                    await asyncio.to_thread(_retry, stream_ended, self.call_id, talk)
+            except Exception:  # noqa: BLE001 - the stale-call sweep closes it later
+                log.exception("stream_finish_failed", call_id=self.call_id)
             if self._session_task is not None:
                 await self._relay_q.put(None)
                 try:
@@ -322,27 +371,26 @@ class ExotelBridge:
         if self.closed:
             return
         if self.sid:
-            await self._send({"event": "stop", "stream_sid": self.sid})
+            stop = self.wire.stop(self.sid)
+            if stop is not None:
+                await self._send(stop)
         self.closed = True
         if self._close is not None:
             await self._close()
 
     async def on_event(self, msg: dict) -> None:
-        ev = msg.get("event")
+        e = self.wire.parse(msg)
+        ev = e.kind
         if ev == "start":
-            await self.on_start(msg)
+            await self.on_start(e.sid)
         elif ev == "media":
-            if self._stt is not None:
+            if self._stt is not None and e.pcm:
                 try:
-                    pcm = base64.b64decode((msg.get("media") or {}).get("payload") or "")
-                except (ValueError, TypeError):
-                    return
-                try:
-                    await self._stt.send(pcm)
+                    await self._stt.send(e.pcm)
                 except Exception:  # noqa: BLE001 - the listener notices a dead stream
                     log.debug("stt_send_failed", call_id=self.call_id)
         elif ev == "dtmf":
-            digit = str((msg.get("dtmf") or {}).get("digit") or "")[:1]
+            digit = e.digit
             if not digit or self.info is None:
                 return
             if self.info["ai"]:
@@ -352,7 +400,7 @@ class ExotelBridge:
             else:
                 self._digits.put_nowait(digit)
         elif ev == "mark":
-            found = self._marks.pop(str((msg.get("mark") or {}).get("name") or ""), None)
+            found = self._marks.pop(e.name, None)
             if found is not None:
                 text, done = found
                 if text:
@@ -361,15 +409,21 @@ class ExotelBridge:
         elif ev == "stop":
             self.closed = True
 
-    async def on_start(self, msg: dict) -> None:
+    async def on_start(self, sid: str) -> None:
         if self.sid:
             return
-        self.sid = str(msg.get("stream_sid") or (msg.get("start") or {}).get("stream_sid") or "")
+        self.sid = sid
         self.info = await asyncio.to_thread(_retry, self._load, self.call_id)
         if self.info is None:
             await self.hangup()
             return
-        await asyncio.to_thread(_retry, mark_answered, self.call_id, self.sid)
+        if not await asyncio.to_thread(_retry, mark_answered, self.call_id, self.sid, self.wire.name):
+            log.warning("stream_rejected_second", call_id=self.call_id)
+            self.info, self._rejected = None, True
+            if self._close is not None:
+                await self._close()
+            return
+        self._answered_at = time.monotonic()
         self._spawn(self._speaker())
         if self.info["ai"]:
             self._started = time.monotonic()
@@ -438,7 +492,7 @@ class ExotelBridge:
                     self._mark_n += 1
                     name = f"m{self._mark_n}"
                     self._marks[name] = (text if heard else None, done)
-                    await self._out({"event": "mark", "stream_sid": self.sid, "mark": {"name": name}})
+                    await self._out(self.wire.mark(self.sid, name))
                 else:
                     done.set()
             finally:
@@ -463,8 +517,7 @@ class ExotelBridge:
         if gen != self._gen or self.closed:
             return
         self._play_until = max(self._play_until, time.monotonic()) + len(frame) / (2 * RATE)
-        await self._out({"event": "media", "stream_sid": self.sid,
-                         "media": {"payload": base64.b64encode(frame).decode()}})
+        await self._out(self.wire.media(self.sid, frame))
 
     async def barge_in(self) -> None:
         """Stop talking now: drop queued speech and the audio Exotel hasn't played yet."""
@@ -475,7 +528,7 @@ class ExotelBridge:
         for _text, done in self._marks.values():
             done.set()
         self._marks.clear()
-        await self._out({"event": "clear", "stream_sid": self.sid})
+        await self._out(self.wire.clear(self.sid))
 
     # -------------------------------------------------------------- AI agent calls
 
@@ -689,7 +742,7 @@ class ExotelBridge:
         if digits:
             if self.speaking():
                 await self.barge_in()
-            await asyncio.to_thread(_retry, record_keypress, self.call_id, info["attempt"], digits)
+            await asyncio.to_thread(_retry, record_keypress, self.call_id, info["attempt"], digits, self.wire.name)
             opted = digits == rules.OPT_OUT_DIGIT and info.get("opt_out", True)
             await self._wait(self.speak(OPT_OUT_BYE if opted else "Goodbye."), 30)
         await self._end_after_speech()

@@ -1,4 +1,4 @@
-/** Voice overview and campaigns. Every voice campaign is an AI-agent call; agents have their own pages and Lead Orbit picks caller numbers automatically. */
+/** Voice overview and campaigns. Every voice campaign is an AI-agent call; agents have their own pages and calls come from the business's own numbers (Your numbers). */
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'

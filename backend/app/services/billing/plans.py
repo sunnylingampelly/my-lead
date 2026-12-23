@@ -57,8 +57,6 @@ FEATURES: dict[str, str] = {
     "paid_booking": "Paid booking pages (take payment when someone books)",
     "sheets_sync": "Google Sheets sync",
     "whatsapp_campaigns": "WhatsApp broadcasts and automation messages",
-    # Not a Pro-only feature: Pro includes one AI receptionist number (others pay the monthly fee).
-    "receptionist_number": "One AI receptionist number included",
 }
 
 PLANS: dict[str, dict] = {
@@ -115,7 +113,7 @@ PLANS: dict[str, dict] = {
                      "No Lead Orbit branding on forms and chat", "Up to 20 AI calling agents and 10 chatbots",
                      "Up to 25 team members, unlimited contacts",
                      "Custom roles with the permissions you choose", "Audit log and analytics export",
-                     "REST API and webhooks for developers", "1 AI receptionist number included (US)"],
+                     "REST API and webhooks for developers"],
         "form_branding": False,
     },
 }
@@ -177,7 +175,7 @@ CUSTOM_LIMITS: dict[str, dict] = {
     k: {"step": step, "max_packs": mx, "price": _price(inr, usd)}
     for k, (step, mx, inr, usd) in _CUSTOM_LIMITS.items()
 }
-# Pro features sold one by one, per month. The included receptionist number stays a Pro benefit.
+# Pro features sold one by one, per month.
 CUSTOM_FEATURES: dict[str, dict[str, Decimal]] = {
     "lead_scoring": _price(499, 6),
     "assignment_rules": _price(499, 6),

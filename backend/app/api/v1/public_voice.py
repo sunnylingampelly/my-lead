@@ -8,7 +8,7 @@ processed in the background (services/voice/telnyx_flow.py answers each event wi
 import hmac
 import json
 
-from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
 from sqlalchemy import select
 
@@ -16,6 +16,7 @@ from app.api.deps import DB
 from app.api.v1.public_email import simulation_signature
 from app.core.config import settings
 from app.core.errors import NotFound, Unauthorized
+from app.core.rate_limit import rate_limit
 from app.models.email import WebhookEvent
 from app.services.voice import library
 
@@ -84,11 +85,13 @@ async def telnyx_webhook(request: Request, db: DB):
 
 @router.post("/webhooks/voice/exotel/{secret}", include_in_schema=False)
 async def exotel_webhook(secret: str, request: Request, db: DB):
-    """Exotel status callbacks (answered, terminal). Exotel doesn't sign them: the secret in the path is checked."""
+    """Exotel status callbacks (answered, terminal). Exotel doesn't sign them: the path carries the connection's
+    random token, and the call must belong to that connection's workspace (checked when the event is processed)."""
     from app.providers.voice.exotel import parse_callback
+    from app.services.voice import connections
 
-    expected = settings.EXOTEL_WEBHOOK_SECRET or ("" if settings.ENVIRONMENT == "production" else "dev")
-    if not expected or not hmac.compare_digest(secret.encode(), expected.encode()):
+    conn = connections.by_token(db, "exotel", secret)
+    if conn is None:
         raise Unauthorized("Invalid callback", code="INVALID_SIGNATURE")
     raw: dict = {}
     if "json" in (request.headers.get("content-type") or ""):
@@ -104,7 +107,7 @@ async def exotel_webhook(secret: str, request: Request, db: DB):
     if not p["sid"] or not p["call_ref"]:
         return Response(status_code=204)  # not one of our calls
     event_id = f"{p['sid']}:{p['event'] or 'status'}:{p['status']}"
-    _store(db, "voice_exotel", event_id, p)
+    _store(db, "voice_exotel", event_id, {**p, "app_ref": conn.application_id})
     return Response(status_code=204)
 
 
@@ -181,6 +184,228 @@ async def agent_socket(websocket: WebSocket, call_id: str, token: str = ""):
         await websocket.close()
     except RuntimeError:
         pass
+
+
+# ------------------------------------------------------------------ the business's own provider accounts
+
+
+def _socket_io(websocket: WebSocket):
+    async def receive() -> dict | None:
+        try:
+            raw = await websocket.receive_text()
+        except (WebSocketDisconnect, RuntimeError):
+            return None
+        try:
+            msg = json.loads(raw)
+        except ValueError:
+            return {}
+        return msg if isinstance(msg, dict) else {}
+
+    async def send(msg: dict) -> None:
+        try:
+            await websocket.send_text(json.dumps(msg))
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+
+    async def close() -> None:
+        try:
+            await websocket.close()
+        except RuntimeError:
+            pass
+
+    return receive, send, close
+
+
+@router.websocket("/public/voice/stream/{provider}/{call_id}/{token}/ws")
+async def provider_stream(websocket: WebSocket, provider: str, call_id: str, token: str):
+    """A provider's bidirectional audio stream for one call (Exotel, Twilio or Plivo). The token is bound to the call."""
+    from app.services.voice import relay, wire
+    from app.services.voice.exotel_stream import ExotelBridge
+
+    if provider not in wire.WIRES or not relay.verify(call_id, token):
+        await websocket.close(code=1008)
+        return
+    await websocket.accept()
+    receive, send, close = _socket_io(websocket)
+    await ExotelBridge(call_id, receive, send, close=close, wire=wire.for_provider(provider)).run()
+    await close()
+
+
+async def _params(request: Request) -> dict[str, str]:
+    if "json" in (request.headers.get("content-type") or ""):
+        try:
+            data = json.loads(await request.body() or b"{}")
+        except ValueError:
+            return {}
+        return {k: str(v) for k, v in data.items() if isinstance(v, str | int)} if isinstance(data, dict) else {}
+    form = await request.form()
+    return {k: v for k, v in form.items() if isinstance(v, str)}
+
+
+def _connection(db, provider: str, token: str):
+    from app.services.voice import connections
+
+    conn = connections.by_token(db, provider, token) if provider in ("twilio", "plivo") else None
+    if conn is None:
+        raise Unauthorized("Unknown connection", code="INVALID_SIGNATURE")
+    return conn
+
+
+def _twilio_signed(conn, url: str, params: dict, request: Request) -> None:
+    from app.providers.voice.twilio import valid_signature
+    from app.services.voice import connections
+
+    if not valid_signature(connections.creds(conn)["auth_token"], url, params,
+                           request.headers.get("x-twilio-signature", "")):
+        raise Unauthorized("Invalid signature", code="INVALID_SIGNATURE")
+
+
+@router.post("/webhooks/voice/{provider}/{token}/status/{call_id}/{attempt}", include_in_schema=False,
+             dependencies=[Depends(rate_limit("voice_status", 600))])
+async def provider_status(provider: str, token: str, call_id: str, attempt: int, request: Request, db: DB):
+    """Twilio / Plivo progress for one outbound call attempt (ringing, answered, ended with the talk time)."""
+    from app.models.voice import VoiceCall
+    from app.services.voice import connections
+
+    conn = _connection(db, provider, token)
+    params = await _params(request)
+    if provider == "twilio":
+        _twilio_signed(conn, connections.status_url(conn, call_id, attempt), params, request)
+        from app.providers.voice.twilio import parse_callback
+    else:
+        from app.providers.voice.plivo import parse_callback
+    call = db.get(VoiceCall, call_id)
+    if call is None or call.application_id != conn.application_id:
+        return Response(status_code=204)
+    p = parse_callback(params)
+    if not p["status"]:
+        return Response(status_code=204)
+    event_id = f"{p['sid'] or call_id}:{attempt}:{p['status']}"
+    _store(db, f"voice_{provider}", event_id, {**p, "call_ref": call_id, "attempt": attempt,
+                                               "app_ref": conn.application_id})
+    return Response(status_code=204)
+
+
+@router.post("/webhooks/voice/{provider}/{token}/status", include_in_schema=False)
+async def provider_status_inbound(provider: str, token: str, request: Request, db: DB):
+    """Status for inbound calls: their talk time is measured on the stream, so these are only checked."""
+    from app.services.voice import connections
+
+    conn = _connection(db, provider, token)
+    if provider == "twilio":
+        _twilio_signed(conn, connections.status_url(conn), await _params(request), request)
+    return Response(status_code=204)
+
+
+def _xml(body: str) -> Response:
+    return Response(content=body, media_type="application/xml", headers=NO_STORE)
+
+
+@router.post("/public/voice/plivo/{token}/answer/{call_id}/{attempt}", include_in_schema=False,
+             dependencies=[Depends(rate_limit("voice_answer", 120))])
+async def plivo_answer(token: str, call_id: str, attempt: int, request: Request, db: DB):
+    """Plivo: the person answered an outbound call; stream it to our WebSocket."""
+    from app.models.voice import VoiceCall
+    from app.providers.voice.plivo import stream_xml
+    from app.services.voice import connections
+    from app.services.voice.events import FINAL
+
+    conn = _connection(db, "plivo", token)
+    params = await _params(request)
+    call = db.get(VoiceCall, call_id)
+    if call is None or call.application_id != conn.application_id or call.attempts != attempt \
+            or call.status in FINAL:
+        return _xml("<Response><Hangup/></Response>")
+    sid = str(params.get("CallUUID") or "")[:128]
+    if sid and call.provider_call_id != sid:
+        call.provider_call_id = sid
+        db.commit()
+    return _xml(stream_xml(connections.stream_url("plivo", call_id)))
+
+
+@router.post("/public/voice/{provider}/{token}/incoming", include_in_schema=False,
+             dependencies=[Depends(rate_limit("voice_incoming", 120))])
+async def provider_incoming(provider: str, token: str, request: Request, db: DB):
+    """Twilio / Plivo: someone is calling one of the business's numbers. An AI agent answers over a stream."""
+    from app.providers.voice.plivo import stream_xml
+    from app.providers.voice.twilio import stream_twiml
+    from app.services.voice import connections, receptionist
+
+    conn = _connection(db, provider, token)
+    params = await _params(request)
+    if provider == "twilio":
+        _twilio_signed(conn, connections.incoming_url(conn), params, request)
+        sid = params.get("CallSid")
+    else:
+        sid = params.get("CallUUID")
+    if not connections.inbound_is_real(conn, sid):
+        return _xml('<Response><Hangup reason="rejected"/></Response>')
+    call = receptionist.incoming_call(db, conn, to=params.get("To") or "", from_=params.get("From") or "", sid=sid)
+    if call is None:
+        return _xml("<Response><Reject/></Response>" if provider == "twilio" else
+                    '<Response><Hangup reason="rejected"/></Response>')
+    url = connections.stream_url(provider, call.id)
+    return _xml(stream_twiml(url) if provider == "twilio" else stream_xml(url))
+
+
+@router.websocket("/public/voice/exotel-in/{token}/ws")
+async def exotel_inbound(websocket: WebSocket, token: str):
+    """Exotel Voicebot applet: a call to one of the business's ExoPhones streams straight here; an AI agent
+    answers it."""
+    import asyncio
+
+    from app.core.database import SessionLocal
+    from app.services.voice import connections, receptionist
+    from app.services.voice.exotel_stream import ExotelBridge
+    from app.services.voice.wire import ExotelWire
+
+    def lookup() -> bool:
+        with SessionLocal() as db:
+            return connections.by_token(db, "exotel", token) is not None
+
+    if not await asyncio.to_thread(lookup):
+        await websocket.close(code=1008)
+        return
+    await websocket.accept()
+    receive, send, close = _socket_io(websocket)
+    w = ExotelWire()
+    start = None
+    for _ in range(20):  # "connected" comes first, then "start" with the call's numbers
+        try:
+            msg = await asyncio.wait_for(receive(), 15)
+        except TimeoutError:
+            msg = None
+        if msg is None:
+            break
+        if w.parse(msg).kind == "start":
+            start = msg
+            break
+    if start is None:
+        await close()
+        return
+    e = w.parse(start)
+
+    def create() -> str | None:
+        with SessionLocal() as db:
+            conn = connections.by_token(db, "exotel", token)
+            if conn is None or not connections.inbound_is_real(conn, e.call_sid):
+                return None
+            call = receptionist.incoming_call(db, conn, to=str((e.params or {}).get("to") or ""),
+                                              from_=str((e.params or {}).get("from") or ""), sid=e.call_sid)
+            return call.id if call else None
+
+    call_id = await asyncio.to_thread(create)
+    if call_id is None:
+        await send(w.stop(e.sid) or {})
+        await close()
+        return
+    replay = [start]
+
+    async def first_then_rest() -> dict | None:
+        return replay.pop() if replay else await receive()
+
+    await ExotelBridge(call_id, first_then_rest, send, close=close, wire=w).run()
+    await close()
 
 
 @router.post("/webhooks/voice/simulation", include_in_schema=False)

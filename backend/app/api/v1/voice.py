@@ -243,7 +243,7 @@ def readiness(campaign_id: str, ctx: AppCtx, db: DB):
     ctx.require(Perm.VOICE_READ)
     c = campaigns._get(db, ctx, campaign_id)
     checks, est = campaigns.readiness(db, ctx, c)
-    # Calls go to the application's market from Lead Orbit-managed numbers.
+    # Calls go to the application's market from the business's own numbers.
     _, country = campaigns.country_of(db, ctx, c)
     snap = campaigns.draft_snapshot(db, c)
     seconds = script.estimated_seconds(snap) if snap else 0
@@ -337,13 +337,124 @@ def call_detail(campaign_id: str, call_id: str, ctx: AppCtx, db: DB):
     return campaigns.call_detail(db, ctx, campaign_id, call_id)
 
 
-# ------------------------------------------------------------------ AI receptionist (inbound calls)
+# ------------------------------------------------------------------ your phone provider and numbers
+
+
+class ConnectionIn(BaseModel):
+    provider: Literal["exotel", "plivo", "twilio"]
+    label: str | None = Field(None, max_length=80)
+    credentials: dict[str, str] = Field(default_factory=dict)
+    region: str | None = Field(None, max_length=80)
+
+
+class ConnectionUpdate(BaseModel):
+    label: str | None = Field(None, max_length=80)
+    credentials: dict[str, str] | None = None
+    region: str | None = Field(None, max_length=80)
+
+
+class NumberIn(BaseModel):
+    number: str = Field(min_length=4, max_length=24)
+    kind: str | None = Field(None, max_length=20)
+    label: str | None = Field(None, max_length=80)
+
+
+class NumberUpdate(BaseModel):
+    kind: str | None = Field(None, max_length=20)
+    label: str | None = Field(None, max_length=80)
+    outbound: bool | None = None
+
+
+@router.get("/connections")
+def list_connections(ctx: AppCtx, db: DB):
+    from app.services.voice import connections
+
+    return {"meta": connections.meta(), "items": connections.list_all(db, ctx)}
+
+
+@router.post("/connections", status_code=status.HTTP_201_CREATED)
+def create_connection(body: ConnectionIn, ctx: AppCtx, db: DB):
+    from app.services.voice import connections
+
+    conn = connections.connect(db, ctx, provider=body.provider, label=body.label, credentials=body.credentials,
+                               region=body.region)
+    db.commit()
+    return connections.out(db, conn)
+
+
+@router.patch("/connections/{connection_id}")
+def update_connection(connection_id: str, body: ConnectionUpdate, ctx: AppCtx, db: DB):
+    from app.services.voice import connections
+
+    conn = connections.update_credentials(db, ctx, connection_id, label=body.label, credentials=body.credentials,
+                                          region=body.region)
+    db.commit()
+    return connections.out(db, conn)
+
+
+@router.post("/connections/{connection_id}/check")
+def check_connection(connection_id: str, ctx: AppCtx, db: DB):
+    from app.services.voice import connections
+
+    conn = connections.recheck(db, ctx, connection_id)
+    db.commit()
+    return connections.out(db, conn)
+
+
+@router.post("/connections/{connection_id}/sync")
+def sync_connection_numbers(connection_id: str, ctx: AppCtx, db: DB):
+    from app.services.voice import connections
+
+    res = connections.sync_numbers(db, ctx, connection_id)
+    db.commit()
+    return {**res, "connection": connections.out(db, connections.get(db, ctx, connection_id))}
+
+
+@router.delete("/connections/{connection_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_connection(connection_id: str, ctx: AppCtx, db: DB):
+    """Forget the provider account: its numbers stop calling and answering."""
+    from app.services.voice import connections
+
+    connections.disconnect(db, ctx, connection_id)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/connections/{connection_id}/numbers", status_code=status.HTTP_201_CREATED)
+def add_connection_number(connection_id: str, body: NumberIn, ctx: AppCtx, db: DB):
+    from app.services.voice import connections
+
+    n = connections.add_number(db, ctx, connection_id, number=body.number, kind=body.kind, label=body.label)
+    db.commit()
+    return connections.number_out(db, n)
+
+
+@router.patch("/numbers/{number_id}")
+def update_number(number_id: str, body: NumberUpdate, ctx: AppCtx, db: DB):
+    from app.services.voice import connections
+
+    n = connections.update_number(db, ctx, number_id, body.model_dump(exclude_unset=True))
+    db.commit()
+    return connections.number_out(db, n)
+
+
+@router.delete("/numbers/{number_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_number(number_id: str, ctx: AppCtx, db: DB):
+    from app.services.voice import connections
+
+    connections.remove_number(db, ctx, number_id)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ------------------------------------------------------------------ AI agents answering your numbers (inbound calls)
 
 
 class ReceptionistIn(BaseModel):
     name: str = Field("", max_length=120)
     agent_id: str = Field(min_length=1, max_length=36)
     booking_page_id: str | None = Field(None, max_length=36)
+    number_id: str = Field(min_length=1, max_length=36)
 
 
 class ReceptionistUpdate(BaseModel):
@@ -358,16 +469,18 @@ def list_receptionists(ctx: AppCtx, db: DB):
     from app.services.voice import receptionist
 
     return {"meta": receptionist.meta(db, ctx),
-            "items": [receptionist.out(db, r) for r in receptionist.list_all(db, ctx)]}
+            "items": [receptionist.out(db, r, show_setup=ctx.has(Perm.VOICE_WRITE))
+                      for r in receptionist.list_all(db, ctx)]}
 
 
 @router.post("/receptionists", status_code=status.HTTP_201_CREATED)
 def create_receptionist(body: ReceptionistIn, ctx: AppCtx, db: DB):
     from app.services.voice import receptionist
 
-    r = receptionist.create(db, ctx, name=body.name, agent_id=body.agent_id, booking_page_id=body.booking_page_id)
+    r, note = receptionist.create(db, ctx, name=body.name, agent_id=body.agent_id,
+                                  booking_page_id=body.booking_page_id, number_id=body.number_id)
     db.commit()
-    return receptionist.out(db, r)
+    return {**receptionist.out(db, r), "setup_note": note}
 
 
 @router.patch("/receptionists/{receptionist_id}")
@@ -381,7 +494,7 @@ def update_receptionist(receptionist_id: str, body: ReceptionistUpdate, ctx: App
 
 @router.delete("/receptionists/{receptionist_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_receptionist(receptionist_id: str, ctx: AppCtx, db: DB):
-    """Release the number (calls to it are no longer answered; the monthly fee stops)."""
+    """Stop answering the number (the number stays in your provider account)."""
     from app.services.voice import receptionist
 
     receptionist.delete(db, ctx, receptionist_id)
