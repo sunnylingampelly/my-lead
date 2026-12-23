@@ -104,6 +104,8 @@ class MyApplicationOut(ApplicationOut):
     permissions: list[str]
     # Agencies: "client" for a client business's workspace, "own" otherwise.
     kind: str = "own"
+    # An agency's client: active, paused or archived (services/agency/lifecycle.py).
+    client_status: str = "active"
     # Chosen at setup (services/onboarding/packs.GOALS): the sidebar and checklist focus on these. None = everything.
     goals: list[str] | None = None
     # Platform switches for modules that are "coming soon" while off (the app shows them as coming soon).

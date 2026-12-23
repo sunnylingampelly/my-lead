@@ -33,6 +33,7 @@ from app.models.lead_sources import LeadSource, MetaLeadPage
 from app.providers import meta_leads as meta
 from app.providers.whatsapp.client import MetaError
 from app.services import audit_service
+from app.services.agency import oauth_hop
 from app.utils.time import utcnow
 
 log = get_logger(__name__)
@@ -120,7 +121,8 @@ def _audit(db: Session, ctx, action: str, s: LeadSource, summary: str) -> None:
 # ------------------------------------------------------------------ connecting a Page
 
 
-def start(db: Session, ctx, source_id: str, session_id: str | None) -> tuple[str, str]:
+def start(db: Session, ctx, source_id: str, session_id: str | None,
+          agency_host: str | None = None) -> tuple[str, str]:
     """Facebook Login URL and the browser secret to set as a cookie."""
     s = _source(db, ctx, source_id)
     if not configured():
@@ -138,13 +140,14 @@ def start(db: Session, ctx, source_id: str, session_id: str | None) -> tuple[str
     db.add(row)
     db.flush()
     state = jwt.encode({"typ": STATE_TYPE, "uid": ctx.user.id, "fam": sess.family_id, "n": row.id,
-                        "app": ctx.application_id, "src": s.id, "exp": int(time.time()) + STATE_TTL},
+                        "app": ctx.application_id, "src": s.id, "exp": int(time.time()) + STATE_TTL,
+                        **oauth_hop.state_claims(agency_host)},
                        settings.SECRET_KEY, algorithm="HS256")
     return meta.login_url(redirect_uri(), state), browser
 
 
 def _back(app_id: str | None, source_id: str | None, result: str) -> str:
-    base = settings.FRONTEND_URL.rstrip("/")
+    base = oauth_hop.frontend_base()
     if app_id and source_id:
         return f"{base}/apps/{app_id}/lead-sources/{source_id}?facebook={result}"
     return f"{base}/?facebook={result}"

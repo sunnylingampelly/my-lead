@@ -8,6 +8,7 @@ import { ALL_COUNTRIES } from '@/lib/regions'
 import type { Channel, ConditionOp, FieldMap, FormField, FormsMeta, FormStep, HiddenKind } from '@/types/forms'
 import { CHANNEL_LABEL, CHOICE_TYPES, CONDITION_OPS, FIELD_META, HIDDEN_KINDS, NO_MAP_TYPES } from './meta'
 import { Segmented, Switch, UrlInput } from './ui'
+import { productName } from '@/lib/brand'
 
 const numOrNull = (v: string) => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v))
 
@@ -273,13 +274,13 @@ export function FieldInspector({
         {f.type === 'signature' && <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">Visitors draw their signature with a finger or the mouse. It is saved as an image with the time they signed.</p>}
         {f.type === 'age_check' && (
           <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground" data-testid="age-check-help">
-            Visitors say whether they are under 18. If they are, they must give a parent&apos;s or guardian&apos;s email. Lead Orbit emails the parent to confirm consent, and sends no marketing to the child until they agree (DPDP Act, section 9).
+            Visitors say whether they are under 18. If they are, they must give a parent&apos;s or guardian&apos;s email. {productName()} emails the parent to confirm consent, and sends no marketing to the child until they agree (DPDP Act, section 9).
           </p>
         )}
         {f.type === 'payment' && (
           <div className="space-y-3 rounded-md border p-3" data-testid="payment-settings">
             <p className="text-xs text-muted-foreground">
-              Visitors pay you directly by UPI (QR code or their UPI app) and enter the transaction reference. Lead Orbit never holds the money, so check each payment in your bank account.
+              Visitors pay you directly by UPI (QR code or their UPI app) and enter the transaction reference. {productName()} never holds the money, so check each payment in your bank account.
             </p>
             <Field label="Your UPI ID" htmlFor="fi-upi" hint="For example yourbusiness@okhdfcbank. Required to publish.">
               <Input id="fi-upi" value={f.upi_id ?? ''} maxLength={320} placeholder="yourbusiness@okhdfcbank" onChange={(e) => onChange({ upi_id: e.target.value.trim() || null })} />

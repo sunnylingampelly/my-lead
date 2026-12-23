@@ -44,6 +44,7 @@ from app.api.v1 import (
     public_sms,
     public_voice,
     quotes,
+    referrals,
     saved_views,
     sheets,
     site_assistant,
@@ -62,6 +63,7 @@ api_router.include_router(health.router)
 api_router.include_router(auth.router)
 api_router.include_router(users.router)
 api_router.include_router(organizations.router)
+api_router.include_router(referrals.router)
 api_router.include_router(invitations.router)
 api_router.include_router(applications.router)
 api_router.include_router(onboarding.router)

@@ -11,6 +11,7 @@ class OrganizationCreate(BaseModel):
     industry: str | None = Field(default=None, max_length=80)
     website: HttpUrl | None = None
     country: str | None = Field(default=None, min_length=2, max_length=2)
+    referral_code: str | None = Field(default=None, max_length=32)  # from a /?ref= link (services/referrals.py)
 
     @field_validator("name")
     @classmethod

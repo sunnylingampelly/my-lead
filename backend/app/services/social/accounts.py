@@ -30,6 +30,7 @@ from app.providers import meta_leads
 from app.providers import meta_social as meta
 from app.providers.whatsapp.client import MetaError
 from app.services import audit_service
+from app.services.agency import oauth_hop
 from app.utils.time import utcnow
 
 log = get_logger(__name__)
@@ -113,7 +114,7 @@ def require_enabled() -> None:
         raise ValidationFailed("Messenger & Instagram messages are coming soon.", code="SOCIAL_DMS_COMING_SOON")
 
 
-def start(db: Session, ctx, session_id: str | None) -> tuple[str, str]:
+def start(db: Session, ctx, session_id: str | None, agency_host: str | None = None) -> tuple[str, str]:
     require_enabled()
     ctx.require(Perm.SETTINGS_WRITE)
     if not configured():
@@ -131,13 +132,14 @@ def start(db: Session, ctx, session_id: str | None) -> tuple[str, str]:
     db.add(row)
     db.flush()
     state = jwt.encode({"typ": STATE_TYPE, "uid": ctx.user.id, "fam": sess.family_id, "n": row.id,
-                        "app": ctx.application_id, "exp": int(time.time()) + STATE_TTL},
+                        "app": ctx.application_id, "exp": int(time.time()) + STATE_TTL,
+                        **oauth_hop.state_claims(agency_host)},
                        settings.SECRET_KEY, algorithm="HS256")
     return meta.login_url(redirect_uri(), state), browser
 
 
 def _back(app_id: str | None, result: str) -> str:
-    base = settings.FRONTEND_URL.rstrip("/")
+    base = oauth_hop.frontend_base()
     return f"{base}/apps/{app_id}/chat/social?social={result}" if app_id else f"{base}/?social={result}"
 
 

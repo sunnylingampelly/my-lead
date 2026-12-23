@@ -58,16 +58,23 @@ def render_token(page: BookingPage) -> str:
 
 def page_by_public_id(db: Session, public_id: str) -> BookingPage:
     p = db.scalar(select(BookingPage).where(BookingPage.public_id == (public_id or "")[:24]))
-    if p is None or not p.enabled:
+    if p is None or not p.enabled or not _taking_leads(db, p):
         raise NotFound("This booking page is not available")
     return p
 
 
 def page_by_slug(db: Session, slug: str) -> BookingPage:
     p = db.scalar(select(BookingPage).where(BookingPage.slug == (slug or "")[:80].lower()))
-    if p is None or not p.enabled:
+    if p is None or not p.enabled or not _taking_leads(db, p):
         raise NotFound("This booking page is not available")
     return p
+
+
+def _taking_leads(db: Session, p: BookingPage) -> bool:
+    from app.models import Application
+    from app.services.agency.lifecycle import taking_leads
+
+    return taking_leads(db.get(Application, p.application_id))  # an archived agency client takes no bookings
 
 
 def booking_by_token(db: Session, token: str) -> Booking:

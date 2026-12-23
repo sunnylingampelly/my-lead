@@ -195,6 +195,15 @@ New permissions: `agency.read` (dashboard), `agency.manage` (templates, brand, d
   leadorbit.si callback. The flow starts on the custom domain, hands over to leadorbit.si with a signed one-use
   token (60 seconds) that sets the state cookie there, and the callback sends the browser back to the custom
   domain stored in the signed state. No change in the Google, Microsoft or Meta consoles.
+  Built for Google and Microsoft calendars, Gmail/Outlook mailboxes and, since December 2026, the three Meta
+  flows (WhatsApp embedded signup, Facebook/Instagram DMs, Facebook lead ads): each callback forwards to a
+  `/finish` route on the agency host (`services/agency/oauth_hop.py`), which completes the connection with the
+  browser cookie from that host.
+- **Product name in the app**: client-visible text uses `productName()` (`lib/brand.ts`), so it reads as the
+  agency's brand on its address. "Lead Orbit" stays only where it is literally true: OAuth consent text, the
+  names of the Zapier, Slack and Claude apps, billing and tax text, and "Powered by". On white label, client
+  logins see the agency's support email or URL on the Support page instead of Lead Orbit's, and the
+  testimonial card is hidden. Slack messages link to the agency's address.
 
 ### 6.5 Client lifecycle (Phase 4)
 - **Hand a client over**: the agency enters the client's email. The client accepts, chooses a plan (Starter,
@@ -205,6 +214,15 @@ New permissions: `agency.read` (dashboard), `agency.manage` (templates, brand, d
 - **Join an agency**: the owner of an existing organization invites an agency to manage one application. The
   reverse move, with consent from both owners.
 - Audit log entries on both sides for every step.
+- **Pause, archive, restore** (`services/agency/lifecycle.py`, `POST .../agency/clients/{id}/lifecycle/{action}`,
+  owners and admins): *Pause* stops the client's running email, WhatsApp and voice campaigns, outreach
+  sequences and workflows (remembered in `paused_items`), holds scheduled sends, and removes launch permissions
+  (error `CLIENT_PAUSED`); contacts, forms and the inbox keep working. *Resume* restarts only what the pause
+  stopped and is still paused, and lists anything it could not restart. *Archive* also makes the workspace
+  read-only (only `*.read` and export remain, `CLIENT_ARCHIVED`), closes public forms, booking pages and chat,
+  stops reports, and frees the plan's client slot; a daily job deletes clients archived 90 days ago and reminds
+  owners and admins 7 days before. *Restore* needs a free slot. Hand-overs are refused while a client is on hold,
+  and a hand-over clears the hold. Clients see a banner explaining the hold.
 
 ### 6.6 Agency signup and the website (Phase 4)
 - Sign-up asks "Are you an agency?" and starts the Agency setup (brand, first client from a template).
@@ -214,7 +232,7 @@ New permissions: `agency.read` (dashboard), `agency.manage` (templates, brand, d
 ## 7. Data model (migrations 0080 onward)
 
 - `applications`: `kind`, `client_company`, `client_contact_email`, `client_status`, `budget_monthly`,
-  `budget_mode`, `markup_pct`, `retainer_amount`, `archived_at` (all nullable or with server defaults).
+  `budget_mode`, `markup_pct`, `retainer_amount`, `paused_at`, `paused_items` (JSON), `archived_at` (0087) (all nullable or with server defaults).
 - `subscriptions`: `client_slots` (int, nullable) for the Agency plan.
 - `app_templates`: `id`, `organization_id`, `name`, `description`, `source_application_id`, `payload` (JSON),
   `schema_version`, `built_in`, `created_by_id`, timestamps.

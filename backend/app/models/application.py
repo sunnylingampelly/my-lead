@@ -1,7 +1,9 @@
+from datetime import datetime
+
 from sqlalchemy import JSON, ForeignKey, Index, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, SoftDeleteMixin, TimestampMixin, uuid_pk
+from app.models.base import Base, SoftDeleteMixin, TimestampMixin, UTCDateTime, uuid_pk
 
 
 class Application(TimestampMixin, SoftDeleteMixin, Base):
@@ -36,9 +38,14 @@ class Application(TimestampMixin, SoftDeleteMixin, Base):
     # Month ("YYYY-MM") of the last 80% and 100% budget alerts, so each is sent once a month.
     budget_alert_month: Mapped[str | None] = mapped_column(String(7), nullable=True)
     budget_reached_month: Mapped[str | None] = mapped_column(String(7), nullable=True)
-    # Agency client lifecycle (services/agency/clients.py): active | paused (no campaigns, sequences or AI calls;
-    # forms and chat still collect leads). Rebilling: the agency's markup on usage and its monthly retainer.
+    # Agency client lifecycle (services/agency/lifecycle.py): active | paused (no campaigns, sequences or workflows;
+    # forms and chat still collect leads) | archived (read only, not billed as a client, deleted 90 days after
+    # archived_at unless restored). paused_items lists what pausing stopped, so restoring restarts only that.
     client_status: Mapped[str] = mapped_column(String(10), nullable=False, default="active", server_default="active")
+    paused_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    paused_items: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    # Rebilling: the agency's markup on usage and its monthly retainer.
     markup_pct: Mapped[float | None] = mapped_column(Numeric(6, 2), nullable=True)
     retainer_amount: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

@@ -25,6 +25,7 @@ import { VariableMapper } from '../whatsapp/components'
 import { CATEGORY_LABEL, defaultVariables, TEMPLATE_STATUS } from '../whatsapp/format'
 import type { WaVariables } from '@/types/whatsapp'
 import { CRM_ACTION_LABEL, CRM_TRIGGERS, DEAL_TRIGGERS, ENGAGEMENT_TRIGGERS, LEAD_CAPTURE_TRIGGERS, NODE_META, TRIGGER_LABEL, UNAVAILABLE_TRIGGERS } from './meta'
+import { productName } from '@/lib/brand'
 
 type Data = Record<string, unknown>
 
@@ -586,7 +587,7 @@ function VoiceForm({ str, set, appId, base }: FormProps) {
   const current = agents.data?.find((a) => a.id === str('agent_id'))
   return (
     <>
-      <p className="text-xs text-muted-foreground">An AI agent you trained calls the contact and holds the conversation. Calls come from a number Lead Orbit manages for the contact’s country.</p>
+      <p className="text-xs text-muted-foreground">An AI agent you trained calls the contact and holds the conversation. Calls come from a number {productName()} manages for the contact’s country.</p>
       <Field label="AI agent" htmlFor="v-agent">
         <Select id="v-agent" value={str('agent_id')} onChange={(e) => set({ agent_id: e.target.value })}>
           <option value="">Choose an agent…</option>
@@ -622,7 +623,7 @@ function WhatsAppForm({ d, set, str, appId, base }: FormProps) {
   const vars = (d.variables as WaVariables | undefined) ?? {}
   return (
     <>
-      <p className="text-xs text-muted-foreground">Sends an approved WhatsApp template to the contact. A Pro feature; Lead Orbit’s small fee comes from your wallet and Meta bills you for the message.</p>
+      <p className="text-xs text-muted-foreground">Sends an approved WhatsApp template to the contact. A Pro feature; {productName()}’s small fee comes from your wallet and Meta bills you for the message.</p>
       <Field label="Template" htmlFor="wa-tpl">
         <Select
           id="wa-tpl"

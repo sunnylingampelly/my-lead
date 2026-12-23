@@ -374,7 +374,7 @@ def _hop(r, host: str = "crm.growth.example") -> str:
 
     assert r.status_code == 302, r.text
     loc = r.headers["location"]
-    assert loc.startswith(f"https://{host}/api/v1/integrations/") and "/oauth/finish?t=" in loc, loc
+    assert loc.startswith(f"https://{host}/api/v1/integrations/") and "/finish?t=" in loc, loc
     assert r.headers["referrer-policy"] == "no-referrer"
     u = urlparse(loc)
     return f"{u.path}?{u.query}"
@@ -468,6 +468,53 @@ def test_gmail_mailbox_connects_from_the_agency_address(owner, dns, mail, monkey
     assert loc.startswith(f"https://crm.growth.example/apps/{owner.app['id']}/prospects?"), loc
     assert parse_qs(urlparse(loc).query)["mailbox_oauth"] == ["connected"]
     assert any(m["email"] == "sales@acme.example" for m in owner.get(f"{o}/mailboxes").json())
+
+
+def test_meta_connections_return_to_the_agency_address(owner, dns, monkeypatch):
+    """WhatsApp, Messenger & Instagram and Facebook lead ads started on the agency's address: Meta sends the browser
+    to Lead Orbit's callback, which forwards it to /finish on the agency's address; another browser is refused, and
+    the person who started lands back on the agency's address (here having cancelled at Meta)."""
+    from urllib.parse import parse_qs, urlparse
+
+    for k, v in {"META_APP_ID": "123", "META_APP_SECRET": "s", "META_CONFIG_ID": "cfg", "WHATSAPP_ENABLED": True,
+                 "SOCIAL_DMS_ENABLED": True, "SOCIAL_DMS_MODE": "live", "LEAD_ADS_ENABLED": True,
+                 "LEAD_ADS_MODE": "live"}.items():
+        monkeypatch.setattr(settings, k, v)
+    make_agency(owner.org["id"])
+    _live_domain(owner, dns)
+    host = {"host": "crm.growth.example"}
+    base = f"/apps/{owner.app['id']}"
+    src = owner.post(f"{base}/lead-sources", json={"name": "Facebook ads", "kind": "facebook"}).json()
+    flows = [
+        (f"{base}/whatsapp/connect", "/api/v1/integrations/whatsapp/callback",
+         f"https://crm.growth.example{base}/whatsapp/setup?connect=cancelled"),
+        (f"{base}/social/connect", "/api/v1/integrations/meta-social/callback",
+         f"https://crm.growth.example{base}/chat/social?social=cancelled"),
+        (f"{base}/lead-sources/{src['id']}/facebook/connect", "/api/v1/integrations/facebook-leads/callback",
+         f"https://crm.growth.example{base}/lead-sources/{src['id']}?facebook=cancelled"),
+    ]
+    for start, callback, landed in flows:
+        def begin(start=start, callback=callback) -> str:
+            r = owner.post(start, headers=host)
+            assert r.status_code == 200, r.text
+            state = parse_qs(urlparse(r.json()["url"]).query)["state"][0]
+            return _hop(Api().client.get(callback, params={"state": state, "error": "access_denied"},
+                                         follow_redirects=False))
+
+        # Another browser (no cookie on the agency's address) gets nowhere.
+        r = Api().client.get(begin(), headers=host, follow_redirects=False)
+        assert r.headers["location"].startswith("https://crm.growth.example/"), r.headers["location"]
+        assert "=cancelled" not in r.headers["location"]
+        # The browser that started lands back on the agency's address.
+        r = owner.client.get(begin(), headers=host, follow_redirects=False)
+        assert r.headers["location"] == landed, (start, r.headers["location"])
+
+    # Started on Lead Orbit's own address: finished there, as before.
+    r = owner.post(f"{base}/whatsapp/connect")
+    state = parse_qs(urlparse(r.json()["url"]).query)["state"][0]
+    r = owner.client.get("/api/v1/integrations/whatsapp/callback", params={"state": state, "error": "x"},
+                         follow_redirects=False)
+    assert r.headers["location"].startswith(settings.FRONTEND_URL.rstrip("/") + base), r.headers["location"]
 
 
 def test_a_verified_domain_shows_live_once_the_server_serves_it(owner, dns, monkeypatch):

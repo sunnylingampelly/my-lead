@@ -10,6 +10,7 @@ from app.api.deps import DB, AppCtx
 from app.core.config import settings
 from app.core.rate_limit import hit_key, rate_limit
 from app.schemas.chat import AssignBody
+from app.services.agency import oauth_hop
 from app.services.social import accounts, messaging
 
 router = APIRouter(prefix="/apps/{app_id}", tags=["Messenger & Instagram"])
@@ -54,7 +55,7 @@ def social_overview(ctx: AppCtx, db: DB):
 def social_connect(request: Request, response: Response, ctx: AppCtx, db: DB):
     """Facebook Login URL for connecting a Page (sets the browser-binding cookie)."""
     hit_key(f"meta_social_connect:{ctx.user.id}", 20, 600)
-    url, browser = accounts.start(db, ctx, getattr(request.state, "session_id", None))
+    url, browser = accounts.start(db, ctx, getattr(request.state, "session_id", None), oauth_hop.agency_host(request))
     db.commit()
     response.set_cookie(accounts.BROWSER_COOKIE, browser, max_age=accounts.STATE_TTL, path=accounts.cookie_path(),
                         secure=settings.COOKIE_SECURE, httponly=True, samesite="lax")
@@ -171,9 +172,22 @@ def social_attachment(message_id: str, index: int, ctx: AppCtx, db: DB, download
             dependencies=[Depends(rate_limit("meta_social_callback", 30))])
 def social_callback(request: Request, db: DB, code: str | None = Query(None, max_length=2000),
                     state: str | None = Query(None, max_length=2000), error: str | None = Query(None, max_length=200)):
+    # Started on an agency's address: finish there (services/agency/oauth_hop.py).
+    if hop := oauth_hop.forward(request, state, code=code, error=error):
+        return oauth_hop.forward_response(hop)
     url = accounts.callback(db, code=code, state=state, error=error,
                             browser_secret=request.cookies.get(accounts.BROWSER_COOKIE))
     resp = RedirectResponse(url, status_code=302)
     resp.delete_cookie(accounts.BROWSER_COOKIE, path=accounts.cookie_path(), secure=settings.COOKIE_SECURE,
                        httponly=True, samesite="lax")
     return resp
+
+
+@public.get("/integrations/meta-social/finish", include_in_schema=False,
+            dependencies=[Depends(rate_limit("meta_social_callback", 30))])
+def social_finish(request: Request, db: DB, t: str = Query(..., max_length=6000)):
+    """Finish connecting a Page started on an agency's own address."""
+    return oauth_hop.finish_response(request, t, cookie=accounts.BROWSER_COOKIE, cookie_path=accounts.cookie_path(),
+                                     run=lambda h, browser: accounts.callback(
+                                         db, code=h["code"], state=h["state"], error=h["error"],
+                                         browser_secret=browser))

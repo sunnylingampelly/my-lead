@@ -182,7 +182,8 @@ def run_slack(db: Session, organization_id: str, d: dict, c: Contact) -> tuple[s
 
     text = render(str(d.get("message") or ""), c)
     try:
-        slack.post(db, organization_id, d.get("channel_id") or "", text, slack.text_blocks(text, None))
+        slack.post(db, organization_id, d.get("channel_id") or "", text,
+                   slack.text_blocks(text, None, organization_id=organization_id))
     except ToolError as exc:
         return "failed", exc.message
     return "done", f"Posted to #{d.get('channel_name') or d.get('channel_id')}"

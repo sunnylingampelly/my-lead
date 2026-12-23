@@ -1,15 +1,16 @@
 /** The platform admin console's sidebar: same look as the workspace sidebar, admin sections instead of app pages. */
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Bot, Briefcase, Building2, Newspaper, ChevronsLeft, ChevronsRight, Inbox, KeyRound, LayoutDashboard, LifeBuoy, MessageSquareQuote, PhoneCall, Receipt, Settings, ShieldCheck, Users, Webhook, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Bot, Briefcase, Gift, Building2, Newspaper, ChevronsLeft, ChevronsRight, Inbox, KeyRound, LayoutDashboard, LifeBuoy, MessageSquareQuote, PhoneCall, Receipt, Settings, ShieldCheck, Users, Webhook, type LucideIcon } from 'lucide-react'
 import { useAdminOverview } from '@/api/admin'
 import { adminSupportApi } from '@/api/support'
+import { adminReferralsApi } from '@/api/adminReferrals'
 import { Logo } from '@/components/logo'
 import { Tooltip } from '@/components/ui/tooltip'
 import { useUser } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
 
-export type AdminTab = 'overview' | 'organizations' | 'agencies' | 'users' | 'transactions' | 'tickets' | 'testimonials' | 'assistant' | 'blog' | 'support' | 'staff' | 'numbers' | 'webhooks' | 'keys' | 'settings'
+export type AdminTab = 'overview' | 'organizations' | 'agencies' | 'users' | 'transactions' | 'referrals' | 'tickets' | 'testimonials' | 'assistant' | 'blog' | 'support' | 'staff' | 'numbers' | 'webhooks' | 'keys' | 'settings'
 
 export const ADMIN_SECTIONS: { title: string; items: { tab: AdminTab; label: string; icon: LucideIcon; superOnly?: boolean }[] }[] = [
   {
@@ -20,6 +21,7 @@ export const ADMIN_SECTIONS: { title: string; items: { tab: AdminTab; label: str
       { tab: 'agencies', label: 'Agencies', icon: Briefcase },
       { tab: 'users', label: 'Users', icon: Users },
       { tab: 'transactions', label: 'Transactions', icon: Receipt, superOnly: true },
+      { tab: 'referrals', label: 'Referrals', icon: Gift, superOnly: true },
       { tab: 'tickets', label: 'Support tickets', icon: Inbox },
       { tab: 'testimonials', label: 'Testimonials', icon: MessageSquareQuote },
       { tab: 'assistant', label: 'Website assistant', icon: Bot, superOnly: true },
@@ -68,6 +70,14 @@ export function AdminSidebar({ collapsed = false, onToggle, onNavigate }: { coll
     refetchInterval: 60_000,
   })
   const unread = tickets.data?.unread ?? 0
+  // Referrals that look linked to the referring business and wait for a super admin's decision.
+  const referrals = useQuery({
+    queryKey: ['admin', 'referrals', 'review-count'],
+    queryFn: () => adminReferralsApi.list('review', 1),
+    enabled: user?.platform_role === 'super_admin',
+    refetchInterval: 300_000,
+  })
+  const toReview = referrals.data?.total ?? 0
 
   const item = (i: (typeof ADMIN_SECTIONS)[number]['items'][number]) => {
     const Icon = i.icon
@@ -89,6 +99,11 @@ export function AdminSidebar({ collapsed = false, onToggle, onNavigate }: { coll
       >
         <Icon className="size-4 shrink-0" />
         {!collapsed && <span className="truncate">{i.label}</span>}
+        {i.tab === 'referrals' && toReview > 0 && (
+          <span className={cn('rounded-full bg-amber-500 px-1.5 text-[10px] font-semibold leading-4 text-white', collapsed ? 'absolute -right-1 -top-1' : 'ml-auto')}>
+            {toReview > 99 ? '99+' : toReview}
+          </span>
+        )}
         {i.tab === 'tickets' && unread > 0 && (
           <span
             className={cn('rounded-full bg-indigo-500 px-1.5 text-[10px] font-semibold leading-4 text-white', collapsed ? 'absolute -right-1 -top-1' : 'ml-auto')}

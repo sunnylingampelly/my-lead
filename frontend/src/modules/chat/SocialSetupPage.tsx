@@ -18,13 +18,14 @@ import { Badge } from '@/components/ui/misc'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { timeAgo } from '@/lib/utils'
 import type { SocialAccount, SocialOverview } from '@/types/social'
+import { productName } from '@/lib/brand'
 
 const RESULT: Record<string, { ok: boolean; text: string }> = {
   connected: { ok: true, text: 'Your Page is connected. New Messenger and Instagram messages will show up in the inbox.' },
   choose_page: { ok: true, text: 'Signed in with Facebook. Choose the Page to connect.' },
   cancelled: { ok: false, text: 'Facebook sign-in was cancelled.' },
   no_pages: { ok: false, text: 'That Facebook account doesn’t manage any Pages. Sign in with an account that is an admin of your Page.' },
-  in_use: { ok: false, text: 'That Page’s messages already go to another Lead Orbit workspace. Disconnect it there first.' },
+  in_use: { ok: false, text: `That Page’s messages already go to another ${productName()} workspace. Disconnect it there first.` },
   invalid_state: { ok: false, text: 'The sign-in link expired. Please try again.' },
   error: { ok: false, text: 'Facebook didn’t complete the connection. Please try again.' },
 }
@@ -71,7 +72,7 @@ export function SocialSetupPage() {
   const header = (
     <PageHeader
       title="Messenger & Instagram"
-      description="Answer Facebook Messenger and Instagram DMs from the Lead Orbit inbox."
+      description={`Answer Facebook Messenger and Instagram DMs from the ${productName()} inbox.`}
       breadcrumbs={[{ label: org?.name ?? '' }, { label: app!.name, to: `/apps/${appId}` }, { label: 'Chat', to: `/apps/${appId}/chat` }, { label: 'Messenger & Instagram' }]}
       actions={<Button variant="outline" asChild><Link to={`/apps/${appId}/chat/inbox`}><Inbox /> Open inbox</Link></Button>}
     />
@@ -80,7 +81,7 @@ export function SocialSetupPage() {
     return (
       <div>
         {header}
-        <EmptyState icon={MessengerIcon} title="Messenger & Instagram are coming soon" description="Answering Facebook Messenger and Instagram DMs from the Lead Orbit inbox is on its way. We'll let you know when it's ready." />
+        <EmptyState icon={MessengerIcon} title="Messenger & Instagram are coming soon" description={`Answering Facebook Messenger and Instagram DMs from the ${productName()} inbox is on its way. We'll let you know when it's ready.`} />
       </div>
     )
   if (ov.isLoading) return <div>{header}<LoadingRows /></div>

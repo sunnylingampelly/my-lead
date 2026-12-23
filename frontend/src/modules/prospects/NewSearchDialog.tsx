@@ -14,6 +14,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import { AMOUNTS, CITIES, COUNTRY, INDUSTRIES, PROMPT_EXAMPLES, SIZES } from './searchOptions'
+import { productName } from '@/lib/brand'
 
 type Loc = { city: string; country: ProspectCountry }
 
@@ -180,7 +181,7 @@ export function NewSearchDialog({ appId, meta, preset, onClose }: { appId: strin
           <DialogTitle className="flex items-center gap-2">
             <Radar className="size-5 text-primary" /> Find new customers
           </DialogTitle>
-          <DialogDescription>Tell us who you sell to. Lead Orbit finds matching businesses, reads their websites and finds the person to contact.</DialogDescription>
+          <DialogDescription>Tell us who you sell to. {productName()} finds matching businesses, reads their websites and finds the person to contact.</DialogDescription>
         </DialogHeader>
         <div className="grid md:grid-cols-[1fr_320px]">
           <div className="max-h-[70vh] space-y-7 overflow-y-auto px-6 py-5">

@@ -191,6 +191,20 @@ class Settings(BaseSettings):
     # FX_RATES). Only the first organization a verified user owns gets it, once the owner's email is verified.
     # 0 turns it off. Simulation mode keeps TRIAL_CREDIT above instead.
     TRIAL_CREDIT_INR: float = 100
+    # Referrals (services/referrals.py): a business shares its link; once the business it brought pays for a first
+    # top-up of at least REFERRAL_MIN_TOPUP_INR and doesn't refund it within REFERRAL_HOLD_DAYS, the referrer gets
+    # REFERRAL_REWARD_INR and the new business REFERRAL_FRIEND_REWARD_INR as non-refundable wallet credit (amounts
+    # in INR, converted for USD/AED wallets). At most REFERRAL_MAX_PER_MONTH rewards per referrer a month (the rest
+    # wait for the next month). The new business must sign up within REFERRAL_SIGNUP_DAYS of opening the link and
+    # pay within REFERRAL_QUALIFY_DAYS of creating its organization. Off: no links and no new rewards.
+    REFERRALS_ENABLED: bool = True
+    REFERRAL_REWARD_INR: float = 500
+    REFERRAL_FRIEND_REWARD_INR: float = 250
+    REFERRAL_MIN_TOPUP_INR: float = 1000
+    REFERRAL_HOLD_DAYS: int = 14
+    REFERRAL_MAX_PER_MONTH: int = 20
+    REFERRAL_SIGNUP_DAYS: int = 30
+    REFERRAL_QUALIFY_DAYS: int = 90
     LOW_BALANCE_DEFAULT: dict = {"INR": 500, "USD": 10, "AED": 35}
     # Kill switches for UAE SMS and calls. The rules are built, but both stay off at launch: AWS has paused
     # UAE sender-ID registration, and UAE marketing calls must come from the customer's own licensed number.

@@ -7,6 +7,7 @@ import { ErrorState, LoadingRows } from '@/components/page'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, Input, Textarea } from '@/components/ui/form-controls'
+import { productName } from '@/lib/brand'
 
 type Form = Record<keyof Omit<QuoteSettings, 'next_number' | 'auto_deal_rules'>, string>
 
@@ -55,7 +56,7 @@ export function QuoteSettingsTab({ appId, manage }: { appId: string; manage: boo
       <CardHeader>
         <CardTitle>Quotes and payments</CardTitle>
         <CardDescription>
-          Printed on every quote. Payments go straight to your UPI ID: buyers pay by QR or their UPI app and enter the reference, and you confirm it on the deal. Lead Orbit never holds the money.
+          Printed on every quote. Payments go straight to your UPI ID: buyers pay by QR or their UPI app and enter the reference, and you confirm it on the deal. {productName()} never holds the money.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4 sm:grid-cols-2">

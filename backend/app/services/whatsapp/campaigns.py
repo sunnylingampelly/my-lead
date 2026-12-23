@@ -558,8 +558,13 @@ def dispatch_due() -> int:
 
     now = utcnow()
     with SessionLocal() as db:
+        from app.services.agency.lifecycle import on_hold_ids
+
+        # A paused or archived agency client's campaigns wait past their time (services/agency/lifecycle.py).
         due = list(db.scalars(select(WaCampaign).where(WaCampaign.status == "scheduled",
-                                                       WaCampaign.scheduled_at <= now).with_for_update()))
+                                                       WaCampaign.scheduled_at <= now,
+                                                       WaCampaign.application_id.not_in(on_hold_ids()))
+                              .with_for_update()))
         for c in due:
             c.status = "queued"
         db.commit()

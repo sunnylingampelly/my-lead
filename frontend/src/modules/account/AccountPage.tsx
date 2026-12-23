@@ -22,6 +22,7 @@ import { TwoFactorCard } from './TwoFactorCard'
 import { EmailAlertsCard } from './EmailAlertsCard'
 import { CalendarCard } from './CalendarCard'
 import { TestimonialCard } from './TestimonialCard'
+import { whiteLabel } from '@/lib/brand'
 
 const profileSchema = z.object({ full_name: z.string().trim().min(1, 'Required').max(150), timezone: z.string() })
 const pwSchema = z
@@ -96,7 +97,7 @@ export function AccountPage() {
 
         <TwoFactorCard />
 
-        <TestimonialCard />
+        {!whiteLabel() && <TestimonialCard />}
 
         {user.has_password === false ? (
           <SetPasswordCard email={user.email} />

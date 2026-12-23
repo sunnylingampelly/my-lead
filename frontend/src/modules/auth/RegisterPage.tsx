@@ -14,6 +14,9 @@ import { applyServerErrors, emailSchema, passwordSchema } from '@/lib/forms'
 import { ApiError } from '@/api/client'
 import { whiteLabel } from '@/lib/brand'
 import { agencySignup } from '@/lib/signupIntent'
+import { referral } from '@/lib/referral'
+import { referralsApi } from '@/api/referrals'
+import { formatMoney } from '@/lib/money'
 import { GoogleButton } from './GoogleButton'
 
 const schema = z.object({
@@ -34,6 +37,14 @@ export function RegisterPage() {
     queryFn: () => invitationApi.preview(inviteToken!),
     enabled: !!inviteToken,
     retry: false,
+  })
+  const refCode = inviteToken ? null : referral.get()
+  const invitedBy = useQuery({
+    queryKey: ['referral-preview', refCode],
+    queryFn: () => referralsApi.lookup(refCode!),
+    enabled: !!refCode && !whiteLabel(),
+    retry: false,
+    staleTime: Infinity,
   })
 
   const { register, handleSubmit, formState, setError, watch } = useForm<Values>({
@@ -77,6 +88,12 @@ export function RegisterPage() {
           : 'Start with a free workspace. No card required.'
       }
     >
+      {invitedBy.data?.valid && (
+        <p className="mb-4 rounded-lg border border-success-border bg-success-soft px-3 py-2 text-sm text-success-strong" data-testid="referral-banner">
+          Invited by <span className="font-medium">{invitedBy.data.referrer}</span>. Get {formatMoney(invitedBy.data.friend_reward_inr ?? 0, 'INR')} wallet
+          credit after your first top-up of {formatMoney(invitedBy.data.min_topup_inr ?? 0, 'INR')} or more.
+        </p>
+      )}
       <GoogleButton
         label="Sign up with Google"
         next={inviteToken ? `/invite?token=${encodeURIComponent(inviteToken)}` : null}

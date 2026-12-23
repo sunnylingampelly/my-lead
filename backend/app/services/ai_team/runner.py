@@ -355,11 +355,11 @@ def deliver(r: _Run, ctx, agent: AiAgent, text: str) -> None:
                organization_id=agent.organization_id, application_id=agent.application_id)
     for ch in channels:
         try:
-            url = slack.app_url(agent.application_id, opened[1]) if opened else \
-                f"{settings.FRONTEND_URL.rstrip('/')}/orgs/{agent.organization_id}/billing"
+            url = slack.app_url(agent.application_id, opened[1], agent.organization_id) if opened else \
+                f"{slack._base(agent.organization_id)}/orgs/{agent.organization_id}/billing"
             label = opened[0] if opened else "Open billing"
             slack.post(db, agent.organization_id, ch["id"], f"*{title}*\n{text}",
-                       slack.text_blocks(f"*{title}*\n{text}", url, label),
+                       slack.text_blocks(f"*{title}*\n{text}", url, label, organization_id=agent.organization_id),
                        meta={"agent_id": agent.id, "run_id": run.id, "application_id": agent.application_id})
             r.step("deliver", summary=f"Posted to Slack #{ch['name']}")
         except ToolError as exc:

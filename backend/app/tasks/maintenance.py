@@ -64,6 +64,26 @@ def recheck_agency_domains() -> dict:
     return {"checked": n}
 
 
+@celery_app.task(name="app.tasks.maintenance.purge_archived_clients")
+def purge_archived_clients() -> dict:
+    """Agencies: delete clients archived 90 days ago, reminding owners and admins a week before
+    (services/agency/lifecycle.py)."""
+    from app.services.agency import lifecycle
+
+    with session_scope() as db:
+        return lifecycle.purge_archived(db)
+
+
+@celery_app.task(name="app.tasks.maintenance.reward_referrals")
+def reward_referrals() -> dict:
+    """Referrals: credit both wallets once a qualifying top-up has been held for REFERRAL_HOLD_DAYS
+    (services/referrals.py)."""
+    from app.services import referrals
+
+    with session_scope() as db:
+        return referrals.reward_due(db)
+
+
 @celery_app.task(name="app.tasks.maintenance.sync_site_assistant_knowledge")
 def sync_site_assistant_knowledge() -> dict | None:
     """Keep the leadorbit.si assistant's built-in knowledge (products, live plans and prices) current."""

@@ -7,7 +7,7 @@
 * Usage is charged from the channel records themselves (accepted emails, SMS cost, call minutes) by
   settle_usage(), which charges only the difference since the last settlement. The plan's usage
   multiplier (Pro: 20% off) is applied to each campaign's cumulative total, so the difference stays correct.
-* Ledger types: trial_credit | test_credit | credit | usage | adjustment | refund | subscription
+* Ledger types: trial_credit | test_credit | referral_credit | credit | usage | adjustment | refund | subscription
   (plan fees) | recurring (monthly fees such as phone-number rental; see subscriptions.py).
 * Amounts in another currency are converted with the platform's configured rate, recorded on the entry.
 """

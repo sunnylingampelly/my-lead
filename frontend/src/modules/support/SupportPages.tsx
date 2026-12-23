@@ -13,15 +13,59 @@ import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
 import { useWorkspace } from '@/hooks/useWorkspace'
+import { productName, whiteLabel } from '@/lib/brand'
 import { cn, formatDateTime, timeAgo } from '@/lib/utils'
 import { FilePicker, ReplyBox, StatusBadge, Thread } from './ui'
 
 const URGENCY: { value: TicketPriority; label: string }[] = [
   { value: 'normal', label: 'Normal: a question or a small problem' },
   { value: 'high', label: 'High: something important isn’t working' },
-  { value: 'urgent', label: 'Urgent: I can’t use Lead Orbit or I’m losing leads or money' },
+  { value: 'urgent', label: `Urgent: I can’t use ${productName()} or I’m losing leads or money` },
   { value: 'low', label: 'Low: a suggestion, no rush' },
 ]
+
+/** An agency's clients and team get help from the agency (on its own address, its support contacts), not from
+ * Lead Orbit: Lead Orbit supports the agency itself (docs/AGENCY_MODEL.md, section 10). */
+function AgencySupport({ agency }: { agency: string }) {
+  const brand = whiteLabel()
+  const name = brand?.name ?? agency
+  return (
+    <>
+      <PageHeader title="Help and support" description={`${name} looks after your account. Contact them for help.`} breadcrumbs={[{ label: 'Help and support' }]} />
+      <Card data-testid="agency-support">
+        <EmptyState
+          icon={LifeBuoy}
+          title={`Contact ${name}`}
+          description={
+            brand?.support_email || brand?.support_url
+              ? 'Questions, problems or changes to your account: get in touch and they will help.'
+              : `Questions, problems or changes to your account: get in touch with your contact at ${name}.`
+          }
+          action={
+            brand?.support_url || brand?.support_email ? (
+              <div className="flex flex-wrap justify-center gap-2">
+                {brand.support_url && (
+                  <Button asChild>
+                    <a href={brand.support_url} target="_blank" rel="noopener noreferrer">
+                      Get help
+                    </a>
+                  </Button>
+                )}
+                {brand.support_email && (
+                  <Button asChild variant={brand.support_url ? 'outline' : 'default'}>
+                    <a href={`mailto:${brand.support_email}`}>
+                      <Mail /> {brand.support_email}
+                    </a>
+                  </Button>
+                )}
+              </div>
+            ) : undefined
+          }
+        />
+      </Card>
+    </>
+  )
+}
 
 /** /support: your requests, newest activity first. `?new=1` opens the form (from the Help menu). */
 export function SupportPage() {
@@ -30,7 +74,10 @@ export function SupportPage() {
   const from = (state as { from?: string } | null)?.from ?? null
   // From an error screen's "Contact support": start with the error, as a bug report.
   const seenError = (state as { error?: string } | null)?.error ?? null
-  const q = useQuery({ queryKey: supportKeys.mine, queryFn: supportApi.list })
+  const { org } = useWorkspace()
+  const agencyHelp = !!org && (whiteLabel() !== null || org.role === 'client') && org.role !== 'owner' && org.role !== 'admin'
+  const q = useQuery({ queryKey: supportKeys.mine, queryFn: supportApi.list, enabled: !agencyHelp })
+  if (agencyHelp && org) return <AgencySupport agency={org.name} />
   return (
     <>
       <PageHeader

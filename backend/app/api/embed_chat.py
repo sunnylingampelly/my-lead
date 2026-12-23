@@ -90,9 +90,9 @@ def frame(public_key: str, db: DB, h: str | None = Query(None, max_length=300)):
     bot = db.scalar(select(ChatBot).where(ChatBot.public_key == public_key[:40]))
     if bot is None:
         return _not_found_page()
-    from app.api.v1.public_chat import _own, public_config
+    from app.api.v1.public_chat import _own, _taking_leads, public_config
 
-    if bot.status != "live" and not (_own(h, bot.organization_id) or h is None):
+    if bot.status != "live" and not (_own(h, bot.organization_id) or h is None) or not _taking_leads(db, bot):
         return _not_found_page()
     cfg = public_config(db, bot)
     cfg["base"] = settings.API_V1_PREFIX

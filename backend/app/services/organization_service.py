@@ -59,6 +59,10 @@ def create_organization(db: Session, user: User, data: OrganizationCreate, ip: s
     from app.services.billing import wallet
 
     wallet.try_welcome_credit(db, user)  # live payments: the first organization a verified owner creates
+    if data.referral_code:
+        from app.services import referrals
+
+        referrals.attach(db, user, org, data.referral_code)
     audit_service.record(db, "organization.created", actor_user_id=user.id, organization_id=org.id,
                          target_type="organization", target_id=org.id, summary=f"Created organization {org.name}",
                          ip_address=ip)

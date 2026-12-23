@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useWorkspace } from '@/hooks/useWorkspace'
 import { CodeBlock, ColorField, CopyButton, Section, Switch } from '@/modules/forms/ui'
 import type { BookingMeta, BookingPage, BookingPageUpdate, BookingQuestions, DateOverride, TimeRange, WeeklyHours } from '@/types/booking'
+import { productName } from '@/lib/brand'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const DURATIONS = [15, 20, 30, 45, 60, 90, 120]
@@ -209,7 +210,7 @@ function DetailsTab({ draft, set, meta }: { draft: Draft; set: (p: Partial<Draft
           <Field label="Location" htmlFor="bp-loc">
             <Select id="bp-loc" value={draft.location_type} onChange={(e) => set({ location_type: e.target.value as Draft['location_type'] })}>
               <option value="phone">Phone call</option>
-              <option value="orbit_meet">Video call: Lead Orbit Meet (free)</option>
+              <option value="orbit_meet">Video call: {productName()} Meet (free)</option>
               <option value="video">Video call</option>
               <option value="in_person">In person</option>
               {(meta?.meeting_providers?.google_meet || draft.location_type === 'google_meet') && <option value="google_meet">Google Meet (link per booking)</option>}

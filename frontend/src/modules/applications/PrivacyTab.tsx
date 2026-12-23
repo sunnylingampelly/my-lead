@@ -17,6 +17,7 @@ import { useWorkspace } from '@/hooks/useWorkspace'
 import { BreachRegisterCard } from './BreachRegister'
 import { downloadFile } from '@/lib/download'
 import { formatDate, formatDateTime } from '@/lib/utils'
+import { productName } from '@/lib/brand'
 
 const STATUS: Record<RequestStatus, { label: string; variant: 'default' | 'secondary' | 'success' | 'warning' }> = {
   open: { label: 'Open', variant: 'warning' },
@@ -50,7 +51,7 @@ export function PrivacyTab() {
             <CardHeader>
               <CardTitle>Data processing agreement</CardTitle>
               <CardDescription>
-                You are the Data Fiduciary; Lead Orbit processes personal data for you. Download a DPA template with
+                You are the Data Fiduciary; {productName()} processes personal data for you. Download a DPA template with
                 your organization's name filled in. It's a template, not legal advice: have your lawyer review it.
               </CardDescription>
             </CardHeader>

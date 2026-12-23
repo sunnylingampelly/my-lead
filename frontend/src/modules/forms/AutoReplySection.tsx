@@ -10,6 +10,7 @@ import { formsApi } from '@/api/forms'
 import { useDebounced } from '../crm/hooks'
 import type { FormAutoReply, FormOut, FormSettings, FormsMeta } from '@/types/forms'
 import { Section, Switch } from './ui'
+import { productName } from '@/lib/brand'
 
 const DEFAULT_AUTOREPLY: FormAutoReply = {
   enabled: false,
@@ -60,7 +61,7 @@ export function AutoReplySection({ appId, form, settings, set, meta }: { appId: 
   return (
     <Section
       title="Auto-reply email"
-      description="Thank the person who submitted the form by email, straight away. Sent from your own verified sender, not from Lead Orbit."
+      description={`Thank the person who submitted the form by email, straight away. Sent from your own verified sender, not from ${productName()}.`}
       className="xl:col-span-2"
     >
       <Switch

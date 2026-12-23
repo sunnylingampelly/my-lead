@@ -39,7 +39,7 @@ class WalletTransaction(Base):
     wallet_id: Mapped[str] = mapped_column(ForeignKey("wallets.id", ondelete="CASCADE"), nullable=False)
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False)
     application_id: Mapped[str | None] = mapped_column(ForeignKey("applications.id", ondelete="SET NULL"), nullable=True)
-    # trial_credit | test_credit | credit | usage | adjustment | refund | subscription | recurring
+    # trial_credit | test_credit | referral_credit | credit | usage | adjustment | refund | subscription | recurring
     type: Mapped[str] = mapped_column(String(20), nullable=False)
     channel: Mapped[str | None] = mapped_column(String(10), nullable=True)  # email|sms|voice for usage
     amount: Mapped[float] = mapped_column(Numeric(14, 4), nullable=False)

@@ -55,7 +55,16 @@ def public_form(db: Session, public_id: str, *, live_only: bool = True) -> LeadF
     f = db.scalar(select(LeadForm).where(LeadForm.public_id == (public_id or "")[:24]))
     if f is None or f.published is None or (live_only and f.status != "published"):
         raise NotFound("This form is not available")
+    if not _taking_leads(db, f.application_id):
+        raise NotFound("This form is not available")
     return f
+
+
+def _taking_leads(db: Session, application_id: str) -> bool:
+    from app.models import Application
+    from app.services.agency.lifecycle import taking_leads
+
+    return taking_leads(db.get(Application, application_id))  # an archived agency client takes no new leads
 
 
 def bump(db: Session, form: LeadForm, column: str) -> None:

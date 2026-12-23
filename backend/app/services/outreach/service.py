@@ -594,6 +594,8 @@ def set_status(db: Session, ctx: AppContext, sequence_id: str, status: str) -> O
     elif status == "active":
         if s.status == "draft":
             raise ValidationFailed("Launch the sequence first", code="NOT_LAUNCHED")
+        if getattr(ctx, "hold", None):  # a paused agency client starts nothing (tenancy.LAUNCH_PERMS)
+            ctx.require(Perm.OUTREACH_LAUNCH)
         _gate(db, ctx)
         _launch_checks(db, s)
         check_sequence_limit(db, s)

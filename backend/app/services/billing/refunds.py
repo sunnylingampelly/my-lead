@@ -36,7 +36,8 @@ from app.utils.time import utcnow
 
 log = get_logger(__name__)
 CENT = Decimal("0.01")
-NON_REFUNDABLE_TYPES = ("trial_credit", "test_credit")  # welcome credit, simulation trial credit, test credit
+# Welcome credit, simulation trial credit, test credit, referral rewards (services/referrals.py).
+NON_REFUNDABLE_TYPES = ("trial_credit", "test_credit", "referral_credit")
 REFUND_WINDOW = timedelta(days=180)  # Cashfree accepts refunds up to six months after the payment
 REFUNDABLE_PROVIDERS = ("cashfree",)
 
@@ -49,11 +50,12 @@ def _money(x) -> Decimal:
 
 
 def non_refundable_credit(db: Session, w: Wallet) -> Decimal:
-    """Welcome, trial and test credit ever added to the wallet. Always treated as still unused: it is never paid
-    out, so a refund can only take back credit the customer paid for."""
+    """Welcome, trial, test and referral credit ever added to the wallet. Always treated as still unused: it is
+    never paid out, so a refund can only take back credit the customer paid for. Referral credit taken back
+    (referrals.reverse_for_refund) no longer counts."""
     return wl.dec(db.scalar(select(func.coalesce(func.sum(WalletTransaction.amount), 0)).where(
         WalletTransaction.wallet_id == w.id, WalletTransaction.type.in_(NON_REFUNDABLE_TYPES),
-        WalletTransaction.amount > 0)))
+        (WalletTransaction.amount > 0) | (WalletTransaction.type == "referral_credit"))))
 
 
 def refundable_balance(db: Session, w: Wallet) -> Decimal:
@@ -219,6 +221,10 @@ def create(db: Session, admin: User, payment_id: str, amount: Decimal, reason: s
         r.meta = {"outcome_unknown": True}
     _debit(db, w, r, admin.id)
     _apply(db, r, cf)
+    if r.status != "failed":
+        from app.services import referrals
+
+        referrals.reverse_for_refund(db, p, admin.id)  # a refunded top-up earns no referral credit
     _audit(db, admin, r, p, f"Refunded {p.currency} {amount:,.2f} via {pay.name(p.provider)} "
                             f"({r.status}): {reason}"[:255])
     return r

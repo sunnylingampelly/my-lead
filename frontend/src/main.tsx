@@ -11,9 +11,11 @@ import { router } from '@/routes/router'
 import { initErrorTracking } from '@/lib/errorTracking'
 import { initPwa } from '@/lib/pwa'
 import { loadBrand } from '@/lib/brand'
+import { referral } from '@/lib/referral'
 import './index.css'
 
 initErrorTracking()
+referral.capture()
 initPwa((url) => void router.navigate(url))
 
 const queryClient = new QueryClient({

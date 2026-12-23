@@ -171,7 +171,7 @@ def oauth_callback(db: Session, code: str | None, state: str | None, error: str 
             raise jwt.InvalidTokenError("wrong type")
     except jwt.PyJWTError:
         return f"{settings.FRONTEND_URL.rstrip('/')}/?slack=invalid_state"
-    back = f"{settings.FRONTEND_URL.rstrip('/')}/apps/{st['app']}/ai/integrations"
+    back = f"{_base(st.get('org'))}/apps/{st['app']}/ai/integrations"  # an agency's own address, if it has one
     if error or not code:
         return f"{back}?slack=cancelled"
     # The person must still be allowed to manage AI in that application.
@@ -300,19 +300,27 @@ def update_message(db: Session, organization_id: str, channel: str, ts: str, tex
 # ------------------------------------------------------------------ Block Kit
 
 
-def _mrkdwn(text: str) -> str:
+def _base(organization_id: str | None) -> str:
+    """Where app links point: an agency's live custom domain (white label), else Lead Orbit's address."""
+    from app.services.agency.brand import frontend_base
+
+    return frontend_base(organization_id) if organization_id else settings.FRONTEND_URL.rstrip("/")
+
+
+def _mrkdwn(text: str, organization_id: str | None = None) -> str:
     """Our markdown → Slack mrkdwn (bold, links)."""
     import re
 
     text = re.sub(r"\*\*(.+?)\*\*", r"*\1*", text)
-    base = settings.FRONTEND_URL.rstrip("/")
+    base = _base(organization_id)
     return re.sub(r"\[([^\]]+)\]\((/[^)\s]*)\)", lambda m: f"<{base}{m.group(2)}|{m.group(1)}>", text)
 
 
 def text_blocks(text: str, open_url: str | None, open_label: str = "Open in Lead Orbit",
-                extra_buttons: list[dict] | None = None) -> list[dict]:
+                extra_buttons: list[dict] | None = None, organization_id: str | None = None) -> list[dict]:
     chunks = [text[i:i + 2900] for i in range(0, min(len(text), 2900 * 5), 2900)] or [""]
-    blocks: list[dict] = [{"type": "section", "text": {"type": "mrkdwn", "text": _mrkdwn(c)}} for c in chunks]
+    blocks: list[dict] = [{"type": "section", "text": {"type": "mrkdwn", "text": _mrkdwn(c, organization_id)}}
+                          for c in chunks]
     buttons = list(extra_buttons or [])
     if open_url:
         buttons.append({"type": "button", "text": {"type": "plain_text", "text": open_label[:75]},
@@ -322,8 +330,8 @@ def text_blocks(text: str, open_url: str | None, open_label: str = "Open in Lead
     return blocks
 
 
-def app_url(application_id: str, path: str) -> str:
-    return f"{settings.FRONTEND_URL.rstrip('/')}/apps/{application_id}{path}"
+def app_url(application_id: str, path: str, organization_id: str | None = None) -> str:
+    return f"{_base(organization_id)}/apps/{application_id}{path}"
 
 
 def approval_blocks(a: AiPendingAction, agent_name: str) -> list[dict]:
@@ -338,7 +346,7 @@ def approval_blocks(a: AiPendingAction, agent_name: str) -> list[dict]:
         {"type": "button", "text": {"type": "plain_text", "text": "Reject"}, "style": "danger",
          "action_id": "ai_reject", "value": a.id},
         {"type": "button", "text": {"type": "plain_text", "text": "Open in Lead Orbit"}, "action_id": "ai_open",
-         "url": app_url(a.application_id, "/ai/approvals")}]})
+         "url": app_url(a.application_id, "/ai/approvals", a.organization_id)}]})
     return blocks
 
 
@@ -352,7 +360,8 @@ def update_decided(db: Session, a: AiPendingAction, who: str) -> None:
     verb = {"executed": "✅ Approved", "failed": "⚠️ Approved but failed", "rejected": "❌ Rejected",
             "cancelled": "Cancelled", "expired": "Expired"}.get(a.status, a.status)
     text = f"{verb} by {who}: {a.title}"
-    blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": _mrkdwn(f"{verb} by *{who}*: {a.title}")}},
+    line = _mrkdwn(f"{verb} by *{who}*: {a.title}", a.organization_id)
+    blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": line}},
               {"type": "context", "elements": [{"type": "mrkdwn", "text": (a.error or (a.result or {}).get(
                   "summary") or "")[:300] or " "}]}]
     update_message(db, a.organization_id, a.slack_channel, a.slack_ts, text, blocks)
