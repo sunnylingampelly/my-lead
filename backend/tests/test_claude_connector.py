@@ -120,6 +120,7 @@ def test_connect_and_use_the_tools(owner):
     init = rpc(a, tok, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                       "clientInfo": {"name": "claude", "version": "1"}}).json()["result"]
     assert init["protocolVersion"] == "2025-06-18" and init["serverInfo"]["name"] == "lead-orbit"
+    assert init["serverInfo"]["icons"][0]["src"].endswith("/icons/icon-192.png")
     assert "tools" in init["capabilities"]
     r = a.client.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"},
                       headers={"Authorization": f"Bearer {tok}"})

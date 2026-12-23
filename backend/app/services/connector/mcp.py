@@ -20,6 +20,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.errors import AppError
 from app.core.logging import get_logger
 from app.core.permissions import Perm
@@ -55,6 +56,16 @@ INSTRUCTIONS = (
     "send messages or spend money."
 )
 MAX_PAGE_SIZE = 50
+
+
+def server_info() -> dict:
+    """Who we are, with the current Lead Orbit icon and website (MCP 2025-11-25 `icons` and `websiteUrl`), so
+    clients show this logo rather than guessing one from the domain. Older clients ignore the extra fields."""
+    site = settings.FRONTEND_URL.rstrip("/")
+    return {**SERVER_INFO, "websiteUrl": site, "icons": [
+        {"src": f"{site}/icons/icon-192.png", "mimeType": "image/png", "sizes": ["192x192"]},
+        {"src": f"{site}/icons/icon-512.png", "mimeType": "image/png", "sizes": ["512x512"]},
+    ]}
 
 
 @dataclass(frozen=True)
@@ -568,7 +579,7 @@ def handle(db: Session, ctx, msg: Any) -> dict | None:
         asked = params.get("protocolVersion")
         return _result(rid, {"protocolVersion": asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[1],
                              "capabilities": {"tools": {"listChanged": False}},
-                             "serverInfo": SERVER_INFO, "instructions": INSTRUCTIONS})
+                             "serverInfo": server_info(), "instructions": INSTRUCTIONS})
     if method == "ping":
         return _result(rid, {})
     if method == "tools/list":
