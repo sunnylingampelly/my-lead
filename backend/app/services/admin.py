@@ -290,10 +290,7 @@ def effective_settings() -> dict:
         "providers": {
             "email": {"ses": has(s.AWS_ACCESS_KEY_ID, s.AWS_SECRET_ACCESS_KEY)},
             "sms": {"sns": has(s.AWS_ACCESS_KEY_ID, s.AWS_SECRET_ACCESS_KEY)},
-            "voice": {"telnyx": has(s.TELNYX_API_KEY, s.TELNYX_CONNECTION_ID),
-                      "telnyx_signatures": has(s.TELNYX_PUBLIC_KEY),
-                      "exotel": has(s.EXOTEL_API_KEY, s.EXOTEL_API_TOKEN, s.EXOTEL_ACCOUNT_SID),
-                      "exotel_callback_secret": has(s.EXOTEL_WEBHOOK_SECRET)},
+            "voice": {"sarvam_speech": has(s.SARVAM_API_KEY)},
             "payments": {"stripe": has(s.STRIPE_SECRET_KEY, s.STRIPE_WEBHOOK_SECRET),
                          "razorpay": has(s.RAZORPAY_KEY_ID, s.RAZORPAY_KEY_SECRET, s.RAZORPAY_WEBHOOK_SECRET),
                          "cashfree": has(s.CASHFREE_CLIENT_ID, s.CASHFREE_CLIENT_SECRET)},

@@ -196,19 +196,6 @@ function DeliveryTab() {
                 )}
               />
             </Field>
-            <Field label="Voice provider" htmlFor="vp">
-              <Controller
-                control={control}
-                name="default_voice_provider"
-                render={({ field }) => (
-                  <Select id="vp" value={field.value ?? ''} onChange={(e) => field.onChange(e.target.value)} onBlur={field.onBlur} ref={field.ref}>
-                    {opt('voice', 'simulation', 'Simulation')}
-                    {opt('voice', 'telnyx', 'Telnyx')}
-                    {opt('voice', 'exotel', 'Exotel')}
-                  </Select>
-                )}
-              />
-            </Field>
             <div />
             <Field label="Quiet hours start" htmlFor="qs" hint="Promotional calls wait until quiet hours end.">
               <Controller control={control} name="quiet_hours_start" render={({ field }) => <TimePicker id="qs" value={field.value} onChange={field.onChange} disabled={field.disabled} />} />

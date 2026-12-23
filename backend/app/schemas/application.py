@@ -133,7 +133,7 @@ class ApplicationSettingsUpdate(BaseModel):
     contact_identity_rule: Literal["email", "phone", "email_or_phone"] | None = None
     default_email_provider: Literal["simulation", "ses"] | None = None
     default_sms_provider: Literal["simulation", "sns"] | None = None
-    default_voice_provider: Literal["simulation", "telnyx", "exotel"] | None = None
+    default_voice_provider: Literal["simulation", "exotel", "plivo", "twilio"] | None = None
     quiet_hours_start: str | None = None
     quiet_hours_end: str | None = None
     business_name: str | None = Field(default=None, max_length=200)

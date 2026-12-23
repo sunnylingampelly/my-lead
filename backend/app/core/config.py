@@ -5,35 +5,6 @@ from typing import Annotated, Literal
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-# ---------------------------------------------------------------- call pricing (Telnyx cost + markup)
-# Telnyx's actual per-minute cost in USD: Call Control fee ($0.002) + outbound termination, read from the
-# account's call detail records on 26 Nov 2026 (India 0.0351, US 0.005). UAE: no answered calls yet, so
-# 0.30 is a conservative placeholder until Telnyx's UAE rate is confirmed; UAE calling is off at launch anyway.
-# Re-check these whenever Telnyx changes its rates: everything below is derived from them.
-TELNYX_COST_PER_MINUTE_USD: dict = {"IN": 0.0371, "US": 0.007, "AE": 0.30, "default": 0.10}
-# Message calls add answering-machine detection ($0.002 a call) and text-to-speech (Amazon Polly neural via Telnyx,
-# $0.000024 a character: about $0.01 for a typical ~400-character message).
-TELNYX_MESSAGE_EXTRA_PER_MINUTE_USD: float = 0.012
-# AI calls add Telnyx Conversation Relay (speech in and out, $0.05/min), machine detection ($0.002 a call) and the
-# model (fast model via OpenRouter, ~$0.001/min).
-TELNYX_AI_EXTRA_PER_MINUTE_USD: float = 0.053
-CALL_MARKUP_PERCENT: float = 10.0
-_CALL_FX = {"INR": 83.0, "AED": 3.6725, "USD": 1.0}  # same rates as FX_RATES below
-_CALL_CURRENCY = {"IN": "INR", "US": "USD", "AE": "AED", "default": "USD"}
-
-
-def _call_prices(extra_usd: float = 0.0) -> dict:
-    """Per-minute sell price = (Telnyx cost + extra) × (1 + markup), in the market's currency, rounded up."""
-    import math
-
-    out = {}
-    for market, cost in TELNYX_COST_PER_MINUTE_USD.items():
-        cur = _CALL_CURRENCY[market]
-        price = (cost + extra_usd) * (1 + CALL_MARKUP_PERCENT / 100) * _CALL_FX[cur]
-        step = 10_000 if cur == "USD" else 100  # USD to 4 decimals, INR/AED to paise/fils
-        out[market] = {"currency": cur, "per_minute": math.ceil(price * step - 1e-9) / step}
-    return out
-
 _INSECURE_DEFAULT = "change-me-in-production-please-use-a-long-random-value"
 
 
@@ -137,41 +108,23 @@ class Settings(BaseSettings):
     AWS_ACCOUNT_ID: str | None = None
     SNS_SMS_RECEIPTS_ENABLED: bool = True
     SMS_RATE_PER_SECOND: float = 10.0
-    # Voice providers (used only when COMMUNICATION_MODE / VOICE_MODE is live). Each pool number names its provider,
-    # so a call goes through the provider of the number it is dialled from.
-    # Telnyx (Call Control): the Call Control application (TELNYX_CONNECTION_ID) holds the outbound voice profile;
-    # its webhook URL can stay unset because every call sets <BACKEND_PUBLIC_URL>/api/v1/webhooks/voice/telnyx.
-    TELNYX_API_KEY: str | None = None
-    TELNYX_CONNECTION_ID: str | None = None
-    TELNYX_PUBLIC_KEY: str | None = None  # base64 Ed25519 key from Keys & Credentials, for webhook signatures
-    # Exotel (India: 140-series and 160-series ExoPhones). Calls use Exotel's Connect Voice AI API: Exotel streams the
-    # call audio both ways over our WebSocket, and Lead Orbit does the speech (Telnyx speech-to-text and text-to-speech
-    # with TELNYX_API_KEY) for AI agents and message calls alike. API key, token and account SID are under
-    # Settings > API Settings in Exotel; EXOTEL_SUBDOMAIN is api.in.exotel.com (Mumbai) or api.exotel.com (Singapore).
-    EXOTEL_API_KEY: str | None = None
-    EXOTEL_API_TOKEN: str | None = None
-    EXOTEL_ACCOUNT_SID: str | None = None
-    EXOTEL_SUBDOMAIN: str = "api.in.exotel.com"
-    # Exotel doesn't sign its callbacks: this secret goes in the callback and stream URLs instead (required in
-    # production; any long random string).
-    EXOTEL_WEBHOOK_SECRET: str | None = None
-    # Speech for Exotel calls (Telnyx speech APIs). The engine/model must understand the call's language.
-    VOICE_STT_ENGINE: str = "Deepgram"
-    VOICE_STT_MODEL: str = "deepgram/nova-3"
-    # Countries live calls may go to. India needs 140/160-series caller IDs (Exotel), and the UAE is off at launch.
-    # Add "IN" once Exotel numbers are in the pool. Simulation works everywhere.
-    VOICE_LIVE_COUNTRIES: list[str] = ["US"]
-    # Inbound AI receptionist: a dedicated US number per business, charged monthly from the wallet (about 3x the
-    # ~$1 Telnyx cost; one included on Pro). Unpaid renewals pause answering; the number is released after the grace.
-    RECEPTIONIST_NUMBER_MONTHLY_USD: float = 3.0
-    RECEPTIONIST_GRACE_DAYS: int = 7
-    # Platform-wide pacing: Telnyx charges a surcharge above 5 new calls a second (from 2026-12-01).
+    # Calls go through each business's own Exotel, Plivo or Twilio account (services/voice/connections.py); Lead Orbit
+    # does the speech with Sarvam (speech-to-text and text-to-speech, services/voice/speech.py) and the AI with
+    # OpenRouter. SARVAM_API_KEY is required for live AI calls (dashboard.sarvam.ai > API keys).
+    SARVAM_API_KEY: str | None = None
+    SARVAM_STT_MODEL: str = "saaras:v4"
+    SARVAM_TTS_MODEL: str = "bulbul:v3"
+    # How long a pause ends what the person is saying (Sarvam's voice detection).
+    SARVAM_STT_SILENCE_MS: int = 600
+    # Markets the pricing page lists AI calls as live in (the UAE is off at launch). Simulation works everywhere.
+    VOICE_LIVE_COUNTRIES: list[str] = ["IN", "US"]
+    # Platform-wide pacing of new calls a second.
     VOICE_CALLS_PER_SECOND: float = 2.0
-    # Voice-only override of COMMUNICATION_MODE ("" follows it). VOICE_MODE=live places real Telnyx calls while
+    # Voice-only override of COMMUNICATION_MODE ("" follows it). VOICE_MODE=live places real calls while
     # email and payments stay in simulation: for trying calls on a development machine.
     VOICE_MODE: Literal["", "simulation", "live"] = ""
-    # Development only: let test calls to a country that isn't live (e.g. India) go out from a live pool number of
-    # another country (the US Telnyx number). Campaigns never do this. Ignored in production.
+    # Development only: let a test call to one country go out from one of your numbers in another (India <-> US).
+    # Campaigns never do this. Ignored in production.
     VOICE_TEST_CALLS_ANY_COUNTRY: bool = False
     # Billing. Email is priced per accepted email; SMS per part and voice per minute (see above).
     EMAIL_PRICING: dict = {
@@ -368,10 +321,11 @@ class Settings(BaseSettings):
     AUTOPAY_ENABLED: bool = True
     AUTOPAY_RENEW_DAYS_BEFORE: int = 3  # top up this many days before a Pro renewal the wallet cannot cover
     VOICE_MAX_CONCURRENT_CALLS: int = 10
-    # Price per started minute of an answered call, by country: Telnyx cost + CALL_MARKUP_PERCENT (owner's
-    # decision, 26 Nov 2026). Calls are excluded from plan discounts (NO_DISCOUNT_CHANNELS), so a discounted
-    # minute is never sold below Telnyx's cost. India ₹4.49, US $0.0209, AE AED 1.27 (incl. machine detection + TTS).
-    VOICE_PRICING: dict = Field(default_factory=lambda: _call_prices(TELNYX_MESSAGE_EXTRA_PER_MINUTE_USD))
+    # Older recorded/text-to-speech message calls (no longer launched): price per started minute, kept for their
+    # reports. Calls are excluded from plan discounts (NO_DISCOUNT_CHANNELS).
+    VOICE_PRICING: dict = {"IN": {"currency": "INR", "per_minute": 4.49}, "US": {"currency": "USD", "per_minute": 0.0209},
+                           "AE": {"currency": "AED", "per_minute": 1.27},
+                           "default": {"currency": "USD", "per_minute": 0.1232}}
     # AI calls (owner's decision, 23 Dec 2026): the business brings its own number and pays its provider (Exotel,
     # Plivo, Twilio) for the call; Lead Orbit charges per started AI minute for the speech and the AI: ₹4.99 in
     # India (our cost about ₹1.30-2.40), the same in USD/AED elsewhere. Estimates assume AI_CALL_EXPECTED_MINUTES.
@@ -649,7 +603,7 @@ class Settings(BaseSettings):
 
     @property
     def voice_live(self) -> bool:
-        """Real phone calls (Telnyx) rather than simulated ones."""
+        """Real phone calls (through the business's own provider account) rather than simulated ones."""
         return (self.VOICE_MODE or self.COMMUNICATION_MODE) == "live"
 
     @property

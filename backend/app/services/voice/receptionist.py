@@ -94,6 +94,11 @@ def _check_agent(db: Session, ctx, agent_id: str | None) -> VoiceAgent:
     if a.status != "active":
         raise ValidationFailed("Turn the agent on first (finish and activate it)", code="AGENT_NOT_ACTIVE",
                                details={"field": "agent_id"})
+    from app.services.voice import speech
+
+    if settings.voice_live and not speech.supported(a.language):
+        raise ValidationFailed("Live calls in this agent's language aren't available yet. Set it to English, Hindi, "
+                               "Tamil or Telugu.", code="LANGUAGE_UNSUPPORTED", details={"field": "agent_id"})
     return a
 
 
@@ -278,17 +283,6 @@ def incoming_call(db: Session, conn: VoiceConnection, *, to: str, from_: str, si
     db.add(call)
     db.commit()
     return call
-
-
-def incoming(db: Session, *, to: str, from_: str, ccid: str, api=None) -> VoiceCall | None:
-    """Telnyx numbers are no longer used: an incoming Telnyx call is hung up."""
-    from app.services.voice import telnyx_flow
-
-    try:
-        (api or telnyx_flow.client()).hangup(ccid, {})
-    except Exception as exc:  # noqa: BLE001
-        log.info("telnyx_inbound_hangup_failed", error=str(exc)[:200])
-    return None
 
 
 # ------------------------------------------------------------------ booking during a call

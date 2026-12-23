@@ -9,8 +9,8 @@ LIVE_PROVIDERS = ("exotel", "plivo", "twilio")
 
 def speech_missing() -> str | None:
     """Lead Orbit does the speech on every live call (the provider only carries the audio)."""
-    if not settings.TELNYX_API_KEY:
-        return "Speech-to-text and text-to-speech aren't configured (TELNYX_API_KEY)"
+    if not settings.SARVAM_API_KEY:
+        return "Speech-to-text and text-to-speech aren't configured (SARVAM_API_KEY)"
     return None
 
 

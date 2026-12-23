@@ -102,7 +102,7 @@ def test_bad_values_and_server_only_keys_are_refused():
         assert r.status_code == 422, bad
     reset_rate_limits()  # 10 changes a minute per address: this test sends more
     for name in ("SECRET_KEY", "ENCRYPTION_KEY", "DATABASE_URL", "AWS_SECRET_ACCESS_KEY", "SMTP_PASSWORD",
-                 "EXOTEL_WEBHOOK_SECRET", "GOOGLE_OAUTH_CLIENT_ID", "NOPE"):
+                 "GOOGLE_OAUTH_CLIENT_ID", "NOPE"):
         assert a.put(f"/admin/keys/{name}", json={"value": "x" * 20, "password": PASSWORD}).status_code == 404
     with SessionLocal() as db:
         assert db.scalar(select(PlatformSecret)) is None

@@ -100,13 +100,6 @@ def estimated_seconds(snap: dict) -> float:
     return round(total + 2, 1)  # connection and pauses
 
 
-def status_callback(provider: str, call_id: str, attempt: int) -> str | None:
-    """Telnyx posts every call event to one webhook; the call is identified by its client_state."""
-    if provider == "telnyx":
-        return render.public_url("/webhooks/voice/telnyx")
-    return None
-
-
 def exotel_stream_url(call_id: str) -> str:
     """The WebSocket Exotel streams the call's audio to (token bound to the call, in the path)."""
     from app.services.voice import relay

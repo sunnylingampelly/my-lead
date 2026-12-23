@@ -267,6 +267,14 @@ def readiness(db: Session, ctx, c: VoiceCampaign) -> tuple[list[ReadinessCheck],
             checks.append(_check("message", "AI agent", agent.status == "active",
                                  f"Activate “{agent.name}” before calling with it", step="message",
                                  action_url=rd.app_url(ctx, f"/voice/agents/{agent.id}"), action_label="Open agent"))
+            from app.services.voice import speech
+
+            if settings.voice_live and not speech.supported(agent.language):
+                checks.append(_check("language", "Call language", False,
+                                     f"Live calls in {rules.LANGUAGES.get(agent.language, agent.language)} aren't "
+                                     "available yet. Set the agent to English, Hindi, Tamil or Telugu.",
+                                     step="message", action_url=rd.app_url(ctx, f"/voice/agents/{agent.id}"),
+                                     action_label="Open agent"))
     else:
         # An older recorded / text-to-speech campaign: it still loads and reports, but cannot be launched.
         checks.append(_check("message", "AI agent", False, MESSAGE_CALLS_GONE, step="message",

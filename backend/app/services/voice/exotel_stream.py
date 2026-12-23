@@ -7,10 +7,10 @@ connected, start (stream_sid), media (base64 16-bit PCM, 8 kHz, 20 ms a frame), 
 played) and stop. We send media (our audio, 100 ms a frame, multiples of 320 bytes), mark, clear (drop queued
 audio: barge-in) and stop (end the stream, which ends the call).
 
-AI agent calls: the conversation is the same RelaySession that runs Telnyx calls (agent prompt, knowledge,
-booking, "press 9", time limit, transcript). This bridge stands in for Telnyx Conversation Relay: Telnyx
-speech-to-text turns the person's audio into prompts, the replies are spoken sentence by sentence with Telnyx
-text-to-speech, and talking over the agent stops it (barge-in). The greeting always plays in full. A hand-off to
+AI agent calls: the conversation is RelaySession (agent prompt, knowledge, booking, "press 9", time limit,
+transcript). This bridge feeds it: Sarvam speech-to-text turns the person's audio into prompts, the replies are
+spoken sentence by sentence with Sarvam text-to-speech (services/voice/speech.py), and talking over the agent
+stops it (barge-in). The greeting always plays in full. A hand-off to
 a colleague isn't possible on an Exotel stream, so the agent offers a call back instead.
 
 Turn-taking on AI calls (ideas from Bolna, github.com/bolna-ai/bolna, MIT):
@@ -25,7 +25,7 @@ Turn-taking on AI calls (ideas from Bolna, github.com/bolna-ai/bolna, MIT):
 * Fillers: a short "One moment." when the reply takes longer than FILLER_AFTER seconds to start.
 
 Message calls: each script step (text-to-speech or a WAV recording), then the "press 9" prompt, a keypress
-window of 5 seconds and goodbye, as on Telnyx. Pressing 9 at any point opts out.
+window of 5 seconds and goodbye. Pressing 9 at any point opts out.
 
 The bridge is transport-agnostic (receive/send callables) and takes its speech engines as arguments, so it is
 tested without sockets. Database work runs in a thread.
@@ -43,9 +43,9 @@ from app.core.database import SessionLocal
 from app.core.logging import get_logger
 from app.models import Contact
 from app.models.voice import VoiceCall, VoiceCampaign
-from app.providers.voice.telnyx import voice_for
 from app.services.voice import ai, events, rules, script
 from app.services.voice.relay import FINAL, RelaySession, _retry
+from app.services.voice.speech import voice_for
 from app.services.voice.wire import ExotelWire
 
 log = get_logger(__name__)
@@ -260,7 +260,7 @@ def wav_to_pcm(data: bytes) -> bytes | None:
 
 
 class _AgentSession(RelaySession):
-    """The Telnyx conversation, fed by the bridge instead of Conversation Relay."""
+    """The AI conversation (RelaySession), fed by the bridge."""
 
     def __init__(self, bridge: "ExotelBridge", receive, send, streamer=None):
         super().__init__(bridge.call_id, receive, send, streamer)
@@ -279,14 +279,14 @@ class _AgentSession(RelaySession):
 class ExotelBridge:
     def __init__(self, call_id: str, receive: Receive, send: Send, *, stt_factory=None, tts=None, loader=None,
                  close: Callable[[], Awaitable[None]] | None = None, streamer=None, wire=None):
-        from app.services.voice.speech import TelnyxSpeechToText, TelnyxTextToSpeech
+        from app.services.voice.speech import SpeechToText, TextToSpeech
 
         self.call_id, self._receive, self._send, self._close = call_id, receive, send, close
         self.wire = wire or ExotelWire()
         self._answered_at: float | None = None
         self._rejected = False  # another stream already runs this call
-        self._stt_factory = stt_factory or TelnyxSpeechToText
-        self._tts = tts or TelnyxTextToSpeech()
+        self._stt_factory = stt_factory or SpeechToText
+        self._tts = tts or TextToSpeech()
         self._load = loader or load_call
         self._streamer = streamer
         self.sid: str | None = None

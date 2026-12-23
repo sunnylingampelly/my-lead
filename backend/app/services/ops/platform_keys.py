@@ -55,12 +55,8 @@ REGISTRY: tuple[Key, ...] = (
     Key("RAZORPAY_WEBHOOK_SECRET", "Razorpay webhook secret", "Payments"),
     Key("STRIPE_SECRET_KEY", "Stripe secret key", "Payments", pattern=r"^(sk|rk)_(live|test)_[A-Za-z0-9]+$"),
     Key("STRIPE_WEBHOOK_SECRET", "Stripe webhook secret", "Payments", pattern=r"^whsec_[A-Za-z0-9]+$"),
-    Key("TELNYX_API_KEY", "Telnyx API key", "Calls", pattern=r"^KEY[A-Za-z0-9_\-]+$"),
-    Key("TELNYX_PUBLIC_KEY", "Telnyx public key", "Calls", "For webhook signatures (Keys & Credentials).",
-        public=True),
-    Key("EXOTEL_ACCOUNT_SID", "Exotel account SID", "Calls", public=True),
-    Key("EXOTEL_API_KEY", "Exotel API key", "Calls"),
-    Key("EXOTEL_API_TOKEN", "Exotel API token", "Calls"),
+    Key("SARVAM_API_KEY", "Sarvam API key", "Calls", "Speech-to-text and voices for AI calls.",
+        pattern=r"^[A-Za-z0-9_\-]{16,}$"),
     Key("META_APP_ID", "Meta app ID", "WhatsApp and Meta", public=True, pattern=r"^\d{5,20}$"),
     Key("META_APP_SECRET", "Meta app secret", "WhatsApp and Meta"),
     Key("META_WEBHOOK_VERIFY_TOKEN", "Meta webhook verify token", "WhatsApp and Meta"),
@@ -82,10 +78,10 @@ BY_NAME = {k.name: k for k in REGISTRY}
 # Never settable from the console: the server needs them to start, to sign sessions, to decrypt these very values,
 # or to reach its database and backups. A leaked admin session must not be able to change them.
 # Also: the SMTP password (it carries the alert emails about key changes, so changing it could silence them), the
-# Exotel webhook secret (baked into calls already in progress) and the Google sign-in client (who may sign in).
+# Google sign-in client (who may sign in).
 SERVER_ONLY = ("SECRET_KEY", "ENCRYPTION_KEY", "DATABASE_URL", "REDIS_URL", "AWS_ACCESS_KEY_ID",
                "AWS_SECRET_ACCESS_KEY", "SENTRY_DSN", "WEB_PUSH_VAPID_PRIVATE_KEY", "SMTP_PASSWORD",
-               "EXOTEL_WEBHOOK_SECRET", "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET")
+               "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET")
 
 _lock = threading.Lock()
 _env: dict[str, object] = {}  # the environment's own values, captured before anything was overridden

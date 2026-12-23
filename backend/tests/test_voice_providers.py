@@ -246,7 +246,7 @@ def test_live_campaign_dials_through_your_account(app_in, monkeypatch):
         return httpx.Response(201, json={"sid": f"CA-{len(placed)}"})
 
     monkeypatch.setattr(settings, "VOICE_MODE", "live")
-    monkeypatch.setattr(settings, "TELNYX_API_KEY", "speech-key")
+    monkeypatch.setattr(settings, "SARVAM_API_KEY", "speech-key")
     monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "never-called")  # nothing is said until a call streams
     monkeypatch.setattr(httpx, "request", fake_request)
     r = a.post(f"{a.v}/campaigns/{x['campaign']['id']}/send")
@@ -258,3 +258,106 @@ def test_live_campaign_dials_through_your_account(app_in, monkeypatch):
         calls = list(db.scalars(select(VoiceCall).where(VoiceCall.campaign_id == x["campaign"]["id"],
                                                         VoiceCall.provider == "twilio")))
         assert calls and all(c.provider_call_id.startswith("CA-") for c in calls)
+
+
+# ------------------------------------------------------------------ Sarvam speech (faked socket: no network)
+
+
+class _FakeSarvam:
+    """A Sarvam WebSocket: records what we send, replays the messages it was given."""
+
+    def __init__(self, replies: list):
+        self.sent: list = []
+        self.replies = replies
+        self.url = self.headers = None
+
+    async def send(self, data):
+        self.sent.append(data)
+
+    async def close(self):
+        self.sent.append("<closed>")
+
+    def __aiter__(self):
+        return self._gen()
+
+    async def _gen(self):
+        for r in self.replies:
+            yield r
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+def test_sarvam_speech_to_text_and_voices(monkeypatch):
+    import json
+
+    import websockets.asyncio.client as wsc
+
+    from app.services.voice import speech
+
+    monkeypatch.setattr(settings, "SARVAM_API_KEY", "sk_test_key")
+    sock = _FakeSarvam([json.dumps({"event": "session.begin"}),
+                        json.dumps({"event": "transcript.partial", "text": "नमस्ते मुझे"}),
+                        json.dumps({"event": "transcript.final", "text": " नमस्ते, मुझे सोलर चाहिए "}),
+                        json.dumps({"event": "error", "code": "chunk_too_large", "message": "x", "is_fatal": False}),
+                        json.dumps({"event": "session.end"}),
+                        json.dumps({"event": "transcript.final", "text": "never read"})])
+
+    async def fake_connect(url, additional_headers=None, **kw):
+        sock.url, sock.headers = url, additional_headers
+        return sock
+
+    monkeypatch.setattr(wsc, "connect", fake_connect)
+
+    async def run():
+        stt = speech.SpeechToText("hi-IN")
+        await stt.connect()
+        await stt.send(b"\x00" * 1000)  # buffered: under 100 ms
+        await stt.send(b"\x01" * 1000)  # now one 1,600-byte frame goes out
+        got = [r async for r in stt.results()]
+        await stt.close()
+        return got
+
+    got = asyncio.run(run())
+    assert sock.headers == {"api-subscription-key": "sk_test_key"}
+    assert "language_code=hi-IN" in sock.url and "sample_rate=8000" in sock.url and "encoding=linear16" in sock.url
+    assert sock.sent[0] == b"\x00" * 1000 + b"\x01" * 600 and sock.sent[1] == b"\x01" * 400  # rest flushed on close
+    assert json.loads(sock.sent[2]) == {"event": "end"}
+    assert got == [{"text": "नमस्ते मुझे", "final": False, "utterance_end": False},
+                   {"text": "नमस्ते, मुझे सोलर चाहिए", "final": True, "utterance_end": True}]
+
+
+def test_sarvam_text_to_speech_returns_8khz_pcm(monkeypatch):
+    import json
+
+    import websockets.asyncio.client as wsc
+
+    from app.services.voice import speech
+
+    pcm = b"\x10\x00" * 400
+    wav = b"RIFF" + b"\x00" * 32 + b"data" + b"\x00" * 4 + pcm
+    sock = _FakeSarvam([json.dumps({"type": "audio", "data": {"audio": base64.b64encode(wav).decode()}}),
+                        json.dumps({"type": "audio", "data": {"audio": base64.b64encode(pcm).decode()}}),
+                        json.dumps({"type": "event", "data": {"event_type": "final"}}),
+                        json.dumps({"type": "audio", "data": {"audio": base64.b64encode(b"late").decode()}})])
+
+    def fake_connect(url, additional_headers=None, **kw):
+        sock.url = url
+        return sock
+
+    monkeypatch.setattr(wsc, "connect", fake_connect)
+
+    async def run():
+        return [c async for c in speech.TextToSpeech().synthesize("नमस्ते!", speech.voice_for("hi-IN", "male"))]
+
+    chunks = asyncio.run(run())
+    assert chunks == [pcm, pcm]  # the WAV header is dropped; nothing after "final"
+    config, text, flush = (json.loads(m) for m in sock.sent)
+    assert config == {"type": "config", "data": {"language_code": "hi-IN", "speaker": "shubh", "speech_sample_rate": 8000,
+                                                 "output_audio_codec": "linear16", "enable_preprocessing": True,
+                                                 "min_buffer_size": 30}}
+    assert text == {"type": "text", "data": {"text": "नमस्ते!"}} and flush == {"type": "flush"}
+    assert "model=bulbul" in sock.url and "send_completion_event=true" in sock.url

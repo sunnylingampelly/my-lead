@@ -16,9 +16,10 @@ from app.models.booking import Booking
 from app.models.voice import VoiceCall, VoiceConnection, VoiceReceptionist
 from app.providers.voice.twilio import signature
 from app.services.billing import wallet as wl
-from app.services.voice import ai, connections, relay
+from app.services.voice import ai, connections
 from app.utils.time import utcnow
 from tests.test_booking_pages import _page
+from tests.test_voice_ai import _Socket
 from tests.voice_helpers import connect_provider
 
 
@@ -134,7 +135,7 @@ def test_incoming_call_is_answered_and_books_a_meeting(rc, monkeypatch):
         yield "done", "end_turn"
 
     monkeypatch.setattr(ai, "stream_reply", booking_reply)
-    with a.client.websocket_connect(f"/api/v1/public/voice/agent/{call_id}/ws?token={relay.ws_token(call_id)}") as ws:
+    with _Socket(call_id) as ws:  # the conversation, as the audio bridge drives it
         ws.send_text(json.dumps({"type": "setup"}))
         ws.send_text(json.dumps({"type": "prompt", "voicePrompt": "I'd like a cleaning tomorrow", "last": True}))
         texts = []

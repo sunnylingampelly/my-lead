@@ -1,10 +1,8 @@
-"""Live AI-agent calls over Telnyx Conversation Relay.
+"""The AI-agent conversation of a live call.
 
-When the person answers, telnyx_flow starts Conversation Relay: Telnyx speaks the agent's greeting, transcribes
-the person and connects to our WebSocket. Messages we receive: setup, prompt (voicePrompt, last), interrupt,
-dtmf (digit), error. Messages we send: text (token, last) and end (handoffData). Ending the relay makes Telnyx
-send call.conversation.ended; telnyx_flow then transfers the call (when the agent asked for a hand-off, recorded
-in VoiceCall.handoff) or hangs up.
+The audio bridge (services/voice/exotel_stream.py) turns the call's audio into these messages and back. Messages
+we receive: setup, prompt (voicePrompt, last), interrupt, dtmf (digit), error. Messages we send: text (token,
+last) and end (handoffData). A hand-off isn't possible on a stream, so the agent offers a call back.
 
 The session is transport-agnostic (receive/send callables) so it can be tested without a socket.
 Database work runs in a thread so the event loop is never blocked.

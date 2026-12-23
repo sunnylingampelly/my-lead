@@ -112,7 +112,7 @@ regulator or following a breach.
 |---|---|---|
 | `[Hosting provider]` | Infrastructure | `[India / other]` |
 | `[Email delivery provider]` | Sending email | `[ ]` |
-| Telnyx | Voice calls (if used) | `[ ]` |
+| Sarvam AI | Speech recognition and voices for AI calls (if used) | `[ ]` |
 | OpenRouter | AI features (if used) | `[ ]` |
 | `[Payment provider]` | Billing | India |
 
