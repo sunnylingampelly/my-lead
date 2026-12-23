@@ -1,9 +1,9 @@
-"""Public voice endpoints: recordings fetched by Telnyx, the Telnyx call webhook, the AI-agent WebSocket, the
-Exotel status callback and audio stream, and the simulator hook.
+"""Public voice endpoints for calls on the business's own Exotel, Plivo or Twilio account: status callbacks,
+incoming calls, the bidirectional audio streams, recordings, and the simulator hook.
 
-Recording URLs carry HMAC-signed tokens bound to one recording. Telnyx webhooks are verified with Telnyx's Ed25519
-signature (required whenever TELNYX_PUBLIC_KEY is set, and always in production), stored once by event id and
-processed in the background (services/voice/telnyx_flow.py answers each event with the next call command).
+Every URL carries a secret: a connection's random token, a call-bound HMAC token for streams, or a recording token.
+Twilio requests are also signed; unsigned incoming calls (Plivo, Exotel) are confirmed with the provider before an
+AI agent answers. Status callbacks are stored once by event id and processed in the background.
 """
 import hmac
 import json
@@ -45,42 +45,6 @@ def _store(db, provider: str, event_id: str, payload: dict) -> None:
     from app.workers.dispatch import dispatch
 
     dispatch(process_voice_webhook, w.id)
-
-
-@router.post("/webhooks/voice/telnyx", include_in_schema=False)
-async def telnyx_webhook(request: Request, db: DB):
-    """Every Telnyx Call Control event. Our call, attempt and script step travel in client_state."""
-    from app.providers.voice.telnyx import decode_state, verify_signature
-
-    body = await request.body()
-    if settings.TELNYX_PUBLIC_KEY or settings.ENVIRONMENT == "production":
-        if not settings.TELNYX_PUBLIC_KEY or not verify_signature(
-                settings.TELNYX_PUBLIC_KEY, request.headers.get("telnyx-signature-ed25519", ""),
-                request.headers.get("telnyx-timestamp", ""), body):
-            raise Unauthorized("Invalid signature", code="INVALID_SIGNATURE")
-    try:
-        data = (json.loads(body or b"{}") or {}).get("data") or {}
-    except ValueError:
-        return Response(status_code=204)
-    p = data.get("payload") or {}
-    state = decode_state(p.get("client_state"))
-    event_id = str(data.get("id") or "")
-    if event_id and not state.get("c") and data.get("event_type") == "call.initiated" \
-            and p.get("direction") == "incoming":
-        # Someone is calling one of our numbers (an AI receptionist): handled in the background.
-        _store(db, "voice_telnyx", event_id, {"event": "call.incoming", "inbound": True, "ccid": p.get("call_control_id"),
-                                              "to": str(p.get("to") or "")[:20], "from": str(p.get("from") or "")[:20],
-                                              "occurred_at": data.get("occurred_at")})
-        return Response(status_code=204)
-    if not event_id or not state.get("c"):
-        return Response(status_code=204)  # not one of our calls (or a test ping)
-    _store(db, "voice_telnyx", event_id, {
-        "event": data.get("event_type"), "occurred_at": data.get("occurred_at"), "call_ref": state["c"],
-        "attempt": state.get("a"), "step": state.get("s"), "ccid": p.get("call_control_id"),
-        "hangup_cause": p.get("hangup_cause"), "start_time": p.get("start_time"), "end_time": p.get("end_time"),
-        "result": p.get("result"), "digit": p.get("digit"), "digits": p.get("digits"), "status": p.get("status"),
-        "reason": p.get("reason")})
-    return Response(status_code=204)
 
 
 @router.post("/webhooks/voice/exotel/{secret}", include_in_schema=False)
@@ -147,43 +111,6 @@ async def exotel_stream(websocket: WebSocket, call_id: str, token: str):
 
     await ExotelBridge(call_id, receive, send, close=close).run()
     await close()
-
-
-# ------------------------------------------------------------------ AI agents (Telnyx Conversation Relay)
-
-
-@router.websocket("/public/voice/agent/{call_id}/ws")
-async def agent_socket(websocket: WebSocket, call_id: str, token: str = ""):
-    """Conversation Relay WebSocket for one AI-agent call. The token is an HMAC bound to the call id."""
-    from app.services.voice import relay
-
-    if not relay.verify(call_id, token):
-        await websocket.close(code=1008)
-        return
-    await websocket.accept()
-
-    async def receive() -> dict | None:
-        try:
-            raw = await websocket.receive_text()
-        except WebSocketDisconnect:
-            return None
-        try:
-            msg = json.loads(raw)
-        except ValueError:
-            return {}
-        return msg if isinstance(msg, dict) else {}
-
-    async def send(msg: dict) -> None:
-        try:
-            await websocket.send_text(json.dumps(msg))
-        except (WebSocketDisconnect, RuntimeError):
-            pass
-
-    await relay.RelaySession(call_id, receive, send).run()
-    try:
-        await websocket.close()
-    except RuntimeError:
-        pass
 
 
 # ------------------------------------------------------------------ the business's own provider accounts

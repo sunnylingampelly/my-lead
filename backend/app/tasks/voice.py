@@ -73,21 +73,8 @@ def process_voice_webhook(webhook_event_id: str) -> str:
         p = w.payload
         provider = w.provider.removeprefix("voice_")
         applied = False
-        if provider == "telnyx" and p.get("inbound"):
-            from app.services.voice import receptionist
-
-            call = receptionist.incoming(db, to=p.get("to") or "", from_=p.get("from") or "", ccid=p.get("ccid") or "")
-            applied = call is not None
-        elif provider == "telnyx":
-            from app.services.voice import telnyx_flow
-
-            call = db.get(VoiceCall, p.get("call_ref"))
-            if call is not None and int(p.get("attempt") or 0) != call.attempts:
-                call = None  # a late event from an earlier attempt
-            if call is not None:
-                if p.get("ccid") and call.provider_call_id != p["ccid"]:
-                    call.provider_call_id = str(p["ccid"])
-                applied = telnyx_flow.handle(db, call, p, w.event_id)
+        if provider == "telnyx":
+            call = None  # Telnyx is no longer used: a stored event from before is dropped
         elif provider == "exotel":
             from app.services.voice import exotel_flow
 

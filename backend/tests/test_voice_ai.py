@@ -8,7 +8,6 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import select, update
-from starlette.websockets import WebSocketDisconnect
 
 from app.core.config import settings
 from app.core.database import SessionLocal
@@ -328,7 +327,7 @@ def test_live_calls_need_one_of_your_numbers(app_in, monkeypatch):
     a = app_in
     a.put(f"{a.base}/sms/registration", json={"principal_entity_id": "1101456789012345678", "attest": True})
     monkeypatch.setattr(numbers.settings, "COMMUNICATION_MODE", "live")
-    monkeypatch.setattr(numbers.settings, "TELNYX_API_KEY", "speech-key")
+    monkeypatch.setattr(numbers.settings, "SARVAM_API_KEY", "speech-key")
     ag = a.post(f"{a.v}/agents", json={"name": "Maya", "template": "feedback"}).json()
     a.post(f"{a.v}/agents/{ag['id']}/activate")
     camp = a.post(f"{a.v}/campaigns", json={"name": "Survey", "agent_id": ag["id"]}).json()
@@ -363,14 +362,47 @@ def test_marker_filter():
     assert out == "Costs [about] 5. Connecting " and f.transfer
 
 
+class _Socket:
+    """The audio bridge's side of an AI conversation: drives RelaySession in a thread, one JSON message at a time."""
+
+    def __init__(self, call_id: str):
+        import queue
+        import threading
+
+        self.inbox, self.outbox = queue.Queue(), queue.Queue()
+
+        async def receive():
+            return await asyncio.to_thread(self.inbox.get)
+
+        async def send(msg):
+            self.outbox.put(msg)
+
+        self.thread = threading.Thread(target=lambda: asyncio.run(relay.RelaySession(call_id, receive, send).run()),
+                                       daemon=True)
+        self.thread.start()
+
+    def send_text(self, raw: str) -> None:
+        self.inbox.put(json.loads(raw))
+
+    def receive_text(self) -> str:
+        return json.dumps(self.outbox.get(timeout=10))
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.inbox.put(None)
+        self.thread.join(10)
+
+
 def _live_call(a, transfer: str | None = None) -> tuple[str, str]:
-    """Run an AI campaign in simulation, then reopen Asha's call as if it were in progress on Telnyx."""
+    """Run an AI campaign in simulation, then reopen Asha's call as if it were in progress on Exotel."""
     x = ai_campaign(a, transfer)
     cid = x["campaign"]["id"]
     a.post(f"{a.v}/campaigns/{cid}/send")
     with SessionLocal() as db:
         call = db.scalar(select(VoiceCall).where(VoiceCall.campaign_id == cid, VoiceCall.to_phone == "+919876543210"))
-        call.status, call.transcript, call.ai_processed_at, call.provider = "in_progress", None, None, "telnyx"
+        call.status, call.transcript, call.ai_processed_at, call.provider = "in_progress", None, None, "exotel"
         call.handoff = None
         db.commit()
         return call.id, cid
@@ -388,16 +420,10 @@ def test_relay_socket_streams_replies_and_ends_the_call(app_in, monkeypatch):
         yield "done", "end_turn"
 
     monkeypatch.setattr(ai, "stream_reply", fake_stream)
-    with pytest.raises(WebSocketDisconnect):
-        with a.client.websocket_connect(f"/api/v1/public/voice/agent/{call_id}/ws?token=forged") as ws:
-            ws.receive_text()
-    other = relay.ws_token("00000000" + call_id[8:])  # signed, but for another call
-    with pytest.raises(WebSocketDisconnect):
-        with a.client.websocket_connect(f"/api/v1/public/voice/agent/{call_id}/ws?token={other}") as ws:
-            ws.receive_text()
     assert not relay.verify(call_id, relay.ws_token(call_id)[:-2] + "AA")
+    assert not relay.verify(call_id, relay.ws_token("00000000" + call_id[8:]))  # signed, but for another call
 
-    with a.client.websocket_connect(f"/api/v1/public/voice/agent/{call_id}/ws?token={relay.ws_token(call_id)}") as ws:
+    with _Socket(call_id) as ws:
         ws.send_text(json.dumps({"type": "setup", "callSid": "CA1", "customParameters": {}}))
         ws.send_text(json.dumps({"type": "prompt", "voicePrompt": "Yes, I want solar", "last": False}))  # partial
         ws.send_text(json.dumps({"type": "prompt", "voicePrompt": "Yes, I want solar panels.", "last": True}))
@@ -422,7 +448,7 @@ def test_relay_socket_streams_replies_and_ends_the_call(app_in, monkeypatch):
 def test_relay_dtmf_9_opts_out_and_transfer_dials_the_agent_number(app_in, monkeypatch):
     a = app_in
     call_id, _ = _live_call(a, transfer="+919876511111")
-    with a.client.websocket_connect(f"/api/v1/public/voice/agent/{call_id}/ws?token={relay.ws_token(call_id)}") as ws:
+    with _Socket(call_id) as ws:
         ws.send_text(json.dumps({"type": "setup"}))
         ws.send_text(json.dumps({"type": "dtmf", "digit": "1"}))  # ignored
         ws.send_text(json.dumps({"type": "dtmf", "digit": "9"}))
@@ -435,8 +461,8 @@ def test_relay_dtmf_9_opts_out_and_transfer_dials_the_agent_number(app_in, monke
     with SessionLocal() as db:
         assert db.get(VoiceCall, call_id).opted_out
 
-    # Hand-off: [TRANSFER] ends the session and records the hand-off; when Telnyx reports the relay ended, the
-    # call is transferred to the agent's own number (never one taken from a request).
+    # Hand-off: [TRANSFER] ends the session and records the hand-off to the agent's own number (never one taken
+    # from a request).
     async def wants_human(agent, messages, values):
         yield "text", "Connecting you now. [TRANSFER]"
         yield "done", "end_turn"
@@ -445,7 +471,7 @@ def test_relay_dtmf_9_opts_out_and_transfer_dials_the_agent_number(app_in, monke
     with SessionLocal() as db:
         db.execute(update(VoiceCall).where(VoiceCall.id == call_id).values(transcript=None))
         db.commit()
-    with a.client.websocket_connect(f"/api/v1/public/voice/agent/{call_id}/ws?token={relay.ws_token(call_id)}") as ws:
+    with _Socket(call_id) as ws:
         ws.send_text(json.dumps({"type": "setup"}))
         ws.send_text(json.dumps({"type": "prompt", "voicePrompt": "Can I talk to a person?", "last": True}))
         msgs = []
@@ -455,48 +481,6 @@ def test_relay_dtmf_9_opts_out_and_transfer_dials_the_agent_number(app_in, monke
     with SessionLocal() as db:
         call = db.get(VoiceCall, call_id)
         assert call.handoff == "transfer"
-        attempt, from_number = call.attempts, call.from_number
-    from tests.voice_helpers import TelnyxHooks
-
-    hooks = TelnyxHooks(a.client, monkeypatch, call_id, attempt)
-    hooks.post("call.conversation_relay.ended", step="ai", reason="ended_by_app")
-    assert hooks.api.commands == [("transfer", "+919876511111", from_number)]
-    with SessionLocal() as db:
-        db.execute(update(VoiceCall).where(VoiceCall.id == call_id).values(handoff=None))
-        db.commit()
-    hooks.post("call.conversation.ended", step="ai")
-    assert hooks.api.commands[-1] == ("hangup",)  # no hand-off requested: just hang up
-
-
-def test_telnyx_starts_the_relay_for_people_and_hangs_up_on_voicemail(app_in, monkeypatch):
-    from tests.voice_helpers import TelnyxHooks
-
-    a = app_in
-    call_id, cid = _live_call(a)
-    with SessionLocal() as db:
-        call = db.get(VoiceCall, call_id)
-        call.status, call.answered_at = "ringing", None
-        # A second person in the same campaign, whose phone goes to voicemail.
-        other = db.scalar(select(VoiceCall).where(VoiceCall.campaign_id == cid, VoiceCall.id != call_id))
-        other.status, other.provider, other.ended_at, other.answered_at, other.answered_by =             "ringing", "telnyx", None, None, None
-        db.commit()
-        attempt, other_id, other_attempt = call.attempts, other.id, other.attempts
-    hooks = TelnyxHooks(a.client, monkeypatch, call_id, attempt)
-    hooks.post("call.answered", occurred_at="2026-07-01T10:00:00Z")
-    hooks.post("call.machine.detection.ended", result="human")
-    (kind, url, greeting, language), = hooks.api.commands
-    assert kind == "relay" and f"/public/voice/agent/{call_id}/ws?token=" in url and url.startswith("ws")
-    assert "Maya" in greeting and language
-
-    # Voicemail: an AI agent never talks to the greeting.
-    vm = TelnyxHooks(a.client, monkeypatch, other_id, other_attempt)
-    vm.post("call.answered", occurred_at="2026-07-01T10:00:00Z")
-    vm.post("call.machine.detection.ended", result="machine")
-    assert vm.api.commands == [("hangup",)]
-    vm.post("call.hangup", hangup_cause="normal_clearing", end_time="2026-07-01T10:00:12Z")
-    with SessionLocal() as db:
-        call = db.get(VoiceCall, other_id)
-        assert call.status == "voicemail" and call.answered_by == "machine"
 
 
 def test_relay_interrupt_errors_and_refusals():
@@ -706,7 +690,7 @@ def test_large_training_is_searched_on_every_turn_of_a_call(app_in, monkeypatch)
     with SessionLocal() as db:
         call = db.scalar(select(VoiceCall).where(VoiceCall.campaign_id == x["campaign"]["id"],
                                                  VoiceCall.to_phone == "+919876543210"))
-        call.status, call.transcript, call.ai_processed_at, call.provider = "in_progress", None, None, "telnyx"
+        call.status, call.transcript, call.ai_processed_at, call.provider = "in_progress", None, None, "exotel"
         db.commit()
         call_id = call.id
     seen: list[dict] = []
@@ -717,7 +701,7 @@ def test_large_training_is_searched_on_every_turn_of_a_call(app_in, monkeypatch)
         yield "done", "end_turn"
 
     monkeypatch.setattr(ai, "stream_reply", fake_stream)
-    with a.client.websocket_connect(f"/api/v1/public/voice/agent/{call_id}/ws?token={relay.ws_token(call_id)}") as ws:
+    with _Socket(call_id) as ws:
         ws.send_text(json.dumps({"type": "setup", "callSid": "CA1", "customParameters": {}}))
         for said in ["How long is the warranty on the inverter?", "And the subsidy amount?"]:
             ws.send_text(json.dumps({"type": "prompt", "voicePrompt": said, "last": True}))

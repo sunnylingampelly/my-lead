@@ -3,10 +3,11 @@
 A call is dialled with POST /v1/Accounts/{sid}/Calls/connect.json and StreamUrl + StreamType=bidirectional: when
 the person answers, Exotel opens our WebSocket (services/voice/exotel_stream.py) and streams the call audio both
 ways (raw 16-bit PCM, 8 kHz, mono, base64 in JSON events). Lead Orbit speaks and listens itself: message calls
-play their text and recording; AI agents run the same conversation as on Telnyx. Closing the stream ends the call.
+play their text and recording; AI agents hold the conversation. Closing the stream ends the call.
 
-Call progress (answered, the final status and talk time) arrives at /api/v1/webhooks/voice/exotel/{secret}.
-Exotel does not sign callbacks, so the URL carries EXOTEL_WEBHOOK_SECRET; CustomField carries "{call id}:{attempt}".
+Call progress (answered, the final status and talk time) arrives at /api/v1/webhooks/voice/exotel/{token}.
+Exotel does not sign callbacks, so the URL carries the connection's random token; CustomField carries
+"{call id}:{attempt}".
 
 Docs: https://developer.exotel.com/docs/agentstream/connect-voice-ai and
 https://developer.exotel.com/docs/voice-v1/api-reference/status-callback

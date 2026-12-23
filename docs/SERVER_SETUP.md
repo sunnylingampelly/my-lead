@@ -26,7 +26,7 @@ Internet ──► Caddy (HTTPS, ports 80/443, automatic certificates)
 | A server | Ubuntu 24.04 LTS, **2 vCPU, 4 GB RAM, 50 GB SSD** minimum (8 GB RAM is more comfortable). For Indian customers pick a Mumbai region (AWS Lightsail, DigitalOcean BLR, Hetzner, etc.). |
 | A domain | e.g. `app.yourdomain.com`. This guide writes `app.yourdomain.com`: replace it everywhere with yours. |
 | Access to the GitHub repository | The server needs to download the code (step 6). |
-| Your keys | Gmail App Password (have it), OpenRouter API key (have it), Telnyx keys (have them), Razorpay/Stripe keys when you take payments. |
+| Your keys | Gmail App Password (have it), OpenRouter API key (have it), Sarvam AI API key (for AI calls), Razorpay/Stripe keys when you take payments. |
 
 ---
 
@@ -222,11 +222,10 @@ SMTP_PASSWORD=CHANGE_ME_gmail_app_password_without_spaces
 # ---------- AI (chatbot, AI calling agents, AI Team, knowledge search) ----------
 OPENROUTER_API_KEY=CHANGE_ME
 
-# ---------- voice (Telnyx) ----------
-TELNYX_API_KEY=CHANGE_ME
-TELNYX_CONNECTION_ID=CHANGE_ME
-TELNYX_PUBLIC_KEY=CHANGE_ME
-VOICE_LIVE_COUNTRIES=["US"]
+# ---------- voice (customers connect their own Exotel/Plivo/Twilio; we run speech) ----------
+VOICE_ENABLED=true
+SARVAM_API_KEY=CHANGE_ME
+VOICE_LIVE_COUNTRIES=["IN","US"]
 
 # ---------- payments (add when you take money; leave empty until then) ----------
 # PAYMENTS_MODE=live takes real top-ups even while COMMUNICATION_MODE=simulation.
@@ -466,7 +465,7 @@ Change values in `.env.production`, then restart (step 14, "Change a setting").
 | What | Setting | Also do this |
 | --- | --- | --- |
 | Real campaigns, calls and wallet charges | `COMMUNICATION_MODE=live` | Only after step 11. Customers then need wallet credit. |
-| Real voice calls only | `VOICE_MODE=live` | Countries in `VOICE_LIVE_COUNTRIES`, e.g. `["US","IN"]`. Telnyx needs no webhook setup: each call carries its own callback to `https://app.yourdomain.com/api/v1/webhooks/voice/telnyx`. |
+| Real voice calls only | `VOICE_MODE=live` | Countries in `VOICE_LIVE_COUNTRIES`, e.g. `["US","IN"]`. Needs `SARVAM_API_KEY` for speech. No webhook setup here: each customer connects their own Exotel, Plivo or Twilio account under Voice > Your numbers, and every call carries its own callback. |
 | Real wallet top-ups only | `PAYMENTS_MODE=live` | Plus Razorpay and/or Cashfree keys below, and the `SELLER_*` GST details (INR top-ups are refused without them). Free test credit turns off. |
 | Razorpay (INR; AED/USD as international payments) | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay dashboard → Account & Settings → API keys. Webhooks → `https://app.yourdomain.com/api/v1/webhooks/payments/razorpay`, events `payment_link.paid`, `payment_link.expired`, `payment_link.cancelled`, with a secret you choose (put it in `RAZORPAY_WEBHOOK_SECRET`). |
 | Cashfree (INR) — the provider customers see now | `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET`, `CASHFREE_ENV` | Cashfree dashboard → Developers → API keys (App ID → `CASHFREE_CLIENT_ID`, Secret key → `CASHFREE_CLIENT_SECRET`). Test keys need `CASHFREE_ENV=sandbox`, live keys `CASHFREE_ENV=production`. `BACKEND_PUBLIC_URL` must be your https address (each payment then tells Cashfree where to send its webhook). Developers → Webhooks → add `https://app.yourdomain.com/api/v1/webhooks/payments/cashfree` with the **Payment** events (and **Payment Links** events if you use `CASHFREE_CHECKOUT=links`) (signed with the secret key; nothing else to copy). Developers → Whitelisting → add your domain, so the hosted page can send customers back. Webhooks are a speed-up: payments are also confirmed by asking Cashfree when the customer returns and every 5 minutes. |
@@ -722,12 +721,9 @@ connect directly (strict mobile networks, office firewalls) need a relay:
 
 Without these settings calls still work on most networks, but some mobile users won't connect.
 
-### AI receptionist (inbound calls, US)
+### AI receptionist (inbound calls)
 
-Businesses take a dedicated US number under **Voice > AI receptionist**; their AI agent answers calls to it and can book meetings on a booking page. Numbers come from the same pool as outbound caller numbers (Admin > Phone numbers): a taken number is marked "assigned" and is never used for outbound calls, and goes back to the pool when released. Keep a few spare US local numbers in the pool (a business can't take the last one).
-
-- In Telnyx, every pool number must be on the Call Control application `TELNYX_CONNECTION_ID` (Numbers > My Numbers > Connection). Incoming calls then reach `/api/v1/webhooks/voice/telnyx` like outbound ones; calls to a number no business has are hung up.
-- Price: `RECEPTIONIST_NUMBER_MONTHLY_USD` (default 3.0) a month from the wallet, one number included on Pro; `RECEPTIONIST_GRACE_DAYS` (default 7) before an unpaid number is released. Call minutes are charged at the AI call rate.
+Businesses pick one of their own numbers (from the Exotel, Plivo or Twilio account they connected under **Voice > Your numbers**) under **Voice > AI receptionist**; their AI agent answers calls to it and can book meetings on a booking page. Twilio and Plivo numbers are pointed at Lead Orbit automatically; on Exotel the business adds a Voicebot applet with the inbound URL shown in the app. There is no number rental and no platform number pool. Call minutes are charged at the AI call rate.
 
 ### Website assistant (the chatbot on leadorbit.si)
 
@@ -862,7 +858,7 @@ If you set up the older cron `backup.sh` from a previous version of this guide, 
 
 ### Changing provider keys from the admin console
 
-Super admins can set provider keys in **Admin → Keys**: OpenRouter, Cashfree/Razorpay/Stripe, Telnyx/Exotel,
+Super admins can set provider keys in **Admin → Keys**: OpenRouter, Cashfree/Razorpay/Stripe, Sarvam AI (speech),
 Meta, Microsoft/Zoom/Slack apps, Cloudflare and Turnstile. There's no need to edit
 `.env.production` or restart anything.
 

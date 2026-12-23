@@ -23,8 +23,6 @@ def status(ctx: AppContext) -> dict:
         "providers": {
             "email": {"simulation": True, "ses": aws},
             "sms": {"simulation": True, "sns": aws and bool(s.AWS_REGION)},
-            "voice": {"simulation": True,
-                      "telnyx": _has(s.TELNYX_API_KEY, s.TELNYX_CONNECTION_ID),
-                      "exotel": _has(s.EXOTEL_API_KEY, s.EXOTEL_API_TOKEN, s.EXOTEL_ACCOUNT_SID)},
+            "voice": {"simulation": True, "sarvam_speech": _has(s.SARVAM_API_KEY)},
         },
     }

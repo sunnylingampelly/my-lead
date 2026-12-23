@@ -1,5 +1,5 @@
 """Exotel (India) calls, all offline: dialling with the Connect Voice AI API, status callbacks, and the audio-stream
-bridge (AI agent conversation and message calls) with fake speech engines in place of Telnyx speech."""
+bridge (AI agent conversation and message calls) with fake speech engines in place of Sarvam speech."""
 import asyncio
 import base64
 import io
@@ -94,8 +94,8 @@ def test_calls_go_through_the_businesss_own_provider_account(app_in, monkeypatch
         db.rollback()
         url = connections.stream_url("plivo", "0b1c7c1e-1111-4222-8333-944455556666")
         assert "/public/voice/stream/plivo/0b1c7c1e-1111-4222-8333-944455556666/" in url and url.startswith("ws")
-    monkeypatch.setattr(settings, "TELNYX_API_KEY", None)
-    assert "TELNYX_API_KEY" in factory.speech_missing()
+    monkeypatch.setattr(settings, "SARVAM_API_KEY", None)
+    assert "SARVAM_API_KEY" in factory.speech_missing()
 
 
 # ------------------------------------------------------------------ status callbacks

@@ -15,8 +15,7 @@ class ScriptStep:
 
 @dataclass(frozen=True)
 class AgentRelay:
-    """An AI-agent conversation (Telnyx Conversation Relay): the provider speaks the greeting, streams the
-    person's speech to our WebSocket and speaks our replies."""
+    """An AI-agent conversation: the greeting, language and voice the audio bridge speaks with."""
     url: str  # wss://.../public/voice/agent/{call_id}/ws?token=...
     greeting: str
     language: str

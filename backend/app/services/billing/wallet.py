@@ -435,7 +435,7 @@ def _usage_rows(db: Session):
 
 
 def _multiplier(db: Session, organization_id: str, channel: str | None = None) -> Decimal:
-    """The plan's usage discount. Channels priced at provider cost + a thin markup (calls: Telnyx + 10%)
+    """The plan's usage discount. Channels priced at provider cost + a thin markup (AI call minutes)
     are never discounted, or every discounted minute would be sold below cost."""
     if channel in settings.NO_DISCOUNT_CHANNELS:
         return Decimal("1")

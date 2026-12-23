@@ -61,7 +61,7 @@ flowchart LR
 
   BE & WK --> EXT
   subgraph EXT[External providers]
-    TEL[Customer's Exotel / Plivo / Twilio<br/>+ Telnyx speech-to-text and text-to-speech]
+    TEL[Customer's Exotel / Plivo / Twilio<br/>+ Sarvam AI speech-to-text and text-to-speech]
     OR[OpenRouter<br/>LLM, embeddings, STT]
     PAY[Cashfree / Razorpay]
     MAIL[SES / SMTP<br/>customer SMTP/IMAP, Gmail, Graph]
@@ -93,7 +93,7 @@ frontend holds no business rules; the API is authoritative.
 
 | Choice | Why |
 | --- | --- |
-| **FastAPI + Pydantic v2** | Typed request/response models, automatic OpenAPI (`/docs`), dependency injection that fits tenant resolution well, native WebSockets for Meet signalling and Telnyx Conversation Relay. |
+| **FastAPI + Pydantic v2** | Typed request/response models, automatic OpenAPI (`/docs`), dependency injection that fits tenant resolution well, native WebSockets for Meet signalling and the call audio streams. |
 | **SQLAlchemy 2 (sync) + PyMySQL** | Mature ORM with `with_for_update()`, `skip_locked`, savepoints (`begin_nested`) for idempotent inserts. Route handlers are sync and run in FastAPI's thread pool; the few async paths (WebSockets) push DB work to threads (`services/meetings/session.py`, `services/voice/relay.py`). |
 | **MySQL 8 (MariaDB 10.4+ locally)** | Cheap, well understood to operate on one box, FULLTEXT search used for chatbot knowledge retrieval. SQLite support was removed on purpose (`core/database.py` refuses non-MySQL URLs) so dev, tests and prod behave the same. |
 | **Alembic** | Versioned migrations, run by a one-shot `migrate` container before the API starts. |
@@ -104,7 +104,7 @@ frontend holds no business rules; the API is authoritative.
 | **React Flow (`@xyflow/react`)**, **GrapesJS**, **Recharts** | Automation builder canvas, drag-and-drop email editor, analytics charts. |
 | **OpenRouter** (via the `openai` SDK as HTTP client) | One key and one bill for every AI feature; models are config strings (`AI_MODEL`, `AI_MODEL_FAST`, `EMBEDDING_MODEL`, `MEET_TRANSCRIBE_MODEL`). |
 | **Bring your own number** | Customers buy numbers from Exotel, Plivo or Twilio and connect their account; Lead Orbit holds no numbers and sells only the speech and AI (₹4.99 a minute in India). All three stream call audio both ways over a WebSocket, so one bridge serves them. |
-| **Telnyx speech** | Standalone speech-to-text and text-to-speech WebSockets used for the conversation on every provider's calls (`services/voice/speech.py`). |
+| **Sarvam AI speech** | Streaming speech-to-text (saaras) and text-to-speech (bulbul) WebSockets used for the conversation on every provider's calls (`services/voice/speech.py`); built for Indian languages and Indian English. |
 | **Docker Compose on one VPS + Caddy** | Lowest operational cost for an early product; Caddy handles certificates automatically. |
 
 ## 4. Multi-tenancy model
@@ -266,8 +266,8 @@ watches, and `/api/v1/health/deep` returns 503 when the DB, queue, worker heartb
 
 | Provider | Used for | Where | Notes |
 | --- | --- | --- | --- |
-| **Exotel / Plivo / Twilio** (the customer's own account) | Outbound AI campaign calls and inbound answering on the customer's numbers | `services/voice/connections.py`, `numbers.py`, `wire.py`, `exotel_stream.py`, `status_flow.py`, `providers/voice/{exotel,plivo,twilio,codec}.py`, `api/v1/public_voice.py` | Each workspace connects up to 5 accounts (credentials encrypted, checked with the provider, numbers imported). `pick_caller` chooses one of the workspace's outbound numbers whose kind fits the call (India: 140-series promotional, 160-series or regular for service), stable per contact. Calls stream audio over `/public/voice/stream/{provider}/{call}/{token}/ws`; `wire.py` turns each provider's messages into one event shape (Twilio/Plivo μ-law, Exotel raw PCM) and `ExotelBridge` runs the same `RelaySession` for all three, with Telnyx speech. Status callbacks carry the connection's random `webhook_token` in the path; Twilio's are also HMAC-verified. Inbound: Twilio/Plivo numbers are pointed at `/public/voice/{provider}/{token}/incoming` automatically; Exotel needs a Voicebot applet with the `exotel-in` WebSocket address. Turn-taking ideas from Bolna (MIT). |
-| **Telnyx** | Speech only (speech-to-text and text-to-speech for every call) | `services/voice/speech.py` | Needs `TELNYX_API_KEY`; readiness shows a "speech" check when live calling is on without it. The old Telnyx Call Control path and the platform number pool are retired. |
+| **Exotel / Plivo / Twilio** (the customer's own account) | Outbound AI campaign calls and inbound answering on the customer's numbers | `services/voice/connections.py`, `numbers.py`, `wire.py`, `exotel_stream.py`, `status_flow.py`, `providers/voice/{exotel,plivo,twilio,codec}.py`, `api/v1/public_voice.py` | Each workspace connects up to 5 accounts (credentials encrypted, checked with the provider, numbers imported). `pick_caller` chooses one of the workspace's outbound numbers whose kind fits the call (India: 140-series promotional, 160-series or regular for service), stable per contact. Calls stream audio over `/public/voice/stream/{provider}/{call}/{token}/ws`; `wire.py` turns each provider's messages into one event shape (Twilio/Plivo μ-law, Exotel raw PCM) and `ExotelBridge` runs the same `RelaySession` for all three, with Sarvam speech. Status callbacks carry the connection's random `webhook_token` in the path; Twilio's are also HMAC-verified. Inbound: Twilio/Plivo numbers are pointed at `/public/voice/{provider}/{token}/incoming` automatically; Exotel needs a Voicebot applet with the `exotel-in` WebSocket address. Turn-taking ideas from Bolna (MIT). |
+| **Sarvam AI** | Speech only (speech-to-text and text-to-speech for every call) | `services/voice/speech.py` | Needs `SARVAM_API_KEY` (env or Admin > Keys); readiness shows a "speech" check when live calling is on without it. Supports English (India; US English uses it too), Hindi, Tamil and Telugu: Spanish and Arabic agents can't take live calls (readiness shows "Call language"). Telnyx, the old Call Control path and the platform number pool are removed. |
 | **OpenRouter** | Chatbot, AI calling agents, AI Team, embeddings, Meet transcription | `services/ai_client.py`, `ai_team/llm.py`, `rag.py`, `meetings/notes.py` | Responses API with `store=False`; stable prompt blocks first so provider prompt caching works; without `OPENROUTER_API_KEY` a deterministic simulator answers and results are labelled "Simulated". |
 | **Cashfree** (live), **Razorpay** (off by default), Stripe ("coming soon") | Wallet top-ups, UPI AutoPay mandates, refunds | `providers/payments.py`, `services/billing/payments.py`, `autopay.py`, `refunds.py` | Hosted checkout only. Webhooks verified by HMAC (`verify_cashfree`, `verify_razorpay`, `verify_stripe`). The wallet is credited only after the amount and currency match, once per payment, and AutoPay debits only after Cashfree's API reports SUCCESS. A 5-minute job reconciles pending payments with the provider API. |
 | **SES / SMTP** | Campaign and platform email | `providers/email/` | SES events arrive through SNS with signature and certificate-host checks. Replies route back through `r+<token>@INBOUND_EMAIL_DOMAIN` with an HMAC token (`services/inbox/inbound.py`). |
@@ -346,7 +346,7 @@ The model (`services/billing/plans.py`, `wallet.py`, `subscriptions.py`):
 | Rate limiting | Fixed-window counters in Redis with in-memory fallback (`core/rate_limit.py`): per IP on auth (`RATE_LIMIT_AUTH_PER_MINUTE`), per key on the public API (`PUBLIC_API_RATE_LIMIT_PER_MINUTE`), per endpoint on public pages (forms, Meet join). |
 | Secrets at rest | OAuth tokens, provider credentials, TOTP secrets and PKCE verifiers are Fernet-encrypted with a key derived from `ENCRYPTION_KEY` (`core/crypto.py`). API keys, refresh tokens and one-time tokens are stored only as SHA-256 hashes. |
 | Production guards | `Settings._production_guards` refuses to start with a default or short `SECRET_KEY`, a missing `ENCRYPTION_KEY`, the dev mailbox on, or non-secure cookies. |
-| Webhook signatures | Telnyx Ed25519; Exotel (unsigned) by a secret in the callback path; Cashfree/Razorpay/Stripe/Slack HMAC with constant-time compare; SES via SNS signature and certificate host; simulation hooks are HMAC-signed too. Raw events are stored first (`webhook_events`, unique per provider+event id) and processed asynchronously, which gives dedupe and replayability. |
+| Webhook signatures | Voice status callbacks by the connection's random token in the path (Twilio also HMAC-SHA1; unsigned Plivo/Exotel inbound calls are confirmed with the provider API); Cashfree/Razorpay/Stripe/Slack HMAC with constant-time compare; SES via SNS signature and certificate host; simulation hooks are HMAC-signed too. Raw events are stored first (`webhook_events`, unique per provider+event id) and processed asynchronously, which gives dedupe and replayability. |
 | Outbound webhooks | Signed `X-LeadOrbit-Signature: t=…,v1=HMAC(t.body)`, retries with backoff (1 min to 6 h), auto-disable after repeated failures (`services/developers/webhooks.py`). |
 | SSRF | Every server-side fetch of a user-supplied URL (webhook endpoints, chatbot website training, prospect crawling, outreach transport, AI tools) resolves the host and refuses private, loopback, link-local (cloud metadata), CGNAT, multicast and reserved addresses, again on every redirect hop and before every webhook attempt. |
 | OAuth | Authorization code with PKCE S256, signed short-lived `state`, single-use nonce row, browser-binding cookie hash, login-session binding (`services/calendar/connections.py`). |
@@ -391,7 +391,7 @@ The model (`services/billing/plans.py`, `wallet.py`, `subscriptions.py`):
   provider. HTTP adapters expose a `transport` hook so tests install `httpx.MockTransport`.
 * **What is tested**: tenant isolation, RBAC and sales-rep visibility, idempotent ledger posts and settlement,
   payment webhooks (signature, amount mismatch, duplicates), refresh-token reuse, SSRF refusal, import crash
-  recovery, voice flows with signed Telnyx events, Meet signalling via the in-memory hub, OAuth state/PKCE.
+  recovery, voice flows on the customer's own provider accounts, Meet signalling via the in-memory hub, OAuth state/PKCE.
 * **End-to-end (Playwright, `frontend/e2e`, 25 specs)**: drive the real SPA against the real API in simulation
   mode (auth, onboarding, audience, CRM, forms, chat, voice, billing, outreach, prospects, Meet, security).
   Currently `workers: 1`.
@@ -462,5 +462,5 @@ The model (`services/billing/plans.py`, `wallet.py`, `subscriptions.py`):
 * Analytics uses the timezone's current UTC offset for day boundaries (DST days can be off by an hour).
 * Automation segment triggers rescan the segment (capped at 5,000 contacts per scan).
 * National Do-Not-Call registry checks are not automated; consent records are the gate.
-* Live calls on the customer's own Exotel, Plivo or Twilio account are built and tested against recorded message shapes but not yet against a real account; Exotel inbound needs the customer to add a Voicebot applet by hand. Indian languages still use Telnyx speech (Sarvam is planned).
+* Live calls on the customer's own Exotel, Plivo or Twilio account are built and tested against recorded message shapes but not yet against a real account; Exotel inbound needs the customer to add a Voicebot applet by hand. Speech runs on Sarvam AI, tested against recorded message shapes but not yet against the live API.
 * Playwright runs with one worker.
