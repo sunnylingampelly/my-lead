@@ -52,6 +52,7 @@ class ConnectorGrant(TenantMixin, TimestampMixin, Base):
         UniqueConstraint("access_hash", name="uq_connector_grants_access_hash"),
         UniqueConstraint("refresh_hash", name="uq_connector_grants_refresh_hash"),
         Index("ix_connector_grants_app_user", "application_id", "user_id"),
+        Index("ix_connector_grants_prev_refresh_hash", "prev_refresh_hash"),
     )
 
     id: Mapped[str] = uuid_pk()
@@ -63,5 +64,9 @@ class ConnectorGrant(TenantMixin, TimestampMixin, Base):
     access_expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
     refresh_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     refresh_expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    # The refresh token this one replaced, and when. If that old token is ever used again it was copied: the
+    # connection ends (refresh token reuse detection), except within a few seconds of the swap (a client retry).
+    prev_refresh_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    rotated_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)

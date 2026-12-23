@@ -14,7 +14,7 @@ log = get_logger(__name__)
 
 @celery_app.task(name="app.tasks.maintenance.purge_expired_auth_records")
 def purge_expired_auth_records() -> dict:
-    """Data retention: drop expired/used one-time tokens and long-dead sessions."""
+    """Data retention: drop expired/used one-time tokens, long-dead sessions and old connector records."""
     now = utcnow()
     cutoff = now - timedelta(days=30)
     with session_scope() as db:
@@ -24,8 +24,11 @@ def purge_expired_auth_records() -> dict:
             or_(PasswordReset.expires_at < now, PasswordReset.used_at.is_not(None)))).rowcount
         s = db.execute(delete(UserSession).where(
             or_(UserSession.expires_at < cutoff, UserSession.revoked_at < cutoff))).rowcount
-    log.info("purged_auth_records", verifications=v, resets=p, sessions=s)
-    return {"verifications": v, "resets": p, "sessions": s}
+        from app.services.connector.oauth import purge_old_records
+
+        c = purge_old_records(db)  # the Claude connector's codes, ended connections and unused clients
+    log.info("purged_auth_records", verifications=v, resets=p, sessions=s, connector=c)
+    return {"verifications": v, "resets": p, "sessions": s, "connector": c}
 
 
 @celery_app.task(name="app.tasks.maintenance.purge_old_support_tickets")

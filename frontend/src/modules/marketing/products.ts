@@ -994,7 +994,7 @@ export const PRODUCTS: Product[] = [
       {
         title: 'Ask about your pipeline',
         text: 'Claude looks things up in Lead Orbit as you ask: find a lead, summarise a contact’s history, list deals stuck in a stage, or see what’s due today.',
-        bullets: ['Contacts, deals, tasks and notes', 'Pipeline totals by stage', 'Form submissions and bookings'],
+        bullets: ['Contacts, deals, tasks and notes', 'Pipeline totals by stage', 'Quotes and who has paid', 'Form submissions and bookings'],
         visual: { kind: 'chat', lines: [{ who: 'them', text: 'What’s overdue for me today?' }, { who: 'us', text: '2 calls and 1 email. The oldest is the Lotus Clinic follow-up, due Monday.' }], tag: 'From your Lead Orbit tasks' },
       },
       {

@@ -547,6 +547,9 @@ class Settings(BaseSettings):
     # The Claude connector (/mcp): hosts an OAuth client may send people back to, besides http on localhost (Claude
     # Code, desktop clients). Anything else is refused at registration, so a look-alike app can't phish a consent.
     CONNECTOR_REDIRECT_HOSTS: list[str] = ["claude.ai", "claude.com"]
+    # Other names this server answers to (an older domain that still serves the app), besides the hosts of
+    # BACKEND_PUBLIC_URL and FRONTEND_URL: accepted as the connector's Origin and as its RFC 8707 resource.
+    CONNECTOR_EXTRA_HOSTS: list[str] = ["lead.vashynova.tech"]
     # Outbound webhooks: per-attempt timeout, and how many failed attempts in a row turn an endpoint off.
     WEBHOOK_TIMEOUT_SECONDS: float = 10.0
     WEBHOOK_DISABLE_AFTER_FAILURES: int = 25

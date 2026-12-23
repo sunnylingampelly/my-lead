@@ -299,7 +299,20 @@ function ClaudeCard({ appId }: { appId: string }) {
   const q = useConnector(appId)
   const [confirm, setConfirm] = useState<ConnectorConnection | null>(null)
   const [busy, setBusy] = useState(false)
+  const [switching, setSwitching] = useState(false)
   const info = q.data
+  const setEnabled = async (enabled: boolean) => {
+    setSwitching(true)
+    try {
+      await connectorApi.setEnabled(appId, enabled)
+      toast.success(enabled ? 'AI connectors turned on' : 'AI connectors turned off')
+      void qc.invalidateQueries({ queryKey: connectorKey(appId) })
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setSwitching(false)
+    }
+  }
   const copy = () => info && navigator.clipboard?.writeText(info.mcp_url).then(() => toast.success('Connector URL copied'))
   const disconnect = async () => {
     if (!confirm) return
@@ -322,7 +335,7 @@ function ClaudeCard({ appId }: { appId: string }) {
           <Sparkles className="size-5 text-primary" /> Claude
         </CardTitle>
         <CardDescription>
-          Ask Claude about your leads and pipeline, and let it update your CRM: look up contacts and deals, add notes and tasks, move deals. It never sends
+          Ask Claude about your leads, pipeline and quotes, and let it update your CRM: look up contacts, deals and unpaid quotes, add notes and tasks, move deals. It never sends
           messages, deletes anything or spends your wallet itself. Changes it makes can start your automations, like changes you make.
         </CardDescription>
       </CardHeader>
@@ -331,6 +344,21 @@ function ClaudeCard({ appId }: { appId: string }) {
         {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
         {info && (
           <>
+            {info.can_manage && (
+              <Switch
+                id="ai-connectors-enabled"
+                checked={info.enabled}
+                onChange={(v) => void setEnabled(v)}
+                disabled={switching}
+                label="Allow AI connectors in this workspace"
+                hint="Off: nobody can connect Claude or another AI app here, and connected ones stop working until you turn it back on. Each change Claude makes is in the audit log."
+              />
+            )}
+            {!info.enabled && (
+              <p className="rounded-lg border bg-muted/50 p-3 text-muted-foreground">
+                AI connectors are turned off for this workspace{info.can_manage ? '' : ' by an admin'}. Connected apps can't read or change anything here.
+              </p>
+            )}
             <div className="flex items-center gap-2">
               <Input readOnly value={info.mcp_url} aria-label="Connector URL" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
               <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>

@@ -1,8 +1,9 @@
 """The Model Context Protocol server behind POST /mcp: a small, stateless JSON-RPC handler (Streamable HTTP with
 plain JSON responses, no sessions or server-sent events) and the tools Claude can use.
 
-The tools read the workspace (contacts, deals, tasks, pipelines, forms, bookings) and make safe CRM edits (save a
-contact, tag it, add notes and tasks, create and move deals). There is deliberately no tool that sends anything
+The tools read the workspace (contacts, deals, tasks, pipelines, forms, bookings, quotes and their payments) and
+make safe CRM edits (save a contact, tag it, add notes and tasks, create and move deals). Every change is in the
+audit log as made "via" the connected app. There is deliberately no tool that sends anything
 (email, WhatsApp, calls, campaigns), deletes records or spends wallet money directly: Claude proposes, the person
 confirms in Claude, and the change goes through the same service the app uses, so permissions, sales-rep
 visibility, automations and webhooks behave exactly as in the app. That means a change can start one of the
@@ -33,9 +34,10 @@ from app.schemas.developers import (
     PublicDealUpdate,
     PublicTaskCreate,
 )
-from app.services import visibility
+from app.services import audit_service, visibility
 from app.services.audience import contacts as contacts_svc
 from app.services.crm import deals as deals_svc
+from app.services.crm import quotes as quotes_svc
 from app.services.crm import work
 from app.services.crm.common import team
 from app.services.developers import public_crm, public_more, serializers
@@ -43,13 +45,14 @@ from app.services.developers import public_crm, public_more, serializers
 log = get_logger(__name__)
 
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
-SERVER_INFO = {"name": "lead-orbit", "title": "Lead Orbit", "version": "1.0.0"}
+SERVER_INFO = {"name": "lead-orbit", "title": "Lead Orbit", "version": "1.1.0"}
 INSTRUCTIONS = (
-    "Lead Orbit is a sales CRM. Use these tools to look up contacts, deals, tasks, pipelines, form submissions and "
-    "bookings in the connected workspace, and (when the connection allows changes) to save contacts, add notes, "
-    "tags and tasks, and create or move deals. Call get_workspace first to learn the pipelines, stage ids, lost "
-    "reasons and team members. Search before creating, so you update the existing contact instead of making a "
-    "duplicate. Ids are opaque strings: never invent one. These tools never send messages or spend money."
+    "Lead Orbit is a sales CRM. Use these tools to look up contacts, deals, tasks, pipelines, form submissions, "
+    "bookings, and quotes with their payment status in the connected workspace, and (when the connection allows "
+    "changes) to save contacts, add notes, tags and tasks, and create or move deals. Call get_workspace first to "
+    "learn the pipelines, stage ids, lost reasons and team members. Search before creating, so you update the "
+    "existing contact instead of making a duplicate. Ids are opaque strings: never invent one. These tools never "
+    "send messages or spend money."
 )
 MAX_PAGE_SIZE = 50
 
@@ -254,6 +257,29 @@ def list_bookings(db: Session, ctx, args: dict) -> dict:
             "page_size": p.page_size, "has_more": p.page * p.page_size < total}
 
 
+_QUOTE_STATUSES = ("draft", "sent", "expired", "accepted", "declined")
+_QUOTE_LINKS = {"public_url", "url"}  # the buyer's own quote and payment pages: shared from the app, not by Claude
+
+
+def list_quotes(db: Session, ctx, args: dict) -> dict:
+    _only(args, {"status", "payment", "deal_id", "contact_id", "query", "page", "page_size"})
+    if (args.get("status") or "draft") not in _QUOTE_STATUSES:
+        raise ToolInputError(f"status must be one of: {', '.join(_QUOTE_STATUSES)}")
+    if (args.get("payment") or "paid") not in ("paid", "unpaid"):
+        raise ToolInputError("payment must be paid or unpaid")
+    return _listing(quotes_svc.list_quotes(
+        db, ctx, _page(args), status=_str(args, "status"), payment=_str(args, "payment"),
+        deal_id=_str(args, "deal_id"), contact_id=_str(args, "contact_id"), search=_str(args, "query")))
+
+
+def get_quote(db: Session, ctx, args: dict) -> dict:
+    _only(args, {"quote_id"})
+    qid = _str(args, "quote_id", required=True)
+    quote = {k: v for k, v in quotes_svc.get_quote(db, ctx, qid).items() if k not in _QUOTE_LINKS}
+    payments = [{k: v for k, v in p.items() if k not in _QUOTE_LINKS} for p in quotes_svc.payments_for_quote(db, ctx, qid)]
+    return {"quote": quote, "payments": payments}
+
+
 # ------------------------------------------------------------------ write tools
 
 def _model(cls, data: dict):
@@ -390,6 +416,19 @@ TOOLS: tuple[Tool, ...] = (
          _obj({"status": {"type": "string", "enum": ["pending", "confirmed", "rescheduled", "cancelled", "completed",
                                                     "no_show"]},
                "start_from": _DATE_TIME, "start_to": _DATE_TIME, **_PAGE}), list_bookings),
+    Tool("list_quotes", "List quotes",
+         "Quotes (quotations) with their status and payment: draft, sent, expired, accepted or declined, and paid or "
+         "unpaid. Newest first. Amounts are in the quote's currency.",
+         _obj({"status": {"type": "string", "enum": list(_QUOTE_STATUSES)},
+               "payment": {"type": "string", "enum": ["paid", "unpaid"],
+                           "description": "paid, or unpaid: accepted but not paid yet"},
+               "deal_id": _ID, "contact_id": _ID,
+               "query": {"type": "string", "maxLength": 200, "description": "Text in the quote number or title"},
+               **_PAGE}), list_quotes),
+    Tool("get_quote", "Get a quote",
+         "One quote in full: line items, discounts, taxes (GST), total, buyer, validity, when it was sent, viewed, "
+         "accepted or declined, and its payment requests with their status.",
+         _obj({"quote_id": _ID}, ("quote_id",)), get_quote),
     Tool("save_contact", "Save a contact",
          "Create a contact, or update the existing one with the same email or phone (no duplicates). Tags are added, "
          "never removed. Does not record marketing consent.",
@@ -464,6 +503,31 @@ def _tool_result(data: Any, is_error: bool = False) -> dict:
             "structuredContent": payload, "isError": False}
 
 
+def _changed_record(args: dict, data: Any) -> tuple[str | None, str | None]:
+    """The record a write tool changed, for the audit log: from the result, else from the arguments."""
+    if isinstance(data, dict):
+        for kind in ("deal", "contact", "task", "note"):
+            obj = data.get(kind)
+            if isinstance(obj, dict) and obj.get("id"):
+                return kind, str(obj["id"])
+    for kind in ("deal", "contact", "task"):
+        if args.get(f"{kind}_id"):
+            return kind, str(args[f"{kind}_id"])[:36]
+    return None, None
+
+
+def _audit_change(db: Session, ctx, tool: Tool, args: dict, data: Any) -> None:
+    """Every change made through the connector is in the audit log as "via Claude" (or via the API key), so the team
+    can tell it apart from changes made in the app. Field values are not copied into the log."""
+    via = getattr(ctx, "client_name", None) or getattr(ctx.user, "full_name", None) or "an API key"
+    kind, rid = _changed_record(args, data)
+    audit_service.record(db, "connector.change", actor_user_id=getattr(ctx.user, "id", None),
+                         organization_id=ctx.organization_id, application_id=ctx.application_id,
+                         target_type=kind, target_id=rid, summary=f"{tool.title} via {via}"[:255],
+                         meta={"tool": tool.name, "via": via, "grant_id": getattr(ctx, "grant_id", None),
+                               "api_key_id": getattr(ctx, "api_key_id", None), "fields": sorted(args)[:30]})
+
+
 def call_tool(db: Session, ctx, name: str, args: dict) -> dict:
     tool = _BY_NAME.get(name)
     if tool is None or (tool.write and not can_write(ctx)):
@@ -472,6 +536,8 @@ def call_tool(db: Session, ctx, name: str, args: dict) -> dict:
         return _tool_result(msg, is_error=True)
     try:
         data = tool.run(db, ctx, args)
+        if tool.write:
+            _audit_change(db, ctx, tool, args, data)
         # Reads commit too: a new workspace's first read creates its default pipeline, whose ids Claude then uses.
         db.commit()
         return _tool_result(data)

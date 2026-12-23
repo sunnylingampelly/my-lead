@@ -11,7 +11,7 @@ import { Field, Select } from '@/components/ui/form-controls'
 import { useAuth } from '@/hooks/useAuth'
 import { Switch } from '@/modules/forms/ui'
 
-const CAN = ['Search and read contacts, deals, tasks, pipelines, form submissions and bookings']
+const CAN = ['Search and read contacts, deals, tasks, pipelines, form submissions, bookings and quotes']
 const CAN_WRITE = ['Save contacts, add tags and notes', 'Create and complete tasks', 'Create deals and move them between stages']
 const NEVER = ['Send email, WhatsApp messages or calls itself', 'Start campaigns or spend your wallet', 'Delete anything']
 
@@ -35,6 +35,7 @@ export function AuthorizePage() {
   const [busy, setBusy] = useState<null | 'approve' | 'deny'>(null)
   const chosen = info?.workspaces.find((w) => w.id === appId) ?? info?.workspaces[0]
   const write = !!chosen?.can_write && allowWrite
+  const off = chosen ? !chosen.connectors_enabled : false
 
   const submit = async (approve: boolean) => {
     setBusy(approve ? 'approve' : 'deny')
@@ -48,6 +49,7 @@ export function AuthorizePage() {
         code_challenge: params.get('code_challenge'),
         code_challenge_method: params.get('code_challenge_method'),
         state: params.get('state'),
+        resource: params.get('resource'),
       })
       window.location.assign(r.redirect_to)
     } catch (e) {
@@ -104,6 +106,12 @@ export function AuthorizePage() {
               ))}
             </Select>
           </Field>
+          {off && (
+            <p className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+              An admin of this workspace has turned off AI connectors, so it can't be connected. Ask them to turn them on in Settings → Integrations, or
+              pick another workspace.
+            </p>
+          )}
           {chosen.can_write ? (
             <Switch
               id="oauth-write"
@@ -137,7 +145,7 @@ export function AuthorizePage() {
             <Button type="button" variant="outline" className="flex-1" onClick={() => void submit(false)} loading={busy === 'deny'} disabled={!!busy}>
               Cancel
             </Button>
-            <Button type="submit" className="flex-1" loading={busy === 'approve'} disabled={!!busy} data-testid="oauth-approve">
+            <Button type="submit" className="flex-1" loading={busy === 'approve'} disabled={!!busy || off} data-testid="oauth-approve">
               Connect
             </Button>
           </div>

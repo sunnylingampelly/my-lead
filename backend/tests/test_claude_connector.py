@@ -4,15 +4,20 @@ visibility, tenant isolation, members who leave, API keys on /mcp, and Starter o
 import base64
 import hashlib
 import secrets
+from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.core.database import SessionLocal
-from app.models import Contact, CrmNote
-from app.models.connector import ConnectorGrant
+from app.models import AuditLog, Contact, CrmNote
+from app.models.connector import ConnectorGrant, OAuthClient
+from app.services.connector.oauth import purge_old_records
+from app.utils.time import utcnow
 from tests.conftest import PASSWORD, Api, invite_and_join
+from tests.test_quotes import ITEMS, _deal, _public
+from tests.test_quotes import SETTINGS as QUOTE_SETTINGS
 
 REDIRECT = "https://claude.ai/api/mcp/auth_callback"
 
@@ -356,3 +361,165 @@ def test_connector_works_on_starter(owner):
     # API keys stay a Pro feature, on /mcp too.
     r = a.post(f"/apps/{a.app['id']}/developers/keys", json={"name": "K", "scopes": ["read"]})
     assert r.status_code in (402, 403, 422)
+
+
+# ------------------------------------------------------------------ hardening
+
+def test_a_reused_refresh_token_ends_the_connection(owner):
+    a = owner
+    t = connect(a, a.app["id"])
+    t2 = _token(a, grant_type="refresh_token", refresh_token=t["refresh_token"], client_id=t["client_id"]).json()
+    # Straight after a swap, the old token is only refused (the client may be retrying): the connection lives on.
+    early = _token(a, grant_type="refresh_token", refresh_token=t["refresh_token"], client_id=t["client_id"])
+    assert early.json()["error"] == "invalid_grant"
+    assert rpc(a, t2["access_token"], "ping").status_code == 200
+    # Later, a copy of the old token in use means someone else holds it: the whole connection ends.
+    with SessionLocal() as db:
+        db.execute(update(ConnectorGrant).values(rotated_at=utcnow() - timedelta(minutes=5)))
+        db.commit()
+    late = _token(a, grant_type="refresh_token", refresh_token=t["refresh_token"], client_id=t["client_id"])
+    assert late.json()["error"] == "invalid_grant"
+    assert rpc(a, t2["access_token"], "ping").status_code == 401
+    assert _token(a, grant_type="refresh_token", refresh_token=t2["refresh_token"]).json()["error"] == "invalid_grant"
+    with SessionLocal() as db:
+        ended = db.scalar(select(AuditLog).where(AuditLog.action == "connector.disconnected"))
+        assert ended is not None and "used again" in ended.summary
+
+
+def test_changes_are_audited_as_made_via_claude(owner):
+    a = owner
+    tok = connect(a, a.app["id"])["access_token"]
+    c = ok(a, tok, "save_contact", email="via@example.com", first_name="Via")["contact"]
+    ok(a, tok, "search_contacts", query="via")  # reads are not logged
+    with SessionLocal() as db:
+        rows = list(db.scalars(select(AuditLog).where(AuditLog.action == "connector.change")))
+        assert len(rows) == 1
+        row = rows[0]
+        assert row.summary == "Save a contact via Claude" and row.actor_user_id == a.user["id"]
+        assert row.target_type == "contact" and row.target_id == c["id"]
+        assert row.meta["tool"] == "save_contact" and "via@example.com" not in str(row.meta)  # no field values
+
+    # A password change ends the connection, and says so in the audit log.
+    r = a.post("/users/me/password", json={"current_password": PASSWORD, "new_password": "An0therSecretPass"})
+    assert r.status_code == 200, r.text
+    with SessionLocal() as db:
+        ended = db.scalar(select(AuditLog).where(AuditLog.action == "connector.disconnected"))
+        assert ended is not None and "the password was changed" in ended.summary
+
+
+def test_admins_can_turn_ai_connectors_off(owner):
+    a = owner
+    app_id = a.app["id"]
+    tok = connect(a, app_id)["access_token"]
+    viewer = invite_and_join(a, "viewer@example.com", "viewer", [app_id])
+    assert viewer.put(f"/apps/{app_id}/connector/settings", json={"enabled": False}).status_code == 403
+    info = a.get(f"/apps/{app_id}/connector").json()
+    assert info["enabled"] is True and info["can_manage"] is True
+    assert viewer.get(f"/apps/{app_id}/connector").json()["can_manage"] is False
+
+    assert a.put(f"/apps/{app_id}/connector/settings", json={"enabled": False}).json() == {"enabled": False}
+    r = rpc(a, tok, "tools/list")
+    assert r.status_code == 403 and "turned off AI connectors" in r.json()["error"]["message"]
+    key = a.post(f"/apps/{app_id}/developers/keys", json={"name": "K", "scopes": ["read"]}).json()["key"]
+    assert rpc(a, key, "tools/list").status_code == 403  # API keys on /mcp too
+    client_id = _register(a).json()["client_id"]
+    ws = a.get("/oauth/authorize-info", params={"client_id": client_id, "redirect_uri": REDIRECT}).json()
+    assert ws["workspaces"][0]["connectors_enabled"] is False
+    r = _approve(a, client_id, app_id, _pkce()[1])
+    assert r.status_code == 403 and r.json()["error"]["code"] == "CONNECTORS_OFF"
+
+    a.put(f"/apps/{app_id}/connector/settings", json={"enabled": True})
+    assert rpc(a, tok, "tools/list").status_code == 200  # the connection works again
+    with SessionLocal() as db:
+        assert db.scalar(select(AuditLog).where(AuditLog.action == "connector.setting_changed")) is not None
+
+
+def test_protocol_version_origin_and_resource_checks(owner):
+    a = owner
+    t = connect(a, a.app["id"])
+    auth = {"Authorization": f"Bearer {t['access_token']}"}
+    body = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    assert a.client.post("/mcp", json=body, headers={**auth, "MCP-Protocol-Version": "2025-06-18"}).status_code == 200
+    bad = a.client.post("/mcp", json=body, headers={**auth, "MCP-Protocol-Version": "1999-01-01"})
+    assert bad.status_code == 400 and "Unsupported" in bad.json()["error"]["message"]
+    assert a.client.post("/mcp", json=body, headers={**auth, "Origin": "https://evil.example"}).status_code == 403
+    assert a.client.post("/mcp", json=body, headers={**auth, "Origin": "https://claude.ai"}).status_code == 200
+    assert a.client.post("/mcp", json=body, headers={**auth, "Origin": "http://localhost:6274"}).status_code == 200
+
+    # RFC 8707: a token may only be asked for this server's /mcp.
+    resource = a.client.get("/.well-known/oauth-protected-resource").json()["resource"]
+    r = _token(a, grant_type="refresh_token", refresh_token=t["refresh_token"], resource="https://evil.example/mcp")
+    assert r.json()["error"] == "invalid_target"
+    r = _token(a, grant_type="refresh_token", refresh_token=t["refresh_token"], resource=resource)
+    assert r.status_code == 200, r.text
+    client_id = _register(a).json()["client_id"]
+    r = a.post("/oauth/authorize", json={"client_id": client_id, "redirect_uri": REDIRECT, "approve": True,
+                                         "application_id": a.app["id"], "code_challenge": _pkce()[1],
+                                         "code_challenge_method": "S256", "resource": "https://evil.example/mcp"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "OAUTH_INVALID_TARGET"
+
+
+def test_quote_tools(owner):
+    a = owner
+    a.base = f"/apps/{a.app['id']}"
+    a.c = f"{a.base}/crm"
+    a.patch(f"{a.c}/quote-settings", json=QUOTE_SETTINGS)
+    d = _deal(a)
+    draft = a.post(f"{a.c}/deals/{d['id']}/quotes", json={"items": ITEMS}).json()
+    sent = a.post(f"{a.c}/deals/{d['id']}/quotes", json={"items": ITEMS}).json()
+    a.post(f"{a.c}/quotes/{sent['id']}/send")
+    _public(f"quotes/{sent['public_url'].rsplit('/', 1)[1]}/accept", method="POST", data={"name": "Ravi"})
+
+    tok = connect(a, a.app["id"], write=False)["access_token"]  # quotes are readable on a read-only connection
+    names = {x["name"] for x in rpc(a, tok, "tools/list").json()["result"]["tools"]}
+    assert {"list_quotes", "get_quote"} <= names
+    every = ok(a, tok, "list_quotes")
+    assert every["total"] == 2 and {q["id"] for q in every["items"]} == {draft["id"], sent["id"]}
+    assert [q["id"] for q in ok(a, tok, "list_quotes", status="draft")["items"]] == [draft["id"]]
+    unpaid = ok(a, tok, "list_quotes", payment="unpaid")["items"]
+    assert [q["id"] for q in unpaid] == [sent["id"]] and unpaid[0]["payment"]["status"] == "pending"
+    assert ok(a, tok, "list_quotes", payment="paid")["total"] == 0
+    assert [q["id"] for q in ok(a, tok, "list_quotes", query=sent["number"])["items"]] == [sent["id"]]
+    assert call(a, tok, "list_quotes", status="nope")["isError"] is True
+    full = ok(a, tok, "get_quote", quote_id=sent["id"])
+    assert full["quote"]["status"] == "accepted" and full["quote"]["items"] and full["quote"]["total"] > 0
+    assert "public_url" not in full["quote"] and full["payments"] and "url" not in full["payments"][0]
+    assert call(a, tok, "get_quote", quote_id="missing")["isError"] is True
+
+    rep = invite_and_join(a, "rep@example.com", "sales_rep", [a.app["id"]])
+    rt = connect(rep, a.app["id"])["access_token"]
+    assert ok(rep, rt, "list_quotes")["total"] == 0  # the deal is the owner's
+    assert call(rep, rt, "get_quote", quote_id=sent["id"])["isError"] is True
+
+
+def test_old_connector_records_are_purged(owner):
+    a = owner
+    t = connect(a, a.app["id"])
+    old = connect(a, a.app["id"])
+    unused = _register(a).json()["client_id"]
+    fresh = _register(a).json()["client_id"]
+    long_ago = utcnow() - timedelta(days=60)
+    with SessionLocal() as db:
+        db.execute(update(ConnectorGrant).where(ConnectorGrant.client_id == old["client_id"])
+                   .values(revoked_at=long_ago))
+        db.execute(update(OAuthClient).where(OAuthClient.client_id.in_([unused, old["client_id"]]))
+                   .values(created_at=long_ago))
+        db.commit()
+        out = purge_old_records(db)
+        db.commit()
+        # The ended connection goes. Its client was used recently, so it stays; the never-used old one goes.
+        assert out["grants"] == 1 and out["clients"] == 1
+        left = set(db.scalars(select(OAuthClient.client_id)))
+    assert {t["client_id"], fresh, old["client_id"]} <= left and unused not in left
+
+    # A client in the middle of signing in (a code was just issued) is never purged.
+    pending = _register(a).json()["client_id"]
+    with SessionLocal() as db:
+        db.execute(update(OAuthClient).where(OAuthClient.client_id == pending).values(created_at=long_ago))
+        db.commit()
+    assert _approve(a, pending, a.app["id"], _pkce()[1]).status_code == 200
+    with SessionLocal() as db:
+        purge_old_records(db)
+        db.commit()
+        assert db.scalar(select(OAuthClient.id).where(OAuthClient.client_id == pending)) is not None
+    assert rpc(a, t["access_token"], "ping").status_code == 200
