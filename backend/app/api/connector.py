@@ -8,10 +8,11 @@ Paths (production serves them on the app's own host, e.g. https://leadorbit.si):
 - POST /api/v1/oauth/register | token | revoke  for the client, no sign-in
 - GET  /api/v1/oauth/authorize-info, POST /api/v1/oauth/authorize   the consent page (signed in)
 - GET/DELETE /api/v1/apps/{app_id}/connector/connections            connected apps in Settings
+- PUT /api/v1/apps/{app_id}/connector/settings                       an admin turns AI connectors on or off
 """
 import json
 from typing import Annotated, Any
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qsl, urlsplit
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -21,6 +22,7 @@ from app.api.deps import DB, AppCtx, CurrentUser
 from app.core.config import settings
 from app.core.errors import AppError, Unauthorized
 from app.core.logging import get_logger
+from app.core.permissions import Perm
 from app.core.rate_limit import hit_key, rate_limit
 from app.services.connector import mcp, oauth
 from app.services.developers import api_keys
@@ -39,6 +41,31 @@ def _base() -> str:
 
 def resource_url() -> str:
     return f"{_base()}/mcp"
+
+
+def _host(url: str | None) -> str:
+    try:
+        return (urlsplit(url or "").hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def own_hosts() -> set[str]:
+    """The names this server answers to, from settings only: the request's Host header is chosen by the caller (a DNS
+    rebinding page sends its own), so it is never trusted here."""
+    hosts = {_host(settings.BACKEND_PUBLIC_URL), _host(settings.FRONTEND_URL)}
+    return {h for h in hosts | {h.lower() for h in settings.CONNECTOR_EXTRA_HOSTS} if h}
+
+
+def origin_allowed(request: Request) -> bool:
+    """MCP over HTTP: check the Origin header (DNS rebinding). Server-to-server clients send none. A browser may
+    call from this app, a trusted client's site (claude.ai) or a developer's own computer (MCP Inspector)."""
+    origin = request.headers.get("origin")
+    if not origin:
+        return True
+    host = _host(origin)
+    trusted = own_hosts() | {h.lower() for h in settings.CONNECTOR_REDIRECT_HOSTS} | oauth.LOOPBACK_HOSTS
+    return bool(host) and host in trusted
 
 
 def resource_metadata_url() -> str:
@@ -117,9 +144,17 @@ def _too_large(request: Request, limit: int) -> bool:
 async def mcp_endpoint(request: Request, db: DB):
     if _too_large(request, MAX_BODY):
         return JSONResponse(mcp._error(None, -32600, "Request too large"), status_code=413)
+    if not origin_allowed(request):
+        return JSONResponse(mcp._error(None, -32600, "Origin not allowed"), status_code=403)
+    version = request.headers.get("mcp-protocol-version")
+    if version and version not in mcp.PROTOCOL_VERSIONS:
+        return JSONResponse(mcp._error(None, -32600, f"Unsupported MCP-Protocol-Version: {version[:40]}. Supported: "
+                                                     + ", ".join(mcp.PROTOCOL_VERSIONS)), status_code=400)
     ctx, denied = _mcp_context(db, request)
     if denied is not None:
         return denied
+    if not oauth.connectors_enabled(db, ctx.application_id):
+        return JSONResponse(mcp._error(None, -32001, oauth.CONNECTORS_OFF_MESSAGE), status_code=403)
     body = await request.body()
     if len(body) > MAX_BODY:
         return JSONResponse(mcp._error(None, -32600, "Request too large"), status_code=413)
@@ -204,6 +239,7 @@ async def register(request: Request, db: DB):
 async def token(request: Request, db: DB):
     try:
         p = await _params(request)
+        oauth.check_resource(p.get("resource"), own_hosts())
         grant = p.get("grant_type")
         if grant == "authorization_code":
             out = oauth.exchange_code(db, client_id=p.get("client_id"), code=p.get("code"),
@@ -241,6 +277,7 @@ class AuthorizeIn(BaseModel):
     code_challenge: str | None = Field(default=None, max_length=128)
     code_challenge_method: str | None = Field(default=None, max_length=10)
     state: str | None = Field(default=None, max_length=2000)
+    resource: str | None = Field(default=None, max_length=2000)
 
 
 @router.get("/oauth/authorize-info")
@@ -254,6 +291,13 @@ def authorize(body: AuthorizeIn, user: CurrentUser, db: DB):
     """Approve or decline; returns the client's redirect URI (with a code, or with error=access_denied)."""
     if not body.approve:
         return {"redirect_to": oauth.deny(db, body.client_id, body.redirect_uri, body.state)}
+    try:
+        oauth.check_resource(body.resource, own_hosts())
+    except oauth.OAuthError as exc:
+        from app.core.errors import ValidationFailed
+
+        raise ValidationFailed("This sign-in link is for a different server than Lead Orbit.",
+                               code="OAUTH_INVALID_TARGET") from exc
     if not body.application_id:
         from app.core.errors import ValidationFailed
 
@@ -269,8 +313,22 @@ def authorize(body: AuthorizeIn, user: CurrentUser, db: DB):
 
 @router.get("/apps/{app_id}/connector")
 def connector_info(ctx: AppCtx, db: DB):
-    """The URL to add in Claude, and this application's connected apps."""
-    return {"mcp_url": resource_url(), "connections": oauth.list_connections(db, ctx)}
+    """The URL to add in Claude, whether AI connectors are on, and this application's connected apps."""
+    return {"mcp_url": resource_url(), "enabled": oauth.connectors_enabled(db, ctx.application_id),
+            "can_manage": ctx.has(Perm.SETTINGS_WRITE), "connections": oauth.list_connections(db, ctx)}
+
+
+class ConnectorSettingsIn(BaseModel):
+    enabled: bool
+
+
+@router.put("/apps/{app_id}/connector/settings")
+def connector_settings(body: ConnectorSettingsIn, ctx: AppCtx, db: DB):
+    """Turn AI connectors (Claude, Cursor, other MCP apps, API keys on /mcp) on or off for this application. Off
+    blocks new connections and every request; existing connections work again when it is turned back on."""
+    oauth.set_connectors_enabled(db, ctx, body.enabled)
+    db.commit()
+    return {"enabled": oauth.connectors_enabled(db, ctx.application_id)}
 
 
 @router.delete("/apps/{app_id}/connector/connections/{grant_id}", status_code=status.HTTP_204_NO_CONTENT)

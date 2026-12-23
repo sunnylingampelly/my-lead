@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.errors import AppError, Forbidden, NotFound, Unauthorized, ValidationFailed
 from app.core.permissions import Perm
-from app.models import User
+from app.models import ApplicationSettings, User
 from app.models.connector import CONNECTOR_SCOPES, ConnectorGrant, OAuthClient, OAuthCode
 from app.services import audit_service
 from app.services.developers.api_keys import SCOPE_PERMS
@@ -43,6 +43,12 @@ CODE_TTL = timedelta(minutes=10)
 MAX_REDIRECT_URIS = 10
 _LAST_USED_EVERY = timedelta(seconds=60)
 _LOOPBACK = {"localhost", "127.0.0.1", "[::1]", "::1"}
+LOOPBACK_HOSTS = frozenset(_LOOPBACK)
+# A refresh token that was already swapped and comes back after this long was copied by someone: end the connection.
+# Within it, it is most likely the client retrying a refresh whose answer it lost, so it is only refused.
+REUSE_GRACE = timedelta(seconds=30)
+CONNECTORS_OFF_MESSAGE = ("An admin of this workspace has turned off AI connectors. They can turn them back on in "
+                          "Settings > Integrations.")
 
 
 class OAuthError(Exception):
@@ -63,6 +69,44 @@ def _hash(raw: str) -> str:
 
 def _scope_str(scopes) -> str:
     return " ".join(s for s in CONNECTOR_SCOPES if s in set(scopes or []))
+
+
+def check_resource(resource: str | None, hosts: set[str]) -> None:
+    """RFC 8707: a client may say which server the token is for. It must be this MCP server (/mcp on one of this
+    server's host names); a token asked for anything else is refused, so it can't be replayed elsewhere."""
+    if resource in (None, ""):
+        return
+    try:
+        u = urlsplit(str(resource))
+    except ValueError:
+        u = None
+    host = (u.hostname or "").lower() if u else ""
+    if (u is None or u.scheme not in ("https", "http") or u.query or u.fragment or u.path.rstrip("/") not in ("", "/mcp")
+            or host not in {h.lower() for h in hosts if h}):
+        raise OAuthError("invalid_target", "This server only issues tokens for its own MCP endpoint (/mcp)")
+
+
+# ------------------------------------------------------------------ the workspace switch
+
+def connectors_enabled(db: Session, application_id: str) -> bool:
+    """Whether people may connect AI apps (Claude, Cursor...) to this application. On unless an admin turned it off."""
+    extra = db.scalar(select(ApplicationSettings.extra).where(ApplicationSettings.application_id == application_id))
+    return (extra or {}).get("ai_connectors_enabled", True) is not False
+
+
+def set_connectors_enabled(db: Session, ctx: AppContext, enabled: bool) -> None:
+    ctx.require(Perm.SETTINGS_WRITE)
+    s = db.scalar(select(ApplicationSettings).where(ApplicationSettings.application_id == ctx.application_id))
+    if s is None:
+        raise NotFound("Workspace settings not found")
+    if ((s.extra or {}).get("ai_connectors_enabled", True) is not False) == enabled:
+        return
+    s.extra = {**(s.extra or {}), "ai_connectors_enabled": bool(enabled)}  # a new dict, so the JSON change is saved
+    audit_service.record(db, "connector.setting_changed", actor_user_id=ctx.user.id,
+                         organization_id=ctx.organization_id, application_id=ctx.application_id,
+                         target_type="application", target_id=ctx.application_id,
+                         summary="AI connectors turned " + ("on" if enabled else "off"),
+                         meta={"enabled": bool(enabled)})
 
 
 # ------------------------------------------------------------------ client registration (RFC 7591)
@@ -152,7 +196,8 @@ def workspaces(db: Session, user: User) -> list[dict]:
             if not perms & {p.value for p in SCOPE_PERMS["read"]}:
                 continue
             out.append({"id": a.id, "name": a.name, "organization": {"id": org.id, "name": org.name},
-                        "role": a.role, "can_write": bool(perms & {p.value for p in SCOPE_PERMS["write"]})})
+                        "role": a.role, "can_write": bool(perms & {p.value for p in SCOPE_PERMS["write"]}),
+                        "connectors_enabled": connectors_enabled(db, a.id)})
     return out
 
 
@@ -184,12 +229,15 @@ def approve(db: Session, user: User, *, client_id: str, redirect_uri: str, code_
         raise Forbidden("Support sessions can't connect apps.", code="PERMISSION_DENIED")
     if not ctx.permissions & SCOPE_PERMS["read"]:
         raise Forbidden("You can't read anything in this workspace.", code="PERMISSION_DENIED")
+    if not connectors_enabled(db, ctx.application_id):
+        raise Forbidden(CONNECTORS_OFF_MESSAGE, code="CONNECTORS_OFF")
     scopes = ["read"]
     if allow_write and ctx.permissions & SCOPE_PERMS["write"]:
         scopes.append("write")
     now = utcnow()
     db.execute(delete(OAuthCode).where(OAuthCode.expires_at < now))  # tidy up old codes
     raw = CODE_PREFIX + secrets.token_urlsafe(32)
+    c.last_used_at = now
     db.add(OAuthCode(organization_id=ctx.organization_id, application_id=ctx.application_id, code_hash=_hash(raw),
                      client_id=c.client_id, user_id=user.id, redirect_uri=redirect_uri, code_challenge=code_challenge,
                      scopes=scopes, expires_at=now + CODE_TTL, created_at=now))
@@ -256,17 +304,33 @@ def exchange_code(db: Session, *, client_id: str | None, code: str | None, redir
 
 
 def refresh(db: Session, *, client_id: str | None, refresh_token: str | None) -> dict:
-    g = db.scalar(select(ConnectorGrant).where(ConnectorGrant.refresh_hash == _hash(refresh_token or ""))) \
-        if refresh_token else None
+    h = _hash(refresh_token or "")
+    g = db.scalar(select(ConnectorGrant).where(ConnectorGrant.refresh_hash == h)) if refresh_token else None
+    if g is None and refresh_token:
+        old = db.scalar(select(ConnectorGrant).where(ConnectorGrant.prev_refresh_hash == h))
+        if old is not None and old.revoked_at is None and \
+                (old.rotated_at is None or old.rotated_at < utcnow() - REUSE_GRACE):
+            # The token was already swapped, so two parties hold copies: one of them is not the client.
+            _end(db, old, None, f"{old.client_name} disconnected: an old sign-in token was used again")
     if g is None or g.revoked_at is not None or g.refresh_expires_at < utcnow() or \
             (client_id and client_id != g.client_id):
         raise OAuthError("invalid_grant", "The refresh token is invalid, revoked or expired")
     user = db.get(User, g.user_id)
     if user is None or user.deleted_at is not None or not user.is_active:
         raise OAuthError("invalid_grant", "The account is no longer active")
-    out = _issue(g)  # the old refresh token stops working now
-    db.flush()
-    return out
+    # Swap only if this token is still the current one, in one statement: of two refreshes with the same token at
+    # the same moment exactly one wins, and the loser keeps an old token that reuse detection then recognises.
+    access = ACCESS_PREFIX + secrets.token_urlsafe(32)
+    new_refresh = REFRESH_PREFIX + secrets.token_urlsafe(40)
+    now = utcnow()
+    swapped = db.execute(update(ConnectorGrant).where(
+        ConnectorGrant.id == g.id, ConnectorGrant.refresh_hash == h, ConnectorGrant.revoked_at.is_(None)).values(
+        access_hash=_hash(access), access_expires_at=now + ACCESS_TTL, refresh_hash=_hash(new_refresh),
+        refresh_expires_at=now + REFRESH_TTL, prev_refresh_hash=h, rotated_at=now)).rowcount
+    if swapped != 1:
+        raise OAuthError("invalid_grant", "The refresh token is invalid, revoked or expired")
+    return {"access_token": access, "token_type": "Bearer", "expires_in": int(ACCESS_TTL.total_seconds()),
+            "refresh_token": new_refresh, "scope": _scope_str(g.scopes)}
 
 
 def revoke_token(db: Session, token: str | None) -> None:
@@ -353,10 +417,16 @@ def _end(db: Session, g: ConnectorGrant, actor_id: str | None, summary: str) -> 
                          summary=summary[:255], meta={"client_id": g.client_id})
 
 
+_REVOKE_REASONS = {"password_reset": "the password was reset", "password_changed": "the password was changed",
+                   "mfa_enabled": "two-step sign-in was turned on",
+                   "google_link_unverified": "the account was claimed with Google sign-in"}
+
+
 def revoke_user_grants(db: Session, user_id: str, reason: str) -> None:
     """Sign every connected app out of this account (password reset or change, sign out everywhere)."""
-    db.execute(update(ConnectorGrant).where(ConnectorGrant.user_id == user_id, ConnectorGrant.revoked_at.is_(None))
-               .values(revoked_at=utcnow()))
+    for g in db.scalars(select(ConnectorGrant).where(ConnectorGrant.user_id == user_id,
+                                                     ConnectorGrant.revoked_at.is_(None))):
+        _end(db, g, user_id, f"{g.client_name} disconnected: {_REVOKE_REASONS.get(reason, 'signed out everywhere')}")
 
 
 def disconnect(db: Session, ctx: AppContext, grant_id: str) -> None:
@@ -366,3 +436,22 @@ def disconnect(db: Session, ctx: AppContext, grant_id: str) -> None:
     if g.user_id != ctx.user.id:
         ctx.require(Perm.SETTINGS_WRITE)
     _end(db, g, ctx.user.id, f"Disconnected {g.client_name}")
+
+
+# ------------------------------------------------------------------ housekeeping
+
+def purge_old_records(db: Session) -> dict:
+    """Data retention (scheduled): expired codes, connections ended or expired over 30 days ago, and registered
+    clients that no connection uses and that were never used, or not for 90 days."""
+    now = utcnow()
+    codes = db.execute(delete(OAuthCode).where(OAuthCode.expires_at < now)).rowcount
+    cutoff = now - timedelta(days=30)
+    grants = db.execute(delete(ConnectorGrant).where(
+        (ConnectorGrant.revoked_at < cutoff) | (ConnectorGrant.refresh_expires_at < cutoff))).rowcount
+    in_use = select(ConnectorGrant.client_id).distinct()
+    signing_in = select(OAuthCode.client_id).distinct()  # codes left after the purge above are still valid
+    clients = db.execute(delete(OAuthClient).where(
+        OAuthClient.client_id.not_in(in_use), OAuthClient.client_id.not_in(signing_in),
+        OAuthClient.created_at < now - timedelta(days=7),
+        OAuthClient.last_used_at.is_(None) | (OAuthClient.last_used_at < now - timedelta(days=90)))).rowcount
+    return {"codes": codes, "grants": grants, "clients": clients}

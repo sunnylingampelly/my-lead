@@ -9,6 +9,8 @@ export interface ConnectorWorkspace {
   role: string
   /** This person can make changes here, so "Allow changes" can be offered. */
   can_write: boolean
+  /** An admin turned AI connectors off for this workspace, so it can't be connected. */
+  connectors_enabled: boolean
 }
 
 export interface AuthorizeInfo {
@@ -25,6 +27,7 @@ export interface AuthorizeBody {
   code_challenge?: string | null
   code_challenge_method?: string | null
   state?: string | null
+  resource?: string | null
 }
 
 export interface ConnectorConnection {
@@ -38,6 +41,10 @@ export interface ConnectorConnection {
 
 export interface ConnectorInfo {
   mcp_url: string
+  /** AI connectors are allowed in this workspace. */
+  enabled: boolean
+  /** This person may turn them on or off. */
+  can_manage: boolean
   connections: ConnectorConnection[]
 }
 
@@ -49,6 +56,8 @@ export const connectorApi = {
   authorize: (body: AuthorizeBody) => data(http.post<{ redirect_to: string }>('/oauth/authorize', body)),
   info: (appId: string) => data(http.get<ConnectorInfo>(`/apps/${appId}/connector`)),
   disconnect: (appId: string, id: string) => data(http.delete(`/apps/${appId}/connector/connections/${id}`)),
+  setEnabled: (appId: string, enabled: boolean) =>
+    data(http.put<{ enabled: boolean }>(`/apps/${appId}/connector/settings`, { enabled })),
 }
 
 export const connectorKey = (appId: string) => ['connector', appId] as const

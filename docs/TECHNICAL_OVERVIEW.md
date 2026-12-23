@@ -195,9 +195,15 @@ itself (RFC 7591, public client), and sends the person to the app's `/oauth/auth
 (`lo_ort_`, 30 days, rotated on every use) are stored as SHA-256 hashes in `connector_grants`. A request runs as the
 person (`resolve_app_context`) with permissions narrowed to the API-key scopes (read, or read and write), so sales
 reps see only their own records and leaving the workspace ends the connection. API keys (`lo_live_`, Pro) also work
-on `/mcp`; OAuth connections work on every plan. Tools read contacts, deals, tasks, pipelines, forms and bookings and
-make safe CRM edits (save a contact, tags, notes, tasks, create and move deals) through the app's own services; none
-sends anything, deletes, or spends wallet money. Connections are listed and disconnected in Settings → Integrations.
+on `/mcp`; OAuth connections work on every plan. Tools read contacts, deals, tasks, pipelines, forms, bookings and
+quotes with their payment status, and make safe CRM edits (save a contact, tags, notes, tasks, create and move deals)
+through the app's own services; none sends anything, deletes, or spends wallet money. Each change is in the audit log
+as `connector.change` ("... via Claude"). Connections are listed and disconnected in Settings → Integrations, where an
+admin can also turn AI connectors off for the workspace (`application_settings.extra.ai_connectors_enabled`; off
+blocks new connections and every `/mcp` request, API keys included). Hardening: a rotated refresh token used again
+after 30 seconds ends the connection (`prev_refresh_hash`); `/mcp` checks the `Origin` and `MCP-Protocol-Version`
+headers; a `resource` (RFC 8707) other than this server's `/mcp` is refused; ended connections, expired codes and
+unused clients are purged by `purge_expired_auth_records`.
 
 ## 7. Data model overview
 

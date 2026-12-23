@@ -13,7 +13,7 @@ import secrets
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, NotFound, ValidationFailed
@@ -231,6 +231,66 @@ def list_for_deal(db: Session, ctx, deal_id: str) -> dict:
     s = get_settings(db, ctx)
     return {"quotes": [quote_out(db, q) for q in quotes], "payment_requests": [payment_out(db, p) for p in pays],
             "settings": settings_out(s)}
+
+
+def quote_summary(db: Session, q: Quote) -> dict:
+    """A quote in a list: what it is, where it stands, and whether it was paid."""
+    pr = db.scalar(select(PaymentRequest).where(PaymentRequest.quote_id == q.id, PaymentRequest.status != "cancelled")
+                   .order_by(PaymentRequest.created_at.desc()).limit(1))
+    buyer = q.buyer or {}
+    return {"id": q.id, "number": q.number, "revision": q.revision, "title": q.title, "status": effective_status(q),
+            "currency": q.currency, "total": float(q.total), "deal_id": q.deal_id, "contact_id": q.contact_id,
+            "buyer": {"name": buyer.get("name"), "company": buyer.get("company")}, "valid_until": q.valid_until,
+            "sent_at": q.sent_at, "viewed_at": q.viewed_at, "accepted_at": q.accepted_at,
+            "declined_at": q.declined_at,
+            "payment": {"status": pr.status, "amount": float(pr.amount), "paid_at": pr.paid_at} if pr else None,
+            "created_at": q.created_at}
+
+
+def list_quotes(db: Session, ctx, params, *, status: str | None = None, payment: str | None = None,
+                deal_id: str | None = None, contact_id: str | None = None, search: str | None = None):
+    """Quotes across the application, newest first, limited to the deals this person can see (sales reps: their
+    own). status: draft, sent, expired, accepted or declined. payment: paid, or unpaid (accepted but not paid)."""
+    from app.schemas.common import Page
+    from app.services.visibility import visible_ids
+
+    ctx.require(Perm.QUOTES_READ)
+    q = select(Quote).where(Quote.application_id == ctx.application_id)
+    ids = visible_ids(ctx, Deal)
+    if ids is not None:
+        q = q.where(Quote.deal_id.in_(ids))
+    today = today_ist()
+    if status == "expired":
+        q = q.where(Quote.status == "sent", Quote.valid_until < today)
+    elif status == "sent":
+        q = q.where(Quote.status == "sent", or_(Quote.valid_until.is_(None), Quote.valid_until >= today))
+    elif status:
+        q = q.where(Quote.status == status)
+    paid = exists().where(PaymentRequest.quote_id == Quote.id, PaymentRequest.status == "paid")
+    if payment == "paid":
+        q = q.where(paid)
+    elif payment == "unpaid":
+        q = q.where(Quote.status == "accepted", ~paid)
+    if deal_id:
+        q = q.where(Quote.deal_id == deal_id)
+    if contact_id:
+        q = q.where(Quote.contact_id == contact_id)
+    if search:
+        like = f"%{search.strip()}%"
+        q = q.where(or_(Quote.number.ilike(like), Quote.title.ilike(like)))
+    total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
+    rows = list(db.scalars(q.order_by(Quote.created_at.desc(), Quote.id).offset(params.offset)
+                           .limit(params.page_size)))
+    return Page(items=[quote_summary(db, x) for x in rows], total=total, page=params.page,
+                page_size=params.page_size)
+
+
+def payments_for_quote(db: Session, ctx, quote_id: str) -> list[dict]:
+    ctx.require(Perm.QUOTES_READ)
+    q = _quote(db, ctx, quote_id)
+    rows = db.scalars(select(PaymentRequest).where(PaymentRequest.quote_id == q.id)
+                      .order_by(PaymentRequest.created_at.desc()))
+    return [payment_out(db, p) for p in rows]
 
 
 def _quote(db: Session, ctx, quote_id: str, write: bool = False) -> Quote:
