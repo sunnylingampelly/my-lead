@@ -113,6 +113,7 @@ regulator or following a breach.
 | `[Hosting provider]` | Infrastructure | `[India / other]` |
 | `[Email delivery provider]` | Sending email | `[ ]` |
 | Sarvam AI | Speech recognition and voices for AI calls (if used) | `[ ]` |
+| Vobiz | Phone numbers bought in Lead Orbit, their calls, and the KYC for them (if used) | `[ ]` |
 | OpenRouter | AI features (if used) | `[ ]` |
 | `[Payment provider]` | Billing | India |
 

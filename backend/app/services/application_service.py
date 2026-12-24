@@ -128,6 +128,9 @@ def soft_delete(db: Session, app: Application, *, actor_user_id: str | None, sum
     db.execute(delete(ApplicationMember).where(ApplicationMember.application_id == app.id))
     for u in db.scalars(select(User).where(User.last_application_id == app.id)):
         u.last_application_id = None
+    from app.services.voice import shop
+
+    shop.release_all(db, app.id, actor_id=actor_user_id, reason="workspace deleted")  # stop rent, close the account
     audit_service.record(db, "application.deleted", actor_user_id=actor_user_id, organization_id=app.organization_id,
                          application_id=app.id, target_type="application", target_id=app.id, summary=summary)
 

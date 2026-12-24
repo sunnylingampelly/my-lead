@@ -9,6 +9,9 @@
   call), so a request proves which connection and call it is for. Twilio's requests are also signed.
 * Calls, numbers and the provider's own registration (India: DLT, 140/160-series) are paid to and arranged with the
   provider by the business; Lead Orbit charges per AI minute for the speech and the AI.
+* A managed connection is Lead Orbit's own Vobiz sub-account for the workspace, holding numbers bought in the app
+  (services/voice/shop.py). It is listed with the others, but its credentials can't be seen, changed or removed
+  here, and its numbers are released through the shop (the wallet pays their rent).
 """
 import re
 import secrets
@@ -24,7 +27,7 @@ from app.core.permissions import Perm
 from app.models.voice import VoiceCallerId, VoiceConnection, VoiceReceptionist
 from app.services import audit_service
 from app.services.email import render
-from app.services.voice.numbers import KIND_LABELS, KINDS, PROVIDERS
+from app.services.voice.numbers import CALL_PROVIDERS, KIND_LABELS, KINDS, PLIVO_LIKE, PROVIDERS
 from app.utils.contact_normalize import InvalidValue, parse_phone
 from app.utils.time import utcnow
 
@@ -39,7 +42,7 @@ FIELDS = {
     "plivo": [("auth_id", "Auth ID", False), ("auth_token", "Auth token", True)],
     "twilio": [("account_sid", "Account SID", False), ("auth_token", "Auth token", True)],
 }
-NAMES = {"exotel": "Exotel", "plivo": "Plivo", "twilio": "Twilio"}
+NAMES = {"exotel": "Exotel", "plivo": "Plivo", "twilio": "Twilio", "vobiz": "Lead Orbit"}
 EXOTEL_REGIONS = ("api.in.exotel.com", "api.exotel.com")
 
 
@@ -57,6 +60,10 @@ def client_for(conn: VoiceConnection):
         from app.providers.voice.twilio import TwilioVoiceProvider
 
         return TwilioVoiceProvider(c["account_sid"], c["auth_token"])
+    if conn.provider == "vobiz":
+        from app.providers.voice.vobiz import VobizVoiceProvider
+
+        return VobizVoiceProvider(c["auth_id"], c["auth_token"])
     if conn.provider == "plivo":
         from app.providers.voice.plivo import PlivoVoiceProvider
 
@@ -113,8 +120,8 @@ def status_url(conn: VoiceConnection, call_id: str | None = None, attempt: int |
 
 
 def answer_url(conn: VoiceConnection, call_id: str, attempt: int) -> str:
-    """Plivo: fetched when the person answers; replies with the <Stream> to our WebSocket."""
-    return render.public_url(f"/public/voice/plivo/{conn.webhook_token}/answer/{call_id}/{attempt}")
+    """Plivo / Vobiz: fetched when the person answers; replies with the <Stream> to our WebSocket."""
+    return render.public_url(f"/public/voice/{conn.provider}/{conn.webhook_token}/answer/{call_id}/{attempt}")
 
 
 def incoming_url(conn: VoiceConnection) -> str:
@@ -137,6 +144,8 @@ def number_out(db: Session, n: VoiceCallerId) -> dict:
     return {"id": n.id, "number": n.number, "label": n.label, "country": n.country, "kind": n.kind,
             "kind_label": KIND_LABELS.get(n.kind, n.kind), "outbound": n.outbound, "status": n.status,
             "connection_id": n.connection_id,
+            "monthly_price": float(n.monthly_price) if n.monthly_price is not None else None,
+            "currency": n.currency, "paid_until": n.paid_until, "unpaid": n.renewal_failed_at is not None,
             "inbound": {"id": r.id, "name": r.name, "status": r.status} if r else None}
 
 
@@ -147,7 +156,8 @@ def out(db: Session, conn: VoiceConnection, show_url: bool = True) -> dict:
                            .order_by(VoiceCallerId.number)))
     return {"id": conn.id, "provider": conn.provider, "provider_name": NAMES[conn.provider], "label": conn.label,
             "account": _mask(conn.account_ref), "region": conn.region, "status": conn.status, "error": conn.error,
-            "checked_at": conn.checked_at, "created_at": conn.created_at,
+            "checked_at": conn.checked_at, "created_at": conn.created_at, "managed": conn.managed,
+            "kyc_status": conn.kyc_status,
             "inbound_url": incoming_url(conn) if show_url and conn.provider == "exotel" else None,
             "numbers": [number_out(db, n) for n in nums]}
 
@@ -181,6 +191,14 @@ def get(db: Session, ctx, conn_id: str) -> VoiceConnection:
     c = db.get(VoiceConnection, conn_id) if conn_id else None
     if c is None or c.application_id != ctx.application_id:
         raise NotFound("Connection not found")
+    return c
+
+
+def _own(db: Session, ctx, conn_id: str) -> VoiceConnection:
+    """A connection the business set up itself (Lead Orbit's managed one can't be edited here)."""
+    c = get(db, ctx, conn_id)
+    if c.managed:
+        raise ValidationFailed("Numbers bought in Lead Orbit are managed under Buy a number", code="MANAGED")
     return c
 
 
@@ -234,7 +252,7 @@ def connect(db: Session, ctx, *, provider: str, label: str | None, credentials: 
     if provider not in PROVIDERS:
         raise ValidationFailed("Choose Exotel, Plivo or Twilio", code="INVALID_PROVIDER")
     count = len(list(db.scalars(select(VoiceConnection.id).where(
-        VoiceConnection.application_id == ctx.application_id))))
+        VoiceConnection.application_id == ctx.application_id, VoiceConnection.managed.is_(False)))))
     if count >= MAX_CONNECTIONS:
         raise ValidationFailed(f"Up to {MAX_CONNECTIONS} provider accounts per workspace", code="LIMIT")
     c = _clean_creds(provider, credentials)
@@ -268,6 +286,11 @@ def connect(db: Session, ctx, *, provider: str, label: str | None, credentials: 
 def recheck(db: Session, ctx, conn_id: str) -> VoiceConnection:
     ctx.require(Perm.VOICE_WRITE)
     conn = get(db, ctx, conn_id)
+    if conn.managed:
+        from app.services.voice import shop
+
+        shop.refresh_kyc(db, conn)
+        return conn
     _check(conn, client_for(conn))
     return conn
 
@@ -276,7 +299,7 @@ def update_credentials(db: Session, ctx, conn_id: str, *, label: str | None, cre
                        region: str | None) -> VoiceConnection:
     """Rename, or paste new credentials (e.g. after rotating the token): checked before they're kept."""
     ctx.require(Perm.VOICE_WRITE)
-    conn = get(db, ctx, conn_id)
+    conn = _own(db, ctx, conn_id)
     if label is not None:
         conn.label = label.strip()[:80] or conn.label
     if conn.provider == "exotel" and region in EXOTEL_REGIONS:
@@ -304,7 +327,7 @@ def disconnect(db: Session, ctx, conn_id: str) -> None:
     ctx.require(Perm.VOICE_WRITE)
     from app.services.voice import receptionist
 
-    conn = get(db, ctx, conn_id)
+    conn = _own(db, ctx, conn_id)
     for r in list(db.scalars(select(VoiceReceptionist).join(VoiceCallerId,
                                                             VoiceCallerId.id == VoiceReceptionist.caller_id_id)
                              .where(VoiceCallerId.connection_id == conn.id,
@@ -342,10 +365,14 @@ def _add(db: Session, ctx, conn: VoiceConnection, number: str, *, ref: str | Non
     existing = db.scalar(select(VoiceCallerId).where(VoiceCallerId.application_id == ctx.application_id,
                                                      VoiceCallerId.number == parsed.e164))
     if existing is not None:
+        if existing.connection_id != conn.id and existing.monthly_price is not None:
+            raise ValidationFailed("You bought this number in Lead Orbit; it's listed under Buy a number.",
+                                   code="NUMBER_BOUGHT_HERE")
         if existing.connection_id != conn.id:
             existing.connection_id, existing.provider = conn.id, conn.provider
         existing.provider_ref = ref or existing.provider_ref
-        existing.status = "active"
+        if existing.status not in ("unpaid", "releasing"):
+            existing.status = "active"
         return existing
     total = len(list(db.scalars(select(VoiceCallerId.id).where(VoiceCallerId.application_id == ctx.application_id))))
     if total >= MAX_NUMBERS:
@@ -378,7 +405,7 @@ def sync_numbers(db: Session, ctx, conn_id: str) -> dict:
     from app.providers.voice.twilio import ProviderAuthError
 
     ctx.require(Perm.VOICE_WRITE)
-    conn = get(db, ctx, conn_id)
+    conn = _own(db, ctx, conn_id)
     if not settings.voice_live:
         return {"added": 0, "note": "Numbers are fetched from your provider when live calling is on."}
     try:
@@ -393,7 +420,7 @@ def sync_numbers(db: Session, ctx, conn_id: str) -> dict:
 
 def add_number(db: Session, ctx, conn_id: str, *, number: str, kind: str | None, label: str | None) -> VoiceCallerId:
     ctx.require(Perm.VOICE_WRITE)
-    conn = get(db, ctx, conn_id)
+    conn = _own(db, ctx, conn_id)
     n = _add(db, ctx, conn, number, ref=None, label=label, kind=kind)
     if n is None:
         raise ValidationFailed("Only Indian and US numbers can be used for now", code="UNSUPPORTED_COUNTRY")
@@ -420,6 +447,12 @@ def update_number(db: Session, ctx, number_id: str, data: dict) -> VoiceCallerId
 def remove_number(db: Session, ctx, number_id: str) -> None:
     ctx.require(Perm.VOICE_WRITE)
     n = _number(db, ctx, number_id)
+    conn = db.get(VoiceConnection, n.connection_id)
+    if conn is not None and conn.managed:
+        from app.services.voice import shop
+
+        shop.release(db, n, actor_id=ctx.user.id, reason="released by the business")
+        return
     for r in db.scalars(select(VoiceReceptionist).where(VoiceReceptionist.caller_id_id == n.id)):
         r.status = "lapsed"
         r.caller_id_id = None
@@ -471,12 +504,12 @@ def configure_inbound(db: Session, n: VoiceCallerId) -> str | None:
 
 def call_urls(db: Session, caller, pname: str, call_id: str, attempt: int) -> tuple[str | None, dict]:
     """The status callback and the stream (or answer) URL for one outbound call attempt."""
-    if pname not in PROVIDERS or caller is None or not caller.connection_id:
+    if pname not in CALL_PROVIDERS or caller is None or not caller.connection_id:
         return None, {}
     conn = db.get(VoiceConnection, caller.connection_id)
     if conn is None:
         return None, {}
     meta = {"stream_url": stream_url(pname, call_id)}
-    if pname == "plivo":
+    if pname in PLIVO_LIKE:
         meta["answer_url"] = answer_url(conn, call_id, attempt)
     return status_url(conn, call_id, attempt), meta

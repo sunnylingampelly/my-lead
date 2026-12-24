@@ -62,6 +62,12 @@ class VoiceConnection(TenantMixin, TimestampMixin, Base):
     error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     provider_app_id: Mapped[str | None] = mapped_column(String(80), nullable=True)  # Plivo application for inbound
+    # managed: Lead Orbit's own Vobiz sub-account for this workspace (numbers bought in the app, services/voice/
+    # shop.py). The business never sees its credentials, can't edit or disconnect it, and pays through the wallet.
+    managed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    kyc_status: Mapped[str | None] = mapped_column(String(20), nullable=True)  # not_started|pending|verified|rejected
+    kyc_business_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    kyc_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     created_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
 
@@ -91,6 +97,11 @@ class VoiceCallerId(TenantMixin, TimestampMixin, Base):
                                                       nullable=True)
     provider_ref: Mapped[str | None] = mapped_column(String(80), nullable=True)  # the provider's id for the number
     outbound: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)  # campaigns may call from it
+    # Bought in Lead Orbit (managed connection): the monthly price charged to the wallet and until when it's paid.
+    monthly_price: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    paid_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True, index=True)
+    renewal_failed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
 
 class VoiceAudio(TenantMixin, TimestampMixin, Base):

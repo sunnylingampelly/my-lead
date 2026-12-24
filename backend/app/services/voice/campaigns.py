@@ -186,9 +186,11 @@ def draft_snapshot(db: Session, c: VoiceCampaign) -> dict | None:
     return snap
 
 
-def cost_estimate(recipients: int, seconds: float, country: str | None, ai: bool = False) -> dict:
-    """AI-agent calls: the AI per-minute rate x the expected minutes per answered call."""
+def cost_estimate(recipients: int, seconds: float, country: str | None, ai: bool = False, extra: float = 0.0) -> dict:
+    """AI-agent calls: the AI per-minute rate x the expected minutes per answered call. `extra`: the telephony of
+    numbers bought in Lead Orbit (rules.number_extra)."""
     unit, currency = rules.price_per_minute(country, ai=ai)
+    unit += extra if currency == "INR" else 0.0
     minutes = settings.AI_CALL_EXPECTED_MINUTES if ai else rules.billable_minutes(int(round(seconds)))
     return {"per_minute": unit, "currency": currency, "minutes_per_call": minutes, "ai": ai,
             "total": round(recipients * minutes * unit, 2)}
@@ -302,7 +304,8 @@ def readiness(db: Session, ctx, c: VoiceCampaign) -> tuple[list[ReadinessCheck],
     if est and est.eligible > 0:
         snap = draft_snapshot(db, c)
         if snap:
-            cost = cost_estimate(est.eligible, script.estimated_seconds(snap), country, ai=ai_call)
+            cost = cost_estimate(est.eligible, script.estimated_seconds(snap), country, ai=ai_call,
+                                 extra=rules.number_extra(db, c.application_id, country))
             checks.append(rd.wallet_check(db, ctx, cost["total"], cost["currency"], "voice"))
     return checks, est
 
@@ -501,6 +504,7 @@ def test_call(db: Session, ctx: AppContext, campaign_id: str, data: TestCall) ->
         if problem:
             raise ValidationFailed(problem, code="CALLING_UNAVAILABLE")
         unit, cur = rules.price_per_minute(country, ai=True)
+        unit += rules.number_extra(db, ctx.application_id, country) if cur == "INR" else 0.0
         worst = wl.convert(unit * max_minutes, cur, w.currency)
         from app.services.agency import budgets
 

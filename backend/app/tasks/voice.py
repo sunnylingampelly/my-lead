@@ -87,7 +87,7 @@ def process_voice_webhook(webhook_event_id: str) -> str:
                 if p.get("sid") and not call.provider_call_id:
                     call.provider_call_id = str(p["sid"])
                 applied = exotel_flow.handle(db, call, p, w.event_id)
-        elif provider in ("twilio", "plivo"):
+        elif provider in ("twilio", "plivo", "vobiz"):
             from app.services.voice import status_flow
 
             call = db.get(VoiceCall, p.get("call_ref")) if p.get("call_ref") else None
@@ -143,6 +143,15 @@ def sweep_ai_calls() -> int:
     from app.services.voice import ai_results
 
     return ai_results.sweep()
+
+
+@celery_app.task(name="app.tasks.voice.renew_bought_numbers")
+def renew_bought_numbers() -> int:
+    """Hourly: charge the monthly rent of numbers bought in Lead Orbit; pause, then release, unpaid ones."""
+    from app.services.voice import shop
+
+    with SessionLocal() as db:
+        return shop.renew_due(db)
 
 
 @celery_app.task(name="app.tasks.voice.renew_receptionist_numbers")

@@ -86,7 +86,8 @@ def launch(campaign_id: str) -> str:
             snap0 = draft_snapshot(db, c)
             ai_call = snap0.get("message_type") == "ai_agent"
             agent_id = (snap0.get("agent") or {}).get("id") if ai_call else None
-            cost0 = cost_estimate(est.eligible, script.estimated_seconds(snap0), country, ai=ai_call)
+            extra = rules.number_extra(db, c.application_id, country)
+            cost0 = cost_estimate(est.eligible, script.estimated_seconds(snap0), country, ai=ai_call, extra=extra)
             problem = wl.hold_or_fail(db, c, "voice", cost0["total"], cost0["currency"])
             if problem:
                 c.status, c.error = "failed", problem[:500]
@@ -113,7 +114,8 @@ def launch(campaign_id: str) -> str:
             snap = snap0
             # Each call picks one of the business's numbers (and so its provider account) at dial time.
             pname = "auto" if settings.voice_live else "simulation"
-            cost = cost_estimate(len(existing) + created, script.estimated_seconds(snap), country, ai=ai_call)
+            cost = cost_estimate(len(existing) + created, script.estimated_seconds(snap), country, ai=ai_call,
+                                 extra=extra)
             c.snapshot, c.provider, c.currency = snap, pname, cost["currency"]
             c.recipient_count, c.excluded = len(existing) + created, est.excluded
             c.estimated_cost = Decimal(str(cost["total"]))

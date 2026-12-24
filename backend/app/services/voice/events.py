@@ -52,7 +52,7 @@ def stream_talk_time(db: Session, call: VoiceCall, seconds: int) -> bool:
         return False
     call.duration_seconds = seconds
     call.billable_minutes = rules.billable_minutes(seconds)
-    unit, _ = rules.price_per_minute(call.country, ai=bool(call.agent_id))
+    unit = rules.call_price(call)
     call.cost = Decimal(str(round(call.billable_minutes * unit, 4)))
     return True
 
@@ -105,7 +105,7 @@ def apply(db: Session, call: VoiceCall, type_: str, *, occurred_at: datetime | N
         call.status = "voicemail" if call.answered_by == "machine" else "completed"
         call.answered_at = call.answered_at or at
         call.billable_minutes = rules.billable_minutes(call.duration_seconds)
-        unit, _ = rules.price_per_minute(call.country, ai=bool(call.agent_id))
+        unit = rules.call_price(call)
         call.cost = Decimal(str(round(call.billable_minutes * unit, 4)))
         call.error_code = call.error_message = None
         return True
