@@ -7,6 +7,7 @@ runs calls on Exotel, Twilio and Plivo alike. Inside the bridge audio is always 
   Closing the socket ends <Connect><Stream>, and so the call.
 * Plivo (Audio Streams): base64 μ-law; events start, media, dtmf, playedStream (our checkpoint has played), stop;
   we send playAudio, checkpoint and clearAudio. Closing the socket ends the call.
+* Vobiz (numbers bought in Lead Orbit): Plivo's format; ending sends a stop event before the socket closes.
 
 The idea of one handler per provider over a shared conversation comes from Bolna (github.com/bolna-ai/bolna, MIT).
 """
@@ -139,7 +140,14 @@ class PlivoWire:
         return None  # closing the socket ends the call
 
 
-WIRES = {"exotel": ExotelWire(), "twilio": TwilioWire(), "plivo": PlivoWire()}
+class VobizWire(PlivoWire):
+    name = "vobiz"
+
+    def stop(self, sid: str) -> dict | None:
+        return {"event": "stop", "streamId": sid}
+
+
+WIRES = {"exotel": ExotelWire(), "twilio": TwilioWire(), "plivo": PlivoWire(), "vobiz": VobizWire()}
 
 
 def for_provider(provider: str) -> ExotelWire | TwilioWire | PlivoWire:

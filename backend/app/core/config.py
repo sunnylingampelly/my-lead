@@ -116,6 +116,21 @@ class Settings(BaseSettings):
     SARVAM_TTS_MODEL: str = "bulbul:v3"
     # How long a pause ends what the person is saying (Sarvam's voice detection).
     SARVAM_STT_SILENCE_MS: int = 600
+    # Numbers bought inside Lead Orbit (services/voice/shop.py): Lead Orbit's Vobiz master account creates one
+    # sub-account per workspace, runs the customer's KYC (Vobiz-hosted, PAN + Aadhaar/GSTIN via DigiLocker) and buys
+    # numbers into it. Vobiz bills the master account; the workspace's wallet pays Lead Orbit. Without the keys, or
+    # while calls are simulated, buying is simulated too (made-up numbers, KYC approved at once).
+    VOBIZ_AUTH_ID: str | None = None
+    VOBIZ_AUTH_TOKEN: str | None = None
+    # Each workspace's sub-account logs in as numbers+<random>@this domain (a Lead Orbit mailbox), never as the
+    # customer, so a customer can't reset its password and call on Lead Orbit's bill.
+    VOBIZ_ACCOUNT_EMAIL_DOMAIN: str = "leadorbit.si"
+    # Monthly price of a bought number = Vobiz's monthly fee x this, rounded up to the next 99.
+    VOICE_NUMBER_MARKUP: float = 3.0
+    # Added per minute (INR) to AI calls on a bought number: the telephony Vobiz charges Lead Orbit (~0.42/min).
+    VOICE_NUMBER_MINUTE_INR: float = 1.25
+    # Days an unpaid bought number is kept (calls paused) before it is released.
+    VOICE_NUMBER_GRACE_DAYS: int = 7
     # Markets the pricing page lists AI calls as live in (the UAE is off at launch). Simulation works everywhere.
     VOICE_LIVE_COUNTRIES: list[str] = ["IN", "US"]
     # Platform-wide pacing of new calls a second.
@@ -605,6 +620,11 @@ class Settings(BaseSettings):
     def voice_live(self) -> bool:
         """Real phone calls (through the business's own provider account) rather than simulated ones."""
         return (self.VOICE_MODE or self.COMMUNICATION_MODE) == "live"
+
+    @property
+    def vobiz_live(self) -> bool:
+        """Real number purchases and KYC through Lead Orbit's Vobiz account."""
+        return self.voice_live and bool(self.VOBIZ_AUTH_ID and self.VOBIZ_AUTH_TOKEN)
 
     @property
     def dev_mailbox_active(self) -> bool:

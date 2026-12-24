@@ -8,6 +8,7 @@ from app.api.deps import DB, AppCtx
 from app.core.config import settings
 from app.core.errors import ValidationFailed
 from app.core.permissions import Perm
+from app.core.rate_limit import rate_limit
 from app.schemas.common import Page, PageParams
 from app.schemas.email import Audience, Estimate, ScheduleRequest
 from app.schemas.voice import (
@@ -250,7 +251,8 @@ def readiness(campaign_id: str, ctx: AppCtx, db: DB):
     calling = campaigns.calling_window(db, ctx, c, country)
     return {"ready": all(ch.ok for ch in checks), "checks": [ch.model_dump() for ch in checks],
             "estimate": est.model_dump() if est else None, "seconds": seconds,
-            "cost": campaigns.cost_estimate(est.eligible if est else 0, seconds, country, ai=campaigns.is_ai(db, c)),
+            "cost": campaigns.cost_estimate(est.eligible if est else 0, seconds, country, ai=campaigns.is_ai(db, c),
+                                            extra=rules.number_extra(db, c.application_id, country)),
             "country": country,
             "window": rules.window_for(country),  # legal window (kept for older clients)
             "calling_hours": calling, "wallet": wallet_info(db, ctx.organization_id)}
@@ -445,6 +447,65 @@ def delete_number(number_id: str, ctx: AppCtx, db: DB):
     connections.remove_number(db, ctx, number_id)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ------------------------------------------------------------------ buying numbers in Lead Orbit (KYC, monthly rent)
+
+
+class KycIn(BaseModel):
+    business_type: str = Field(max_length=20)
+
+
+class BuyIn(BaseModel):
+    number: str = Field(min_length=8, max_length=20)
+    label: str | None = Field(None, max_length=80)
+
+
+@router.get("/shop", dependencies=[Depends(rate_limit("voice_shop_status", 60))])
+def shop_status(ctx: AppCtx, db: DB, check: bool = False):
+    """Whether numbers can be bought here, and the workspace's KYC (check=true asks Vobiz for the latest)."""
+    from app.services.voice import shop
+
+    out = shop.check_kyc(db, ctx) if check else shop.status(db, ctx)
+    db.commit()
+    return out
+
+
+@router.post("/shop/kyc", dependencies=[Depends(rate_limit("voice_shop_kyc", 10))])
+def shop_start_kyc(body: KycIn, ctx: AppCtx, db: DB):
+    """Start KYC: returns the link to Vobiz's KYC page (None when already done or simulated)."""
+    from app.services.voice import shop
+
+    res = shop.start_kyc(db, ctx, business_type=body.business_type)
+    db.commit()
+    return res
+
+
+@router.get("/shop/numbers", dependencies=[Depends(rate_limit("voice_shop_search", 60))])
+def shop_search(ctx: AppCtx, db: DB, q: str | None = Query(None, max_length=12)):
+    from app.services.voice import shop
+
+    return {"items": shop.search(db, ctx, q)}
+
+
+@router.post("/shop/numbers", status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(rate_limit("voice_shop_buy", 10))])
+def shop_buy(body: BuyIn, ctx: AppCtx, db: DB):
+    from app.services.voice import connections, shop
+
+    n = shop.buy(db, ctx, number=body.number, label=body.label)
+    db.commit()
+    return connections.number_out(db, n)
+
+
+@router.post("/shop/numbers/{number_id}/pay")
+def shop_pay(number_id: str, ctx: AppCtx, db: DB):
+    """Pay a paused number's rent now (after a top-up)."""
+    from app.services.voice import connections, shop
+
+    n = shop.pay_now(db, ctx, number_id)
+    db.commit()
+    return connections.number_out(db, n)
 
 
 # ------------------------------------------------------------------ AI agents answering your numbers (inbound calls)

@@ -113,6 +113,11 @@ celery_app.conf.update(
             "task": "app.tasks.voice.sweep_ai_calls",
             "schedule": 300.0,
         },
+        # Monthly rent of numbers bought in Lead Orbit (each is due 30 days after the last payment).
+        "renew-bought-voice-numbers": {
+            "task": "app.tasks.voice.renew_bought_numbers",
+            "schedule": crontab(minute=20),
+        },
         "retry-webhook-deliveries": {
             "task": "app.tasks.webhooks.retry_webhook_deliveries",
             "schedule": 60.0,

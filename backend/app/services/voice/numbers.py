@@ -25,7 +25,9 @@ KIND_LABELS = {"series_140": "140-series (promotional)", "series_160": "160-seri
                "exophone": "Regular number (service, transactional and test calls)",
                "local": "Local", "toll_free": "Toll-free"}
 COUNTRY_NAME = {"IN": "India", "AE": "the UAE", "US": "the United States"}
-PROVIDERS = ("exotel", "plivo", "twilio")
+PROVIDERS = ("exotel", "plivo", "twilio")  # accounts a business connects itself
+CALL_PROVIDERS = (*PROVIDERS, "vobiz")  # + Lead Orbit's own (numbers bought in the app, services/voice/shop.py)
+PLIVO_LIKE = ("plivo", "vobiz")  # same call API, callbacks and stream format
 
 
 @dataclass(frozen=True)

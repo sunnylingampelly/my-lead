@@ -94,6 +94,12 @@ export const voiceApi = (appId: string) => {
       data(http.post<YourNumber>(`${b}/connections/${id}/numbers`, body)),
     updateNumber: (id: string, body: { kind?: string; label?: string | null; outbound?: boolean }) => data(http.patch<YourNumber>(`${b}/numbers/${id}`, body)),
     removeNumber: (id: string) => data(http.delete(`${b}/numbers/${id}`)),
+    shop: (check = false) => data(http.get<ShopStatus>(`${b}/shop`, { params: check ? { check: true } : {} })),
+    startKyc: (body: { business_type: string }) =>
+      data(http.post<{ url: string | null; kyc_status: string }>(`${b}/shop/kyc`, body)),
+    searchNumbers: (q?: string) => data(http.get<{ items: ShopNumber[] }>(`${b}/shop/numbers`, { params: q ? { q } : {} })),
+    buyNumber: (body: { number: string; label?: string | null }) => data(http.post<YourNumber>(`${b}/shop/numbers`, body)),
+    payNumber: (id: string) => data(http.post<YourNumber>(`${b}/shop/numbers/${id}/pay`)),
   }
 }
 
@@ -112,6 +118,7 @@ export const vqk = {
   preview: (appId: string, id: string) => ['voice', appId, 'preview', id] as const,
   report: (appId: string, id: string) => ['voice', appId, 'report', id] as const,
   connections: (appId: string) => ['voice', appId, 'connections'] as const,
+  shop: (appId: string) => ['voice', appId, 'shop'] as const,
 }
 
 const LIVE = ['queued', 'sending']
@@ -135,6 +142,8 @@ export const useVoiceCampaign = (appId: string, id: string) =>
     queryFn: () => voiceApi(appId).campaign(id),
     refetchInterval: (q) => (q.state.data && LIVE.includes(q.state.data.status) ? 2500 : false),
   })
+export const useVoiceShop = (appId: string, check = false) =>
+  useQuery({ queryKey: [...vqk.shop(appId), check], queryFn: () => voiceApi(appId).shop(check) })
 export const useVoiceConnections = (appId: string) => useQuery({ queryKey: vqk.connections(appId), queryFn: () => voiceApi(appId).connections() })
 export const useVoiceReport = (appId: string, id: string, live: boolean) =>
   useQuery({ queryKey: vqk.report(appId, id), queryFn: () => voiceApi(appId).report(id), refetchInterval: live ? 2500 : 15_000 })
@@ -151,6 +160,11 @@ export interface YourNumber {
   outbound: boolean
   status: string
   connection_id: string | null
+  /** Bought in Lead Orbit: the monthly rent from the wallet, paid until, and whether this month's rent failed. */
+  monthly_price: number | null
+  currency: string | null
+  paid_until: string | null
+  unpaid: boolean
   /** The AI agent answering calls to it, if any. */
   inbound: { id: string; name: string; status: string } | null
 }
@@ -158,8 +172,11 @@ export interface YourNumber {
 /** The business's own account with a phone provider. Lead Orbit never sees more than the masked account id. */
 export interface VoiceConnection {
   id: string
-  provider: 'exotel' | 'plivo' | 'twilio'
+  provider: 'exotel' | 'plivo' | 'twilio' | 'vobiz'
   provider_name: string
+  /** Lead Orbit's own account for numbers bought in the app (can't be edited or disconnected). */
+  managed: boolean
+  kyc_status: string | null
   label: string | null
   account: string | null
   region: string | null
@@ -170,6 +187,26 @@ export interface VoiceConnection {
   /** Exotel only, for members who can edit voice: the address to paste into a Voicebot applet (it holds a secret). */
   inbound_url: string | null
   numbers: YourNumber[]
+}
+
+/** Buying numbers in Lead Orbit: whether it's on, and the workspace's KYC. */
+export interface ShopStatus {
+  available: boolean
+  simulated: boolean
+  connection_id: string | null
+  kyc_status: 'not_started' | 'pending' | 'verified' | 'rejected'
+  business_type: string | null
+  business_types: { key: string; label: string; needs: string }[]
+  minute_extra: number
+  currency: string
+  grace_days: number
+}
+
+export interface ShopNumber {
+  number: string
+  region: string
+  monthly_price: number
+  currency: string
 }
 
 export interface ConnectionsMeta {

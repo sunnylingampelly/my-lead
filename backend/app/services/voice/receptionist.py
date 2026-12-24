@@ -236,6 +236,9 @@ def can_answer(db: Session, r: VoiceReceptionist) -> str | None:
 
     if r.status != "active" or not r.campaign_id or not r.agent_id:
         return "paused"
+    number = db.get(VoiceCallerId, r.caller_id_id) if r.caller_id_id else None
+    if number is not None and number.status != "active":  # e.g. a bought number whose monthly rent is unpaid
+        return "number_paused"
     app = db.get(Application, r.application_id)
     if app is None or app.client_status in ON_HOLD:  # a paused or archived agency client
         return "client_on_hold"

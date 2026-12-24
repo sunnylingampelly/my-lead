@@ -414,6 +414,7 @@ export function PrivacyPolicyPage() {
             'email delivery providers such as Amazon SES (sending your emails);',
             'Cashfree Payments (payments and refunds);',
             'Sarvam AI (speech recognition and voices for AI phone calls, where you use them);',
+            'Vobiz (phone numbers you buy in Lead Orbit, their calls, and the KYC check Indian rules require for them);',
             'OpenRouter and the AI model providers it routes to (AI replies, drafts and summaries), called without asking them to store your data;',
             'Google (Calendar and Gmail), Microsoft (Outlook and Microsoft 365) and Slack, only if you connect them.',
           ]}

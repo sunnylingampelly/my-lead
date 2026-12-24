@@ -117,6 +117,30 @@ def price_per_minute(country: str | None, ai: bool = False) -> tuple[float, str]
     return float(t["per_minute"]), t["currency"]
 
 
+def call_price(call) -> float:
+    """Per started minute of this call: the AI or message rate, plus the telephony for a number bought in Lead
+    Orbit (Vobiz bills Lead Orbit for those calls; on the business's own account it pays the provider itself)."""
+    unit, currency = price_per_minute(call.country, ai=bool(call.agent_id))
+    if call.provider == "vobiz" and currency == "INR":
+        unit += float(settings.VOICE_NUMBER_MINUTE_INR)
+    return unit
+
+
+def number_extra(db, application_id: str, country: str | None) -> float:
+    """For estimates and wallet holds: the telephony a bought number adds a minute, when the workspace has one that
+    could place the calls (counted for every call, to hold enough)."""
+    from sqlalchemy import select
+
+    from app.models.voice import VoiceCallerId
+
+    if country != "IN" or not application_id:
+        return 0.0
+    has = db.scalar(select(VoiceCallerId.id).where(VoiceCallerId.application_id == application_id,
+                                                   VoiceCallerId.provider == "vobiz",
+                                                   VoiceCallerId.status == "active").limit(1))
+    return float(settings.VOICE_NUMBER_MINUTE_INR) if has else 0.0
+
+
 def billable_minutes(duration_seconds: int) -> int:
     return math.ceil(duration_seconds / 60) if duration_seconds > 0 else 0
 

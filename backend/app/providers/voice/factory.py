@@ -4,7 +4,7 @@ from app.core.config import settings
 from app.providers.voice.base import CallResult, OutboundCall, VoiceProvider
 from app.providers.voice.simulation import SimulationVoiceProvider
 
-LIVE_PROVIDERS = ("exotel", "plivo", "twilio")
+LIVE_PROVIDERS = ("exotel", "plivo", "twilio", "vobiz")  # vobiz: numbers bought in Lead Orbit
 
 
 def speech_missing() -> str | None:

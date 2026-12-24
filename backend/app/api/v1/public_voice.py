@@ -172,7 +172,7 @@ async def _params(request: Request) -> dict[str, str]:
 def _connection(db, provider: str, token: str):
     from app.services.voice import connections
 
-    conn = connections.by_token(db, provider, token) if provider in ("twilio", "plivo") else None
+    conn = connections.by_token(db, provider, token) if provider in ("twilio", "plivo", "vobiz") else None
     if conn is None:
         raise Unauthorized("Unknown connection", code="INVALID_SIGNATURE")
     return conn
@@ -190,7 +190,7 @@ def _twilio_signed(conn, url: str, params: dict, request: Request) -> None:
 @router.post("/webhooks/voice/{provider}/{token}/status/{call_id}/{attempt}", include_in_schema=False,
              dependencies=[Depends(rate_limit("voice_status", 600))])
 async def provider_status(provider: str, token: str, call_id: str, attempt: int, request: Request, db: DB):
-    """Twilio / Plivo progress for one outbound call attempt (ringing, answered, ended with the talk time)."""
+    """Twilio / Plivo / Vobiz progress for one outbound call attempt (ringing, answered, ended with the talk time)."""
     from app.models.voice import VoiceCall
     from app.services.voice import connections
 
@@ -199,6 +199,8 @@ async def provider_status(provider: str, token: str, call_id: str, attempt: int,
     if provider == "twilio":
         _twilio_signed(conn, connections.status_url(conn, call_id, attempt), params, request)
         from app.providers.voice.twilio import parse_callback
+    elif provider == "vobiz":
+        from app.providers.voice.vobiz import parse_callback
     else:
         from app.providers.voice.plivo import parse_callback
     call = db.get(VoiceCall, call_id)
@@ -213,7 +215,8 @@ async def provider_status(provider: str, token: str, call_id: str, attempt: int,
     return Response(status_code=204)
 
 
-@router.post("/webhooks/voice/{provider}/{token}/status", include_in_schema=False)
+@router.post("/webhooks/voice/{provider}/{token}/status", include_in_schema=False,
+             dependencies=[Depends(rate_limit("voice_status", 600))])
 async def provider_status_inbound(provider: str, token: str, request: Request, db: DB):
     """Status for inbound calls: their talk time is measured on the stream, so these are only checked."""
     from app.services.voice import connections
@@ -228,16 +231,18 @@ def _xml(body: str) -> Response:
     return Response(content=body, media_type="application/xml", headers=NO_STORE)
 
 
-@router.post("/public/voice/plivo/{token}/answer/{call_id}/{attempt}", include_in_schema=False,
+@router.post("/public/voice/{provider}/{token}/answer/{call_id}/{attempt}", include_in_schema=False,
              dependencies=[Depends(rate_limit("voice_answer", 120))])
-async def plivo_answer(token: str, call_id: str, attempt: int, request: Request, db: DB):
-    """Plivo: the person answered an outbound call; stream it to our WebSocket."""
+async def plivo_answer(provider: str, token: str, call_id: str, attempt: int, request: Request, db: DB):
+    """Plivo / Vobiz: the person answered an outbound call; stream it to our WebSocket."""
     from app.models.voice import VoiceCall
     from app.providers.voice.plivo import stream_xml
     from app.services.voice import connections
     from app.services.voice.events import FINAL
 
-    conn = _connection(db, "plivo", token)
+    if provider not in ("plivo", "vobiz"):
+        raise Unauthorized("Unknown connection", code="INVALID_SIGNATURE")
+    conn = _connection(db, provider, token)
     params = await _params(request)
     call = db.get(VoiceCall, call_id)
     if call is None or call.application_id != conn.application_id or call.attempts != attempt \
@@ -247,13 +252,13 @@ async def plivo_answer(token: str, call_id: str, attempt: int, request: Request,
     if sid and call.provider_call_id != sid:
         call.provider_call_id = sid
         db.commit()
-    return _xml(stream_xml(connections.stream_url("plivo", call_id)))
+    return _xml(stream_xml(connections.stream_url(provider, call_id)))
 
 
 @router.post("/public/voice/{provider}/{token}/incoming", include_in_schema=False,
              dependencies=[Depends(rate_limit("voice_incoming", 120))])
 async def provider_incoming(provider: str, token: str, request: Request, db: DB):
-    """Twilio / Plivo: someone is calling one of the business's numbers. An AI agent answers over a stream."""
+    """Twilio / Plivo / Vobiz: someone is calling one of the business's numbers. An AI agent answers over a stream."""
     from app.providers.voice.plivo import stream_xml
     from app.providers.voice.twilio import stream_twiml
     from app.services.voice import connections, receptionist
@@ -265,6 +270,11 @@ async def provider_incoming(provider: str, token: str, request: Request, db: DB)
         sid = params.get("CallSid")
     else:
         sid = params.get("CallUUID")
+    from app.models.voice import VoiceCall
+
+    if sid and db.scalar(select(VoiceCall.id).where(VoiceCall.provider == provider,
+                                                    VoiceCall.provider_call_id == str(sid)[:128]).limit(1)):
+        return _xml('<Response><Hangup reason="rejected"/></Response>')  # a call is answered once (no replays)
     if not connections.inbound_is_real(conn, sid):
         return _xml('<Response><Hangup reason="rejected"/></Response>')
     call = receptionist.incoming_call(db, conn, to=params.get("To") or "", from_=params.get("From") or "", sid=sid)
