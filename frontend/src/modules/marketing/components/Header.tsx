@@ -7,7 +7,8 @@ import { Logo } from '@/components/logo'
 import { useAuth } from '@/hooks/useAuth'
 import { appHref } from '@/lib/hosts'
 import { cn } from '@/lib/utils'
-import { PRODUCTS } from '../products'
+import { isSoon, PRODUCTS } from '../products'
+import { useVoiceLive } from '../pricing'
 import { useHomePath } from '../useHomePath'
 import { CtaLink } from './Buttons'
 
@@ -25,6 +26,7 @@ function SoonTag() {
 /** The Products mega-menu: opens on hover or click, arrow keys move between items, Escape closes. */
 function ProductsMenu() {
   const [open, setOpen] = useState(false)
+  const voiceLive = useVoiceLive()
   const home = useHomePath()
   const btn = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -142,7 +144,7 @@ function ProductsMenu() {
                         <span className="min-w-0">
                           <span className="flex items-center gap-2 text-sm font-medium text-white">
                             {p.name}
-                            {p.soon && <SoonTag />}
+                            {isSoon(p, voiceLive) && <SoonTag />}
                           </span>
                           <span className="mt-0.5 block text-[13px] leading-snug text-white/50">{p.line}</span>
                         </span>
@@ -172,6 +174,7 @@ function ProductsMenu() {
 /** Full-screen menu for phones. */
 function MobileSheet({ onClose, signedIn }: { onClose: () => void; signedIn: boolean }) {
   const closeBtn = useRef<HTMLButtonElement>(null)
+  const voiceLive = useVoiceLive()
   useEffect(() => {
     closeBtn.current?.focus()
     const prev = document.body.style.overflow
@@ -220,7 +223,7 @@ function MobileSheet({ onClose, signedIn }: { onClose: () => void; signedIn: boo
                 <span className="min-w-0">
                   <span className="flex items-center gap-2 text-[15px] font-medium text-white">
                     {p.name}
-                    {p.soon && <SoonTag />}
+                    {isSoon(p, voiceLive) && <SoonTag />}
                   </span>
                   <span className="block truncate text-xs text-white/45">{p.line}</span>
                 </span>

@@ -336,6 +336,10 @@ class Settings(BaseSettings):
     AUTOPAY_ENABLED: bool = True
     AUTOPAY_RENEW_DAYS_BEFORE: int = 3  # top up this many days before a Pro renewal the wallet cannot cover
     VOICE_MAX_CONCURRENT_CALLS: int = 10
+    # Inbound AI calls (the receptionist): at most this many at once per workspace, and only while the wallet covers
+    # VOICE_INBOUND_RESERVE_MINUTES of AI time for every live one (calls are billed when they end).
+    VOICE_MAX_INBOUND_CALLS: int = 5
+    VOICE_INBOUND_RESERVE_MINUTES: int = 5
     # Older recorded/text-to-speech message calls (no longer launched): price per started minute, kept for their
     # reports. Calls are excluded from plan discounts (NO_DISCOUNT_CHANNELS).
     VOICE_PRICING: dict = {"IN": {"currency": "INR", "per_minute": 4.49}, "US": {"currency": "USD", "per_minute": 0.0209},

@@ -172,7 +172,7 @@ export function CommandPalette({ open, onOpenChange, onShortcuts }: { open: bool
         list.push({ id: `n-${item.to}`, group: 'Go to', label: item.label, icon: item.icon, run: go(item.to), shortcut: item.shortcut })
       }
       for (const c of item.children ?? []) {
-        if (seen.has(c.to)) continue
+        if (c.soon || seen.has(c.to)) continue
         seen.add(c.to)
         const shortcut = c.shortcut ?? (c === sharedChild ? item.shortcut : undefined)
         if (c.action === 'assistant') {

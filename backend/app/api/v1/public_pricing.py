@@ -47,7 +47,7 @@ def public_pricing(response: Response, currency: Literal["INR", "AED", "USD"] = 
         "gst_rate": float(settings.GST_RATE) if currency == "INR" and settings.GST_REGISTERED else None,
         # UAE: sold to VAT-registered businesses only, reverse charge (no UAE VAT on our invoice).
         "reverse_charge": uae,
-        # Channels open in this market: live AI calls only go to VOICE_LIVE_COUNTRIES (US at launch); UAE calls are
+        # Channels open in this market: live AI calls only go to VOICE_LIVE_COUNTRIES (India and the US); UAE calls are
         # also behind VOICE_UAE_ENABLED. Anything else shows "coming soon". SMS is not offered.
         "channels": {"voice": _voice_open(home)},
         # False: AI calls are coming soon in every market (the site says "coming soon", not "coming soon in India").

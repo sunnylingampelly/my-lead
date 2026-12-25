@@ -79,7 +79,8 @@ export interface Product {
   compliance: { title: string; text: string }[]
   /** `free`: nothing to pay on any plan, so the page shows the note alone. */
   pricing: { rates?: { key: RateKey; label: string; unit: string }[]; limits?: { key: LimitKey; label: string }[]; note: string; free?: boolean }
-  faq: FaqItem[]
+  /** `voice`: the answer to show instead while AI calls are switched off (withVoice()). */
+  faq: (FaqItem & { voice?: string })[]
 }
 
 const RE: Pick<UseCase, 'industry' | 'icon'> = { industry: 'Real estate', icon: Building2 }
@@ -279,7 +280,7 @@ export const PRODUCTS: Product[] = [
     related: [
       { slug: 'crm', text: 'Chats are saved to the contact timeline, with a summary of what was asked.' },
       { slug: 'automation', text: 'Start a workflow when the bot captures a lead or a chat closes.' },
-      { slug: 'voice', text: 'Coming soon: the same knowledge will power an AI agent that calls leads back.' },
+      { slug: 'voice', text: 'The same knowledge powers an AI agent that calls leads back and answers your phone.' },
     ],
     useCases: [
       { ...RE, text: 'Answer questions on price, possession dates and amenities at midnight, and book site visits for the sales team.' },
@@ -470,20 +471,20 @@ export const PRODUCTS: Product[] = [
     icon: PhoneCall,
     meta: {
       title: 'Voice & AI calling agents · Lead Orbit',
-      description: 'Call leads with a trained AI agent that holds a real conversation and logs the outcome to your CRM, from your own Exotel, Plivo or Twilio numbers. Coming soon.',
+      description: 'Call leads and answer your phone with a trained AI agent that speaks English, Hindi, Tamil or Telugu, holds a real conversation and logs the outcome to your CRM, from your own Exotel, Plivo or Twilio numbers.',
     },
     hero: {
       eyebrow: 'Voice & AI calls',
       title: ['AI agents that ', 'call, qualify', ' and book the next step.'],
       subhead:
-        'Every campaign call is handled by an AI agent you train: it holds a real conversation, qualifies the lead and logs the outcome. Agents call from your own numbers and answer calls to them, through your Exotel, Plivo or Twilio account. AI calls are coming soon.',
+        'Every call is handled by an AI agent you train: it holds a real conversation in English, Hindi, Tamil or Telugu, qualifies the lead and logs the outcome. Agents call from your own numbers and answer calls to them, through your Exotel, Plivo or Twilio account.',
     },
     features: [
       {
         title: 'A conversation, not a broadcast',
         text: 'The AI agent introduces itself, listens and replies in real time, answers questions from what you taught it and ends politely when asked.',
-        bullets: ['Listens and replies in real time', 'English or Spanish on US calls', 'Press 9 or ask to stop, any time'],
-        visual: { kind: 'chips', items: ['AI agent', 'English (US)', 'Spanish (US)', 'Real-time replies', 'Press 9 to opt out'] },
+        bullets: ['Listens and replies in real time', 'English, Hindi, Tamil and Telugu, with Indian voices', 'Press 9 or ask to stop, any time'],
+        visual: { kind: 'chips', items: ['AI agent', 'English (India)', 'Hindi', 'Tamil', 'Telugu', 'Press 9 to opt out'] },
       },
       {
         title: 'An agent you train like a teammate',
@@ -500,7 +501,7 @@ export const PRODUCTS: Product[] = [
       {
         title: 'Your own numbers',
         text: 'Connect your Exotel, Plivo or Twilio account and your AI agents call from your numbers and answer calls to them. Lead Orbit checks the calling rules before every call.',
-        bullets: ['Exotel, Plivo and Twilio', 'Outbound campaigns and inbound answering', 'Calling-window and do-not-call checks'],
+        bullets: ['Exotel, Plivo and Twilio', 'Outbound campaigns and an AI receptionist for incoming calls', 'Calling-window and do-not-call checks'],
         visual: { kind: 'steps', items: ['Your number', 'Rules check', 'AI agent', 'Call placed'] },
       },
     ],
@@ -510,15 +511,15 @@ export const PRODUCTS: Product[] = [
       { slug: 'automation', text: 'Branch a journey on whether the call was answered or went to voicemail.' },
     ],
     useCases: [
-      { ...RE, text: 'Call every new US enquiry within minutes to confirm budget and book a viewing.' },
-      { ...EDU, text: 'Reach US applicants who started but did not finish, and book a counsellor call.' },
-      { ...D2C, text: 'Call US customers who asked for a callback, and log what they wanted.' },
-      { ...CLINIC, text: 'Appointment reminders with an easy way to confirm or reschedule.' },
-      { ...AGENCY, text: 'Run qualification calls for US clients’ ad campaigns, with outcomes in their CRM.' },
+      { ...RE, text: 'Call every new property enquiry within minutes to confirm budget and book a site visit.' },
+      { ...EDU, text: 'Reach applicants who started but did not finish, and book a counsellor call, in Hindi or English.' },
+      { ...D2C, text: 'Call customers who asked for a callback, and log what they wanted.' },
+      { ...CLINIC, text: 'Answer calls after hours, book appointments and send reminders with an easy way to reschedule.' },
+      { ...AGENCY, text: 'Run qualification calls for clients’ ad campaigns, with outcomes in their CRM.' },
     ],
     compliance: [
-      { title: 'TCPA calling windows', text: 'Calls are held to TCPA windows in the recipient’s US time zone, with caller identification on every call.' },
-      { title: 'India: coming soon', text: 'Live calls to Indian numbers are not open yet. The TRAI rules are built in for when they are: 140 series for promotional and 160 series for service calls, and legal calling hours.' },
+      { title: 'TRAI rules in India', text: 'Promotional calls only from 140-series numbers, service calls from 160-series or regular numbers, and only within legal calling hours.' },
+      { title: 'TCPA calling windows', text: 'US calls are held to TCPA windows in the recipient’s time zone, with caller identification on every call.' },
       { title: 'UAE: coming soon', text: 'UAE rules (Cabinet Resolution 56/2024) require calls from your own licensed UAE number, which isn’t supported yet. The rules are built in: weekdays 09:00 to 18:00, a recording notice, no calls after a refusal or to DNCR numbers.' },
       { title: 'Opt-out on every call', text: 'Press 9 to opt out, or ask the AI agent to stop calling; both are honoured everywhere.' },
       { title: 'Do-not-call checks', text: 'Opted-out and do-not-call contacts are skipped before a campaign starts.' },
@@ -531,9 +532,9 @@ export const PRODUCTS: Product[] = [
       note: 'Pay per started minute of connected call time for the speech and AI; transcripts and summaries are included. Your phone provider bills you for your numbers and the line.',
     },
     faq: [
-      { q: 'Which countries can I call?', a: 'AI calls are coming soon. We will open them country by country, starting with the US, then India and the UAE, with each country’s calling rules built in.' },
-      { q: 'Do I need my own phone number?', a: 'Yes. Buy numbers from Exotel, Plivo or Twilio and connect your account in Lead Orbit. Your AI agents then call from those numbers and answer calls to them. Your provider bills you for the numbers and the line; Lead Orbit charges per minute for the speech and AI.' },
-      { q: 'What languages can the AI agent speak?', a: 'On US calls: English and Spanish. Agents can also be set to English (India), Hindi, Tamil, Telugu or Arabic for testing in simulation, ready for when calls to India and the UAE open. Each agent speaks the language you set for it.' },
+      { q: 'Which countries can I call?', a: 'India and the US, with each country’s calling rules built in: TRAI in India, TCPA in the US. UAE calls are coming soon, because they need a licensed UAE number.' },
+      { q: 'Do I need my own phone number?', a: 'Yes. Buy numbers from Exotel, Plivo or Twilio and connect your account in Lead Orbit. Your AI agents then call from those numbers and answer calls to them. Your provider bills you for the numbers and the line; Lead Orbit charges per minute for the speech and AI. Buying a number inside Lead Orbit is coming soon.' },
+      { q: 'What languages can the AI agent speak?', a: 'English, Hindi, Tamil and Telugu, with natural Indian voices; US calls are in English. Each agent speaks the language you set for it. Spanish and Arabic agents can be tried in simulation, but can’t take live calls yet.' },
       { q: 'What happens after a call?', a: 'The recording, transcript, summary, interest level and any callback time are saved to the contact, and a callback becomes a CRM task.' },
       { q: 'Can people opt out?', a: 'Yes. They can press 9, or simply tell the AI agent to stop calling. Either way they are added to your do-not-call list.' },
     ],
@@ -806,7 +807,7 @@ export const PRODUCTS: Product[] = [
     ],
     related: [
       { slug: 'lead-forms', text: 'The most common trigger: a new form submission.' },
-      { slug: 'voice', text: 'Coming soon: use AI calls as a step, and branch on the outcome.' },
+      { slug: 'voice', text: 'Use an AI call as a step, and branch on the outcome.' },
       { slug: 'crm', text: 'Create deals, move stages and assign owners from a journey.' },
     ],
     useCases: [
@@ -826,7 +827,7 @@ export const PRODUCTS: Product[] = [
     },
     faq: [
       { q: 'Do workflows cost extra?', a: 'No. Building and running journeys is included. Emails, calls and AI replies they send are charged at the usual rates from your wallet.' },
-      { q: 'Can a journey call someone with the AI agent?', a: 'AI calls are coming soon. When they open, you will add a call step that uses one of your AI agents, then branch on whether the call was answered or went to voicemail.' },
+      { q: 'Can a journey call someone with the AI agent?', a: 'Yes. Add a call step that uses one of your AI agents, then branch on whether the call was answered or went to voicemail.', voice: 'AI calls are coming soon. When they open, you will add a call step that uses one of your AI agents, then branch on whether the call was answered or went to voicemail.' },
       { q: 'Will a lead keep getting follow-ups after they reply?', a: 'Not if you switch on “stop on reply”: when a lead answers one of your emails, they leave the workflow and the reply lands in your unified inbox.' },
       { q: 'Can other tools start or receive workflow events?', a: 'Yes. Leads from JustDial, IndiaMART, property portals, Google Ads, Zapier or Make can start a workflow like a form does, and on Pro the REST API and webhooks connect your own systems.' },
       { q: 'Can one journey use several channels?', a: 'Yes. A single journey can send an email, wait and place a call, choosing the next step from what the contact did.' },
@@ -869,7 +870,7 @@ export const PRODUCTS: Product[] = [
     related: [
       { slug: 'email', text: 'Campaign reports with opens, clicks and bounces.' },
       { slug: 'crm', text: 'Pipeline, win rate and revenue reports.' },
-      { slug: 'voice', text: 'Coming soon: answer rates, outcomes and AI call summaries.' },
+      { slug: 'voice', text: 'Answer rates, outcomes and AI call summaries.' },
     ],
     useCases: [
       { ...RE, text: 'See whether 99acres, MagicBricks, Housing.com or your own ads bring in the buyers who actually book.' },
@@ -1046,4 +1047,24 @@ export const PRODUCT_BY_SLUG = Object.fromEntries(PRODUCTS.map((p) => [p.slug, p
 
 export function findProduct(slug: string | undefined): Product | undefined {
   return PRODUCTS.find((p) => p.slug === slug)
+}
+
+/** Whether a product is "coming soon": AI calls follow the server switch (useVoiceLive), the rest their `soon` flag. */
+export function isSoon(p: Product, voiceLive: boolean) {
+  return p.slug === 'voice' ? !voiceLive : !!p.soon
+}
+
+/**
+ * The product as the site should show it right now. While AI calls are off, the voice page is "coming soon"
+ * and other pages' AI-call links and answers say so; once on, the copy is shown as written.
+ * @example withVoice(PRODUCT_BY_SLUG.automation, false).related // the voice card reads "Coming soon: Use an AI call…"
+ */
+export function withVoice(p: Product, voiceLive: boolean): Product {
+  if (voiceLive) return p.slug === 'voice' ? { ...p, soon: false } : p
+  return {
+    ...p,
+    soon: isSoon(p, false),
+    related: p.related.map((r) => (r.slug === 'voice' ? { ...r, text: `Coming soon: ${r.text.charAt(0).toLowerCase()}${r.text.slice(1)}` } : r)),
+    faq: p.faq.map((f) => (f.voice ? { ...f, a: f.voice } : f)),
+  }
 }

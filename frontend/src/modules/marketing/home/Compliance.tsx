@@ -5,9 +5,11 @@ import { cn } from '@/lib/utils'
 import { Accent } from '../components/GradientText'
 import { Reveal, Stagger, StaggerItem } from '../components/Reveal'
 import { Section, SectionHeading } from '../components/Section'
+import { useVoiceLive } from '../pricing'
 import { GlowCard } from './Highlights'
 
-type Status = 'live' | 'soon'
+/** `voice`: live once AI calls are switched on (VOICE_ENABLED), "coming soon" until then. */
+type Status = 'live' | 'soon' | 'voice'
 type Region = {
   key: string
   tab: string
@@ -30,7 +32,7 @@ const REGIONS: Region[] = [
       ['DPDP consent records with the wording, page and time of every opt-in', 'live'],
       ['A “Manage my data” page: people see, download or erase their data and withdraw consent', 'live'],
       ['GST tax invoices with CGST/SGST or IGST', 'live'],
-      ['AI calls with TRAI calling hours built in', 'soon'],
+      ['AI calls with TRAI calling hours and 140/160-series rules built in', 'voice'],
     ],
     proof: ConsentProof,
   },
@@ -59,8 +61,8 @@ const REGIONS: Region[] = [
       ['Email, lead forms, AI chatbot, CRM and automation', 'live'],
       ['CAN-SPAM postal address and unsubscribe in every email', 'live'],
       ['GDPR-style export and erasure', 'live'],
-      ['AI calls within TCPA calling windows in the recipient’s time zone', 'soon'],
-      ['Caller identification and a press-9 opt-out on marketing calls', 'soon'],
+      ['AI calls within TCPA calling windows in the recipient’s time zone', 'voice'],
+      ['Caller identification and a press-9 opt-out on marketing calls', 'voice'],
     ],
     proof: FooterProof,
   },
@@ -77,6 +79,7 @@ const BASICS = [
 export function Compliance() {
   const [active, setActive] = useState(0)
   const reduce = useReducedMotion()
+  const voiceLive = useVoiceLive()
   const r = REGIONS[active]!
   const Proof = r.proof
   return (
@@ -140,7 +143,7 @@ export function Compliance() {
               <h3 className="text-2xl font-medium tracking-[-0.02em] text-foreground sm:text-[1.75rem]">{r.title}</h3>
               <p className="mt-3 max-w-md text-[15px] leading-relaxed text-muted-foreground">{r.lead}</p>
               <ul className="mt-7 space-y-3.5">
-                {r.items.map(([text, status]) => (
+                {r.items.map(([text, s]) => ({ text, status: s === 'voice' ? (voiceLive ? 'live' : 'soon') : s })).map(({ text, status }) => (
                   <li key={text} className="flex items-start gap-3 text-[15px] leading-snug text-foreground">
                     {status === 'live' ? (
                       <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
@@ -280,6 +283,7 @@ function UnsubscribeProof() {
 }
 
 function FooterProof() {
+  const voiceLive = useVoiceLive()
   return (
     <ProofCard label="Email footer">
       <div className="mt-4 space-y-2 rounded-xl bg-slate-50 p-4 dark:bg-white/[0.04]">
@@ -295,7 +299,7 @@ function FooterProof() {
       <div className="mt-3">
         <Row k="Postal address" v={<Badge><Check className="size-3" strokeWidth={3} /> Included</Badge>} />
         <Row k="Unsubscribe" v={<Badge><Check className="size-3" strokeWidth={3} /> In every email</Badge>} />
-        <Row k="Calling window" v={<Badge tone="indigo">With AI calls, soon</Badge>} />
+        <Row k="Calling window" v={voiceLive ? <Badge><Check className="size-3" strokeWidth={3} /> On every AI call</Badge> : <Badge tone="indigo">With AI calls, soon</Badge>} />
       </div>
     </ProofCard>
   )

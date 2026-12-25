@@ -70,7 +70,7 @@ export interface PublicPricing {
   reverse_charge?: boolean
   /** The market these prices are for. */
   market?: 'IN' | 'AE' | 'US'
-  /** Channels open in this market: AI calls are live to US numbers; India and the UAE are "coming soon". */
+  /** Channels open in this market: AI calls are live to Indian and US numbers; the UAE is "coming soon". */
   channels?: Partial<Record<'voice', boolean>>
   /** False: AI calls are coming soon everywhere (VOICE_ENABLED off), not only in this market. */
   voice_enabled?: boolean
@@ -168,6 +168,11 @@ export function soonIn(p: PublicPricing | undefined) {
 export function soonWhere(p: Pick<PublicPricing, 'market' | 'currency'> | undefined) {
   const m = p?.market ?? (p?.currency === 'AED' ? 'AE' : p?.currency === 'INR' ? 'IN' : 'US')
   return m === 'AE' ? 'the UAE' : m === 'IN' ? 'India' : 'this market'
+}
+
+/** True once the server says AI calls are switched on (VOICE_ENABLED); false while loading or off, so voice copy says "coming soon" until then. */
+export function useVoiceLive() {
+  return usePublicPricing(guessCurrency()).data?.voice_enabled === true
 }
 
 export function usePublicPricing(currency: Currency) {

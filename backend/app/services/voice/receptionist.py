@@ -14,9 +14,9 @@ business pays its provider for the number and the call, and Lead Orbit charges p
 * Booking: the agent is given the next free times of the booking page and books with a marker
   `[BOOK|<start UTC ISO>|<name>|<email or ->]` that relay.py turns into a real booking (services/booking/public.py
   book_by_phone): the caller hears the confirmation (or that the time was just taken)."""
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -32,6 +32,8 @@ from app.utils.time import utcnow
 log = get_logger(__name__)
 SLOTS_OFFERED = 12
 ACTIVE = ("active", "paused")
+# A call still "ringing" after this long never reached the AI agent (the caller hung up first): it no longer holds a line.
+RING_SECONDS = 120
 
 
 def out(db: Session, r: VoiceReceptionist, show_setup: bool = True) -> dict:
@@ -248,6 +250,45 @@ def can_answer(db: Session, r: VoiceReceptionist) -> str | None:
     return None
 
 
+def live_calls(db: Session, application_id: str) -> int:
+    """Incoming AI calls in progress in this workspace now (any of its numbers)."""
+    from app.services.voice import events
+
+    now = utcnow()
+    campaigns = select(VoiceReceptionist.campaign_id).where(VoiceReceptionist.application_id == application_id,
+                                                            VoiceReceptionist.campaign_id.is_not(None))
+    return db.scalar(select(func.count()).select_from(VoiceCall).where(
+        VoiceCall.campaign_id.in_(campaigns),
+        or_((VoiceCall.status == "in_progress")
+            & (VoiceCall.created_at >= now - timedelta(seconds=events.MAX_TALK_SECONDS + 300)),
+            VoiceCall.status.in_(("dialing", "ringing")) & (VoiceCall.created_at >= now - timedelta(seconds=RING_SECONDS))),
+    )) or 0
+
+
+def line_free(db: Session, r: VoiceReceptionist, number: VoiceCallerId | None) -> str | None:
+    """None when one more call may be answered now; otherwise why not. At most VOICE_MAX_INBOUND_CALLS at once per
+    workspace, and the wallet must cover VOICE_INBOUND_RESERVE_MINUTES for each live call and this one: calls are
+    billed when they end, so without this a burst of calls could take the wallet far below zero.
+    Locks the workspace row until the caller commits, so two calls arriving together are counted one after the other."""
+    from app.models import Application
+    from app.services.billing import wallet as wl
+    from app.services.voice import rules
+
+    db.execute(select(Application.id).where(Application.id == r.application_id).with_for_update())
+    live = live_calls(db, r.application_id)
+    if live >= settings.VOICE_MAX_INBOUND_CALLS:
+        return "line_busy"
+    country = number.country if number else None
+    unit, currency = rules.price_per_minute(country, ai=True)
+    if number is not None and number.provider == "vobiz" and currency == "INR":
+        unit += float(settings.VOICE_NUMBER_MINUTE_INR)
+    w = wl.get_wallet(db, r.organization_id)
+    reserve = wl.convert(unit * settings.VOICE_INBOUND_RESERVE_MINUTES * (live + 1), currency, w.currency)
+    if wl.available(db, w, r.application_id) < reserve:
+        return "wallet_low"
+    return None
+
+
 def _contact_for(db: Session, application_id: str, phone: str) -> Contact | None:
     return db.scalar(select(Contact).where(Contact.application_id == application_id, Contact.phone == phone)
                      .order_by(Contact.created_at).limit(1))
@@ -278,6 +319,11 @@ def incoming_call(db: Session, conn: VoiceConnection, *, to: str, from_: str, si
         log.info("inbound_not_answering", provider=conn.provider, reason=why)
         return None
     number = db.get(VoiceCallerId, r.caller_id_id) if r.caller_id_id else None
+    why = line_free(db, r, number)
+    if why is not None:
+        db.rollback()  # release the workspace lock
+        log.info("inbound_not_answering", provider=conn.provider, reason=why)
+        return None
     contact = _contact_for(db, r.application_id, from_n)
     call = VoiceCall(organization_id=r.organization_id, application_id=r.application_id, campaign_id=r.campaign_id,
                      contact_id=contact.id if contact else None, to_phone=from_n[:20], from_number=to_n[:20],

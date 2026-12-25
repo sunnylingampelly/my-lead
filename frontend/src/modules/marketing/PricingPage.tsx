@@ -150,7 +150,7 @@ export function PricingPage() {
           {currency === 'AED' && (
             <div className="mx-auto mt-8 max-w-4xl rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-sm text-white/65" data-testid="uae-pricing-note">
               <span className="font-semibold text-white">For the UAE:</span> prices exclude UAE VAT. We sell to VAT-registered businesses (your TRN is required) and invoice under the reverse charge, so you account for the VAT.
-              {' AI voice calls are coming soon; email, lead forms, the AI chatbot (with Arabic replies), CRM and automation are available today.'}
+              {' AI voice calls in the UAE are coming soon; email, lead forms, the AI chatbot (with Arabic replies), CRM and automation are available today.'}
             </div>
           )}
           {q.isError && <p className="mt-6 text-center text-sm text-white/60">Prices couldn’t load right now. Please try again in a moment.</p>}
@@ -183,7 +183,7 @@ export function PricingPage() {
           title={<>Every rate, <Accent>in the open.</Accent></>}
           lead={`Rates ${MARKET_LABEL[currency]}.${gst ? ' GST is added when you top up your wallet, with a tax invoice.' : ''}${
             d?.reverse_charge ? ' No UAE VAT is charged: you account for it under the reverse charge.' : ''
-          }${channelSoon(d, 'voice') ? (d?.voice_enabled === false ? ' AI calls are coming soon.' : ` AI calls to numbers in ${soonWhere(d)} are coming soon; AI calls to US numbers are live.`) : ''}`}
+          }${channelSoon(d, 'voice') ? (d?.voice_enabled === false ? ' AI calls are coming soon.' : ` AI calls to numbers in ${soonWhere(d)} are coming soon; AI calls to Indian and US numbers are live.`) : ''}`}
         />
         <Reveal className="mx-auto mt-14 max-w-4xl">
           <RateCard data={d} currency={currency} />

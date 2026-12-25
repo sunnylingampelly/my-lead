@@ -23,7 +23,7 @@ import { Accent } from '../components/GradientText'
 import { PlanCard, PlanCardSkeleton } from '../components/PlanCard'
 import { Reveal, Stagger, StaggerItem } from '../components/Reveal'
 import { Section, SectionHeading } from '../components/Section'
-import { customFrom, guessCurrency, money, usePublicPricing, type Currency } from '../pricing'
+import { customFrom, guessCurrency, money, usePublicPricing, useVoiceLive, type Currency } from '../pricing'
 
 // ------------------------------------------------------------------ AI
 
@@ -35,12 +35,17 @@ const SOURCES = [
 ]
 const OUTPUTS = [
   { icon: MessagesSquare, label: 'Website chat', sub: 'Answers and captures leads' },
-  { icon: PhoneCall, label: 'AI calls', sub: 'Coming soon' },
+  { icon: PhoneCall, label: 'AI calls', sub: 'Calls leads, answers your phone', soon: { sub: 'Coming soon' } },
   { icon: ListChecks, label: 'CRM notes', sub: 'Summary, mood, next step' },
 ]
 const AI_POINTS = [
   { icon: MessagesSquare, title: 'Website chatbot', text: 'Answers around the clock, captures leads, hands over to live chat.' },
-  { icon: PhoneCall, title: 'AI calling agents (coming soon)', text: 'Will qualify leads, book callbacks and record the outcome.' },
+  {
+    icon: PhoneCall,
+    title: 'AI calling agents',
+    text: 'Qualify leads, book callbacks and record the outcome, in English, Hindi, Tamil or Telugu.',
+    soon: { title: 'AI calling agents (coming soon)', text: 'Will qualify leads, book callbacks and record the outcome.' },
+  },
   { icon: Zap, title: 'Correct in one click', text: 'Fix any answer and it becomes part of the training.' },
   { icon: Users, title: 'Your team stays in control', text: 'Shared inbox; take over any conversation instantly.' },
 ]
@@ -61,6 +66,7 @@ function Node({ icon: Icon, label, sub, align }: { icon: typeof Bot; label: stri
 
 /** Sources flow into the AI and out to chat, calls and the CRM. */
 function KnowledgeVisual() {
+  const voiceLive = useVoiceLive()
   return (
     <div className="relative grid grid-cols-1 items-center gap-6 lg:grid-cols-[1fr_auto_1fr] lg:gap-10" aria-hidden>
       <Stagger className="space-y-2.5" gap={0.1}>
@@ -96,9 +102,9 @@ function KnowledgeVisual() {
         ))}
       </div>
       <Stagger className="space-y-2.5" gap={0.1}>
-        {OUTPUTS.map((s) => (
+        {OUTPUTS.map(({ soon, ...s }) => (
           <StaggerItem key={s.label}>
-            <Node {...s} align="right" />
+            <Node {...s} {...(!voiceLive && soon)} align="right" />
           </StaggerItem>
         ))}
       </Stagger>
@@ -107,6 +113,7 @@ function KnowledgeVisual() {
 }
 
 export function AiSection() {
+  const voiceLive = useVoiceLive()
   return (
     <section id="ai" aria-labelledby="ai-title" className="mk-ink relative scroll-mt-16 overflow-hidden px-4 py-16 sm:px-6 sm:py-20">
       <Aurora intensity={0.7} />
@@ -126,7 +133,7 @@ export function AiSection() {
           <KnowledgeVisual />
         </Reveal>
         <Stagger className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {AI_POINTS.map(({ icon: Icon, title, text }) => (
+          {AI_POINTS.map(({ icon: Icon, soon, ...live }) => ({ Icon, ...live, ...(!voiceLive && soon) })).map(({ Icon, title, text }) => (
             <StaggerItem key={title} className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
               <Icon className="mb-4 size-5 text-indigo-300" aria-hidden />
               <h3 className="font-semibold text-white">{title}</h3>

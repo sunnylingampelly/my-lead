@@ -17,7 +17,8 @@ import { ProductPricing } from './components/ProductPricing'
 import { Reveal, Stagger, StaggerItem } from './components/Reveal'
 import { Section, SectionHeading } from './components/Section'
 import { DEMOS } from './demos'
-import { findProduct, PRODUCT_BY_SLUG, PRODUCTS, type Product } from './products'
+import { findProduct, PRODUCT_BY_SLUG, PRODUCTS, withVoice, type Product } from './products'
+import { useVoiceLive } from './pricing'
 import { usePageMeta } from './usePageMeta'
 import { appHref } from '@/lib/hosts'
 
@@ -325,7 +326,9 @@ function ProductContent({ p }: { p: Product }) {
 
 export function ProductPage() {
   const { slug } = useParams()
-  const p = findProduct(slug)
+  const voiceLive = useVoiceLive()
+  const found = findProduct(slug)
+  const p = found && withVoice(found, voiceLive)
   // Keyed by slug so state (use-case tab, FAQ) resets when moving between products.
   return p ? <ProductContent key={p.slug} p={p} /> : <ProductNotFound />
 }

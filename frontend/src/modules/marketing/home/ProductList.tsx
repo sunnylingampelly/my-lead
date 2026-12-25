@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { Reveal } from '../components/Reveal'
 import { Eyebrow } from '../components/Section'
-import { PRODUCT_BY_SLUG, type ProductSlug } from '../products'
+import { isSoon, PRODUCT_BY_SLUG, type ProductSlug } from '../products'
+import { useVoiceLive } from '../pricing'
 
 /** The main products, each as a large row; the rest are linked underneath. */
 const MAIN: ProductSlug[] = ['lead-sources', 'lead-forms', 'chatbot', 'email', 'whatsapp', 'crm', 'automation', 'ai-team']
@@ -54,6 +55,7 @@ function Glow() {
 
 /** "The products behind Lead Orbit": a dark list of product names in large type, each linking to its page. */
 export function ProductList() {
+  const voiceLive = useVoiceLive()
   return (
     <section id="products" aria-labelledby="products-title" className="mk-ink relative scroll-mt-20 overflow-hidden px-4 py-16 sm:px-6 sm:py-20">
       <div className="pointer-events-none absolute left-1/2 top-0 h-[480px] w-[900px] -translate-x-1/2 bg-[radial-gradient(closest-side,rgb(99_102_241/0.28),transparent)]" aria-hidden />
@@ -106,7 +108,7 @@ export function ProductList() {
               <Link key={slug} to={`/products/${slug}`} className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-1.5 text-white/75 transition hover:border-white/25 hover:text-white">
                 <p.icon className="size-3.5" aria-hidden />
                 {p.name}
-                {p.soon && <span className="rounded-full bg-amber-300/15 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-amber-200">Soon</span>}
+                {isSoon(p, voiceLive) && <span className="rounded-full bg-amber-300/15 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-amber-200">Soon</span>}
               </Link>
             )
           })}
