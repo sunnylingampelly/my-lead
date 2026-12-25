@@ -82,8 +82,8 @@ function Shell() {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[80] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground">
         Skip to content
       </a>
-      <aside className={cn('hidden shrink-0 transition-[width] duration-200 lg:block', collapsed ? 'w-16' : 'w-64')}>
-        <div className={cn('fixed inset-y-0 transition-[width] duration-200', collapsed ? 'w-16' : 'w-64')}>
+      <aside className={cn('hidden shrink-0 transition-[width] duration-200 lg:block', collapsed ? 'w-16' : 'w-[272px]')}>
+        <div className={cn('fixed inset-y-0 transition-[width] duration-200', collapsed ? 'w-16' : 'w-[272px]')}>
           <SideNav collapsed={collapsed} onToggle={toggleSidebar} />
         </div>
       </aside>
