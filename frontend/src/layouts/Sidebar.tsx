@@ -41,12 +41,17 @@ function usePersistedFlag(key: string, initial: boolean): [boolean, (v: boolean)
   ]
 }
 
-// Rows get a little tighter on short screens (laptops at 768px), so every category still fits.
+// Roomy rows with space between them, like a short list of big targets. Tall screens get the most room, short
+// ones (laptops at 768px) a little less, so every category still fits without scrolling.
 const rowBase =
-  'group relative flex h-[34px] items-center gap-3 rounded-lg text-[15px] font-medium transition-colors [@media(max-height:820px)]:h-[30px]'
+  'group relative flex h-9 items-center gap-3 rounded-xl text-[15px] font-medium transition-colors [@media(min-height:980px)]:h-10 [@media(max-height:820px)]:h-8'
 const pageBase =
-  'flex h-[30px] w-full items-center gap-2 rounded-md px-2.5 text-left text-[14.5px] transition-colors [@media(max-height:820px)]:h-[26px]'
-const activeBar = 'before:absolute before:-left-2.5 before:h-4 before:w-[3px] before:rounded-r before:bg-indigo-400'
+  'flex h-[30px] w-full items-center gap-2 rounded-lg px-2.5 text-left text-[14.5px] transition-colors [@media(max-height:820px)]:h-[26px]'
+// The row you are in: a soft pill with a tinted icon.
+const activeRow = 'bg-indigo-500/[0.18] text-white [&>svg:first-child]:text-indigo-300'
+const idleRow = 'text-sidebar-foreground/85 hover:bg-sidebar-accent/70 hover:text-white'
+// The gaps between rows, matching the row heights above.
+const rowGaps = 'space-y-1 [@media(min-height:980px)]:space-y-1.5 [@media(max-height:820px)]:space-y-0.5'
 
 /** How well a page's address matches where you are: the length of its address, or -1. */
 function score(l: Pick<NavChild, 'to' | 'end'>, path: string) {
@@ -140,13 +145,11 @@ function LinkRow({ g, active, collapsed, onNavigate }: { g: NavGroup; active: bo
       onClick={onNavigate}
       className={cn(
         rowBase,
-        collapsed ? 'w-9 justify-center' : 'px-2.5',
-        active
-          ? cn('bg-sidebar-accent text-white', !collapsed && activeBar)
-          : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-white',
+        collapsed ? 'w-10 justify-center' : 'px-3',
+        active ? activeRow : idleRow,
       )}
     >
-      <Icon className="size-[18px] shrink-0" />
+      <Icon className="size-5 shrink-0" />
       {!collapsed && <span className="truncate">{g.label}</span>}
       {!collapsed && g.badge && (
         <span className="ml-auto rounded bg-sidebar-accent px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sidebar-muted" data-testid={`nav-badge-${g.label}`}>
@@ -172,8 +175,8 @@ function SoonRow({ g, collapsed }: { g: NavGroup; collapsed: boolean }) {
   return (
     <div className={cn(collapsed && 'flex justify-center')}>
       <Tooltip content={g.soon} side="right">
-        <div className={cn(rowBase, 'cursor-default text-sidebar-muted/60', collapsed ? 'w-9 justify-center' : 'px-2.5')} aria-disabled="true" aria-label={collapsed ? `${g.label} (coming soon)` : undefined}>
-          <Icon className="size-[18px] shrink-0 opacity-70" />
+        <div className={cn(rowBase, 'cursor-default text-sidebar-muted/60', collapsed ? 'w-10 justify-center' : 'px-3')} aria-disabled="true" aria-label={collapsed ? `${g.label} (coming soon)` : undefined}>
+          <Icon className="size-5 shrink-0 opacity-70" />
           {!collapsed && <span className="truncate">{g.label}</span>}
           {!collapsed && <SoonTag />}
         </div>
@@ -191,10 +194,10 @@ function RailMenu({ g, active, onNavigate }: { g: NavGroup; active: boolean; onN
       <DropdownMenu>
         <Tooltip content={g.label} side="right">
           <DropdownMenuTrigger
-            className={cn(rowBase, 'w-9 justify-center', active ? 'bg-sidebar-accent text-white' : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-white')}
+            className={cn(rowBase, 'w-10 justify-center', active ? activeRow : idleRow)}
             aria-label={g.label}
           >
-            <Icon className="size-[18px]" />
+            <Icon className="size-5" />
           </DropdownMenuTrigger>
         </Tooltip>
         <DropdownMenuContent side="right" align="start" sideOffset={10} className="min-w-52 [&_[role=menuitem]]:text-[14.5px]">
@@ -245,21 +248,23 @@ function Category({ g, open, active, onToggle, onNavigate }: {
         aria-controls={id}
         className={cn(
           rowBase,
-          'w-full px-2.5 text-left',
-          active && !open
-            ? cn('bg-sidebar-accent text-white', activeBar)
-            : open
-              ? 'text-white'
-              : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-white',
+          'w-full px-3 text-left',
+          active && !open ? activeRow : open ? 'text-white hover:bg-sidebar-accent/70' : idleRow,
         )}
       >
-        <Icon className="size-[18px] shrink-0" />
+        <Icon className="size-5 shrink-0" />
         <span className="flex-1 truncate">{g.label}</span>
         {hasApprovals && !open && <ApprovalsBadge />}
-        <ChevronDown className={cn('size-4 shrink-0 text-sidebar-muted transition-transform duration-200', open && 'rotate-180 text-white')} />
+        {/* Like a plain list: the arrow shows on hover, on focus and while open. */}
+        <ChevronDown
+          className={cn(
+            'size-4 shrink-0 text-sidebar-muted transition duration-200',
+            open ? 'rotate-180 text-white opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100',
+          )}
+        />
       </button>
       {open && (
-        <div id={id} className="mb-1 ml-[19px] mt-0.5 space-y-px border-l border-sidebar-border pl-2.5 animate-in fade-in-0 slide-in-from-top-1">
+        <div id={id} className="mb-1.5 ml-[22px] mt-1 space-y-px border-l border-sidebar-border pl-3 animate-in fade-in-0 slide-in-from-top-1">
           {g.parts.map((part, i) => (
             <Fragment key={i}>
               {i > 0 && <div className="mx-2.5 my-1 h-px bg-sidebar-border" aria-hidden />}
@@ -307,7 +312,7 @@ function MoreRow({ groups, collapsed, rowProps, inside, setupHref, canSetUp, onN
   const open = closedAt !== pathname && (pinned || inside)
   if (collapsed)
     return (
-      <div className="space-y-1">
+      <div className={rowGaps}>
         <div className="mx-auto my-2 h-px w-6 bg-sidebar-border" />
         {groups.map((g) => (
           <Row key={g.key} g={g} {...rowProps} />
@@ -327,16 +332,16 @@ function MoreRow({ groups, collapsed, rowProps, inside, setupHref, canSetUp, onN
             setPinned(true)
           }
         }}
-        className={cn(rowBase, 'w-full px-2.5 text-sidebar-muted hover:bg-sidebar-accent/60 hover:text-white')}
+        className={cn(rowBase, 'w-full px-3 text-sidebar-muted hover:bg-sidebar-accent/70 hover:text-white')}
         aria-expanded={open}
       >
-        <MoreHorizontal className="size-[18px] shrink-0" />
+        <MoreHorizontal className="size-5 shrink-0" />
         <span className="flex-1 text-left">More</span>
         <span className="rounded bg-sidebar-accent px-1.5 text-[11px] font-semibold tabular-nums">{groups.length}</span>
         <ChevronDown className={cn('size-4 transition-transform duration-200', open && 'rotate-180')} />
       </button>
       {open && (
-        <div className="mt-0.5 space-y-0.5 animate-in fade-in-0 slide-in-from-top-1">
+        <div className={cn('mt-1 animate-in fade-in-0 slide-in-from-top-1', rowGaps)}>
           {groups.map((g) => (
             <Row key={g.key} g={g} {...rowProps} />
           ))}
@@ -407,6 +412,8 @@ export function Sidebar({ collapsed = false, onToggle, onNavigate }: { collapsed
         : []),
   ]
   const current = activeKey([...groups, ...moreGroups, ...tail], pathname)
+  const top = groups.filter((g) => g.key !== 'Settings')
+  const bottom = [...groups.filter((g) => g.key === 'Settings'), ...tail]
   // The category of the page you are on opens by itself (and the one you had open closes).
   const [openKey, setOpenKey] = useState<string | null>(current)
   useEffect(() => {
@@ -424,25 +431,26 @@ export function Sidebar({ collapsed = false, onToggle, onNavigate }: { collapsed
         {collapsed ? <LogoMark /> : <Logo inverted />}
       </div>
 
-      {/* One category is open at a time, so the list fits; it scrolls only on very short screens. The application's
-          name is in the top bar (its switcher). */}
-      <nav className={cn('sidebar-scroll flex-1 space-y-1 overflow-y-auto py-3 [@media(max-height:820px)]:space-y-0.5 [@media(max-height:820px)]:py-2', collapsed ? 'px-0' : 'px-2.5')} aria-label="Main">
-        {groups.map((g) => (
-          <Row key={g.key} g={g} {...rowProps} />
-        ))}
-        <MoreRow
-          groups={moreGroups}
-          collapsed={collapsed}
-          rowProps={rowProps}
-          inside={!!current?.startsWith('more:')}
-          setupHref={app ? `/apps/${app.id}/onboarding` : null}
-          canSetUp={!!app?.permissions.includes('settings.write')}
-          onNavigate={onNavigate}
-        />
-        {tail.length > 0 && (
-          <div className="space-y-1 pt-1">
-            <div className={cn('h-px bg-sidebar-border', collapsed ? 'mx-auto mb-1.5 w-6' : 'mx-2.5 mb-1.5')} />
-            {tail.map((g) => (
+      {/* One category is open at a time, so the list fits; it scrolls only on very short screens. Settings and the
+          organization sit at the bottom. The application's name is in the top bar (its switcher). */}
+      <nav className="flex min-h-0 flex-1 flex-col" aria-label="Main">
+        <div className={cn('sidebar-scroll min-h-0 flex-1 overflow-y-auto py-3 [@media(max-height:820px)]:py-2', rowGaps, collapsed ? 'px-0' : 'px-2.5')} data-testid="nav-scroll">
+          {top.map((g) => (
+            <Row key={g.key} g={g} {...rowProps} />
+          ))}
+          <MoreRow
+            groups={moreGroups}
+            collapsed={collapsed}
+            rowProps={rowProps}
+            inside={!!current?.startsWith('more:')}
+            setupHref={app ? `/apps/${app.id}/onboarding` : null}
+            canSetUp={!!app?.permissions.includes('settings.write')}
+            onNavigate={onNavigate}
+          />
+        </div>
+        {bottom.length > 0 && (
+          <div className={cn('shrink-0 border-t border-sidebar-border py-2', rowGaps, collapsed ? 'px-0' : 'px-2.5')}>
+            {bottom.map((g) => (
               <Row key={g.key} g={g} {...rowProps} />
             ))}
           </div>
