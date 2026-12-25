@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Building2, ChevronDown, ChevronsLeft, ChevronsRight, ListChecks, MoreHorizontal, ShieldCheck, SlidersHorizontal } from 'lucide-react'
 import { useChecklist, useProvidersStatus } from '@/api/queries'
@@ -41,17 +41,18 @@ function usePersistedFlag(key: string, initial: boolean): [boolean, (v: boolean)
   ]
 }
 
-// Roomy rows with space between them, like a short list of big targets. Tall screens get the most room, short
-// ones (laptops at 768px) a little less, so every category still fits without scrolling.
+// Big, roomy rows (16px text, 44px rows with space between), and a category's pages nearly as large, lined up
+// under its name. Short screens (laptops at 768px) get slightly smaller rows; when a long category is open there,
+// the list scrolls, and an opened category is scrolled into view.
 const rowBase =
-  'group relative flex h-9 items-center gap-3 rounded-xl text-[15px] font-medium transition-colors [@media(min-height:980px)]:h-10 [@media(max-height:820px)]:h-8'
+  'group relative flex h-11 items-center gap-3 rounded-xl text-[16px] font-medium transition-colors [@media(max-height:820px)]:h-10 [@media(max-height:820px)]:text-[15px]'
 const pageBase =
-  'flex h-[30px] w-full items-center gap-2 rounded-lg px-2.5 text-left text-[14.5px] transition-colors [@media(max-height:820px)]:h-[26px]'
+  'flex h-10 w-full items-center gap-2 rounded-xl pl-[46px] pr-3 text-left text-[15.5px] transition-colors [@media(max-height:820px)]:h-9 [@media(max-height:820px)]:text-[15px]'
 // The row you are in: a soft pill with a tinted icon.
 const activeRow = 'bg-indigo-500/[0.18] text-white [&>svg:first-child]:text-indigo-300'
 const idleRow = 'text-sidebar-foreground/85 hover:bg-sidebar-accent/70 hover:text-white'
 // The gaps between rows, matching the row heights above.
-const rowGaps = 'space-y-1 [@media(min-height:980px)]:space-y-1.5 [@media(max-height:820px)]:space-y-0.5'
+const rowGaps = 'space-y-1.5 [@media(max-height:820px)]:space-y-1'
 
 /** How well a page's address matches where you are: the length of its address, or -1. */
 function score(l: Pick<NavChild, 'to' | 'end'>, path: string) {
@@ -114,7 +115,7 @@ function PageLink({ page, onNavigate }: { page: NavChild; onNavigate?: () => voi
           onNavigate?.()
           openAssistant()
         }}
-        className={cn(pageBase, 'text-sidebar-muted hover:bg-sidebar-accent/60 hover:text-white')}
+        className={cn(pageBase, 'text-sidebar-foreground/70 hover:bg-sidebar-accent/70 hover:text-white')}
         data-testid="nav-ai-assistant"
       >
         {page.label}
@@ -126,7 +127,7 @@ function PageLink({ page, onNavigate }: { page: NavChild; onNavigate?: () => voi
       end={page.end}
       onClick={onNavigate}
       className={({ isActive }) =>
-        cn(pageBase, isActive ? 'bg-sidebar-accent font-medium text-white' : 'text-sidebar-muted hover:bg-sidebar-accent/60 hover:text-white')
+        cn(pageBase, isActive ? 'bg-indigo-500/[0.18] font-semibold text-white' : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/70 hover:text-white')
       }
     >
       <span className="truncate">{page.label}</span>
@@ -145,11 +146,11 @@ function LinkRow({ g, active, collapsed, onNavigate }: { g: NavGroup; active: bo
       onClick={onNavigate}
       className={cn(
         rowBase,
-        collapsed ? 'w-10 justify-center' : 'px-3',
+        collapsed ? 'w-11 justify-center' : 'px-3',
         active ? activeRow : idleRow,
       )}
     >
-      <Icon className="size-5 shrink-0" />
+      <Icon className="size-[22px] shrink-0" />
       {!collapsed && <span className="truncate">{g.label}</span>}
       {!collapsed && g.badge && (
         <span className="ml-auto rounded bg-sidebar-accent px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sidebar-muted" data-testid={`nav-badge-${g.label}`}>
@@ -175,8 +176,8 @@ function SoonRow({ g, collapsed }: { g: NavGroup; collapsed: boolean }) {
   return (
     <div className={cn(collapsed && 'flex justify-center')}>
       <Tooltip content={g.soon} side="right">
-        <div className={cn(rowBase, 'cursor-default text-sidebar-muted/60', collapsed ? 'w-10 justify-center' : 'px-3')} aria-disabled="true" aria-label={collapsed ? `${g.label} (coming soon)` : undefined}>
-          <Icon className="size-5 shrink-0 opacity-70" />
+        <div className={cn(rowBase, 'cursor-default text-sidebar-muted/60', collapsed ? 'w-11 justify-center' : 'px-3')} aria-disabled="true" aria-label={collapsed ? `${g.label} (coming soon)` : undefined}>
+          <Icon className="size-[22px] shrink-0 opacity-70" />
           {!collapsed && <span className="truncate">{g.label}</span>}
           {!collapsed && <SoonTag />}
         </div>
@@ -194,10 +195,10 @@ function RailMenu({ g, active, onNavigate }: { g: NavGroup; active: boolean; onN
       <DropdownMenu>
         <Tooltip content={g.label} side="right">
           <DropdownMenuTrigger
-            className={cn(rowBase, 'w-10 justify-center', active ? activeRow : idleRow)}
+            className={cn(rowBase, 'w-11 justify-center', active ? activeRow : idleRow)}
             aria-label={g.label}
           >
-            <Icon className="size-5" />
+            <Icon className="size-[22px]" />
           </DropdownMenuTrigger>
         </Tooltip>
         <DropdownMenuContent side="right" align="start" sideOffset={10} className="min-w-52 [&_[role=menuitem]]:text-[14.5px]">
@@ -238,9 +239,14 @@ function Category({ g, open, active, onToggle, onNavigate }: {
 }) {
   const Icon = g.icon
   const id = `nav-cat-${g.key.replace(/[^a-z0-9]+/gi, '-')}`
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // On short screens a long category can reach below the fold: bring all of it into view.
+    if (open) box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [open])
   const hasApprovals = g.parts.some((p) => p.some((l) => l.badgeKey === 'approvals'))
   return (
-    <div>
+    <div ref={box}>
       <button
         type="button"
         onClick={onToggle}
@@ -252,7 +258,7 @@ function Category({ g, open, active, onToggle, onNavigate }: {
           active && !open ? activeRow : open ? 'text-white hover:bg-sidebar-accent/70' : idleRow,
         )}
       >
-        <Icon className="size-5 shrink-0" />
+        <Icon className="size-[22px] shrink-0" />
         <span className="flex-1 truncate">{g.label}</span>
         {hasApprovals && !open && <ApprovalsBadge />}
         {/* Like a plain list: the arrow shows on hover, on focus and while open. */}
@@ -264,10 +270,10 @@ function Category({ g, open, active, onToggle, onNavigate }: {
         />
       </button>
       {open && (
-        <div id={id} className="mb-1.5 ml-[22px] mt-1 space-y-px border-l border-sidebar-border pl-3 animate-in fade-in-0 slide-in-from-top-1">
+        <div id={id} className="mb-2 mt-1.5 space-y-1 animate-in fade-in-0 slide-in-from-top-1">
           {g.parts.map((part, i) => (
             <Fragment key={i}>
-              {i > 0 && <div className="mx-2.5 my-1 h-px bg-sidebar-border" aria-hidden />}
+              {i > 0 && <div className="my-1.5 ml-[46px] mr-3 h-px bg-sidebar-border" aria-hidden />}
               {part.map((p) => (
                 <PageLink key={p.to || p.label} page={p} onNavigate={onNavigate} />
               ))}
@@ -335,7 +341,7 @@ function MoreRow({ groups, collapsed, rowProps, inside, setupHref, canSetUp, onN
         className={cn(rowBase, 'w-full px-3 text-sidebar-muted hover:bg-sidebar-accent/70 hover:text-white')}
         aria-expanded={open}
       >
-        <MoreHorizontal className="size-5 shrink-0" />
+        <MoreHorizontal className="size-[22px] shrink-0" />
         <span className="flex-1 text-left">More</span>
         <span className="rounded bg-sidebar-accent px-1.5 text-[11px] font-semibold tabular-nums">{groups.length}</span>
         <ChevronDown className={cn('size-4 transition-transform duration-200', open && 'rotate-180')} />
