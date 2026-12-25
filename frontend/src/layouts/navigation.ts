@@ -13,6 +13,7 @@ import {
   Magnet,
   type LucideIcon,
   Mail,
+  Megaphone,
   MessagesSquare,
   PhoneCall,
   ScrollText,
@@ -39,6 +40,8 @@ export interface NavChild {
   badgeKey?: 'approvals'
   /** Not available yet: shown greyed out with a "Soon" tag and this explanation (no link). */
   soon?: string
+  /** The name in the sidebar, where pages of several modules sit together (e.g. "Email templates" in Marketing). */
+  sidebarLabel?: string
 }
 
 export interface NavItem {
@@ -59,11 +62,12 @@ export interface NavItem {
   goals?: GoalKey[]
 }
 
-export type CategoryKey = 'leads' | 'sales' | 'automation'
+export type CategoryKey = 'leads' | 'sales' | 'marketing' | 'automation'
 
 const CATEGORIES: Record<CategoryKey, { label: string; icon: LucideIcon }> = {
   leads: { label: 'Get leads', icon: Magnet },
   sales: { label: 'Sales', icon: Handshake },
+  marketing: { label: 'Marketing', icon: Megaphone },
   automation: { label: 'Automation & AI', icon: Workflow },
 }
 
@@ -79,7 +83,7 @@ export interface NavGroup {
   badge?: string
   /** Not available yet: a greyed-out row with this explanation. */
   soon?: string
-  parts: NavChild[][]
+  parts: (NavChild[] & { single?: boolean })[]
 }
 
 /**
@@ -95,11 +99,16 @@ export function sidebarGroups(items: NavItem[]): NavGroup[] {
       out.push({ key: `soon:${i.label}`, label: i.label, icon: i.icon, soon: i.soon, parts: [] })
       continue
     }
-    const pages: NavChild[] = i.children ?? [{ label: i.label, to: i.to ?? '', end: i.end, shortcut: i.shortcut, soon: i.soon }]
+    const pages: NavChild[] = i.children?.map((c) => (c.sidebarLabel ? { ...c, label: c.sidebarLabel } : c)) ?? [
+      { label: i.label, to: i.to ?? '', end: i.end, shortcut: i.shortcut, soon: i.soon },
+    ]
     if (i.category) {
       const found = out.find((g) => g.key === i.category)
-      if (found) found.parts.push(pages)
-      else out.push({ key: i.category, ...CATEGORIES[i.category], parts: [pages] })
+      const last = found?.parts[found.parts.length - 1]
+      // Single-page modules in a row share one part (no line between Lead forms and Lead sources).
+      if (last && !i.children && last.single) last.push(...pages)
+      else if (found) found.parts.push(Object.assign(pages, { single: !i.children }))
+      else out.push({ key: i.category, ...CATEGORIES[i.category], parts: [Object.assign(pages, { single: !i.children })] })
     } else if (i.children?.some((c) => !c.soon)) {
       out.push({ key: i.label, label: i.label, icon: i.icon, shortcut: i.shortcut, badge: i.badge, parts: [i.children] })
     } else {
@@ -186,6 +195,7 @@ export function appNav(app: Application | null): NavItem[] {
             label: 'Appointments',
             icon: CalendarCheck,
             to: `${base}/bookings`,
+            category: 'sales' as const,
             goals: ['bookings' as const, 'calls' as const],
             children: [
               { label: 'Bookings', to: `${base}/bookings` },
@@ -203,12 +213,13 @@ export function appNav(app: Application | null): NavItem[] {
             icon: Mail,
             to: `${base}/email`,
             end: true,
+            category: 'marketing' as const,
             shortcut: 'G M',
             goals: ['email' as const, 'follow_up' as const],
             children: [
-              { label: 'Overview', to: `${base}/email`, end: true },
-              { label: 'Campaigns', to: `${base}/email/campaigns` },
-              { label: 'Templates', to: `${base}/email/templates` },
+              { label: 'Overview', to: `${base}/email`, end: true, sidebarLabel: 'Email overview' },
+              { label: 'Campaigns', to: `${base}/email/campaigns`, sidebarLabel: 'Email campaigns' },
+              { label: 'Templates', to: `${base}/email/templates`, sidebarLabel: 'Email templates' },
               ...(can('settings.read') ? [{ label: 'Sender addresses', to: `${base}/email/senders` }] : []),
             ],
           },
@@ -263,19 +274,20 @@ export function appNav(app: Application | null): NavItem[] {
             icon: WhatsAppIcon,
             to: `${base}/whatsapp`,
             end: true,
+            category: 'marketing' as const,
             goals: ['chat' as const, 'follow_up' as const],
             children: [
-              { label: 'Inbox', to: `${base}/whatsapp`, end: true },
+              { label: 'Inbox', to: `${base}/whatsapp`, end: true, sidebarLabel: 'WhatsApp inbox' },
               { label: 'Broadcasts', to: `${base}/whatsapp/campaigns` },
               ...(can('automation.read') ? [{ label: 'Journeys', to: `${base}/whatsapp/journeys` }] : []),
-              { label: 'Templates', to: `${base}/whatsapp/templates` },
-              ...(can('settings.read') ? [{ label: 'Setup', to: `${base}/whatsapp/setup` }] : []),
+              { label: 'Templates', to: `${base}/whatsapp/templates`, sidebarLabel: 'WhatsApp templates' },
+              ...(can('settings.read') ? [{ label: 'Setup', to: `${base}/whatsapp/setup`, sidebarLabel: 'WhatsApp setup' }] : []),
             ],
           },
         ]
       : []),
     ...(!app.whatsapp_enabled && can('whatsapp.read')
-      ? [{ label: 'WhatsApp', icon: WhatsAppIcon, soon: 'WhatsApp inbox, broadcasts and journeys are coming soon' }]
+      ? [{ label: 'WhatsApp', icon: WhatsAppIcon, category: 'marketing' as const, soon: 'WhatsApp inbox, broadcasts and journeys are coming soon' }]
       : []),
 
     // Automate: work that runs by itself.

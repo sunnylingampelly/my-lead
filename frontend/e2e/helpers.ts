@@ -112,7 +112,7 @@ export async function createOrgAndApp(page: Page, orgName: string, appName: stri
 export async function navTo(page: Page, name: string) {
   const nav = page.getByRole('navigation', { name: 'Main' })
   const link = nav.getByRole('link', { name, exact: true })
-  for (const group of ['Get leads', 'Contacts', 'Sales', 'Email', 'AI calls', 'Website chat', 'WhatsApp', 'Automation & AI', 'Settings', 'Organization']) {
+  for (const group of ['Get leads', 'Contacts', 'Sales', 'Marketing', 'AI calls', 'Website chat', 'Automation & AI', 'Settings', 'Organization']) {
     if (await link.isVisible()) break
     const toggle = nav.getByRole('button', { name: group, exact: true })
     if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
