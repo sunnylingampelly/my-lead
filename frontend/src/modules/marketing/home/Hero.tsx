@@ -8,13 +8,14 @@ import { Accent } from '../components/GradientText'
 import { Marquee } from '../components/Marquee'
 import { ChatDemo, CrmDemo, FormDemo, VoiceDemo } from '../demos'
 import { appHref } from '@/lib/hosts'
+import { useVoiceLive } from '../pricing'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
 const STORY = [
   { key: 'capture', icon: ClipboardList, title: 'Capture', text: 'A form fills in and a lead lands with its source.', demo: FormDemo },
   { key: 'converse', icon: Bot, title: 'Converse', text: 'The AI assistant answers and books a call.', demo: ChatDemo },
-  { key: 'call', icon: PhoneCall, title: 'Call', text: 'Coming soon: an AI agent qualifies the lead by phone.', demo: VoiceDemo },
+  { key: 'call', icon: PhoneCall, title: 'Call', text: 'An AI agent calls the lead and qualifies them.', demo: VoiceDemo },
   { key: 'close', icon: Handshake, title: 'Close', text: 'The deal moves to Won in your pipeline.', demo: CrmDemo },
 ] as const
 
@@ -28,6 +29,7 @@ function HeroStory() {
   const inView = useInView(ref, { amount: 0.3 })
   const reduce = useReducedMotion()
   const auto = inView && !reduce && !hover
+  const voiceLive = useVoiceLive()
   const Demo = STORY[active].demo
   return (
     <div ref={ref} className="relative mx-auto mt-16 max-w-5xl sm:mt-20" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
@@ -59,7 +61,7 @@ function HeroStory() {
                     {s.title}
                   </span>
                 </span>
-                <span className={cn('mt-2 hidden text-[13px] leading-snug lg:block', on ? 'text-white/60' : 'text-white/40')}>{s.text}</span>
+                <span className={cn('mt-2 hidden text-[13px] leading-snug lg:block', on ? 'text-white/60' : 'text-white/40')}>{s.key === 'call' && !voiceLive ? 'Coming soon: an AI agent qualifies the lead by phone.' : s.text}</span>
                 {on && (
                   <span className="absolute inset-x-3 bottom-0 h-0.5 overflow-hidden rounded-full bg-white/10">
                     {auto ? (

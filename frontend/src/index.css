@@ -100,6 +100,16 @@
     @apply bg-background text-foreground antialiased;
     font-feature-settings: 'cv11', 'ss01';
   }
+  /* Inside the app (AppLayout adds the class, dialogs included): small text one step larger, 12→13px, 14→15px
+     and 16→16.5px. Tailwind's text-xs / text-sm / text-base read these variables (tailwind.config.js). */
+  body.lo-app {
+    --text-xs: 0.8125rem;
+    --text-xs-lh: 1.125rem;
+    --text-sm: 0.9375rem;
+    --text-sm-lh: 1.375rem;
+    --text-base: 1.03125rem;
+    --text-base-lh: 1.55rem;
+  }
   :focus-visible {
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
   }

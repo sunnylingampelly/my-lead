@@ -20,6 +20,7 @@ import { BlogSlider } from './home/BlogSlider'
 import { Compliance } from './home/Compliance'
 import { AiSection, PricingTeaser } from './home/Sections'
 import { Testimonials } from './home/Testimonials'
+import { useVoiceLive } from './pricing'
 import { usePageMeta } from './usePageMeta'
 
 const FAQ_ITEMS = [
@@ -29,7 +30,8 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Do I need my own phone number for calls?',
-    a: 'AI calls are coming soon. You will connect your own Exotel, Plivo or Twilio account, and your AI agents will call from your numbers and answer calls to them.',
+    a: 'Yes. Connect your own Exotel, Plivo or Twilio account, and your AI agents call from your numbers and answer calls to them, in English, Hindi, Tamil or Telugu. Your provider bills you for the numbers; Lead Orbit charges per minute for the speech and AI.',
+    voice: 'AI calls are coming soon. You will connect your own Exotel, Plivo or Twilio account, and your AI agents will call from your numbers and answer calls to them.',
   },
   {
     q: 'Can I get leads from IndiaMART, JustDial and property portals?',
@@ -62,6 +64,9 @@ const FAQ_ITEMS = [
 ]
 
 export function HomePage() {
+  const voiceLive = useVoiceLive()
+  // The calls answer has a "coming soon" version (`voice`) for while AI calls are switched off.
+  const faq = FAQ_ITEMS.map(({ voice, ...f }) => (voice && !voiceLive ? { ...f, a: voice } : f))
   usePageMeta(
     'Lead Orbit · Lead forms, portal leads, AI chatbot, email and CRM',
     'Capture every lead and follow up on every channel. Lead forms and leads from IndiaMART, JustDial and property portals, an AI chatbot in Indian languages, email, booking pages, a CRM and automation in one workspace, with compliance for India, the UAE and the US built in.',
@@ -97,7 +102,7 @@ export function HomePage() {
             }
           />
           <Reveal className="mt-12">
-            <FAQ items={FAQ_ITEMS} />
+            <FAQ items={faq} />
           </Reveal>
         </div>
       </Section>

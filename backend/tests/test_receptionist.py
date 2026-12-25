@@ -204,6 +204,41 @@ def test_exotel_voicebot_stream_answers_one_of_your_exophones(rc, monkeypatch):
         assert call.to_phone == "+919876543210" and call.from_number == "+918047112233" and call.provider == "exotel"
 
 
+def test_only_a_few_calls_are_answered_at_once_and_each_needs_wallet_cover(rc, monkeypatch):
+    """A burst of incoming calls can't run the wallet far below zero: at most VOICE_MAX_INBOUND_CALLS at once per
+    workspace, and the wallet must cover a few minutes for every live call."""
+    from datetime import timedelta
+
+    from app.core.config import settings
+
+    a = rc
+    r = _create(a)
+    _create(a, "+12125550102", name="Second line")
+    monkeypatch.setattr(settings, "VOICE_MAX_INBOUND_CALLS", 1)
+    assert "<Stream" in _twilio_incoming(a, r["number"], "+14155552671", sid="CA-1").text
+    # The first call holds the workspace's only line, on either number.
+    assert "<Reject/>" in _twilio_incoming(a, r["number"], "+14155552672", sid="CA-2").text
+    assert "<Reject/>" in _twilio_incoming(a, "+12125550102", "+14155552673", sid="CA-3").text
+    with SessionLocal() as db:
+        first = db.scalar(select(VoiceCall).where(VoiceCall.provider_call_id == "CA-1"))
+        first.status = "completed"
+        db.commit()
+    assert "<Stream" in _twilio_incoming(a, r["number"], "+14155552674", sid="CA-4").text
+    # A call that never reached the agent (still "ringing" minutes later) gives its line back.
+    with SessionLocal() as db:
+        stuck = db.scalar(select(VoiceCall).where(VoiceCall.provider_call_id == "CA-4"))
+        stuck.created_at = utcnow() - timedelta(minutes=5)
+        db.commit()
+    assert "<Stream" in _twilio_incoming(a, r["number"], "+14155552675", sid="CA-5").text
+
+    # The wallet must cover the reserve for every live call and the new one.
+    monkeypatch.setattr(settings, "VOICE_MAX_INBOUND_CALLS", 5)
+    monkeypatch.setattr(settings, "VOICE_INBOUND_RESERVE_MINUTES", 1_000_000)
+    assert "<Reject/>" in _twilio_incoming(a, r["number"], "+14155552676", sid="CA-6").text
+    with SessionLocal() as db:
+        assert db.scalar(select(VoiceCall).where(VoiceCall.provider_call_id == "CA-6")) is None
+
+
 def test_a_number_can_be_answered_again_after_stopping(rc):
     a = rc
     first = _create(a)

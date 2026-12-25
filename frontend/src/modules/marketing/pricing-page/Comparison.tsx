@@ -16,7 +16,7 @@ const LIMITS: { key: LimitKey; label: string }[] = [
   { key: 'chatbots', label: 'Website chatbots' },
   { key: 'knowledge_sources', label: 'Chatbot knowledge sources' },
   { key: 'chat_seats', label: 'Live-chat agents' },
-  { key: 'voice_agents', label: 'AI calling agents (coming soon)' },
+  { key: 'voice_agents', label: 'AI calling agents' },
 ]
 
 /** AI Team features: pay per use on both plans, with a daily fair-use limit. */
@@ -105,7 +105,8 @@ export function Comparison({ data, currency }: { data: PublicPricing | undefined
     {
       title: 'Limits',
       rows: LIMITS.map((l) => ({
-        label: l.label,
+        // "(coming soon)" while AI calls are switched off (VOICE_ENABLED)
+        label: l.key === 'voice_agents' && data?.voice_enabled !== true ? `${l.label} (coming soon)` : l.label,
         s: starter ? formatLimit(starter.limits[l.key]) : wait,
         p: pro ? formatLimit(pro.limits[l.key]) : wait,
         c: addOn(starter ? formatLimit(starter.limits[l.key]) : '', l.key),

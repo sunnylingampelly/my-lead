@@ -298,7 +298,8 @@ def effective_settings() -> dict:
         },
         "pricing": {"email": s.EMAIL_PRICING, "sms": s.SMS_PRICING, "voice": s.VOICE_PRICING, "fx": s.FX_RATES},
         "limits": {"email_per_second": s.EMAIL_RATE_PER_SECOND, "sms_per_second": s.SMS_RATE_PER_SECOND,
-                   "calls_per_second": s.VOICE_CALLS_PER_SECOND, "max_concurrent_calls": s.VOICE_MAX_CONCURRENT_CALLS},
+                   "calls_per_second": s.VOICE_CALLS_PER_SECOND, "max_concurrent_calls": s.VOICE_MAX_CONCURRENT_CALLS,
+                   "max_inbound_calls": s.VOICE_MAX_INBOUND_CALLS},
         "backups": backup_status(),
         "ops": ops_status(),
     }

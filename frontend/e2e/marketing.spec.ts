@@ -190,15 +190,16 @@ test('voice is AI calls only: no recorded or text-to-speech calls on the site', 
   await expect(page.getByTestId('calculator')).not.toContainText('Voice call minutes')
 })
 
-test('voice: live for US numbers only, India calling is not claimed', async ({ page }) => {
+test('voice: India-first copy, only languages that work on live calls', async ({ page }) => {
   await page.goto('/products/voice')
-  await expect(page.locator('main')).toContainText('US numbers')
-  await expect(page.locator('main')).not.toContainText(/140 series for promotional calls|Seven languages/)
-  await page.goto('/pricing')
-  await page.getByRole('radio', { name: '₹ INR' }).click()
-  await expect(page.getByTestId('rate-card')).toContainText('AI calls in India: coming soon')
-  await page.getByRole('radio', { name: '$ USD' }).click()
-  await expect(page.getByTestId('rate-card')).not.toContainText('coming soon')
+  const main = page.locator('main')
+  await expect(main).toContainText('Hindi')
+  await expect(main).toContainText('TRAI rules in India')
+  // Spanish and Arabic can't take live calls (Sarvam speech): not promised as live languages.
+  await expect(main).not.toContainText(/Spanish \(US\)|English or Spanish/)
+  // "Coming soon" follows the server switch (VOICE_ENABLED): the badge shows exactly when calls are off.
+  const live = await page.evaluate(() => fetch('/api/v1/public/pricing?currency=INR').then((r) => r.json()).then((d) => d.voice_enabled === true))
+  await expect(page.getByTestId('product-coming-soon')).toHaveCount(live ? 0 : 1)
 })
 
 test('home: India highlights and no WhatsApp claim', async ({ page }) => {

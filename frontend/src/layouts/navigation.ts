@@ -10,6 +10,7 @@ import {
   Palette,
   LayoutDashboard,
   LayoutGrid,
+  Magnet,
   type LucideIcon,
   Mail,
   MessagesSquare,
@@ -24,7 +25,6 @@ import {
   Workflow,
 } from 'lucide-react'
 import { FacebookIcon } from '@/components/icons/FacebookIcon'
-import { MessengerIcon } from '@/components/icons/MessengerIcon'
 import { WhatsAppIcon } from '@/components/icons/WhatsAppIcon'
 import type { Application, GoalKey, Organization } from '@/types/api'
 
@@ -37,6 +37,8 @@ export interface NavChild {
   action?: 'assistant'
   /** A live count shown after the label. */
   badgeKey?: 'approvals'
+  /** Not available yet: shown greyed out with a "Soon" tag and this explanation (no link). */
+  soon?: string
 }
 
 export interface NavItem {
@@ -49,11 +51,68 @@ export interface NavItem {
   end?: boolean
   shortcut?: string
   children?: NavChild[]
-  /** The sidebar section this item starts or belongs to (e.g. "Get leads"); none = the top group. */
-  section?: string
+  /** The sidebar category that gathers several modules (Get leads, Sales, Automation & AI). Without one, a module
+   * with pages is its own category and a single page is a plain link. */
+  category?: CategoryKey
   /** The goals this module serves (chosen at setup). When the application has goals and none of these is among
    * them, the sidebar moves the module under "More". Untagged modules suit every business. */
   goals?: GoalKey[]
+}
+
+export type CategoryKey = 'leads' | 'sales' | 'automation'
+
+const CATEGORIES: Record<CategoryKey, { label: string; icon: LucideIcon }> = {
+  leads: { label: 'Get leads', icon: Magnet },
+  sales: { label: 'Sales', icon: Handshake },
+  automation: { label: 'Automation & AI', icon: Workflow },
+}
+
+/** One sidebar row: a plain link (`to`, no pages) or a category that opens to show its pages, in one part per
+ * module (the sidebar draws a thin line between parts). */
+export interface NavGroup {
+  key: string
+  label: string
+  icon: LucideIcon
+  to?: string
+  end?: boolean
+  shortcut?: string
+  badge?: string
+  /** Not available yet: a greyed-out row with this explanation. */
+  soon?: string
+  parts: NavChild[][]
+}
+
+/**
+ * Turns the module list into sidebar rows, in the modules' order: modules sharing a category become one row
+ * holding all their pages, a module with pages is a row of its own, and a single page is a plain link.
+ * @example sidebarGroups(appNav(app)).map((g) => g.label) // ['Home', 'Get leads', 'Contacts', 'Sales', 'Appointments', 'Email', ...]
+ */
+export function sidebarGroups(items: NavItem[]): NavGroup[] {
+  const out: NavGroup[] = []
+  for (const i of items) {
+    if (!i.to && !i.soon) continue
+    if (!i.to && !i.category) {
+      out.push({ key: `soon:${i.label}`, label: i.label, icon: i.icon, soon: i.soon, parts: [] })
+      continue
+    }
+    const pages: NavChild[] = i.children ?? [{ label: i.label, to: i.to ?? '', end: i.end, shortcut: i.shortcut, soon: i.soon }]
+    if (i.category) {
+      const found = out.find((g) => g.key === i.category)
+      if (found) found.parts.push(pages)
+      else out.push({ key: i.category, ...CATEGORIES[i.category], parts: [pages] })
+    } else if (i.children?.some((c) => !c.soon)) {
+      out.push({ key: i.label, label: i.label, icon: i.icon, shortcut: i.shortcut, badge: i.badge, parts: [i.children] })
+    } else {
+      out.push({ key: i.label, label: i.label, icon: i.icon, to: i.to!, end: i.end, shortcut: i.shortcut, badge: i.badge, parts: [] })
+    }
+  }
+  // A category left with a single page (the others are under "More" or not allowed) is shown as that page's link.
+  return out.map((g) => {
+    const only = g.parts.length === 1 && g.parts[0]!.length === 1 && !g.parts[0]![0]!.action && !g.parts[0]![0]!.soon ? g.parts[0]![0]! : null
+    if (!only || !(g.key in CATEGORIES)) return g
+    const icon = items.find((i) => i.category === g.key && i.to === only.to)?.icon ?? g.icon
+    return { ...g, label: only.label, icon, to: only.to, end: only.end, shortcut: only.shortcut, parts: [] }
+  })
 }
 
 /** Splits the application's modules into those for its goals and the rest ("More"); no goals = everything focused. */
@@ -64,7 +123,7 @@ export function byGoals(items: NavItem[], goals: GoalKey[] | null | undefined): 
 }
 
 /** Single source of truth for navigation: the sidebar, command palette and shortcuts all use it.
- * Items are grouped into sections named after what people want to do (the sidebar shows the section titles). */
+ * The sidebar groups the modules into categories (sidebarGroups) and opens one at a time. */
 export function appNav(app: Application | null): NavItem[] {
   if (!app) return []
   const base = `/apps/${app.id}`
@@ -73,12 +132,14 @@ export function appNav(app: Application | null): NavItem[] {
   if (app.role === 'sales_rep') return salesRepNav(base, can, !!app.whatsapp_enabled, social)
   return [
     { label: 'Home', icon: LayoutDashboard, to: base, end: true, shortcut: 'G D' },
-    ...(can('crm.read') ? [{ label: 'My day', icon: Sun, to: `${base}/crm/today`, goals: ['follow_up' as const] }] : []),
 
     // Get leads: everything that brings new people in.
-    ...(can('forms.read') ? [{ label: 'Lead forms', icon: ClipboardList, to: `${base}/forms`, shortcut: 'G F', section: 'Get leads' }] : []),
-    ...(can('lead_sources.read') ? [{ label: 'Lead sources', icon: Webhook, to: `${base}/lead-sources`, section: 'Get leads', goals: ['leads' as const] }] : []),
-    ...(can('prospects.read') || can('outreach.read') ? [{ label: 'Prospect finder', icon: Radar, to: `${base}/prospects`, section: 'Get leads', goals: ['leads' as const] }] : []),
+    ...(can('forms.read') ? [{ label: 'Lead forms', icon: ClipboardList, to: `${base}/forms`, shortcut: 'G F', category: 'leads' as const }] : []),
+    ...(can('lead_sources.read') ? [{ label: 'Lead sources', icon: Webhook, to: `${base}/lead-sources`, category: 'leads' as const, goals: ['leads' as const] }] : []),
+    ...(can('prospects.read') || can('outreach.read') ? [{ label: 'Prospect finder', icon: Radar, to: `${base}/prospects`, category: 'leads' as const, goals: ['leads' as const] }] : []),
+    ...(!app.lead_ads_enabled && can('lead_sources.read')
+      ? [{ label: 'Facebook lead ads', icon: FacebookIcon, category: 'leads' as const, soon: 'Leads from your Facebook and Instagram lead ads are coming soon' }]
+      : []),
 
     // Manage leads: the people, the sales pipeline and appointments with them.
     {
@@ -87,7 +148,6 @@ export function appNav(app: Application | null): NavItem[] {
       to: `${base}/audience`,
       end: true,
       shortcut: 'G A',
-      section: 'Manage leads',
       children: [
         { label: 'Overview', to: `${base}/audience`, end: true },
         { label: 'All contacts', to: `${base}/audience/contacts`, shortcut: 'G C' },
@@ -99,6 +159,8 @@ export function appNav(app: Application | null): NavItem[] {
         { label: 'Do not contact', to: `${base}/audience/suppression` },
       ],
     },
+    // Sales: My day, then the pipeline's pages (one category).
+    ...(can('crm.read') ? [{ label: 'My day', icon: Sun, to: `${base}/crm/today`, category: 'sales' as const, goals: ['follow_up' as const] }] : []),
     ...(can('crm.read')
       ? [
           {
@@ -106,7 +168,7 @@ export function appNav(app: Application | null): NavItem[] {
             icon: Handshake,
             to: `${base}/crm/deals`,
             shortcut: 'G R',
-            section: 'Manage leads',
+            category: 'sales' as const,
             children: [
               { label: 'Deals', to: `${base}/crm/deals` },
               { label: 'Leads', to: `${base}/crm/leads` },
@@ -124,7 +186,6 @@ export function appNav(app: Application | null): NavItem[] {
             label: 'Appointments',
             icon: CalendarCheck,
             to: `${base}/bookings`,
-            section: 'Manage leads',
             goals: ['bookings' as const, 'calls' as const],
             children: [
               { label: 'Bookings', to: `${base}/bookings` },
@@ -143,7 +204,6 @@ export function appNav(app: Application | null): NavItem[] {
             to: `${base}/email`,
             end: true,
             shortcut: 'G M',
-            section: 'Talk to customers',
             goals: ['email' as const, 'follow_up' as const],
             children: [
               { label: 'Overview', to: `${base}/email`, end: true },
@@ -162,7 +222,6 @@ export function appNav(app: Application | null): NavItem[] {
             to: `${base}/voice`,
             end: true,
             shortcut: 'G V',
-            section: 'Talk to customers',
             goals: ['calls' as const],
             children: [
               { label: 'Overview', to: `${base}/voice`, end: true },
@@ -174,6 +233,10 @@ export function appNav(app: Application | null): NavItem[] {
           },
         ]
       : []),
+    // Not available yet: shown where they will live, greyed out with a "Soon" tag.
+    ...(!app.voice_enabled && can('voice.read')
+      ? [{ label: 'AI calls', icon: PhoneCall, soon: 'AI calling agents and the AI receptionist are coming soon' }]
+      : []),
     ...(can('chat.read') || (social && can('social.read'))
       ? [
           {
@@ -182,12 +245,12 @@ export function appNav(app: Application | null): NavItem[] {
             to: can('chat.read') ? `${base}/chat` : `${base}/chat/inbox`,
             end: true,
             shortcut: 'G H',
-            section: 'Talk to customers',
             goals: ['chat' as const],
             children: [
               { label: 'Inbox', to: `${base}/chat/inbox` },
               ...(can('chat.read') ? [{ label: 'Chatbots', to: `${base}/chat/bots` }] : []),
               ...(social && can('social.read') ? [{ label: 'Messenger & Instagram', to: `${base}/chat/social` }] : []),
+              ...(!social && can('social.read') ? [{ label: 'Messenger & Instagram', to: '', soon: 'Messenger and Instagram messages in your inbox are coming soon' }] : []),
               ...(can('chat.read') ? [{ label: 'Chat reports', to: `${base}/chat`, end: true }] : []),
             ],
           },
@@ -200,7 +263,6 @@ export function appNav(app: Application | null): NavItem[] {
             icon: WhatsAppIcon,
             to: `${base}/whatsapp`,
             end: true,
-            section: 'Talk to customers',
             goals: ['chat' as const, 'follow_up' as const],
             children: [
               { label: 'Inbox', to: `${base}/whatsapp`, end: true },
@@ -212,30 +274,19 @@ export function appNav(app: Application | null): NavItem[] {
           },
         ]
       : []),
-
-    // Not available yet: shown in the sidebar's "Coming soon" group (items without a link).
     ...(!app.whatsapp_enabled && can('whatsapp.read')
       ? [{ label: 'WhatsApp', icon: WhatsAppIcon, soon: 'WhatsApp inbox, broadcasts and journeys are coming soon' }]
       : []),
-    ...(!app.voice_enabled && can('voice.read')
-      ? [{ label: 'AI calls', icon: PhoneCall, soon: 'AI calling agents and the AI receptionist are coming soon' }]
-      : []),
-    ...(!app.lead_ads_enabled && can('lead_sources.read')
-      ? [{ label: 'Facebook lead ads', icon: FacebookIcon, soon: 'Leads from your Facebook and Instagram lead ads are coming soon' }]
-      : []),
-    ...(!social && can('social.read')
-      ? [{ label: 'Messenger & Instagram', icon: MessengerIcon, soon: 'Messenger and Instagram messages in your inbox are coming soon' }]
-      : []),
 
     // Automate: work that runs by itself.
-    { label: 'Workflows', icon: Workflow, to: `${base}/automation`, shortcut: 'G W', section: 'Automate' },
+    { label: 'Workflows', icon: Workflow, to: `${base}/automation`, shortcut: 'G W', category: 'automation' as const },
     ...(can('ai.use')
       ? [
           {
             label: 'AI Team',
             icon: Sparkles,
             to: `${base}/ai/agents`,
-            section: 'Automate',
+            category: 'automation' as const,
             children: [
               { label: 'AI Assistant', to: `${base}/ai/assistant`, action: 'assistant' as const },
               { label: 'AI agents', to: `${base}/ai/agents` },
@@ -248,7 +299,7 @@ export function appNav(app: Application | null): NavItem[] {
 
     // Reports and settings.
     ...(can('analytics.read')
-      ? [{ label: 'Analytics', icon: BarChart3, to: `${base}/analytics`, shortcut: 'G Y', section: 'Reports and settings' }]
+      ? [{ label: 'Analytics', icon: BarChart3, to: `${base}/analytics`, shortcut: 'G Y'}]
       : []),
     ...(can('settings.read')
       ? [
@@ -257,7 +308,6 @@ export function appNav(app: Application | null): NavItem[] {
             icon: Settings,
             to: `${base}/settings`,
             shortcut: 'G E',
-            section: 'Reports and settings',
             children: [
               { label: 'General', to: `${base}/settings` },
               { label: 'Integrations', to: `${base}/integrations` },
@@ -326,7 +376,7 @@ export function shortcutTargets(app: Application | null, org: Organization | nul
   const map: Record<string, string> = {}
   for (const item of [...appNav(app), ...orgNav(org)]) {
     if (item.shortcut && item.to) map[item.shortcut.split(' ')[1]!.toLowerCase()] = item.to
-    for (const c of item.children ?? []) if (c.shortcut) map[c.shortcut.split(' ')[1]!.toLowerCase()] = c.to
+    for (const c of item.children ?? []) if (c.shortcut && !c.soon) map[c.shortcut.split(' ')[1]!.toLowerCase()] = c.to
   }
   return map
 }

@@ -107,15 +107,15 @@ export async function createOrgAndApp(page: Page, orgName: string, appName: stri
   await expect(page.getByText(`Here's what's happening in ${appName}.`)).toBeVisible()
 }
 
-/** Click a sidebar link; expands its group (Contacts, Sales pipeline, Appointments, Email, AI calls, ...) first
- * when the link lives inside it. */
+/** Click a sidebar link; opens its category (Get leads, Contacts, Sales, Email, AI calls, ...) first when the link
+ * lives inside it (one category is open at a time). */
 export async function navTo(page: Page, name: string) {
   const nav = page.getByRole('navigation', { name: 'Main' })
   const link = nav.getByRole('link', { name, exact: true })
-  for (const group of ['Contacts', 'Sales pipeline', 'Appointments', 'Email', 'AI calls', 'Website chat', 'AI Team']) {
+  for (const group of ['Get leads', 'Contacts', 'Sales', 'Email', 'AI calls', 'Website chat', 'WhatsApp', 'Automation & AI', 'Settings', 'Organization']) {
     if (await link.isVisible()) break
-    const toggle = nav.getByRole('button', { name: `Show ${group} pages` })
-    if (await toggle.isVisible()) await toggle.click()
+    const toggle = nav.getByRole('button', { name: group, exact: true })
+    if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
   }
   await link.click()
 }

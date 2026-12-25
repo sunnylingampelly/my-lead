@@ -7,6 +7,13 @@ export default {
   theme: {
     container: { center: true, padding: '1.5rem' },
     extend: {
+      // Small text reads a little larger inside the app: body.lo-app (AppLayout) sets these variables; the
+      // marketing site keeps Tailwind's sizes (the fallbacks).
+      fontSize: {
+        xs: ['var(--text-xs, 0.75rem)', { lineHeight: 'var(--text-xs-lh, 1rem)' }],
+        sm: ['var(--text-sm, 0.875rem)', { lineHeight: 'var(--text-sm-lh, 1.25rem)' }],
+        base: ['var(--text-base, 1rem)', { lineHeight: 'var(--text-base-lh, 1.5rem)' }],
+      },
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', 'Segoe UI', 'sans-serif'],
         // Accent words in marketing headings.

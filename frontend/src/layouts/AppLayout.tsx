@@ -67,6 +67,11 @@ function Shell() {
     setMobileNav(false)
   }, [location.pathname])
   useEffect(() => {
+    // Slightly larger small text inside the app, dialogs and menus included (index.css: body.lo-app).
+    document.body.classList.add('lo-app')
+    return () => document.body.classList.remove('lo-app')
+  }, [])
+  useEffect(() => {
     // Braces matter: newer browsers return a Promise from scrollTo, which React would treat as a cleanup.
     window.scrollTo({ top: 0 })
   }, [location.pathname])
