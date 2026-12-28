@@ -131,6 +131,27 @@ class Settings(BaseSettings):
     VOICE_NUMBER_MINUTE_INR: float = 1.25
     # Days an unpaid bought number is kept (calls paused) before it is released.
     VOICE_NUMBER_GRACE_DAYS: int = 7
+    # Domains bought inside Lead Orbit (services/domains): registered in Lead Orbit's Namecheap account (API access on,
+    # this server's IP whitelisted under Profile > Tools > API access), paid from the workspace's wallet. Without the
+    # keys, or with DOMAINS_MODE=simulation, buying is simulated outside production (nothing is registered).
+    NAMECHEAP_API_USER: str | None = None
+    NAMECHEAP_API_KEY: str | None = None
+    NAMECHEAP_USERNAME: str | None = None  # defaults to NAMECHEAP_API_USER
+    NAMECHEAP_CLIENT_IP: str | None = None  # the whitelisted public IP the API calls come from
+    NAMECHEAP_SANDBOX: bool = False
+    # Overrides COMMUNICATION_MODE for domains ("" follows it).
+    DOMAINS_MODE: Literal["", "simulation", "live"] = ""
+    # Price = Namecheap's price x this (cost + 25%), converted from USD to the wallet's currency.
+    DOMAIN_MARKUP: float = 1.25
+    # Auto-renew this many days before a domain expires; reminders this many days before.
+    DOMAIN_RENEW_DAYS_BEFORE: int = 7
+    DOMAIN_REMINDER_DAYS: list[int] = [30, 7, 1]
+    # Websites built in Lead Orbit (services/sites): each is served at <name>.SITES_BASE_DOMAIN (a wildcard DNS record
+    # and certificate, infrastructure/scripts/site-domain.sh) and on a connected domain, which points a CNAME at
+    # SITES_TARGET or its A record at SITES_IPS (empty: AGENCY_DOMAIN_IPS, then the target's own A records).
+    SITES_BASE_DOMAIN: str = "leadorbit.si"
+    SITES_TARGET: str = "sites.leadorbit.si"
+    SITES_IPS: Annotated[list[str], NoDecode] = Field(default_factory=list)
     # Markets the pricing page lists AI calls as live in (the UAE is off at launch). Simulation works everywhere.
     VOICE_LIVE_COUNTRIES: list[str] = ["IN", "US"]
     # Platform-wide pacing of new calls a second.
@@ -571,7 +592,7 @@ class Settings(BaseSettings):
             return [o.strip() for o in v.split(",") if o.strip()]
         return v
 
-    @field_validator("EMAIL_DKIM_SELECTORS", "AGENCY_DOMAIN_IPS", mode="before")
+    @field_validator("EMAIL_DKIM_SELECTORS", "AGENCY_DOMAIN_IPS", "SITES_IPS", mode="before")
     @classmethod
     def _split_selectors(cls, v):
         if isinstance(v, str):
@@ -629,6 +650,12 @@ class Settings(BaseSettings):
     def vobiz_live(self) -> bool:
         """Real number purchases and KYC through Lead Orbit's Vobiz account."""
         return self.voice_live and bool(self.VOBIZ_AUTH_ID and self.VOBIZ_AUTH_TOKEN)
+
+    @property
+    def domains_live(self) -> bool:
+        """Real domain registrations through Lead Orbit's Namecheap account."""
+        return (self.DOMAINS_MODE or self.COMMUNICATION_MODE) == "live" and bool(
+            self.NAMECHEAP_API_USER and self.NAMECHEAP_API_KEY and self.NAMECHEAP_CLIENT_IP)
 
     @property
     def dev_mailbox_active(self) -> bool:

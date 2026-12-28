@@ -14,6 +14,8 @@
     python -m app.cli clear-overture-places [--country IN]
     python -m app.cli agency-domains               (agency addresses the web server should serve, one per line)
     python -m app.cli agency-domains served|unserved DOMAIN...   (used by infrastructure/scripts/agency-domain.sh)
+    python -m app.cli site-domains                 (domains connected to published websites, with www., one per line)
+    python -m app.cli site-domains served|unserved DOMAIN...   (used by infrastructure/scripts/site-domain.sh)
 """
 import sys
 
@@ -153,6 +155,22 @@ def main(argv: list[str]) -> int:
                 print("Usage: agency-domains [served|unserved DOMAIN...]")
                 return 2
             for name in domains.to_serve(db):
+                print(name)
+        return 0
+    if argv[:1] == ["site-domains"]:
+        from app.services.sites import service as sites
+
+        with SessionLocal() as db:
+            if len(argv) >= 3 and argv[1] in ("served", "unserved"):
+                unknown = [n for n in argv[2:] if not sites.mark_served(db, n, argv[1] == "served")]
+                db.commit()
+                for n in unknown:
+                    print(f"No website domain {n}.")
+                return 1 if unknown else 0
+            if len(argv) != 1:
+                print("Usage: site-domains [served|unserved DOMAIN...]")
+                return 2
+            for name in sites.to_serve(db):
                 print(name)
         return 0
     if argv[:1] == ["settle-usage"]:

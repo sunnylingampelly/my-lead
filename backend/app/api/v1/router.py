@@ -17,6 +17,7 @@ from app.api.v1 import (
     chat,
     crm,
     developers,
+    domains,
     dpdp,
     email,
     forms,
@@ -48,6 +49,7 @@ from app.api.v1 import (
     saved_views,
     sheets,
     site_assistant,
+    sites,
     sms,
     social,
     support_tickets,
@@ -108,6 +110,9 @@ api_router.include_router(whatsapp.public)
 api_router.include_router(social.router)
 api_router.include_router(social.public)
 api_router.include_router(voice.router)
+api_router.include_router(domains.router)
+api_router.include_router(sites.router)
+api_router.include_router(sites.public)
 api_router.include_router(automation.router)
 api_router.include_router(billing.router)
 api_router.include_router(agency.router)
