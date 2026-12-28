@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { isRouteErrorResponse, Link, useRouteError } from 'react-router-dom'
 import { AlertOctagon, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -6,6 +7,10 @@ import { Button } from '@/components/ui/button'
 export function RouteError() {
   const error = useRouteError()
   const notFound = isRouteErrorResponse(error) && error.status === 404
+  // Keep the cause visible in the browser console (and to error reporting), also in production builds.
+  useEffect(() => {
+    if (!notFound) console.error('Screen error:', error)
+  }, [error, notFound])
   const detail = error instanceof Error ? error.message : isRouteErrorResponse(error) ? error.statusText : String(error)
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-3 bg-background p-6 text-center">
