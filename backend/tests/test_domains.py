@@ -445,3 +445,23 @@ def test_namecheap_requests_and_answers(monkeypatch):
     answers.append(ok('<DomainDNSSetHostsResult Domain="a.com" IsSuccess="false"/>'))
     with pytest.raises(namecheap.RegistrarError):
         c.set_hosts("a.com", [])
+
+
+def test_production_goes_live_with_the_keys_and_tells_admins_what_is_missing(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    monkeypatch.setattr(settings, "COMMUNICATION_MODE", "simulation")  # production keeps other channels separate
+    monkeypatch.setattr(settings, "DOMAINS_MODE", "")
+    monkeypatch.setattr(settings, "NAMECHEAP_API_USER", "leadorbit")
+    monkeypatch.setattr(settings, "NAMECHEAP_API_KEY", "a" * 32)
+    monkeypatch.setattr(settings, "NAMECHEAP_CLIENT_IP", None)
+    admin, member = SimpleNamespace(user=SimpleNamespace(is_platform_admin=True)), SimpleNamespace(
+        user=SimpleNamespace(is_platform_admin=False))
+    assert not catalog.is_open()
+    assert "Namecheap whitelisted IP" in service._setup_hint(admin) and service._setup_hint(member) is None
+    monkeypatch.setattr(settings, "NAMECHEAP_CLIENT_IP", "203.0.113.7")
+    assert settings.domains_live and catalog.is_open() and not catalog.simulated()
+    assert service._setup_hint(admin) is None
+    monkeypatch.setattr(settings, "DOMAINS_MODE", "simulation")
+    assert not catalog.is_open() and "DOMAINS_MODE=simulation" in service._setup_hint(admin)
