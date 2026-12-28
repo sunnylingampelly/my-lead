@@ -74,7 +74,32 @@ def registrar_errors() -> tuple:
     return (RegistrarError, RegistrarUnavailable, ValueError)
 
 
+# Namecheap refusing Lead Orbit's own account (key, user, whitelisted IP, API access): a set-up problem for the
+# platform admin, not an outage. Numbers from Namecheap's global error list, plus their wording as a fallback.
+SETUP_NUMBERS = {"1010101", "1010102", "1010104", "1011101", "1011102", "1011104", "1011105", "1011150", "1017150"}
+_SETUP_WORDS = re.compile(r"\b(api ?key|api access|request ?ip|client ?ip|whitelist\w*|user ?name|api ?user)\b", re.I)
+# The last set-up problem Namecheap reported (shown to platform admins on the Domains page), cleared on success.
+last_problem: str | None = None
+
+
+def is_setup_problem(exc: Exception) -> bool:
+    from app.providers.domains.namecheap import RegistrarError
+
+    return isinstance(exc, RegistrarError) and (exc.number in SETUP_NUMBERS or bool(_SETUP_WORDS.search(str(exc))))
+
+
+def _ok() -> None:
+    global last_problem
+    last_problem = None
+
+
 def unavailable(exc: Exception) -> ValidationFailed:
+    global last_problem
+    if is_setup_problem(exc):
+        last_problem = f"{str(exc)[:200]} (Namecheap error {getattr(exc, 'number', None) or 'unknown'})"
+        log.error("namecheap_setup_problem", number=getattr(exc, "number", None), detail=str(exc)[:200])
+        return ValidationFailed("Buying domains isn't available just now. Our team has been told; please try again "
+                                "later.", code="DOMAINS_SETUP")
     log.warning("namecheap_unavailable", error=type(exc).__name__, detail=str(exc)[:200])
     return ValidationFailed("Our domain partner couldn't be reached just now. Try again in a minute.",
                             code="PROVIDER_UNAVAILABLE")
@@ -135,6 +160,7 @@ def _price_list(action: str) -> dict[str, dict[int, Decimal]]:
         if hit:  # an old list beats no list
             return hit[1]
         raise unavailable(exc) from exc
+    _ok()
     with _lock:
         _cache[action] = (time.monotonic() + PRICE_TTL, prices)
     return prices
@@ -205,6 +231,7 @@ def _availability(db: Session, domains: list[str]) -> dict[str, dict]:
         rows = client().check(domains)
     except registrar_errors() as exc:
         raise unavailable(exc) from exc
+    _ok()
     return {r["domain"]: r for r in rows}
 
 
@@ -233,8 +260,10 @@ def search(db: Session, q: str, currency: str) -> dict:
             try:
                 row.update(quote(t, currency, years))
                 row["prices"] = {y: quote(t, currency, y)["total"] for y in range(years, MAX_YEARS + 1)}
-            except ValidationFailed:
-                row["available"] = False  # no price: not offered
+            except ValidationFailed as exc:
+                if exc.code in ("DOMAINS_SETUP", "PROVIDER_UNAVAILABLE"):
+                    raise  # Namecheap is refusing or down: say so, don't show free names as taken
+                row["available"] = False  # no price for this extension: not offered
         items.append(row)
     exact = items[0]
     others = [i for i in items[1:] if i["available"]]

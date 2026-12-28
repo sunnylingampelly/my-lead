@@ -21,7 +21,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react'
-import { errorMessage } from '@/api/client'
+import { ApiError, errorMessage } from '@/api/client'
 import { bqk } from '@/api/billing'
 import {
   domainsApi,
@@ -120,6 +120,11 @@ export function DomainsPage() {
               {status.data.setup_hint && <span className="mt-1 block font-medium text-amber-700 dark:text-amber-400">{status.data.setup_hint}</span>}
             </p>
           )}
+          {status.data?.available && status.data.setup_hint && (
+            <p className="mt-3 text-sm font-medium text-amber-700 dark:text-amber-400" data-testid="domains-setup-hint">
+              {status.data.setup_hint}
+            </p>
+          )}
           {status.data?.simulated && status.data.available && (
             <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
               <FlaskConical className="size-3.5" /> Test mode: nothing is registered, but your wallet is charged so you can try the whole flow.
@@ -197,8 +202,14 @@ export function DomainsPage() {
 
 function SearchResults({ appId, q, write, onBuy }: { appId: string; q: string; write: boolean; onBuy: (o: DomainOffer) => void }) {
   const s = useDomainSearch(appId, q)
+  const qc = useQueryClient()
   const [all, setAll] = useState(false)
   useEffect(() => setAll(false), [q])
+  // Namecheap refused our account: refresh the status so a platform admin sees why.
+  const setupProblem = s.error instanceof ApiError && s.error.code === 'DOMAINS_SETUP'
+  useEffect(() => {
+    if (setupProblem) qc.invalidateQueries({ queryKey: dqk.status(appId) })
+  }, [setupProblem, qc, appId])
   if (s.isLoading)
     return (
       <div className="flex items-center justify-center gap-2 rounded-xl border bg-card p-10 text-muted-foreground">

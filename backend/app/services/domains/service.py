@@ -64,7 +64,13 @@ def status(db: Session, ctx) -> dict:
 
 def _setup_hint(ctx) -> str | None:
     """Why buying is off, for platform admins only (setting names, never values)."""
-    if catalog.is_open() or not getattr(ctx.user, "is_platform_admin", False):
+    if not getattr(ctx.user, "is_platform_admin", False):
+        return None
+    if catalog.is_open():
+        if catalog.last_problem:
+            return ("Platform admin: Namecheap refused Lead Orbit's account: " + catalog.last_problem
+                    + ". Check the API key and user, that API access is on in Namecheap, and that this server's public "
+                    "IPv4 is whitelisted there and saved under Admin → Platform keys → Domains.")
         return None
     labels = {"NAMECHEAP_API_USER": "Namecheap API user", "NAMECHEAP_API_KEY": "Namecheap API key",
               "NAMECHEAP_CLIENT_IP": "Namecheap whitelisted IP"}

@@ -465,3 +465,29 @@ def test_production_goes_live_with_the_keys_and_tells_admins_what_is_missing(mon
     assert service._setup_hint(admin) is None
     monkeypatch.setattr(settings, "DOMAINS_MODE", "simulation")
     assert not catalog.is_open() and "DOMAINS_MODE=simulation" in service._setup_hint(admin)
+
+
+def test_namecheap_refusing_our_account_is_shown_to_admins_not_called_an_outage(ws, live, monkeypatch):
+    a = ws
+
+    def refuse(action):
+        raise namecheap.RegistrarError("Invalid request IP: 198.51.100.9", "1011150")
+
+    monkeypatch.setattr(live, "pricing", refuse, raising=False)
+    r = a.get(f"{a.d}/search", params={"q": "acmesolar"}).json()
+    assert r["error"]["code"] == "DOMAINS_SETUP" and "IP" not in r["error"]["message"]  # customers get no detail
+    assert a.get(f"{a.d}/status").json()["setup_hint"] is None  # the owner isn't platform staff
+    with SessionLocal() as db:
+        from app.models import User
+
+        db.get(User, a.user["id"]).is_platform_admin = True
+        db.commit()
+    hint = a.get(f"{a.d}/status").json()["setup_hint"]
+    assert "Invalid request IP" in hint and "1011150" in hint
+
+    def down(action):
+        raise namecheap.RegistrarUnavailable("namecheap network error: ConnectTimeout")
+
+    monkeypatch.setattr(live, "pricing", down, raising=False)
+    assert a.get(f"{a.d}/search", params={"q": "acmesolar2"}).json()["error"]["code"] == "PROVIDER_UNAVAILABLE"
+    catalog._ok()
