@@ -5,7 +5,9 @@ import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Puck, type Data } from '@puckeditor/core'
-import '@puckeditor/core/puck.css'
+// Without Puck's @import of a font from its CDN: the app's Content-Security-Policy blocks it, and a blocked
+// import fails this page's whole stylesheet (and so the page).
+import '@puckeditor/core/no-external.css'
 import { toast } from 'sonner'
 import { ArrowLeft, Check, ChevronDown, CloudOff, ExternalLink, FileText, Loader2, Plus, Rocket, Settings2 } from 'lucide-react'
 import { errorMessage } from '@/api/client'
