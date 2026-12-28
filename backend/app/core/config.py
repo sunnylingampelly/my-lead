@@ -653,9 +653,15 @@ class Settings(BaseSettings):
 
     @property
     def domains_live(self) -> bool:
-        """Real domain registrations through Lead Orbit's Namecheap account."""
-        return (self.DOMAINS_MODE or self.COMMUNICATION_MODE) == "live" and bool(
-            self.NAMECHEAP_API_USER and self.NAMECHEAP_API_KEY and self.NAMECHEAP_CLIENT_IP)
+        """Real domain registrations through Lead Orbit's Namecheap account. Production has no simulation, so there
+        the keys are enough (unless DOMAINS_MODE=simulation); elsewhere it follows COMMUNICATION_MODE."""
+        default = "live" if self.ENVIRONMENT == "production" else self.COMMUNICATION_MODE
+        return (self.DOMAINS_MODE or default) == "live" and not self.domains_missing
+
+    @property
+    def domains_missing(self) -> list[str]:
+        """Namecheap settings still to fill in (names only, never values)."""
+        return [n for n in ("NAMECHEAP_API_USER", "NAMECHEAP_API_KEY", "NAMECHEAP_CLIENT_IP") if not getattr(self, n)]
 
     @property
     def dev_mailbox_active(self) -> bool:

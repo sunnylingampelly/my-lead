@@ -58,7 +58,23 @@ def status(db: Session, ctx) -> dict:
     return {"available": catalog.is_open(), "simulated": catalog.simulated(), "currency": w.currency,
             "wallet_available": float(wl.available(db, w, ctx.application_id)),
             "contact": contact_out(contact) if contact else None,
-            "renew_days_before": settings.DOMAIN_RENEW_DAYS_BEFORE, "reactivate_days": REACTIVATE_DAYS}
+            "renew_days_before": settings.DOMAIN_RENEW_DAYS_BEFORE, "reactivate_days": REACTIVATE_DAYS,
+            "setup_hint": _setup_hint(ctx)}
+
+
+def _setup_hint(ctx) -> str | None:
+    """Why buying is off, for platform admins only (setting names, never values)."""
+    if catalog.is_open() or not getattr(ctx.user, "is_platform_admin", False):
+        return None
+    labels = {"NAMECHEAP_API_USER": "Namecheap API user", "NAMECHEAP_API_KEY": "Namecheap API key",
+              "NAMECHEAP_CLIENT_IP": "Namecheap whitelisted IP"}
+    missing = settings.domains_missing
+    if missing:
+        return ("Platform admin: add " + ", ".join(labels[m] for m in missing)
+                + " under Admin → Platform keys → Domains.")
+    if settings.DOMAINS_MODE == "simulation":
+        return "Platform admin: DOMAINS_MODE=simulation is set in the server's environment. Remove it or set it to live."
+    return None
 
 
 def search(db: Session, ctx, q: str) -> dict:

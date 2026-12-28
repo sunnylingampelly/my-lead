@@ -25,6 +25,8 @@ export interface DomainsStatus {
   contact: DomainContact | null
   renew_days_before: number
   reactivate_days: number
+  /** Why buying is off; only sent to platform admins. */
+  setup_hint?: string | null
 }
 
 export interface DomainOffer {

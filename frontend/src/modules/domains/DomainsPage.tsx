@@ -115,7 +115,10 @@ export function DomainsPage() {
             </Button>
           </form>
           {status.data && !status.data.available && (
-            <p className="mt-3 text-sm text-muted-foreground">Buying domains isn't switched on yet.</p>
+            <p className="mt-3 text-sm text-muted-foreground">
+              Buying domains isn't switched on yet.
+              {status.data.setup_hint && <span className="mt-1 block font-medium text-amber-700 dark:text-amber-400">{status.data.setup_hint}</span>}
+            </p>
           )}
           {status.data?.simulated && status.data.available && (
             <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
