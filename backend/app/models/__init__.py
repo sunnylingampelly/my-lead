@@ -62,6 +62,7 @@ from app.models.crm import (
     ScoringRule,
 )
 from app.models.developers import ApiKey, WebhookDelivery, WebhookEndpoint
+from app.models.domains import Domain, DomainContact
 from app.models.email import (
     EmailCampaign,
     EmailDomainCheck,
@@ -121,6 +122,7 @@ from app.models.quotes import PaymentRequest, Quote, QuoteSettings
 from app.models.referral import Referral
 from app.models.saved_views import SavedView
 from app.models.sheets import SheetFeed, SheetsConnection
+from app.models.sites import Site, SitePage
 from app.models.sms import SmsCampaign, SmsDltConfiguration, SmsEvent, SmsInbound, SmsMessage, SmsSender, SmsTemplate
 from app.models.social import SocialAccount, SocialConversation, SocialMessage
 from app.models.support import SupportGrant
@@ -259,6 +261,10 @@ __all__ = [
     "InboundEmail",
     "EmailMessage",
     "EmailSender",
+    "Domain",
+    "DomainContact",
+    "Site",
+    "SitePage",
     "EmailTemplate",
     "WebhookEvent",
     "LeadForm",

@@ -16,7 +16,7 @@ celery_app = Celery(
              "app.tasks.voice", "app.tasks.automation", "app.tasks.billing", "app.tasks.payments", "app.tasks.crm",
              "app.tasks.chat", "app.tasks.ai_team", "app.tasks.prospects", "app.tasks.outreach", "app.tasks.webhooks",
              "app.tasks.web_push", "app.tasks.lead_sources", "app.tasks.booking",
-             "app.tasks.privacy", "app.tasks.ops", "app.tasks.whatsapp"],
+             "app.tasks.privacy", "app.tasks.ops", "app.tasks.whatsapp", "app.tasks.domains"],
 )
 
 celery_app.conf.update(
@@ -44,6 +44,7 @@ celery_app.conf.update(
         "app.tasks.whatsapp.process_meta_webhook": {"queue": "webhooks"},
         "app.tasks.whatsapp.*": {"queue": "campaigns"},
         "app.tasks.voice.*": {"queue": "campaigns"},
+        "app.tasks.domains.*": {"queue": "default"},
         "app.tasks.automation.*": {"queue": "campaigns"},
         "app.tasks.crm.*": {"queue": "default"},
         "app.tasks.chat.*": {"queue": "default"},
@@ -112,6 +113,16 @@ celery_app.conf.update(
         "sweep-ai-calls": {
             "task": "app.tasks.voice.sweep_ai_calls",
             "schedule": 300.0,
+        },
+        # Domains bought in Lead Orbit: settle unclear purchases, reminders (30/7/1 days), auto-renew from the wallet.
+        "renew-domains": {
+            "task": "app.tasks.domains.renew_domains",
+            "schedule": crontab(minute=35),
+        },
+        # Websites: verify domains people connect from elsewhere (hourly) and notice ones that stop pointing here.
+        "check-site-domains": {
+            "task": "app.tasks.domains.check_site_domains",
+            "schedule": crontab(minute=50),
         },
         # Monthly rent of numbers bought in Lead Orbit (each is due 30 days after the last payment).
         "renew-bought-voice-numbers": {

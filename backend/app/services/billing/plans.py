@@ -72,7 +72,7 @@ PLANS: dict[str, dict] = {
                    "ai_assistant_messages_per_day": 200, "ai_agent_runs_per_day": 300,
                    # A taste of cold outbound: Prospects and Outreach work on Starter within these.
                    "outreach_mailboxes": 1, "outreach_sequences": 1, "outreach_emails_per_day": 50,
-                   "prospects_per_month": 100, "quotes_per_month": 10},
+                   "prospects_per_month": 100, "quotes_per_month": 10, "websites": 1},
         # The sales rep role is on every plan (telecallers are often a business's first hires).
         "includes": frozenset({"prospects", "sales_rep_role"}),
         "features": ["Email campaigns and AI calls, pay as you go", "CRM with contacts, companies and 1 deal pipeline",
@@ -99,7 +99,7 @@ PLANS: dict[str, dict] = {
                    "booking_pages": None,
                    "ai_assistant_messages_per_day": 2000, "ai_agent_runs_per_day": 5000,
                    "outreach_mailboxes": None, "outreach_sequences": None, "outreach_emails_per_day": None,
-                   "prospects_per_month": None, "quotes_per_month": None},
+                   "prospects_per_month": None, "quotes_per_month": None, "websites": 10},
         "includes": frozenset(FEATURES),
         "features": ["Everything in Starter", "20% off usage incl. AI (calls excluded)", "Unlimited automation workflows",
                      "Lead scoring and automatic lead assignment", "Up to 20 deal pipelines",
@@ -127,7 +127,8 @@ LIMIT_LABELS = {"applications": "applications", "members": "team members", "voic
                 "ai_agent_runs_per_day": "AI agent runs a day", "outreach_mailboxes": "cold email mailboxes",
                 "outreach_sequences": "active cold email sequences",
                 "outreach_emails_per_day": "cold emails a day", "prospects_per_month": "new prospects a month",
-                "quotes_per_month": "quotes a month", "client_logins": "client logins"}
+                "quotes_per_month": "quotes a month", "client_logins": "client logins",
+                "websites": "published websites"}
 
 # Grace period after a failed Pro renewal before the organization moves to Starter.
 GRACE_DAYS = 7

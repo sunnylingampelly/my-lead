@@ -2,6 +2,7 @@ import {
   Radar,
   BarChart3,
   Building2,
+  Globe,
   CalendarCheck,
   ClipboardList,
   CreditCard,
@@ -263,6 +264,20 @@ export function appNav(app: Application | null): NavItem[] {
               ...(social && can('social.read') ? [{ label: 'Messenger & Instagram', to: `${base}/chat/social` }] : []),
               ...(!social && can('social.read') ? [{ label: 'Messenger & Instagram', to: '', soon: 'Messenger and Instagram messages in your inbox are coming soon' }] : []),
               ...(can('chat.read') ? [{ label: 'Chat reports', to: `${base}/chat`, end: true }] : []),
+            ],
+          },
+        ]
+      : []),
+    // Your web presence: domains bought in Lead Orbit and, next to them, websites built in Lead Orbit.
+    ...(can('settings.read')
+      ? [
+          {
+            label: 'Websites & domains',
+            icon: Globe,
+            to: `${base}/sites`,
+            children: [
+              { label: 'Websites', to: `${base}/sites` },
+              { label: 'Domains', to: `${base}/domains` },
             ],
           },
         ]
